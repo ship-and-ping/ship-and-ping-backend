@@ -1,5 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Insight } from "./insights";
+import type { ServerContext, ServerSlot } from "./server-data";
 
 export interface Feature {
   kind?: "auto" | "deep";
@@ -29,6 +30,11 @@ export interface Stat {
   success_durations?: Record<string, number>;
 }
 interface Metric {
+  timing_basis?: "handler" | "inclusive" | "mixed" | "deep";
+  slow_rule?: "relative" | "absolute";
+  queue_ms?: number;
+  queue_pct?: number;
+  interruptions?: number;
   unconfirmed?: number;
   consecutive?: boolean;
   total?: number;
@@ -42,8 +48,8 @@ interface Metric {
 }
 export interface Incident {
   id: string;
-  feature_id: string;
-  kind: "slow" | "failure" | "unconfirmed";
+  feature_id: string | null;
+  kind: "slow" | "failure" | "unconfirmed" | "silent";
   status: "open" | "resolved" | "quiet" | "dismissed";
   opened_version: string;
   resolved_version: string | null;
@@ -64,21 +70,35 @@ export interface PromptContext {
   server_partial?: boolean;
   related_server_errors?: number | null;
   related_server_partial?: boolean;
+  feature_rpm?: number | null;
+  single_feature_spike?: boolean | null;
+  client_spike?: boolean | null;
+  auth_spike?: boolean;
+  key_changed?: boolean;
+  repeated_server_error?: boolean;
+  timeout_step?: boolean;
+  external_slow?: boolean;
+  cpu_high?: boolean;
+  db_slow?: boolean;
+  memory_rising?: boolean;
+  metrics_guide?: string | null;
 }
 
 export function concurrentIssues(issue: Incident, start: string, incidents: Incident[], features: Pick<Feature, "id" | "name">[]) {
   const distance = (i: Incident) => Math.abs(Date.parse(i.opened_at) - Date.parse(start));
-  const candidates = incidents.filter(i => i.feature_id !== issue.feature_id && distance(i) <= 600_000)
+  const candidates = incidents.filter(i => i.kind !== "silent" && i.feature_id !== issue.feature_id && distance(i) <= 600_000)
     .sort((a,b) => distance(a)-distance(b) || a.opened_at.localeCompare(b.opened_at) || a.id.localeCompare(b.id));
   const seen = new Set<string>();
   return candidates.flatMap(i => {
-    if (seen.has(i.feature_id)) return [];
+    if (i.feature_id == null || seen.has(i.feature_id)) return [];
     seen.add(i.feature_id);
     return [{ name: features.find(f => f.id === i.feature_id)?.name ?? "기능", kind: i.kind,
       opening: i.metric_at_open, worst: i.metric_worst }];
   }).slice(0,5);
 }
 export interface Monitor {
+  serverSeries?: Record<number,ServerSlot[]>;
+  serverContext?: ServerContext;
   promptContext?: PromptContext;
   insights?: Insight[];
   verificationIncidentId?: string;
@@ -131,7 +151,7 @@ export async function loadMonitor(
   days = 1,
 ): Promise<Monitor> {
   const now = Date.now();
-  const [header, features, incidents, versions, context] = await Promise.all([
+  const [header, features, incidents, versions, context, server] = await Promise.all([
     client.from("apps").select("name").eq("id", app).single(),
     client
       .from("features")
@@ -163,16 +183,20 @@ export async function loadMonitor(
         .range(a, b),
     ),
     issueId ? client.rpc("incident_prompt_context", { incident_id: issueId }) : undefined,
+    issueId ? client.rpc("incident_server_context",{incident_id:issueId}) : undefined,
   ]);
   const promptContext = context ? read<PromptContext>(context) : undefined;
-  const selected = issueId
-    ? incidents.find((i) => i.id === issueId)?.feature_id
-    : featureId;
+  const serverContext = server ? read<ServerContext>(server) : undefined;
+  const incident = incidents.find((i) => i.id === issueId);
+  if (incident?.kind === "silent") {
+    return { name: read(header).name, features: read(features), incidents, versions, promptContext, now,
+      serverContext, stats: [], samples: [], errorKinds: [] };
+  }
+  const selected = issueId ? incident?.feature_id : featureId;
   if ((issueId || featureId) && !read(features).some((f) => f.id === selected))
     throw Error("상세 기록을 찾지 못했어요");
-  const incident = incidents.find((i) => i.id === issueId);
   const verificationIssue = incident?.status === "open" ? incident : !selected
-    ? incidents.find((i) => i.status === "open" && versions.some((v) =>
+    ? incidents.find((i) => i.kind !== "silent" && i.status === "open" && versions.some((v) =>
         v.version !== i.opened_version && Date.parse(v.last_seen_at) > Date.parse(i.opened_at)))
     : undefined;
   const cutoff = new Date(
@@ -247,7 +271,7 @@ export async function loadMonitor(
           .range(a, b),
       )
     : [];
-  const [rows, deepRows, errorKinds, samples, steps, proof, insights] = await Promise.all([
+  const [rows, deepRows, errorKinds, samples, steps, proof, insights, serverSeries] = await Promise.all([
     stats,
     attempts,
     kindRows,
@@ -273,6 +297,13 @@ export async function loadMonitor(
       ? client.rpc("incident_verification", { incident_id: verificationIssue.id })
       : undefined,
     issueId ? undefined : client.rpc("demo_insights", {target_app:app}),
+    issueId ? undefined : Promise.all((featureId ? [1/24,1,7] : [days]).map(async range => {
+      const result = await client.rpc("server_series", {
+        target_app:app, since:new Date(now-range*86400000).toISOString(), until_at:new Date(now).toISOString(),
+        slices: range < 1 ? 12 : range === 1 ? 24 : 7,
+      });
+      return [range,read<ServerSlot[]>(result)] as const;
+    })),
   ]);
   const deepIds = new Set(deep.map((f) => f.id));
   const visibleRows = rows.filter((row) => !deepIds.has(row.feature_id));
@@ -298,6 +329,8 @@ export async function loadMonitor(
   return {
     promptContext,
     name: read(header).name,
+    serverSeries: serverSeries ? Object.fromEntries(serverSeries) : undefined,
+    serverContext,
     insights: insights ? read<Insight[]>(insights) : [],
     verificationIncidentId: verificationIssue?.id,
     verification: proof ? read<NonNullable<Monitor["verification"]>>(proof) : undefined,

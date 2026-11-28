@@ -350,6 +350,47 @@ fn ingest_http_statuses() {
         batch["app_version"] = json!(version);
         assert_eq!(send(key, &batch.to_string()).0, status, "{version}");
     }
+    for (auth, body, expected) in [
+        (key, json!({"framework":"Spring"}), "202"),
+        (
+            key,
+            json!({"metrics":"Grafana에서 서버 지표 확인","hosting":"AWS EC2 IPv6 IMDSv2"}),
+            "202",
+        ),
+        ("", json!({"framework":"Spring"}), "401"),
+        (key, json!({"metrics":"https://example.test"}), "400"),
+        (
+            key,
+            json!({"services":[{"kind":"fixture-private-value"}]}),
+            "400",
+        ),
+        (key, json!({"unknown":1}), "400"),
+    ] {
+        let response = Command::new("curl")
+            .args([
+                "--silent",
+                "--write-out",
+                "\n%{http_code}",
+                "--header",
+                &format!("Authorization: {auth}"),
+                "--json",
+                &body.to_string(),
+                &format!("http://{dry_addr}/v1/profile"),
+            ])
+            .output()
+            .unwrap();
+        let output = String::from_utf8(response.stdout).unwrap();
+        let (response_body, status) = output.rsplit_once('\n').unwrap();
+        assert_eq!(status, expected);
+        if expected == "400" {
+            let field = body.as_object().unwrap().keys().next().unwrap();
+            let expected_body = json!({"error":"invalid profile","field":field});
+            assert_eq!(
+                serde_json::from_str::<serde_json::Value>(response_body).unwrap(),
+                expected_body
+            );
+        }
+    }
     let feature = |data: &str| {
         let result = Command::new("curl")
             .args([
