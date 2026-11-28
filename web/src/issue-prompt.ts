@@ -223,7 +223,7 @@ export function buildIssuePrompt(input: IssueInput, includeStrong = false) {
   const checkServerFirst = diagnosis.type === "resource" && Boolean(queue) && Number(input.queuePct) >= 50;
   const metrics = [
     input.stall && "응답이 멈췄어요 · 확신 " + (input.stall.confidence === "high" ? "높음" : "낮음"),
-    input.stall?.peer_drop && "같은 앱의 다른 기능도 동시 급감했고 서버 요청 배치는 계속 도착했어요",
+    input.stall?.peer_drop && "같은 앱의 다른 기능도 동시 급감했고 서버 기록은 계속 도착했어요",
     Number.isFinite(input.stall?.completed) && "10초간 완료 " + Number(input.stall?.completed) + "건",
     Number.isFinite(input.stall?.in_flight) && "처리 중 요청 " + Number(input.stall?.in_flight) + "개",
     Number.isFinite(input.stall?.oldest_in_flight_ms) && "가장 오래된 요청 " + Number(input.stall?.oldest_in_flight_ms) / 1000 + "초",

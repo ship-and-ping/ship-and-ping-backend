@@ -16,8 +16,11 @@ from features f cross join anchor cross join generate_series(-185,28) i
 where i<0 or i in (0,1,2,3,7,8,9,10,11,12);
 select is((select count(*) from apps, lateral private.stalls_for(apps.id)),0::bigint,'interrupted-only rule misses the replay');
 select is((select count(*) from apps,lateral private.flow_stalls_for(apps.id)),0::bigint,'natural stop without incoming request batches');
-insert into ingest_batches(app_id,batch_id,received_at,request_received,server_received)
-select id,gen_random_uuid(),t+interval '11 seconds',true,true from apps,anchor;
+insert into ingest_batches(app_id,batch_id,received_at,request_received,server_received,received_version)
+select id,gen_random_uuid(),t+interval '11 seconds',true,false,'4c2a947' from apps,anchor;
+select is((select count(*) from apps,lateral private.flow_stalls_for(apps.id)),0::bigint,'browser-only decline lacks server corroboration');
+insert into ingest_batches(app_id,batch_id,received_at,request_received,server_received,received_version)
+select id,gen_random_uuid(),t+interval '8 seconds',true,true,'4c2a947' from apps,anchor;
 select evaluate_all();
 select is((select count(*) from incidents where metric_at_open->'stall'->>'confidence'='low'),2::bigint,'peer collapse and live server batches open low-confidence incidents');
 select ok((select bool_and((metric_at_open->>'stall_at')::timestamptz between t+interval '9 seconds' and t+interval '20 seconds') from incidents,anchor where metric_at_open ? 'stall'),'ten-second event evidence before test end');
@@ -25,6 +28,8 @@ insert into server_minutes(app_id,bucket,last_received,version,resources,sampled
 select id,date_trunc('minute',t-interval '60 seconds'),t-interval '60 seconds','4c2a947','{"in_flight":4}'::jsonb,t-interval '60 seconds' from apps,anchor
 union all select id,date_trunc('minute',t+interval '10 seconds'),t+interval '10 seconds','4c2a947','{"in_flight":40,"oldest_in_flight_ms":12000}'::jsonb,t+interval '10 seconds' from apps,anchor;
 update private.request_flow_seconds set completed=0 from anchor where stamp>=t;
+update server_minutes set sampled_version=version;
+delete from ingest_batches where server_received;
 select ok((select bool_and(metric->>'confidence'='high') from apps,lateral private.flow_stalls_for(apps.id)),'growing backlog with zero completions');
 select ok(not exists(select from apps,anchor,lateral private.flow_stalls_for(apps.id) s where s.latest>=t+interval '29 seconds'),'no event after load ends');
 delete from server_minutes;

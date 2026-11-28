@@ -25,8 +25,8 @@ insert into private.request_flow_seconds(feature_id,stamp,version,completed,inte
  from features f cross join generate_series(1,240) n;
 analyze private.queue_success_5m;
 -- Model one authenticated request batch per app every three seconds.
-insert into public.ingest_batches(app_id,batch_id,received_at,request_received,server_received)
- select id,gen_random_uuid(),now()-n*interval '1 second',true,true
+insert into public.ingest_batches(app_id,batch_id,received_at,request_received,server_received,received_version)
+ select id,gen_random_uuid(),now()-n*interval '1 second',true,true,'v1'
  from load_owners cross join generate_series(1,240,3) n;
 analyze private.request_flow_seconds;
 analyze private.evaluation_buckets;
