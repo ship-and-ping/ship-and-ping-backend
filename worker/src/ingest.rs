@@ -58,6 +58,7 @@ static BARE_VALUE: LazyLock<Regex> = LazyLock::new(|| {
 #[derive(Debug, PartialEq)]
 pub enum ApiError {
     Invalid,
+    InvalidProfileField(String),
     Unauthorized,
     TooLarge,
 }
