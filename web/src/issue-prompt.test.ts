@@ -5,6 +5,12 @@ import { buildIssuePrompt, displayVersion } from "./issue-prompt";
 import { shown, hidden } from "../../worker/tests/version-vectors.mjs";
 
 const base = { feature: "결제", route: "/buy", versions: ["v1"], errors: [] };
+it("끊김 없는 멈춤의 관측값과 판단 순서를 복사한다", () => {
+  const {text} = buildIssuePrompt({...base, stall: {confidence: "high", in_flight: 36, oldest_in_flight_ms: 12000}});
+  expect(text).toContain("처리 중 요청 36개");
+  expect(text).toContain("가장 오래된 요청 12초");
+  expect(text).toMatch(/스레드 덤프.*DB 커넥션 풀.*잠금.*외부 호출 대기/);
+});
 it("Trova에서 대기가 큰 경우 서버 자원을 먼저 조사한다", () => {
   const measured = { ...base, versions: ["3e66a68"], queueMs: 433, queuePct: 77, interruptions: 124, cpuPct: 96, stealPct: 73 };
   const {text, diagnosis} = buildIssuePrompt(measured);

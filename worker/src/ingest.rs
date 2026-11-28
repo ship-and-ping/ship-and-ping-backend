@@ -66,6 +66,10 @@ pub enum ApiError {
 pub struct Counts {
     pub accepted: usize,
     pub dropped: usize,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub dropped_resource_fields: Vec<String>,
+    #[serde(skip)]
+    pub resource_only: bool,
 }
 
 #[cfg(test)]
@@ -866,6 +870,7 @@ pub fn prepare_map(hash: &str, body: &[u8]) -> Result<(Vec<u8>, Counts), ApiErro
     let counts = Counts {
         accepted: items.len(),
         dropped: received - items.len(),
+        ..Counts::default()
     };
     let rpc = json!({"app_key_hash": hash, "items": items});
     Ok((
@@ -889,7 +894,7 @@ pub fn prepare_ingest(
     if body.len() > MAX_BYTES {
         return Err(ApiError::TooLarge);
     }
-    let batch: Batch = serde_json::from_slice(body).map_err(|_| ApiError::Invalid)?;
+    let mut batch: Batch = serde_json::from_slice(body).map_err(|_| ApiError::Invalid)?;
     let records = match batch.records {
         Some(records) => records,
         None if batch.resources.is_some() => Vec::new(),
@@ -905,9 +910,10 @@ pub fn prepare_ingest(
             && matches!(batch.platform.as_str(), "server" | "browser"),
     )?;
     let mut counters = Counts::default();
-    if let Some(resources) = &batch.resources {
+    if let Some(resources) = &mut batch.resources {
         require(batch.platform == "server" && key.starts_with("sp_srv_"))?;
-        telemetry::validate_resources(resources)?;
+        counters.dropped_resource_fields = telemetry::filter_resources(resources)?;
+        counters.resource_only = records.is_empty();
         counters.accepted += 1;
     }
     let mut aggregate = Aggregate::default();

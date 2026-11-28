@@ -37,7 +37,7 @@ const title = (f: Feature | undefined, i: Incident) =>
   displayText(f?.name ?? "기능") +
   {
     slow: "이 느려졌어요",
-    failure: i.metric_at_open?.interruptions ? "의 응답이 잠시 멈췄어요" : i.metric_at_open?.consecutive ? "에서 3건 연속 실패했어요" : "에서 실패가 늘었어요",
+    failure: i.metric_at_open?.stall || i.metric_at_open?.interruptions ? "의 응답이 잠시 멈췄어요" : i.metric_at_open?.consecutive ? "에서 3건 연속 실패했어요" : "에서 실패가 늘었어요",
     unconfirmed: "의 기록 전송이 끊겼을 수 있어요",
     silent: "의 살아 있음 신호가 끊겼어요",
   }[i.kind];
@@ -547,6 +547,7 @@ function issueContext(data: Monitor, f: Feature, i: Incident) {
     consecutive: i.metric_at_open?.consecutive,
     unconfirmed: opening?.unconfirmed,
     interruptions: metric?.interruptions ?? i.metric_at_open?.interruptions,
+    stall: metric?.stall ?? i.metric_at_open?.stall,
     queueMs: metric?.queue_ms,
     queuePct: metric?.queue_pct,
     cpuPct: data.serverContext?.peaks?.system_cpu_pct,
@@ -634,7 +635,7 @@ function Issue({
   const hasFailureCounts = i.kind === "failure" && metric?.total != null && metric.failures != null;
   function summaryTitle() {
     if (i.status === "resolved") return verificationMessage();
-    if (input.interruptions) return displayText(f.name) + "의 응답이 잠시 멈췄어요";
+    if (input.stall || input.interruptions) return displayText(f.name) + "의 응답이 잠시 멈췄어요";
     if (hasFailureCounts && !i.metric_at_open?.consecutive) {
       return displayText(f.name) + " " + displayText(String(metric.total)) + "건 중 " +
         displayText(String(metric.failures)) + "건 실패";
@@ -645,6 +646,7 @@ function Issue({
     if (i.status === "dismissed" && i.closed_at)
       return when(new Date(Date.parse(i.closed_at) + day).toISOString()) + "까지 다시 알리지 않아요.";
     if (i.status === "resolved") return "해결 전 기록 · " + details(i, metric, f);
+    if (input.stall) return "10초 동안 완료 " + input.stall.completed + "건 · 확신 " + (input.stall.confidence === "high" ? "높음" : "낮음");
     if (input.interruptions) return "10초 동안 완료 응답 0건 · 끊김 또는 시간 초과 " + input.interruptions + "건";
     if (i.kind === "unconfirmed" && metric?.unconfirmed != null)
       return "사용 결과를 확인하지 못한 기록 " + displayText(String(metric.unconfirmed)) + "건";
