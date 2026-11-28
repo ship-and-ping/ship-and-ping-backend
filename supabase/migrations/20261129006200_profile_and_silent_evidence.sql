@@ -2,8 +2,8 @@ create or replace function private.profile_label(v jsonb,lim integer) returns bo
 language plpgsql immutable strict set search_path='' as $$
 declare
   s text := v#>>'{}';
-  compact text := replace(s,' ','');
-  suffix text := s;
+  compact text;
+  suffix text;
   word text;
   fragment text;
   candidate text;
@@ -11,13 +11,16 @@ declare
   digit_groups integer := 0;
   credential constant text := '^(?:(?:bearer|basic)[- ]?[a-z0-9]{3}|[spr]k(?:-|live|test)[- ]?[a-z0-9]{4}|(?:glpat|xox[baprs]|githubpat|gh[pousr]|spsrv|sppub|sbsecret|apikey|accesstoken|password|akia|asia|aiza|eyj)[- ]?[a-z0-9]{8})';
 begin
-  if jsonb_typeof(v)<>'string' or length(s) not between 1 and lim
-    or private.mask(s)<>s or private.mask(compact)<>compact or private.profile_encoded_text(compact) then return false; end if;
+  if jsonb_typeof(v)<>'string' or length(s) not between 1 and lim or private.mask(s)<>s then return false; end if;
+  s := regexp_replace(s collate "C",'([A-Za-z0-9+#])(?:에서|으로|에게|부터|까지|처럼|보다|를|을|이|가|은|는|와|과|로|에|의|도|만)([ -]|$)','\1\2','g');
+  suffix := s;
+  compact := replace(s,' ','');
+  if private.mask(s)<>s or private.mask(compact)<>compact or private.profile_encoded_text(compact) then return false; end if;
   foreach word in array string_to_array(replace(s,'-',' '),' ') loop
     if word collate "C" !~ '^(?:[가-힣]{1,16}|[A-Za-z][A-Za-z0-9]{0,14}|[0-9]{1,2}|C[+][+]|C#|[.]NET|[A-Za-z][A-Za-z0-9]{0,14}(?:[.][A-Za-z][A-Za-z0-9]{0,14})+)$'
       or replace(suffix,' ','') collate "C" ~* credential or private.profile_encoded_text(word) then return false; end if;
-    if word collate "C" ~ '^[A-Za-z0-9]+$' and
-       (length(word)<=4 or word collate "C" ~ '[0-9]') then
+    if word not in ('IPv4','IPv6') and word collate "C" ~ '^[A-Za-z0-9]+$' and
+       (length(word)<=5 or word collate "C" ~ '[0-9]') then
       short_run := short_run+length(word);
       digit_groups := digit_groups+(word collate "C" ~ '[0-9]')::int;
       if short_run>=16 or (short_run>=12 and digit_groups>=3) then return false; end if;

@@ -24,9 +24,15 @@ fn label(value: &Value, max: usize) -> bool {
     static CREDENTIAL: LazyLock<Regex> = LazyLock::new(|| {
         Regex::new(r"(?i-u)^(?:(?:bearer|basic)[- ]?[a-z0-9]{3}|[spr]k(?:-|live|test)[- ]?[a-z0-9]{4}|(?:glpat|xox[baprs]|githubpat|gh[pousr]|spsrv|sppub|sbsecret|apikey|accesstoken|password|akia|asia|aiza|eyj)[- ]?[a-z0-9]{8})").unwrap()
     });
-    if s.is_empty() || s.chars().count() > max {
+    static PARTICLE: LazyLock<Regex> = LazyLock::new(|| {
+        Regex::new(r"([A-Za-z0-9+#])(?:에서|으로|에게|부터|까지|처럼|보다|를|을|이|가|은|는|와|과|로|에|의|도|만)([ -]|$)").unwrap()
+    });
+    if s.is_empty() || s.chars().count() > max || mask(s) != s {
         return false;
     }
+    // Validate the original technology name, including all credential checks.
+    let stemmed = PARTICLE.replace_all(s, "${1}${2}");
+    let s = stemmed.as_ref();
     let compact = s.replace(' ', "");
     if mask(s) != s || mask(&compact) != compact || encoded_text(&compact) {
         return false;
@@ -44,7 +50,10 @@ fn label(value: &Value, max: usize) -> bool {
         }
         // Consecutive small groups can be a single opaque token split for display.
         let has_digit = word.bytes().any(|b| b.is_ascii_digit());
-        if word.bytes().all(|b| b.is_ascii_alphanumeric()) && (word.len() <= 4 || has_digit) {
+        if !matches!(word, "IPv4" | "IPv6")
+            && word.bytes().all(|b| b.is_ascii_alphanumeric())
+            && (word.len() <= 5 || has_digit)
+        {
             short_run += word.len();
             digit_groups += usize::from(has_digit);
             if short_run >= 16 || (short_run >= 12 && digit_groups >= 3) {
@@ -94,24 +103,27 @@ pub fn profile(hash: &str, body: &[u8]) -> Result<(Vec<u8>, Counts), ApiError> {
     }
     let data: Value = serde_json::from_slice(body).map_err(|_| ApiError::Invalid)?;
     let fields = data.as_object().ok_or(ApiError::Invalid)?;
-    require(
-        !fields.is_empty()
-            && fields.iter().all(|(key, value)| match key.as_str() {
-                "language" | "framework" | "hosting" | "deploy" => label(value, 40),
-                "rollback" => label(value, 80),
-                "metrics" => label(value, 120),
-                "plan" => matches!(value.as_str(), Some("free" | "paid" | "unknown")),
-                "database" => matches!(
-                    value.as_str(),
-                    Some("postgres" | "mysql" | "sqlite" | "mongo" | "none" | "other")
-                ),
-                "cpu_cores" | "memory_gb" => range(value, 0.001, 65536.0),
-                "services" => value
-                    .as_array()
-                    .is_some_and(|rows| rows.len() <= 40 && rows.iter().all(service)),
-                _ => false,
-            }),
-    )?;
+    require(!fields.is_empty())?;
+    for (key, value) in fields {
+        let valid = match key.as_str() {
+            "language" | "framework" | "hosting" | "deploy" => label(value, 40),
+            "rollback" => label(value, 80),
+            "metrics" => label(value, 120),
+            "plan" => matches!(value.as_str(), Some("free" | "paid" | "unknown")),
+            "database" => matches!(
+                value.as_str(),
+                Some("postgres" | "mysql" | "sqlite" | "mongo" | "none" | "other")
+            ),
+            "cpu_cores" | "memory_gb" => range(value, 0.001, 65536.0),
+            "services" => value
+                .as_array()
+                .is_some_and(|rows| rows.len() <= 40 && rows.iter().all(service)),
+            _ => false,
+        };
+        if !valid {
+            return Err(ApiError::InvalidProfileField(key.clone()));
+        }
+    }
     Ok((
         json!({"app_key_hash":hash,"profile":data})
             .to_string()
@@ -194,6 +206,9 @@ mod tests {
             "a8Kd f9Q2 xL7p",
             "a8KdR xL7pQ t4ZmN j6VaH",
             "a8KdR-xL7pQ-t4ZmN-j6VaH",
+            "a8Kd bQzYp xL7p jmKt",
+            "a8Kd bQzYp에서 xL7p jmKt",
+            "QUJD에서",
             "ab12cd34ef56gh78",
         ] {
             for payload in [
@@ -210,6 +225,9 @@ mod tests {
             "Flask-SQLAlchemy",
             "flask-login",
             "PyTorch",
+            "Grafana에서 서버 지표 확인",
+            "JAR를 Spring으로 API가",
+            "AWS EC2 IPv6 IMDSv2",
             "TensorFlow",
             "NestJS",
             "Socket.IO",

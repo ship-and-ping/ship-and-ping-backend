@@ -257,6 +257,12 @@ async fn ingest(mut req: Request, env: Env) -> Result<Response> {
         Err(ApiError::TooLarge) => return error(413, "batch too large"),
         Err(ApiError::Unauthorized) => return error(401, "invalid key format"),
         Err(ApiError::Invalid) => return error(400, "invalid batch"),
+        Err(ApiError::InvalidProfileField(field)) => {
+            return Ok(
+                Response::from_json(&json!({"error":"invalid profile","field":field}))?
+                    .with_status(400),
+            );
+        }
     };
     if let Err(retry) =
         LIMITS.with_borrow_mut(|state| state.reserve(&app, Date::now().as_millis() / 1000))
