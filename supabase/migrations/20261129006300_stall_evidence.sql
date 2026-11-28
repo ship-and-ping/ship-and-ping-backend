@@ -63,19 +63,32 @@ language sql stable set search_path='' as $$
   select date_trunc('second',received_at) as stamp,bool_or(server_received) server_live
   from public.ingest_batches where app_id=target_app and request_received
    and received_at between now()-interval '8 minutes' and now()-interval '1 second' group by 1
+ ), bounds as (
+  select min(stamp)-interval '189 seconds' lo,max(stamp) hi from arrivals
+ ), history as materialized (
+  select r.feature_id,r.version,r.stamp,r.completed
+  from bounds join public.features f on f.app_id=target_app
+  join private.request_flow_seconds r on r.feature_id=f.id and r.version<>'' and r.stamp between lo and hi
+ ), releases as (
+  select feature_id,version,min(stamp) first_at from history group by 1,2 having sum(completed)>=90
+ ), timeline as (
+  -- Add endpoints even when a feature has no flow row at the batch arrival.
+  select feature_id,version,stamp,max(completed) completed,bool_or(endpoint) endpoint,bool_or(server_live) server_live
+  from (
+   select h.*,false endpoint,false server_live from history h
+   union all
+   select r.feature_id,r.version,a.stamp,0,true,a.server_live from arrivals a join releases r
+    on a.stamp>=r.first_at+interval '130 seconds'
+  ) points group by 1,2,3
+ ), rolling as (
+  select *,sum(completed) over recent done,max(completed) over recent peak,
+   sum(completed) over (series range between interval '69 seconds' preceding and interval '10 seconds' preceding) m1,
+   sum(completed) over (series range between interval '129 seconds' preceding and interval '70 seconds' preceding) m2,
+   sum(completed) over (series range between interval '189 seconds' preceding and interval '130 seconds' preceding) m3
+  from timeline window series as (partition by feature_id,version order by stamp),
+   recent as (series range between interval '9 seconds' preceding and current row)
  ), candidates as materialized (
-  select a.*,f.id feature_id,r.version,r.done
-  from arrivals a cross join public.features f cross join lateral (
-   select version,coalesce(sum(completed) filter(where stamp>a.stamp-interval '10 seconds'),0) done
-   from private.request_flow_seconds where feature_id=f.id and version<>'' and stamp<=a.stamp
-    and stamp>a.stamp-interval '190 seconds' group by version
-   having least(
-    sum(case when stamp>a.stamp-interval '70 seconds' and stamp<=a.stamp-interval '10 seconds' then completed else 0 end),
-    sum(case when stamp>a.stamp-interval '130 seconds' and stamp<=a.stamp-interval '70 seconds' then completed else 0 end),
-    sum(case when stamp<=a.stamp-interval '130 seconds' then completed else 0 end))>=30
-   and coalesce(max(completed) filter(where stamp>a.stamp-interval '10 seconds'),0)*3600::bigint
-       < sum(completed) filter(where stamp<=a.stamp-interval '10 seconds')
-  ) r where f.app_id=target_app
+  select * from rolling where endpoint and m1>=30 and m2>=30 and m3>=30 and peak*3600<m1+m2+m3
  ), evidence as (
   select c.*,current_sample.resources sample,prior.resources previous,
    (current_sample.resources->>'in_flight')::int>(prior.resources->>'in_flight')::int growing,
