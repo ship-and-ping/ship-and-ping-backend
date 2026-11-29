@@ -29,7 +29,17 @@ export interface Stat {
   hist: number[];
   success_durations?: Record<string, number>;
 }
+export interface StallEvidence {
+  confidence: "high" | "low";
+  completed?: number;
+  peer_drop?: boolean;
+  in_flight?: number;
+  oldest_in_flight_ms?: number;
+  cpu_before?: number;
+  cpu_after?: number;
+}
 interface Metric {
+  stall?: StallEvidence;
   timing_basis?: "handler" | "inclusive" | "mixed" | "deep";
   slow_rule?: "relative" | "absolute";
   queue_ms?: number;

@@ -97,6 +97,7 @@ impl Supabase {
         h.set("Content-Type", "application/json")?;
         let mut init = RequestInit::new();
         init.with_method(Method::Post)
+            .with_redirect(RequestRedirect::Manual)
             .with_headers(h)
             .with_body(Some(
                 String::from_utf8(body)
@@ -264,9 +265,9 @@ async fn ingest(mut req: Request, env: Env) -> Result<Response> {
             );
         }
     };
-    if let Err(retry) =
-        LIMITS.with_borrow_mut(|state| state.reserve(&app, Date::now().as_millis() / 1000))
-    {
+    if let Err(retry) = LIMITS.with_borrow_mut(|state| {
+        state.reserve_batch(&app, Date::now().as_millis() / 1000, counts.resource_only)
+    }) {
         let mut response = error(429, "app quota exceeded")?;
         response
             .headers_mut()
@@ -283,6 +284,9 @@ async fn ingest(mut req: Request, env: Env) -> Result<Response> {
             return error(503, "invalid storage response");
         };
         stored.dropped += result.dropped;
+        stored
+            .dropped_resource_fields
+            .extend(result.dropped_resource_fields);
         result = stored;
     }
     Ok(Response::from_json(&result)?.with_status(202))

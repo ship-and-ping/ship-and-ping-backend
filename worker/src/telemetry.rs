@@ -131,31 +131,39 @@ pub fn profile(hash: &str, body: &[u8]) -> Result<(Vec<u8>, Counts), ApiError> {
         Counts {
             accepted: 1,
             dropped: 0,
+            ..Counts::default()
         },
     ))
 }
 
-pub fn validate_resources(data: &Value) -> Result<(), ApiError> {
-    let fields = data.as_object().ok_or(ApiError::Invalid)?;
-    require(fields.iter().all(|(key, value)| match key.as_str() {
-        "process_cpu_pct" | "system_cpu_pct" | "steal_pct" | "mem_used_pct" => {
-            range(value, 0.0, 100.0)
+pub fn filter_resources(data: &mut Value) -> Result<Vec<String>, ApiError> {
+    let fields = data.as_object_mut().ok_or(ApiError::Invalid)?;
+    let mut dropped = Vec::new();
+    fields.retain(|key, value| {
+        let valid = match key.as_str() {
+            "process_cpu_pct" | "system_cpu_pct" | "steal_pct" | "mem_used_pct" => {
+                range(value, 0.0, 100.0)
+            }
+            "gc_pause_ms" | "event_loop_lag_ms" => range(value, 0.0, 60_000.0),
+            "oldest_in_flight_ms" => value.as_u64().is_some_and(|n| n <= 86_400_000),
+            "in_flight" | "busy_threads" | "db_pool_in_use" | "db_pool_max" => {
+                value.as_u64().is_some_and(|n| n <= 1_000_000)
+            }
+            _ => false,
+        };
+        if !valid {
+            dropped.push(key.clone());
         }
-        "gc_pause_ms" | "event_loop_lag_ms" => range(value, 0.0, 60_000.0),
-        "busy_threads" | "db_pool_in_use" | "db_pool_max" => {
-            value.as_u64().is_some_and(|n| n <= 1_000_000)
-        }
-        _ => false,
-    }))?;
-    require(
-        match (
-            data["db_pool_in_use"].as_u64(),
-            data["db_pool_max"].as_u64(),
-        ) {
-            (Some(used), Some(max)) => used <= max,
-            _ => true,
-        },
-    )
+        valid
+    });
+    if let (Some(used), Some(max)) = (fields.get("db_pool_in_use"), fields.get("db_pool_max"))
+        && used.as_u64() > max.as_u64()
+    {
+        fields.remove("db_pool_in_use");
+        dropped.push("db_pool_in_use".into());
+    }
+    dropped.sort();
+    Ok(dropped)
 }
 
 #[cfg(test)]
@@ -306,11 +314,21 @@ mod tests {
     }
 
     #[test]
+    fn invalid_cpu_does_not_discard_in_flight() {
+        let mut sample = json!({"process_cpu_pct": -1, "in_flight": 6});
+        assert_eq!(
+            filter_resources(&mut sample).unwrap(),
+            vec!["process_cpu_pct"]
+        );
+        assert_eq!(sample, json!({"in_flight": 6}));
+    }
+
+    #[test]
     fn resources_accept_partial_numbers_and_enforce_bounds() {
-        for good in [json!({}), json!({"process_cpu_pct":100,"gc_pause_ms":0})] {
-            assert!(validate_resources(&good).is_ok());
+        for mut good in [json!({}), json!({"process_cpu_pct":100,"gc_pause_ms":0})] {
+            assert!(filter_resources(&mut good).unwrap().is_empty());
         }
-        for bad in [
+        for mut bad in [
             json!({"steal_pct":100.1}),
             json!({"mem_used_pct":-1}),
             json!({"gc_pause_ms":60001}),
@@ -319,7 +337,7 @@ mod tests {
             json!({"system_cpu_pct":"2"}),
             json!({"hostname":"server"}),
         ] {
-            assert!(validate_resources(&bad).is_err());
+            assert_eq!(filter_resources(&mut bad).unwrap().len(), 1);
         }
     }
 }

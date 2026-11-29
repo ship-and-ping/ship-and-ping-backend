@@ -64,6 +64,7 @@ export interface IssueInput {
   cpuPct?: number;
   stealPct?: number;
   interruptions?: number;
+  stall?: import("./monitor-data").StallEvidence;
   unconfirmed?: number;
   total?: number;
   failures?: number;
@@ -237,6 +238,13 @@ export function buildIssuePrompt(input: IssueInput, includeStrong = false) {
   const queue = queueDescription(input.queueMs, input.queuePct);
   const checkServerFirst = diagnosis.type === "resource" && Boolean(queue) && Number(input.queuePct) >= 50;
   const metrics = [
+    input.stall && "응답이 멈췄어요 · 확신 " + (input.stall.confidence === "high" ? "높음" : "낮음"),
+    input.stall?.peer_drop && "같은 앱의 다른 기능도 동시 급감했고 서버 기록은 계속 도착했어요",
+    Number.isFinite(input.stall?.completed) && "10초간 완료 " + Number(input.stall?.completed) + "건",
+    Number.isFinite(input.stall?.in_flight) && "처리 중 요청 " + Number(input.stall?.in_flight) + "개",
+    Number.isFinite(input.stall?.oldest_in_flight_ms) && "가장 오래된 요청 " + Number(input.stall?.oldest_in_flight_ms) / 1000 + "초",
+    Number.isFinite(input.stall?.cpu_before) && Number.isFinite(input.stall?.cpu_after) &&
+      "서버 CPU " + Number(input.stall?.cpu_before) + "%→" + Number(input.stall?.cpu_after) + "%",
     volumeComparison(input.openingRpm, input.currentRpm),
     queue,
     checkServerFirst && Number.isFinite(input.cpuPct) && "서버 CPU 최대 " + Number(input.cpuPct) + "%",
@@ -294,6 +302,7 @@ export function buildIssuePrompt(input: IssueInput, includeStrong = false) {
       : []),
     "===== 데이터 끝 =====",
     "",
+    input.stall ? "사건 시각에 남은 자료를 읽기 전용으로 확인해 줘. CPU가 떨어졌다면 작업이 대기 중이었는지 확인해." :
     checkServerFirst ? "요청: 사건 구간 서버 기록을 확인하고 CPU·스레드 풀·인스턴스 크기부터 조사해 줘. CPU 사용률과 steal, 사용 중인 스레드 수를 처리 전 대기 비중과 대조해 줘." :
       input.kind === "unconfirmed" ? "요청: 실제 저장 뒤 결과 기록 전송이 끊기는지 조사해 원인을 설명하고 고쳐 줘." : "요청: 위 기능이 왜 느려지거나 실패하는지 코드를 조사해 원인을 설명하고 고쳐 줘.",
     ...(input.mode === "again"
@@ -303,13 +312,13 @@ export function buildIssuePrompt(input: IssueInput, includeStrong = false) {
             ") 뒤에도 문제가 이어져. 이전 수정과 다른 원인도 조사해 줘.",
         ]
       : []),
-    diagnosis.title + " · 확신: " + diagnosis.confidence,
-    "근거: " + diagnosis.reasons.join(" "),
-    "판단 순서: " + investigation[diagnosis.type],
+    ...(input.stall ? ["판단 순서: 스레드 덤프(jstack <PID>, py-spy dump --pid <PID>, 기존 pprof goroutine 프로필) → DB 커넥션 풀 → 잠금 → 외부 호출 대기. 대기 중인 스택과 풀 사용량, 잠금 대기, 호출 시간 기록을 순서대로 대조해."] :
+      [diagnosis.title + " · 확신: " + diagnosis.confidence, "근거: " + diagnosis.reasons.join(" "), "판단 순서: " + investigation[diagnosis.type]]),
     "추측하기 전에 서버에서 직접 확인해: " + (guide ? "데이터에 나온 앱 프로필의 서버 지표 위치를 우선 확인해. " : "") +
       "top -b -n1, vmstat 1 5, free -m, 클라우드 콘솔 CPU 그래프(무료 서버는 steal 확인). 사건 시각의 CPU·메모리·steal·DB 연결·스레드와 클라이언트 시간 초과를 비교해.",
     ...commitRange(input.versions),
-    ...(diagnosis.type === "resource" ? loadCheck(input) : []),
+    ...(diagnosis.type === "resource" && !input.stall ? loadCheck(input) : []),
+    input.stall ? "같은 버전으로 재시작해도 2분 동안 10초마다 완료량이 평소의 절반 이상이고 끊김이 없으면 해결로 확인해요." :
     input.openingRpm != null && input.openingRpm >= 2
       ? "새 버전에서 정상 5회여도 요청량이 개설 때의 20% 미만이면 확인을 보류해요. 50% 이상으로 돌아온 뒤 정상 5회를 다시 확인해요."
       : "배포 후 쉽앤핑이 새 버전에서 정상 5번 확인하면 해결.",

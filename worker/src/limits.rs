@@ -14,6 +14,7 @@ pub(crate) struct Limits {
 }
 #[derive(Default)]
 struct Usage {
+    resource_minute: Option<u64>,
     minute: u64,
     recent: u32,
     total: u32,
@@ -66,12 +67,25 @@ impl Limits {
         self.keys.retain(|_, (_, expires)| now < *expires);
         self.keys.insert(hash.into(), (app.into(), now + 300));
     }
+    #[cfg(test)]
     pub(crate) fn reserve(&mut self, app: &str, now: u64) -> Result<(), u64> {
+        self.reserve_batch(app, now, false)
+    }
+    pub(crate) fn reserve_batch(
+        &mut self,
+        app: &str,
+        now: u64,
+        resource_only: bool,
+    ) -> Result<(), u64> {
         if self.day != now / 86400 {
             self.apps.clear();
             self.day = now / 86400;
         }
         let usage = self.apps.entry(app.into()).or_default();
+        if resource_only && usage.resource_minute != Some(now / 60) {
+            usage.resource_minute = Some(now / 60);
+            return Ok(());
+        }
         if usage.minute != now / 60 {
             usage.minute = now / 60;
             usage.recent = 0;
@@ -138,6 +152,8 @@ mod tests {
             }
         }
         assert_eq!(state.reserve("a", 6000), Err(80400));
+        assert_eq!(state.reserve_batch("a", 6000, true), Ok(()));
+        assert_eq!(state.reserve_batch("a", 6000, true), Err(80400));
         assert_eq!(state.reserve("b", 6000), Ok(()));
         assert_eq!(state.reserve("a", 86400), Ok(()));
     }

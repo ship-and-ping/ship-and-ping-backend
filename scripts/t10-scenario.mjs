@@ -100,8 +100,11 @@ const receiver = createServer(async (req, res) => {
     .writeHead(req.url === "/emails" ? mailStatus : hookStatus)
     .end(req.url === "/emails" ? "{}" : "ok");
 });
-const tick = async () =>
+const tick = async () => {
+  // Each manual tick represents a different scheduled minute.
+  sql("update private.evaluation_turns set dispatched_at=dispatched_at-interval '1 minute'");
   assert.equal((await fetch(endpoint + "/test/tick")).status, 200);
+};
 function sql(query) {
   return execFileSync(
     "docker",

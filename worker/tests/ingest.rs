@@ -59,6 +59,36 @@ fn queue_source_and_invalid_values_do_not_opt_in_old_senders() {
     }
 }
 
+#[test]
+fn mixed_batch_preserves_records_and_returns_rejected_names_only() {
+    let mut input = batch(vec![request()]);
+    input["platform"] = json!("server");
+    input["resources_sampled_at"] = json!("2027-01-15T07:59:48Z");
+    input["resources"] = json!({"process_cpu_pct":-1,"oldest_in_flight_ms":12000,"unknown":"bad"});
+    let (rpc, counts) = prepare(
+        "Bearer sp_srv_fixture",
+        &serde_json::to_vec(&input).unwrap(),
+        NOW,
+    )
+    .unwrap();
+    let payload: Value = serde_json::from_slice(&rpc).unwrap();
+    assert_eq!(counts.accepted, 2);
+    assert!(!counts.resource_only);
+    assert_eq!(
+        counts.dropped_resource_fields,
+        ["process_cpu_pct", "unknown"]
+    );
+    assert_eq!(
+        payload["payload"]["resources"],
+        json!({"oldest_in_flight_ms":12000})
+    );
+    assert_eq!(payload["payload"]["stats"][0]["total"], 1);
+    assert_eq!(
+        payload["payload"]["resources_sampled_at"],
+        "2027-01-15T07:59:48Z"
+    );
+}
+
 fn server_batch(rows: Vec<Value>) -> Value {
     let mut input = batch(rows);
     input["platform"] = json!("server");

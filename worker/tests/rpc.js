@@ -5,6 +5,7 @@ const sensitive = ["sp","srv","example"].join("_");
 const report = { slack:0, mail:0, broken:0, completed:0, connected:0, safe:true };
 const withdrawals = new Map([[id(7), id(9)]]);
 let pcGrant;
+const evaluatedApps = new Set();
 report.claims = [];
 report.releases = [];
 report.retry = [];
@@ -12,6 +13,51 @@ report.push = [];
 let round=0;
 const liveTargets = new Map();
 let stateIssued=false;
+// Workerd runs the real cron and delivery code against this provider/RPC fixture.
+// SQL coverage independently checks the persisted rotation and lease selection.
+let budget;
+async function budgetRequest(request, url) {
+  budget.requests++;
+  if (budget.requests > 50) {
+    budget.valid=false;
+    return new Response(null,{status:429});
+  }
+  const body=await request.json();
+  if(url.hostname==="api.resend.com") {
+    const recipient=body.to[0];
+    budget.valid &&= !budget.sent.has(recipient);
+    budget.sent.add(recipient);
+    return Response.json({});
+  }
+  switch(url.pathname.split("/").pop()) {
+    case "claim_evaluation_apps": {
+      budget.valid &&= body.app_limit===23;
+      const apps=Array.from({length:Math.min(body.app_limit,budget.size)},(_,i)=>id(1+(budget.cursor+i)%budget.size));
+      budget.cursor=(budget.cursor+apps.length)%budget.size;
+      return Response.json(apps);
+    }
+    case "evaluate_silence": return Response.json([]);
+    case "evaluate_app": budget.evaluated.add(body.target_app); return Response.json([]);
+    case "claim_notification_payloads": {
+      budget.valid &&= body.limit===6;
+      const notices=budget.pending.splice(0,body.limit).map(n=>({
+        id:id(n),claim_token:id(90),app:id(n),event:"test",channel:"email",metric:{},
+        email:"budget"+n+"@example.invalid",digest:true
+      }));
+      return Response.json(notices);
+    }
+    case "expand_mail_digest": return Response.json(0);
+    case "reserve_mail": return Response.json(true);
+    case "complete_notification": {
+      const n=Number(body.id.slice(-2));
+      budget.valid &&= body.ok===true && body.token===id(90) && !budget.settled.has(n)
+        && budget.sent.has("budget"+n+"@example.invalid");
+      budget.settled.add(n);
+      return Response.json(null);
+    }
+    default: budget.valid=false; return new Response(null,{status:400});
+  }
+}
 async function rows() {
   round++;
   if (round === 4) {
@@ -52,6 +98,19 @@ async function fixtureHash(suffix) {
 export default {
   async fetch(request) {
     const url=new URL(request.url);
+    if (url.pathname==="/fixture-budget") {
+      budget={size:(await request.json()).apps,cursor:0,requests:0,valid:true,
+        pending:Array.from({length:18},(_,i)=>i+1),evaluated:new Set(),sent:new Set(),settled:new Set()};
+      return Response.json({});
+    }
+    if (budget && url.pathname==="/fixture-report") {
+      const result={requests:budget.requests,apps:budget.evaluated.size,sent:budget.sent.size,
+        settled:budget.settled.size,remaining:budget.pending.length,valid:budget.valid};
+      budget.requests=0;
+      if(budget.pending.length===0) budget=null;
+      return Response.json(result);
+    }
+    if (budget) return budgetRequest(request,url);
     if(url.pathname==="/fixture-report") return Response.json(report);
     if(url.hostname==="web.push.apple.com") {
       if (url.pathname === "/revoked") report.safe = false;
@@ -125,8 +184,14 @@ export default {
         if(body.p_action==="seal" && body.p_token==="fixture-pc-grant"){ pcGrant=body.p_token; return Response.json({status:"approved"}); }
         if(body.p_action==="poll" && body.p_secret==="pc-only" && pcGrant){ const grant=pcGrant; pcGrant=null; return Response.json({status:"approved",token_hash:grant}); }
         return Response.json({status:"missing"});
-      case "evaluate_all": return new Response(null,{status:503});
-      case "claim_notification_payloads": return Response.json(await rows());
+      case "claim_evaluation_apps": return Response.json([id(4),id(5)]);
+      case "evaluate_app":
+        evaluatedApps.add(body.target_app);
+        return body.target_app===id(4) ? new Response(null,{status:503}) : Response.json([]);
+      case "claim_notification_payloads":
+        report.safe &&= evaluatedApps.has(id(4)) && evaluatedApps.has(id(5));
+        evaluatedApps.clear();
+        return Response.json(await rows());
       case "prepare_push_delivery":
         report.safe &&= body.token===id(3) && body.app===id(4);
         if (body.id === id(12) && !liveTargets.has(body.id)) report.revokedAtSend = true;

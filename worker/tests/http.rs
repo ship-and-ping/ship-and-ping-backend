@@ -259,6 +259,19 @@ fn ingest_http_statuses() {
             {"to":["member@example.invalid"],"features":["sparse"]}
         ])
     );
+    for apps in [30, 50] {
+        fixture("/fixture/budget", Some(json!({"apps":apps})));
+        for minute in 1..=3 {
+            let result = fixture("/fixture/cron", None);
+            assert_eq!(
+                result,
+                json!({
+                    "requests":50, "apps":apps.min(minute * 23), "sent":minute * 6,
+                    "settled":minute * 6, "remaining":18 - minute * 6, "valid":true
+                })
+            );
+        }
+    }
     let post = |addr: std::net::SocketAddr, mime: &str, auth: &str, data: &str| {
         let mut child = Command::new("curl")
             .args([
