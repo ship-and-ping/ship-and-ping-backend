@@ -5,10 +5,18 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { gateway, type Gateway } from "./data";
 import { OtpLogin } from "./OtpLogin";
 import { PushSetup } from "./PushSetup";
-import { InstallBanner } from "./InstallGuide";
+import { InstallBanner, InstallGuide } from "./InstallGuide";
 import * as push from "./push";
 
 afterEach(() => {cleanup(); vi.restoreAllMocks(); vi.unstubAllEnvs(); vi.unstubAllGlobals();});
+it("shows the Safari menu sequence and explains the visible share shortcut", () => {
+  vi.spyOn(navigator, "userAgent", "get").mockReturnValue("iPhone OS 18_0 Version/26.5 Mobile Safari/604.1");
+  render(<MemoryRouter><InstallGuide/></MemoryRouter>);
+  expect(screen.getAllByRole("heading", {level:2}).map(heading => heading.textContent)).toEqual([
+    "1. ••• 메뉴 누르기", "2. 공유 선택하기", "3. 홈 화면에 추가", "4. 추가 누르기",
+  ]);
+  expect(screen.getByText(/공유 버튼이 아래에 바로 보이면 그 버튼을 눌러도 돼요/)).toBeTruthy();
+});
 it("requests an existing member's code and verifies it in the home screen session", async () => {
   const auth = {verifyOtp:vi.fn().mockResolvedValue({})};
   const send = vi.fn().mockResolvedValueOnce(new Response(null,{status:202})).mockResolvedValueOnce(Response.json({token_hash:"fixture-hash"}));

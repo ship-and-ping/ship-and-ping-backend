@@ -46,7 +46,7 @@ export async function recordFlow(browser, origin, directory, userAgent, mail) {
     await page.goto(origin+"/qa-mail");
     await page.waitForTimeout(850);
     await page.getByRole("link",{name:"아이폰에서 열기"}).click();
-    await page.getByText("1. 공유 버튼 누르기").waitFor();
+    await page.getByText("1. ••• 메뉴 누르기").waitFor();
     await page.waitForTimeout(1400);
     await page.evaluate(()=>{sessionStorage.setItem("qa-home","true");localStorage.removeItem("sb-example-auth-token");});
     await page.reload();

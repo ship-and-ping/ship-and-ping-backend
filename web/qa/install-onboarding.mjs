@@ -6,6 +6,7 @@ import { mockPage } from "./fixtures.mjs";
 import { recordFlow } from "./install-recording.mjs";
 
 const before = process.argv.includes("--before");
+const iphoneOnly = process.argv.includes("--iphone-only");
 const origin = "http://127.0.0.1:4196";
 const directory = new URL("../../docs/design/qa/install-onboarding/", import.meta.url);
 const path = name => fileURLToPath(new URL(name, directory));
@@ -26,6 +27,7 @@ try {
   await server.listen();
   browser = await chromium.launch({channel:process.platform === "win32" ? "msedge" : "chrome"});
   for (const [device,width,userAgent] of targets) {
+    if (iphoneOnly && device !== "iphone") continue;
     for (const theme of ["light","dark"]) {
       const page = await browser.newPage({viewport:{width,height:844},userAgent,locale:"ko-KR",colorScheme:theme,reducedMotion:"reduce"});
       await mockPage(page,"normal",before,origin);
@@ -58,7 +60,11 @@ try {
       await page.close();
     }
     const largeText = '<section><h2>iPhone 390px · 글자 200%</h2><div><img src="after-iphone-200-light.png" alt="큰 글자 밝은 테마"><img src="after-iphone-200-dark.png" alt="큰 글자 어두운 테마"></div></section>';
-    const rows = largeText + targets.map(([device]) => ["light","dark"].map(theme =>
+    const safariComparison = [["light","밝은 테마"],["dark","어두운 테마"]].map(([theme,label]) =>
+      '<section><h2>Safari 공유 메뉴 · 390px · '+label+'</h2><div>'+
+      [["t64-before","변경 전"],["after","변경 후"]].map(([prefix,caption]) =>
+        '<figure><figcaption>'+caption+'</figcaption><img src="'+prefix+'-iphone-'+theme+'.png" alt="'+caption+' Safari 설치 안내"></figure>').join("")+'</div></section>').join("");
+    const rows = safariComparison + largeText + targets.map(([device]) => ["light","dark"].map(theme =>
       '<section><h2>'+device+' · '+theme+'</h2><div>'+["before","after"].map((phase,i) =>
         '<figure><figcaption>'+["기존 알림 설정","설치 안내"][i]+'</figcaption><a href="'+phase+'-'+device+'-'+theme+'.png"><img src="'+phase+'-'+device+'-'+theme+'.png" alt="'+device+' '+theme+' '+phase+'"></a></figure>').join("")+'</div></section>').join("")).join("");
     await writeFile(path("index.html"), '<!doctype html><html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>쉽앤핑 설치 온보딩 검수</title><style>body{font:1rem system-ui;max-width:64rem;margin:auto;padding:1rem;color-scheme:light dark}section div{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:1rem}figure{margin:0}img,video{max-width:100%}video{max-height:80vh}</style><h1>휴대폰 알림 설치 온보딩</h1><p>Edge에서 기기와 테마를 모의한 화면이에요. 이미지를 누르면 원본을 볼 수 있어요.</p><video controls src="flow.webm"></video>'+rows+'<h2>설치 안내 메일</h2><img src="mail-light.png" alt="밝은 메일"><img src="mail-dark.png" alt="어두운 메일"></html>');
