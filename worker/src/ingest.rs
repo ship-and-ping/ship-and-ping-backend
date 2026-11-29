@@ -169,6 +169,7 @@ struct Batch {
     app_version: String,
     platform: String,
     sent_at: DateTime<Utc>,
+    resources_sampled_at: Option<Value>,
     #[serde(default, deserialize_with = "present_resources")]
     resources: Option<Value>,
     records: Option<Vec<Box<serde_json::value::RawValue>>>,
@@ -952,6 +953,11 @@ pub fn prepare_ingest(
     }});
     if let Some(resources) = batch.resources {
         rpc["payload"]["resources"] = resources;
+        if let Some(stamp) = batch.resources_sampled_at.as_ref().and_then(Value::as_str)
+            && let Ok(measured) = DateTime::parse_from_rfc3339(stamp)
+        {
+            rpc["payload"]["resources_sampled_at"] = json!(measured);
+        }
     }
     Ok((
         serde_json::to_vec(&rpc).map_err(|_| ApiError::Invalid)?,

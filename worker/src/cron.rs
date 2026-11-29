@@ -5,37 +5,51 @@ use worker::*;
 
 fn scheduled_rpc(cron: &str) -> Option<&'static str> {
     match cron {
-        "* * * * *" => Some("evaluate_all"),
+        "* * * * *" => Some("evaluation_app_ids"),
         "15 0 * * *" => Some("cleanup_daily"),
         _ => None,
     }
 }
 
 #[cfg(target_arch = "wasm32")]
-async fn run_evaluation(db: &Supabase, rpc: &str) {
+async fn evaluation_rpc<T: serde::de::DeserializeOwned>(
+    db: &Supabase,
+    rpc: &str,
+    body: Vec<u8>,
+) -> Option<T> {
     use futures_util::future::{Either, select};
     use std::time::Duration;
 
     let evaluate = async {
-        match db.rpc(rpc, b"{}".to_vec()).await {
-            Ok(mut response) if rpc == "evaluate_all" => {
-                match response.json::<Vec<serde::de::IgnoredAny>>().await {
-                    Ok(events) if !events.is_empty() => {
-                        console_log!("Evaluation events: {}", events.len())
-                    }
-                    Ok(_) => (),
-                    Err(_) => console_error!("Invalid evaluation response"),
-                }
-            }
-            Ok(_) => (),
-            Err(_) => console_error!("Scheduled RPC {} failed", rpc),
-        }
+        let mut response = db.rpc(rpc, body).await.ok()?;
+        response.json::<T>().await.ok()
     };
-    // Allow the database its eight-second statement budget plus network time.
     let deadline = Delay::from(Duration::from_secs(10));
-    if let Either::Right(_) = select(Box::pin(evaluate), Box::pin(deadline)).await {
-        console_error!("Scheduled RPC {} exceeded 10 seconds", rpc);
+    match select(Box::pin(evaluate), Box::pin(deadline)).await {
+        Either::Left((Some(value), _)) => Some(value),
+        _ => {
+            console_error!("Scheduled RPC {} failed or exceeded 10 seconds", rpc);
+            None
+        }
     }
+}
+
+#[cfg(target_arch = "wasm32")]
+async fn evaluate_apps(db: &Supabase) {
+    use futures_util::{StreamExt, stream};
+    let Some(apps) =
+        evaluation_rpc::<Vec<uuid::Uuid>>(db, "evaluation_app_ids", b"{}".to_vec()).await
+    else {
+        return;
+    };
+    stream::iter(apps)
+        .for_each_concurrent(3, |app| async move {
+            let body = serde_json::json!({"target_app":app})
+                .to_string()
+                .into_bytes();
+            let _ = evaluation_rpc::<Vec<serde::de::IgnoredAny>>(db, "evaluate_app", body).await;
+        })
+        .await;
 }
 
 #[cfg(target_arch = "wasm32")]
@@ -51,10 +65,10 @@ pub async fn scheduled(event: ScheduledEvent, env: Env, _ctx: ScheduleContext) {
         );
         return;
     };
-    if rpc == "evaluate_all" {
-        futures_util::join!(
-            run_evaluation(&db, rpc),
-            run_evaluation(&db, "evaluate_silence")
+    if rpc == "evaluation_app_ids" {
+        let _ = futures_util::join!(
+            evaluate_apps(&db),
+            evaluation_rpc::<serde::de::IgnoredAny>(&db, "evaluate_silence", b"{}".to_vec())
         );
         if crate::notify::deliver(&db, &env).await.is_err() {
             console_error!("Notification delivery interrupted");
@@ -114,7 +128,7 @@ mod tests {
             assert_eq!(
                 routes,
                 BTreeMap::from([
-                    ("* * * * *", "evaluate_all"),
+                    ("* * * * *", "evaluation_app_ids"),
                     ("15 0 * * *", "cleanup_daily")
                 ])
             );

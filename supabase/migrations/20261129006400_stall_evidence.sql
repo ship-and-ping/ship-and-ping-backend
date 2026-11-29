@@ -1,5 +1,6 @@
 -- Preserve the first actual sample time independently of subsequent batch arrivals.
 alter table public.server_minutes add column sampled_at timestamptz, add column sampled_version text;
+create index server_sample_events on public.server_minutes(app_id,sampled_version,sampled_at) where sampled_at is not null;
 alter table public.ingest_batches add column request_received boolean not null default false,
  add column server_received boolean not null default false, add column received_version text;
 create index ingest_request_arrivals on public.ingest_batches(app_id,received_at) where request_received;
@@ -29,13 +30,19 @@ revoke all on function private.ingest_before_flow_evidence(text,jsonb),private.c
 create function public.ingest_batch(app_key_hash text,payload jsonb) returns jsonb
 language plpgsql security definer set search_path='' as $$
 declare k public.app_keys := private.lock_key(app_key_hash);
- clean jsonb; rejected jsonb; result jsonb;
+ clean jsonb; rejected jsonb; result jsonb; measured timestamptz;
 begin
  if payload ? 'resources' then
   if k.kind<>'srv' or payload->>'platform' is distinct from 'server' or jsonb_typeof(payload->'resources')<>'object' then
    raise exception 'invalid resources' using errcode='22023';
   end if;
   clean := private.clean_resources(payload->'resources');
+  if jsonb_typeof(payload->'resources_sampled_at')='string'
+     and (payload->>'resources_sampled_at') ~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}[Tt][0-9]{2}:[0-9]{2}:[0-9]{2}([.][0-9]+)?([Zz]|[+-][0-9]{2}:[0-9]{2})$'
+     and pg_input_is_valid(payload->>'resources_sampled_at','timestamptz') then
+   measured := (payload->>'resources_sampled_at')::timestamptz;
+   if measured not between transaction_timestamp()-interval '90 seconds' and clock_timestamp() then measured := null; end if;
+  end if;
   select jsonb_agg(field order by field) into rejected from jsonb_object_keys(payload->'resources') field where not clean ? field;
   payload := jsonb_set(payload,'{resources}',clean);
  end if;
@@ -45,7 +52,7 @@ begin
    server_received=k.kind='srv' and coalesce(payload->>'platform'='server',false),received_version=trim(payload->>'app_version')
    where app_id=k.app_id and batch_id=(payload->>'batch_id')::uuid;
   if clean is not null then
-   update public.server_minutes set sampled_at=last_received,sampled_version=trim(payload->>'app_version') where app_id=k.app_id and sampled_at is null
+   update public.server_minutes set sampled_at=measured,sampled_version=trim(payload->>'app_version') where app_id=k.app_id and sampled_version is null
     and bucket=date_trunc('minute',last_received) and bucket>=date_trunc('minute',transaction_timestamp())
     and resources=clean;
   end if;
@@ -57,13 +64,14 @@ grant execute on function public.ingest_batch(text,jsonb) to service_role;
 
 -- Only check ten-second intervals ending in a second with a request batch.
 -- This also bounds the work by actual batch arrivals, even on an idle app.
-create function private.flow_stalls_for(target_app uuid)
+create function private.flow_stalls_for(target_app uuid,provisional boolean default false)
 returns table(feature_id uuid,latest timestamptz,version text,metric jsonb)
 language sql stable set search_path='' as $$
  with arrivals as materialized (
   select distinct date_trunc('second',received_at) as stamp,received_version
   from public.ingest_batches where app_id=target_app and request_received
-   and received_at>=now()-interval '8 minutes' and received_at<date_trunc('second',now())-interval '90 seconds'
+   and received_at>=case when provisional then date_trunc('second',now())-interval '90 seconds' else now()-interval '8 minutes' end
+   and received_at<case when provisional then now() else date_trunc('second',now())-interval '90 seconds' end
  ), bounds as (
   select min(stamp)-interval '189 seconds' lo,max(stamp) hi from arrivals
  ), history as materialized (
@@ -102,13 +110,12 @@ language sql stable set search_path='' as $$
     and peer.version=c.version and peer.stamp=c.stamp) peer_drop
   from candidates c left join lateral (
    select resources,sampled_at from public.server_minutes where app_id=target_app and sampled_version=c.version
-   and bucket between date_trunc('minute',c.stamp-interval '9 seconds') and date_trunc('minute',c.stamp)
-   and sampled_at between c.stamp-interval '9 seconds' and c.stamp+interval '1 second'
+   and sampled_at>=c.stamp-interval '9 seconds' and sampled_at<c.stamp+interval '1 second'
    order by sampled_at desc limit 1
   ) current_sample on true left join lateral (
    select resources from public.server_minutes where app_id=target_app and sampled_version=c.version
-   and sampled_at<current_sample.sampled_at and bucket>=date_trunc('minute',c.stamp)-interval '3 minutes'
-   and bucket<=date_trunc('minute',c.stamp) and resources ? 'in_flight' order by sampled_at desc limit 1
+   and sampled_at<current_sample.sampled_at and sampled_at>=current_sample.sampled_at-interval '3 minutes'
+   and resources ? 'in_flight' order by sampled_at desc limit 1
   ) prior on true
  )
  select distinct on (e.feature_id) e.feature_id,e.stamp,e.version,jsonb_strip_nulls(jsonb_build_object(
@@ -133,4 +140,4 @@ language sql stable set search_path='' as $$
  from private.signals_before_flow_evidence(target_app) s left join stalls g on s.kind='failure' and g.feature_id=s.feature_id
 $$;
 create or replace view private.evaluation_signals as select s.* from public.apps a cross join lateral private.signals_for(a.id) s;
-revoke all on function private.flow_stalls_for(uuid),private.signals_for(uuid) from public,anon,authenticated,service_role;
+revoke all on function private.flow_stalls_for(uuid,boolean),private.signals_for(uuid) from public,anon,authenticated,service_role;

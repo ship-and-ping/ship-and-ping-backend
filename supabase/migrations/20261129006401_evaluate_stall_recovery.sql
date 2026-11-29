@@ -10,19 +10,29 @@ language sql stable set search_path='' as $$
    and r.stamp>=b.lo and r.stamp<b.lo+interval '120 seconds' and r.version<>''
   where b.lo>=issue.opened_at
   group by 1,2
- )
- select version from blocks group by version having count(*)=12 and sum(interrupted)=0
+ ), qualified as (
+  select version,sum(done) total from blocks group by version having count(*)=12 and sum(interrupted)=0
   and min(done)>=greatest(1,5*(issue.metric_at_open->'stall'->>'baseline_per_second')::numeric)
- order by sum(done) desc,version limit 1
+ )
+ select q.version from qualified q cross join bounds b where not exists(
+  -- Recent, still provisional flow can veto a resolution, never open one.
+  -- Check overlapping windows so a second stall straddling two slots counts.
+  select from (
+   select tick,sum(coalesce(r.completed,0)) over w done,sum(coalesce(r.interrupted,0)) over w interrupted
+   from generate_series(b.lo+interval '111 seconds',b.lo+interval '209 seconds',interval '1 second') tick
+   left join private.request_flow_seconds r on r.feature_id=issue.feature_id and r.version=q.version and r.stamp=tick
+   window w as (order by tick rows between 9 preceding and current row)
+  ) recent where tick>=b.lo+interval '120 seconds' and
+   (done<greatest(1,5*(issue.metric_at_open->'stall'->>'baseline_per_second')::numeric) or interrupted>0)
+ ) and not exists(select from private.flow_stalls_for(issue.app_id,true) recent where recent.feature_id=issue.feature_id)
+ order by q.total desc,q.version limit 1
 $$;
 revoke all on function private.flow_recovery_version(public.incidents) from public,anon,authenticated,service_role;
 
-create or replace function public.evaluate_all() returns jsonb
+create function public.evaluate_app(target_app uuid) returns jsonb
 language plpgsql security definer set search_path='' set jit=off set plan_cache_mode=force_custom_plan as $$
 declare
- target_app uuid;
  app_events jsonb;
- refresh_separately boolean := false;
  signal record;
  issue public.incidents;
  recovered text;
@@ -32,22 +42,12 @@ declare
  comparison_severity numeric;
  metric jsonb;
  channels text[];
- events jsonb := '[]';
 begin
- if not pg_try_advisory_xact_lock(62911006) then return events; end if;
- -- Read the seven-day input in one pass. On malformed data the subtransaction
- -- rolls back, and the per-app path below isolates the affected app.
- begin
-  perform private.refresh_app_baselines(null);
- exception when integrity_constraint_violation or data_exception then
-  refresh_separately := true;
- end;
- for target_app in select id from public.apps order by id loop
- begin
+ if target_app is null or not pg_try_advisory_xact_lock(62911006,hashtext(target_app::text)) then return '[]'; end if;
  app_events := '[]';
  update public.attempts set status='unconfirmed' where app_id=target_app and status='pending' and ended_at is null
   and started_at<=now()-interval '10 minutes';
- if refresh_separately then perform private.refresh_app_baselines(target_app); end if;
+ perform private.refresh_app_baselines(target_app);
  for signal in select s.*,i.id open_id from private.signals_for(target_app) s
   left join public.incidents i on i.feature_id=s.feature_id and i.kind=s.kind and i.status='open'
   where s.breached or i.id is not null order by s.feature_id,s.kind loop
@@ -84,7 +84,9 @@ begin
     update public.incidents set volume_quiet_since=now(),below_since=null,last_notified_at=now() where id=issue.id;
     change := 'volume_quiet';
    elsif recovered is not null and (issue.metric_at_open ? 'stall' or issue.volume_quiet_since is null or issue.volume_recovered_at is not null) then
-    update public.incidents set status='resolved',resolved_version=recovered,closed_at=now(),last_notified_at=now()
+    update public.incidents set status='resolved',resolved_version=recovered,
+     closed_at=case when issue.metric_at_open ? 'stall' then date_trunc('second',now())-interval '90 seconds' else now() end,
+     last_notified_at=now()
      where id=issue.id;
     change := 'resolved';
    elsif signal.breached then
@@ -142,10 +144,24 @@ begin
    raise warning 'Skipping invalid incident signal for feature %, kind %, SQLSTATE %',signal.feature_id,signal.kind,sqlstate;
   end;
  end loop;
- events := events || app_events;
+ return app_events;
  exception when integrity_constraint_violation or data_exception then
    raise warning 'Skipping invalid evaluation inputs for app %, SQLSTATE %',target_app,sqlstate;
- end;
+   return '[]';
+end $$;
+
+create function public.evaluation_app_ids() returns jsonb language sql stable security definer set search_path='' as $$
+ select coalesce(jsonb_agg(id order by id),'[]'::jsonb) from public.apps
+$$;
+revoke all on function public.evaluation_app_ids(),public.evaluate_app(uuid) from public,anon,authenticated;
+grant execute on function public.evaluation_app_ids(),public.evaluate_app(uuid) to service_role;
+
+-- Compatibility entry point for operator scripts; the Worker calls each app in a separate RPC.
+create or replace function public.evaluate_all() returns jsonb language plpgsql security definer set search_path='' as $$
+declare app uuid; events jsonb := '[]';
+begin
+ for app in select id from public.apps order by id loop
+  events := events || public.evaluate_app(app);
  end loop;
  return events;
 end $$;

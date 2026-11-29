@@ -16,8 +16,15 @@ select is((select count(*) from apps, lateral private.stalls_for(apps.id)),0::bi
 select is((select count(*) from apps,lateral private.flow_stalls_for(apps.id)),0::bigint,'natural stop without incoming request batches');
 insert into ingest_batches(app_id,batch_id,received_at,request_received,server_received,received_version)
 select id,gen_random_uuid(),t+interval '12 seconds',true,true,'4c2a947' from apps,anchor;
+insert into server_minutes(app_id,bucket,last_received,version,resources,sampled_at,sampled_version)
+select id,date_trunc('minute',received),received,'4c2a947',jsonb_build_object('in_flight',n),measured,'4c2a947'
+from apps,anchor cross join lateral (values(t-interval '90 seconds',t-interval '90 seconds',4),
+ (t+interval '12 seconds',t-interval '1 second',40)) s(received,measured,n);
 select evaluate_all();
 select is((select count(*) from incidents),0::bigint,'a final batch received twelve seconds after traffic stopped cannot open either feature');
+update server_minutes set sampled_at=null where (resources->>'in_flight')::int=40;
+select is((select count(*) from apps,lateral private.flow_stalls_for(apps.id)),0::bigint,'missing sample time cannot establish growth');
+delete from server_minutes;
 delete from ingest_batches;
 insert into private.request_flow_seconds(feature_id,stamp,version,completed,interrupted)
 select f.id,t+i*interval '1 second','4c2a947',case when f.route='/one' then 2 else 1 end,0
@@ -63,14 +70,37 @@ select is((select count(*) from incidents where status='resolved'),0::bigint,'a 
 insert into private.request_flow_seconds(feature_id,stamp,version,completed,interrupted)
 select id,date_trunc('second',now())-n*interval '1 second','4c2a947',50,0
 from features cross join generate_series(201,210) n;
+-- Mature recovery followed by a fresh relapse. Receipts still arrive but
+-- completion stops; neither a resolution nor its notification is justified.
+insert into ingest_batches(app_id,batch_id,received_at,request_received,server_received,received_version)
+select id,gen_random_uuid(),now()-interval '30 seconds',true,true,'4c2a947' from apps;
+update incidents set last_notified_at=now()-interval '7 hours',last_worse_severity=null;
+insert into alert_channels(app_id,owner_id,email_enabled)
+select id,owner_id,true from apps on conflict(app_id) do update set email_enabled=true;
+select evaluate_all();
+select is((select count(*) from incidents where status='open'),2::bigint,'recent stall keeps both historical recovery candidates open');
+select is((select count(*) from notifications where event='resolved'),0::bigint,'no premature resolution queued');
+select is((select count(*) from notifications where event='worse' and channel='email'),2::bigint,'confirmed higher confidence queues worsening once');
+select evaluate_all();
+select is((select count(*) from notifications where event='worse' and channel='email'),2::bigint,'re-evaluation deduplicates worsening');
+insert into private.request_flow_seconds(feature_id,stamp,version,completed,interrupted)
+select id,date_trunc('second',now())-n*interval '1 second','4c2a947',50,0
+from features cross join generate_series(1,90) n;
 select evaluate_all();
 select is((select count(*) from incidents where status='resolved'),2::bigint,'two minutes of recovered flow resolve even after a same-version restart');
 select is((select count(*) from incidents where resolved_version=opened_version),2::bigint,'resolution records the actual recovered version');
+select ok((select bool_and(closed_at=date_trunc('second',now())-interval '90 seconds') from incidents),'close at the verified event-time boundary');
 delete from server_minutes;
 create temporary table response as select ingest_batch(repeat('6',64),jsonb_build_object(
  'batch_id',gen_random_uuid(),'app_version','v1','platform','server','attempts','[]'::jsonb,'stats','[]'::jsonb,
  'error_samples','[]'::jsonb,'resources','{"in_flight":12,"process_cpu_pct":-1,"unknown":9}'::jsonb)) r;
 select is((select r->'dropped_resource_fields' from response),'["process_cpu_pct","unknown"]'::jsonb,'only rejected field names');
 select is((select resources from server_minutes),'{"in_flight":12}'::jsonb,'valid field survives');
+select ok((select sampled_at is null from server_minutes),'no measurement time is invented at ingestion');
+delete from server_minutes;
+select ingest_batch(repeat('6',64),jsonb_build_object('batch_id',gen_random_uuid(),'app_version','v1','platform','server',
+ 'stats','[]'::jsonb,'attempts','[]'::jsonb,'resources','{"in_flight":40}'::jsonb,
+ 'resources_sampled_at',now()-interval '12 seconds'));
+select is((select sampled_at from server_minutes),now()-interval '12 seconds','ingestion retains original measurement time');
 select * from finish();
 rollback;

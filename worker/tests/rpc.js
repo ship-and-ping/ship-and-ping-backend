@@ -5,6 +5,7 @@ const sensitive = ["sp","srv","example"].join("_");
 const report = { slack:0, mail:0, broken:0, completed:0, connected:0, safe:true };
 const withdrawals = new Map([[id(7), id(9)]]);
 let pcGrant;
+const evaluatedApps = new Set();
 report.claims = [];
 report.releases = [];
 report.retry = [];
@@ -125,8 +126,14 @@ export default {
         if(body.p_action==="seal" && body.p_token==="fixture-pc-grant"){ pcGrant=body.p_token; return Response.json({status:"approved"}); }
         if(body.p_action==="poll" && body.p_secret==="pc-only" && pcGrant){ const grant=pcGrant; pcGrant=null; return Response.json({status:"approved",token_hash:grant}); }
         return Response.json({status:"missing"});
-      case "evaluate_all": return new Response(null,{status:503});
-      case "claim_notification_payloads": return Response.json(await rows());
+      case "evaluation_app_ids": return Response.json([id(4),id(5)]);
+      case "evaluate_app":
+        evaluatedApps.add(body.target_app);
+        return body.target_app===id(4) ? new Response(null,{status:503}) : Response.json([]);
+      case "claim_notification_payloads":
+        report.safe &&= evaluatedApps.has(id(4)) && evaluatedApps.has(id(5));
+        evaluatedApps.clear();
+        return Response.json(await rows());
       case "prepare_push_delivery":
         report.safe &&= body.token===id(3) && body.app===id(4);
         if (body.id === id(12) && !liveTargets.has(body.id)) report.revokedAtSend = true;
