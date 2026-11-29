@@ -63,7 +63,7 @@ language sql stable set search_path='' as $$
  with arrivals as materialized (
   select distinct date_trunc('second',received_at) as stamp,received_version
   from public.ingest_batches where app_id=target_app and request_received
-   and received_at between now()-interval '8 minutes' and now()-interval '1 second'
+   and received_at>=now()-interval '8 minutes' and received_at<date_trunc('second',now())-interval '90 seconds'
  ), bounds as (
   select min(stamp)-interval '189 seconds' lo,max(stamp) hi from arrivals
  ), history as materialized (
@@ -95,6 +95,9 @@ language sql stable set search_path='' as $$
    (current_sample.resources->>'in_flight')::int>(prior.resources->>'in_flight')::int growing,
    exists(select from public.ingest_batches b where b.app_id=target_app and b.server_received and b.received_version=c.version
     and b.received_at>=c.stamp-interval '9 seconds' and b.received_at<c.stamp+interval '1 second')
+    -- Receipt time alone cannot distinguish an active app from a delayed
+    -- final flush. Require version-matched event-time activity at the endpoint.
+    and exists(select from history h where h.version=c.version and h.stamp=c.stamp and h.completed>0)
     and exists(select from candidates peer where peer.feature_id<>c.feature_id
     and peer.version=c.version and peer.stamp=c.stamp) peer_drop
   from candidates c left join lateral (
@@ -110,6 +113,7 @@ language sql stable set search_path='' as $$
  )
  select distinct on (e.feature_id) e.feature_id,e.stamp,e.version,jsonb_strip_nulls(jsonb_build_object(
   'confidence',case when e.growing and e.done=0 then 'high' else 'low' end,'completed',e.done,
+  'baseline_per_second',(e.m1+e.m2+e.m3)/180.0,
   'peer_drop',e.peer_drop,'in_flight',e.sample->'in_flight','oldest_in_flight_ms',e.sample->'oldest_in_flight_ms',
   'cpu_before',e.previous->'process_cpu_pct','cpu_after',e.sample->'process_cpu_pct'))
  from evidence e where (e.growing or e.peer_drop) and not exists(select from public.incidents i
@@ -122,7 +126,7 @@ create function private.signals_for(target_app uuid) returns table(app_id uuid,f
 language sql stable set search_path='' as $$
  with stalls as materialized (select * from private.flow_stalls_for(target_app))
  select s.app_id,s.feature_id,s.kind,s.breached or g.feature_id is not null,
-  case when g.feature_id is not null then greatest(1,s.severity) else s.severity end,
+  case when g.feature_id is not null then case when g.metric->>'confidence'='high' then 2 else 1 end else s.severity end,
   case when g.feature_id is null then s.metric else coalesce(s.metric,'{}') ||
     jsonb_build_object('stall',g.metric,'stall_at',g.latest) end,
   coalesce(g.version,s.version),coalesce(g.latest,s.latest)

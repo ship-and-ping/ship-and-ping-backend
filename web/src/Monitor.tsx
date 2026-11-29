@@ -696,8 +696,8 @@ function Issue({
           <span>코딩 AI에 붙여 넣으세요</span></div>
         <ol aria-label="요청문 복사 후 다음 단계" className="issue-steps">
           <li>요청문 붙여 넣기</li>
-          <li>{i.kind === "silent" ? "수집기 전송 재개" : "고친 뒤 배포"}</li>
-          <li>{i.kind === "silent" ? heartbeatResolution : input.openingRpm != null && input.openingRpm >= 2
+          <li>{i.kind === "silent" ? "수집기 전송 재개" : input.stall ? "완료 흐름 회복" : "고친 뒤 배포"}</li>
+          <li>{i.kind === "silent" ? heartbeatResolution : input.stall ? "2분 동안 평소 절반 이상의 완료량과 끊김 0건을 확인" : input.openingRpm != null && input.openingRpm >= 2
             ? "새 버전에서 5번 연속 정상인지와 요청량을 함께 확인" : "새 버전에서 5번 연속 정상이면 해결"}</li>
         </ol>
       </div>

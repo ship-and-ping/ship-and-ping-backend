@@ -9,6 +9,7 @@ it("끊김 없는 멈춤의 관측값과 판단 순서를 복사한다", () => {
   const {text} = buildIssuePrompt({...base, stall: {confidence: "high", in_flight: 36, oldest_in_flight_ms: 12000}});
   expect(text).toContain("처리 중 요청 36개");
   expect(text).toContain("가장 오래된 요청 12초");
+  expect(text).toContain("같은 버전으로 재시작해도 2분");
   expect(text).toMatch(/스레드 덤프.*DB 커넥션 풀.*잠금.*외부 호출 대기/);
 });
 it("부하 회복 후에는 새 정상 기록을 기다리고 장기 미회복 종료는 확인 못 함으로 안내한다", () => {
