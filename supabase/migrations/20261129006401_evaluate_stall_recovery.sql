@@ -86,6 +86,8 @@ create function public.evaluate_app(target_app uuid) returns jsonb
 language plpgsql security definer set search_path='' set jit=off set plan_cache_mode=force_custom_plan as $$
 declare
  app_events jsonb;
+ streaks jsonb;
+ streak jsonb;
  signal record;
  issue public.incidents;
  recovered text;
@@ -101,20 +103,22 @@ begin
  update public.attempts set status='unconfirmed' where app_id=target_app and status='pending' and ended_at is null
   and started_at<=now()-interval '10 minutes';
  perform private.refresh_app_baselines(target_app);
- for signal in select s.*,i.id open_id,h.failure_at,h.first_at,h.version failure_version from private.signals_for(target_app) s
+ select jsonb_object_agg(h.feature_id,to_jsonb(h)) into streaks from private.consume_failure_streaks(target_app) h;
+ for signal in select s.*,i.id open_id from private.signals_for(target_app) s
   left join public.incidents i on i.feature_id=s.feature_id and i.kind=s.kind and i.status='open'
-  left join private.consume_failure_streaks(target_app) h on h.feature_id=s.feature_id and s.kind='failure' and i.id is null
-  where s.breached or i.id is not null or h.failure_at is not null order by s.feature_id,s.kind loop
+  where s.breached or i.id is not null or (s.kind='failure' and streaks ? s.feature_id::text)
+  order by s.feature_id,s.kind loop
   begin
   change := null;
-  if signal.failure_at is not null then
+  streak := streaks->signal.feature_id::text;
+  if signal.open_id is null and signal.kind='failure' and streak is not null then
    if not coalesce(signal.breached,false) then
-    signal.metric := jsonb_build_object('total',3,'failures',3,'consecutive',true,'streak_start',signal.first_at);
+    signal.metric := jsonb_build_object('total',3,'failures',3,'consecutive',true,'streak_start',streak->'first_at');
     signal.severity := 1;
-    signal.latest := signal.failure_at;
-    signal.version := signal.failure_version;
+    signal.latest := (streak->>'failure_at')::timestamptz;
+    signal.version := streak->>'version';
    end if;
-   signal.metric := signal.metric || jsonb_build_object('failure_at',signal.failure_at);
+   signal.metric := signal.metric || jsonb_build_object('failure_at',streak->'failure_at');
   end if;
   metric := signal.metric || jsonb_build_object('severity',signal.severity);
   if signal.open_id is null then
