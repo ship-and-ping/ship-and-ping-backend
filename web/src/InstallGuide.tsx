@@ -58,15 +58,17 @@ export function PhoneHandoff({api}: {api:Gateway}) {
 }
 
 const steps = [
-  ["공유 버튼 누르기","Safari 화면 아래에서 공유 버튼을 찾아요. 도구 막대가 숨겨져 있다면 메뉴를 열어 주세요."],
+  ["••• 메뉴 누르기","Safari 오른쪽 아래의 ‘•••’를 눌러요. 공유 버튼이 아래에 바로 보이면 그 버튼을 눌러도 돼요."],
+  ["공유 선택하기","‘•••’ 메뉴에서 ‘공유’를 선택해요."],
   ["홈 화면에 추가","공유 메뉴를 위로 올려 ‘홈 화면에 추가’를 선택해요."],
   ["추가 누르기","‘추가’를 누른 뒤 홈 화면에서 쉽앤핑을 열어 로그인해요."],
 ] as const;
 function StepDrawing({step}: {step:number}) {
   return <svg className="step-drawing" viewBox="0 0 92 88" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
     <rect x="20" y="5" width="52" height="77" rx="9" fill="var(--sp-surface)"/>
-    {step===0 ? <><path d="M21 60h50M40 68v7h12v-7m-6 2V61m-4 4 4-4 4 4"/><path d="M46 23v27m-7-8 7 8 7-8" stroke="var(--sp-ok-ink)" strokeWidth="4"/></> :
-      step===1 ? <><rect x="26" y="41" width="40" height="27" rx="4" fill="var(--sp-ok-soft)"/><path d="M31 54h9m-4.5-4.5v9m10-4.5h14M31 32h29"/></> :
+    {step===0 ? <><path d="M21 57h50M27 67h13"/><rect x="46" y="61" width="22" height="13" rx="6" fill="var(--sp-ok-soft)"/><g fill="currentColor" stroke="none"><circle cx="52" cy="67.5" r="1.6"/><circle cx="57" cy="67.5" r="1.6"/><circle cx="62" cy="67.5" r="1.6"/></g><path d="m35 26 21 29m-11-4 11 4 1-12" stroke="var(--sp-ok-ink)" strokeWidth="4"/></> :
+      step===1 ? <><rect x="27" y="28" width="38" height="37" rx="5"/><path d="M33 36h20M33 57h14"/><rect x="28" y="41" width="36" height="12" rx="3" fill="var(--sp-ok-soft)"/><path d="m33 47 2 2 4-5m5 3h13"/></> :
+      step===2 ? <><rect x="26" y="41" width="40" height="27" rx="4" fill="var(--sp-ok-soft)"/><path d="M31 54h9m-4.5-4.5v9m10-4.5h14M31 32h29"/></> :
       <><rect x="43" y="15" width="22" height="13" rx="5" fill="var(--sp-ok-soft)"/><path d="m50 21 3 3 6-7"/><rect x="34" y="38" width="24" height="24" rx="6"/><path d="m40 50 4 4 9-10"/></>}
   </svg>;
 }
