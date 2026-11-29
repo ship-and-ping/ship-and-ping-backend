@@ -254,7 +254,7 @@ pub(crate) fn install_mail(origin: &str) -> Option<Mail> {
     Some(Mail {
         subject: "휴대폰으로 쉽앤핑 알림 받기".into(),
         text: format!(
-            "아이폰에서는 Safari로 여세요. 홈 화면에 쉽앤핑을 추가하고 알림을 켜 주세요.\n{link}"
+            "아이폰에서는 Safari로 여세요. Safari 오른쪽 아래 ‘•••’ → ‘공유’ → ‘홈 화면에 추가’ → ‘추가’ 순서로 눌러 주세요. 공유 버튼이 아래에 바로 보이면 그 버튼을 눌러도 돼요.\n홈 화면의 쉽앤핑을 열어 로그인하고 알림을 켜 주세요.\n{link}"
         ),
         html: include_str!("notify/install.html").replace("{{install_url}}", &link),
     })
@@ -485,6 +485,10 @@ mod tests {
         assert_eq!(mail.html.matches("href=").count(), 1);
         assert!(mail.html.contains(&format!("href=\"{url}\"")));
         assert!(mail.text.ends_with(url));
+        for body in [&mail.text, &mail.html] {
+            assert!(body.contains("‘•••’ → ‘공유’ → ‘홈 화면에 추가’ → ‘추가’"));
+            assert!(body.contains("공유 버튼이 아래에 바로 보이면 그 버튼을 눌러도 돼요."));
+        }
         assert!(install_mail("https://web.example.invalid/?key=private").is_none());
     }
 
