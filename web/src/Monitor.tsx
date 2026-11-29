@@ -557,9 +557,12 @@ function issueContext(data: Monitor, f: Feature, i: Incident) {
     stall: metric?.stall ?? i.metric_at_open?.stall,
     queueMs: metric?.queue_ms,
     queuePct: metric?.queue_pct,
-    cpuPct: metric?.cpu_pct ?? opening?.cpu_pct ?? metric?.stall?.cpu_pct ?? data.serverContext?.peaks?.system_cpu_pct,
-    stealPct: metric?.steal_pct ?? opening?.steal_pct ?? metric?.stall?.steal_pct ?? data.serverContext?.peaks?.steal_pct,
+    cpuPct: data.serverContext?.peaks?.system_cpu_pct,
+    stealPct: data.serverContext?.peaks?.steal_pct,
+    openingCpuPct: i.metric_at_open?.cpu_pct ?? i.metric_at_open?.stall?.cpu_pct,
+    openingStealPct: i.metric_at_open?.steal_pct ?? i.metric_at_open?.stall?.steal_pct,
     avgMs: opening?.avg_ms,
+    saturation: i.metric_at_open?.slow_rule === "saturation",
     inFlight: opening?.in_flight,
     opened: i.opened_at,
     closed: i.closed_at,
@@ -603,6 +606,7 @@ function Issue({
     [dismissed, setDismissed] = useState(false);
   const { proof, version, fresh, after, streak, duration, slow, again, metric, input } = issueContext(data, f, i);
   function verificationMessage() {
+    if (input.saturation) return i.status === "resolved" ? "과부하가 풀린 두 분의 측정값으로 해결을 확인했어요." : "분당 30건 이상 측정된 두 분에서 연속으로 과부하가 풀리는지 확인하고 있어요.";
     if (proof?.volume_quiet) return volumeQuietMessage;
     if (proof?.volume_recovering) return volumeRecoveringMessage;
     if (proof?.volume_unverified) return volumeUnverifiedMessage;
@@ -700,7 +704,7 @@ function Issue({
         <ol aria-label="요청문 복사 후 다음 단계" className="issue-steps">
           <li>요청문 붙여 넣기</li>
           <li>{i.kind === "silent" ? "수집기 전송 재개" : input.stall ? "완료 흐름 회복" : "고친 뒤 배포"}</li>
-          <li>{i.kind === "silent" ? heartbeatResolution : input.stall ? "2분 동안 평소 절반 이상의 완료량과 끊김 0건을 확인" : input.openingRpm != null && input.openingRpm >= 2
+          <li>{i.kind === "silent" ? heartbeatResolution : input.saturation ? "완료된 두 분에서 연속으로 과부하 해소 확인" : input.stall ? "2분 동안 평소 절반 이상의 완료량과 끊김 0건을 확인" : input.openingRpm != null && input.openingRpm >= 2
             ? "새 버전에서 5번 연속 정상인지와 요청량을 함께 확인" : "새 버전에서 5번 연속 정상이면 해결"}</li>
         </ol>
       </div>
@@ -718,7 +722,7 @@ function Issue({
             <h2>{i.kind === "silent" ? "신호 복구 확인" : "업데이트 후 확인"}</h2>
             {version != null && <p>{i.status === "resolved" ? "해결 버전" : "확인 버전"} · {displayVersion(version)}</p>}
             {input.openingRpm != null && <p>{volumeComparison(input.openingRpm, input.currentRpm)}</p>}
-            <p>{i.status === "resolved" && i.kind !== "silent" ? "업데이트 후 최근 5건의 사용 기록으로 해결을 확인했어요." : verificationMessage()}</p>
+            <p>{i.status === "resolved" && i.kind !== "silent" && !input.saturation ? "업데이트 후 최근 5건의 사용 기록으로 해결을 확인했어요." : verificationMessage()}</p>
             {i.status === "resolved" && <div className="resolved-fill" aria-hidden="true" />}
           </section>}
         </div>

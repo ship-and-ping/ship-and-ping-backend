@@ -61,9 +61,12 @@ export interface IssueInput {
   consecutive?: boolean;
   queueMs?: number;
   avgMs?: number;
+  saturation?: boolean;
   inFlight?: number;
   queuePct?: number;
   cpuPct?: number;
+  openingCpuPct?: number;
+  openingStealPct?: number;
   stealPct?: number;
   interruptions?: number;
   stall?: import("./monitor-data").StallEvidence;
@@ -250,8 +253,8 @@ export function buildIssuePrompt(input: IssueInput, includeStrong = false) {
     volumeComparison(input.openingRpm, input.currentRpm),
     queue,
     Number.isFinite(input.avgMs) && "서버 평균 " + input.avgMs + "ms",
-    (Number.isFinite(input.avgMs) || input.stall?.window_seconds === 20) && Number.isFinite(input.cpuPct) && "감지 시 CPU " + input.cpuPct + "%",
-    (Number.isFinite(input.avgMs) || input.stall?.window_seconds === 20) && Number.isFinite(input.stealPct) && "감지 시 CPU steal " + input.stealPct + "%",
+    Number.isFinite(input.openingCpuPct) && "감지 시 CPU " + input.openingCpuPct + "%",
+    Number.isFinite(input.openingStealPct) && "감지 시 CPU steal " + input.openingStealPct + "%",
     Number.isFinite(input.inFlight) && "처리 중 요청 " + input.inFlight + "개",
     (queue || Number.isFinite(input.stall?.cpu_pct)) && "서버가 잰 시간은 사용자 체감보다 짧을 수 있음(접속 대기열·CPU steal)",
     checkServerFirst && Number.isFinite(input.cpuPct) && "서버 CPU 최대 " + Number(input.cpuPct) + "%",
@@ -326,6 +329,7 @@ export function buildIssuePrompt(input: IssueInput, includeStrong = false) {
     ...commitRange(input.versions),
     ...(diagnosis.type === "resource" && !input.stall ? loadCheck(input) : []),
     input.stall ? "같은 버전으로 재시작해도 2분 동안 10초마다 완료량이 평소의 절반 이상이고 끊김이 없으면 해결로 확인해요." :
+    input.saturation ? "각 분에 30건 이상 측정하고, 완료된 두 분에서 연속으로 과부하 조건이 풀리면 해결로 확인해요." :
     input.openingRpm != null && input.openingRpm >= 2
       ? "새 버전에서 정상 5회여도 요청량이 개설 때의 20% 미만이면 확인을 보류해요. 50% 이상으로 돌아온 뒤 정상 5회를 다시 확인해요."
       : "배포 후 쉽앤핑이 새 버전에서 정상 5번 확인하면 해결.",

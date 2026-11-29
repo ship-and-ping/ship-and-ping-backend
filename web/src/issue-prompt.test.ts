@@ -5,6 +5,15 @@ import { buildIssuePrompt, displayVersion } from "./issue-prompt";
 import { shown, hidden } from "../../worker/tests/version-vectors.mjs";
 
 const base = { feature: "결제", route: "/buy", versions: ["v1"], errors: [] };
+it("개설 시 측정값이 없으면 다른 시점의 최대 CPU를 개설 근거로 쓰지 않는다", () => {
+  const input = { ...base, avgMs: 300, cpuPct: 99, stealPct: 70, queuePct: 60, queueMs: 180 };
+  expect(buildIssuePrompt(input).text).not.toContain("감지 시 CPU");
+  expect(buildIssuePrompt(input).text).toContain("서버 CPU 최대 99%");
+  const measured = buildIssuePrompt({ ...input, saturation: true, openingCpuPct: 96, openingStealPct: 45 }).text;
+  expect(measured).toContain("감지 시 CPU 96%");
+  expect(measured).toContain("감지 시 CPU steal 45%");
+  expect(measured).toContain("완료된 두 분");
+});
 it("끊김 없는 멈춤의 관측값과 판단 순서를 복사한다", () => {
   const {text} = buildIssuePrompt({...base, stall: {confidence: "high", in_flight: 36, oldest_in_flight_ms: 12000}});
   expect(text).toContain("처리 중 요청 36개");
