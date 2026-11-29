@@ -31,6 +31,12 @@ describe("앱 서버 기록",() => {
   it("includes the same contract in both prompts and keeps the additional prompt key-free",() => {
     const key = "sp_srv_" + "a".repeat(64);
     expect(buildConnectPrompt(key,"https://example.org")).toContain(serverInstructions);
+    expect(extraConnectPrompt).toContain(serverInstructions);
+    expect(serverInstructions).toContain("배치당 최대 4회 재시도하고 그래도 실패하면 버려");
+    expect(serverInstructions).toContain("서버 표본은 측정 후 90초가 지났거나 Retry-After가 남은 시간보다 길면 재시도하지 말고 버려");
+    expect(serverInstructions).toContain("메모리에는 서버 표본 60개, 기록 100배치까지만 보관해. 각 상한을 넘으면 오래된 것부터 버려");
+    expect(serverInstructions).toContain("폐기할 때마다 버린 배치 수와 기록 건수만 집계해");
+    expect(serverInstructions).toContain("SSE(응답 Content-Type이 text/event-stream), WebSocket Upgrade 요청, 롱폴링으로 표시한 라우트는 이 표에서만 빼고 요청 완료 기록은 계속 보내");
     expect(extraConnectPrompt).not.toMatch(/sp_(pub|srv)_|https?:\/\//);
     expect(extraConnectPrompt).toMatchSnapshot();
   });
