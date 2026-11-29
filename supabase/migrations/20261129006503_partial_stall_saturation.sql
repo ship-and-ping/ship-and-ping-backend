@@ -68,7 +68,7 @@ language sql stable set search_path='' as $$
     (completed>0 or interrupted>0) and baseline_total>=180 and partial_peak*720<baseline_total as partial
   ) rules where r.stamp>=b.lo and (rules.legacy or rules.partial)
  ), evidence as (
-  select c.*,current_sample.resources sample,prior.resources previous,cpu.peak_cpu,
+  select c.*,current_sample.resources sample,prior.resources previous,cpu.peak_cpu,cpu.continuous,
    (current_sample.resources->>'in_flight')::int>(prior.resources->>'in_flight')::int growing,
    exists(select from public.ingest_batches b where b.app_id=target_app and b.server_received and b.received_version=c.version
     and b.received_at>=c.stamp-interval '9 seconds' and b.received_at<c.stamp+interval '1 second')
@@ -87,12 +87,24 @@ language sql stable set search_path='' as $$
    and sampled_at<current_sample.sampled_at and sampled_at>=current_sample.sampled_at-interval '3 minutes'
    and resources ? 'in_flight' order by sampled_at desc limit 1
   ) prior on true left join lateral (
-   -- The event covers [stamp - 19s, stamp + 1s). CPU is sampled once
-   -- per minute, so allow one sampling period on either side of the event.
+   -- Compare event times, since the receipt-minute key can cross a minute
+   -- boundary. CPU must precede onset; later samples only establish continuity.
    select max(greatest((resources->>'system_cpu_pct')::numeric,
-                       (resources->>'process_cpu_pct')::numeric)) peak_cpu
-   from public.server_minutes where c.partial and app_id=target_app and sampled_version=c.version
-    and sampled_at>=c.stamp-interval '79 seconds' and sampled_at<c.stamp+interval '61 seconds'
+                       (resources->>'process_cpu_pct')::numeric))
+            filter (where sampled_at < c.stamp-interval '19 seconds') peak_cpu,
+    bool_or(sampled_at < c.stamp-interval '19 seconds')
+    and bool_or(sampled_at >= c.stamp-interval '19 seconds')
+    and not bool_or(coalesce(date_trunc('minute',sampled_at) > date_trunc('minute',prev_at)+interval '1 minute'
+      -- Allow 10s of measurement jitter when tracking the same oldest request.
+      or oldest + 10000 < prev_oldest + 1000*extract(epoch from sampled_at-prev_at),false)) continuous
+   from (
+    select resources,sampled_at,(resources->>'oldest_in_flight_ms')::bigint oldest,
+     lag(sampled_at) over samples prev_at,
+     lag((resources->>'oldest_in_flight_ms')::bigint) over samples prev_oldest
+    from public.server_minutes where c.partial and app_id=target_app and sampled_version=c.version
+     and sampled_at>=c.stamp-interval '79 seconds' and sampled_at<c.stamp+interval '61 seconds'
+    window samples as (order by sampled_at,bucket)
+   ) pairs
   ) cpu on true
  )
  select distinct on (e.feature_id) e.feature_id,e.stamp,e.version,jsonb_strip_nulls(jsonb_build_object(
@@ -104,7 +116,7 @@ language sql stable set search_path='' as $$
   'steal_pct',e.sample->'steal_pct','interruptions',e.interruptions,
   'peer_drop',e.peer_drop,'in_flight',e.sample->'in_flight','oldest_in_flight_ms',e.sample->'oldest_in_flight_ms',
   'cpu_before',e.previous->'process_cpu_pct','cpu_after',e.sample->'process_cpu_pct'))
- from evidence e where ((e.legacy and (e.growing or e.peer_drop)) or (e.partial and (e.growing or e.interruptions>0 or
+ from evidence e where ((e.legacy and (e.growing or e.peer_drop)) or (e.partial and e.continuous and (e.growing or e.interruptions>0 or
   e.peak_cpu>=95))) and not exists(select from public.incidents i
   where i.feature_id=e.feature_id and i.kind='failure' and i.closed_at>=e.stamp)
  order by e.feature_id,(coalesce(e.growing,false) and e.done=0) desc,e.stamp
