@@ -39,7 +39,7 @@ insert into attempts(app_id,feature_id,version,attempt_id,status,ended_at)
  now()-interval '2 minutes'+n*interval '1 second'
  from features cross join generate_series(1,43) n where name='rollout';
 alter table attempts enable trigger remember_failure_result;
-\ir ../migrations/20261129006502_backfill_failure_results.sql
+select private.backfill_failure_results();
 select evaluate_all();
 select is((select first_failure_at from incidents i join features f on f.id=i.feature_id where f.name='rollout'),
  now()-interval '119 seconds','first evaluation after rollout sees the historical triple');
