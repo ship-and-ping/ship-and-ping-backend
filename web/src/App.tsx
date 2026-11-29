@@ -21,6 +21,9 @@ import { Notifications } from "./Notifications";
 import { Connect } from "./Connect";
 import { Account } from "./Account";
 import { AppSettings } from "./AppSettings";
+import { InstallEntry, InstallGuide, PhoneHandoff } from "./InstallGuide";
+import { finishedSetup, PushSetup } from "./PushSetup";
+import { standalone } from "./push";
 import { ToastProvider, useToast } from "./Toast";
 
 const loginIssueKey = "ship-ping-login-issue";
@@ -220,6 +223,7 @@ function Register({
   return (
     <div className="narrow">
       <h1 tabIndex={-1}>앱 등록</h1>
+      <InstallEntry/>
       <p>등록하면 코딩 AI에 붙여넣을 연결 요청문을 드려요.</p>
       {loadError ? (
         <LoadError retry={retry} />
@@ -372,6 +376,7 @@ function AppRoutes({ api, ingest }: { api: Gateway; ingest: string }) {
       prev.current = pathname;
     }
   }, [pathname]);
+  if (pathname === "/install") return <InstallGuide/>;
   if (error)
     return (
       <main>
@@ -381,9 +386,12 @@ function AppRoutes({ api, ingest }: { api: Gateway; ingest: string }) {
     );
   if (user === undefined)
     return <main role="status">로그인 상태를 확인하는 중</main>;
-  const afterLogin = loginIssue ? <Navigate replace to={loginIssue}/> : <AfterLogin api={api}/>;
+  const afterLogin = loginIssue ? <Navigate replace to={loginIssue}/> :
+    user && standalone() && !finishedSetup(user) ? <Navigate replace to="/phone-setup"/> : <AfterLogin api={api}/>;
   return (
     <Routes>
+      <Route path="/phone-setup" element={!user ? <Navigate replace to="/login"/> :
+        finishedSetup(user) ? <Navigate replace to="/apps"/> : <PushSetup key={user} api={api} member={user}/>}/>
       <Route path="/login/approve" element={<LoginApproval api={api} user={user ?? null}/>}/>
       <Route path="/login/complete" element={user && state?.approvalComplete === true
         ? <ApprovalComplete/> : <Navigate replace to={user ? "/apps" : "/login"}/>}/>
@@ -411,6 +419,7 @@ function AppRoutes({ api, ingest }: { api: Gateway; ingest: string }) {
             >
               <Routes>
                 <Route index element={<Apps api={api} />} />
+                <Route path="phone" element={<PhoneHandoff api={api}/>}/>
                 <Route path=":id/settings" element={<AppSettings api={api}/>}/>
                 <Route path="notifications" element={<Notifications api={api} origin={ingest} />} />
                 <Route path=":id/notifications" element={<Notifications api={api} origin={ingest} />} />
