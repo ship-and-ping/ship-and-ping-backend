@@ -39,6 +39,7 @@ export interface StallEvidence {
   cpu_after?: number;
 }
 interface Metric {
+  external_probe?: { total: number; timeouts: number; outside_ms: number; server_ms: number | null };
   stall?: StallEvidence;
   timing_basis?: "handler" | "inclusive" | "mixed" | "deep";
   slow_rule?: "relative" | "absolute";

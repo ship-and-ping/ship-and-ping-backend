@@ -551,6 +551,7 @@ function issueContext(data: Monitor, f: Feature, i: Incident) {
     versions,
     step: data.step,
     kind: i.kind,
+    externalProbe: i.metric_at_open?.external_probe,
     consecutive: i.metric_at_open?.consecutive,
     unconfirmed: opening?.unconfirmed,
     interruptions: metric?.interruptions ?? i.metric_at_open?.interruptions,

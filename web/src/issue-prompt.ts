@@ -34,6 +34,7 @@ export function volumeComparison(opening?: number, current?: number) {
 }
 
 export interface IssueInput {
+  externalProbe?: NonNullable<Monitor["incidents"][number]["metric_at_open"]>["external_probe"];
   openingRpm?: number;
   currentRpm?: number;
   volumeQuiet?: boolean;
@@ -251,6 +252,7 @@ export function buildIssuePrompt(input: IssueInput, includeStrong = false) {
     checkServerFirst && Number.isFinite(input.stealPct) && "CPU steal 최대 " + Number(input.stealPct) + "%",
     input.interruptions && "10초간 응답 멈춤 · 끊김 또는 시간 초과 " + Number(input.interruptions) + "건",
     Number.isFinite(input.total) && (input.kind === "unconfirmed" ? "최근 1시간 " : input.kind === "slow" && input.window === 10 ? "최근 10분 " : "최근 30분 ") + Number(input.total) + "건",
+    input.externalProbe && `바깥 확인: 최근 ${Number(input.externalProbe.total)}회 중 시간 초과 ${Number(input.externalProbe.timeouts)}회, 바깥 p50 ${Number(input.externalProbe.outside_ms)}ms / 서버 측 p50 ${input.externalProbe.server_ms == null ? "표본 없음" : Number(input.externalProbe.server_ms)+"ms"}`,
     input.consecutive && "문제 감지 때 3건 연속 실패",
     Number.isFinite(input.unconfirmed) && "결과 미확인 " + Number(input.unconfirmed) + "건",
     Number.isFinite(input.failures) && "실패 " + Number(input.failures) + "건",

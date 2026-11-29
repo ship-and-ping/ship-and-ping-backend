@@ -1,0 +1,32 @@
+begin;
+create extension if not exists pgtap with schema extensions;
+set search_path=public,extensions;
+select no_plan();
+insert into auth.users(id) values(gen_random_uuid());
+insert into apps(owner_id,name) select id,'external test' from auth.users;
+select set_config('request.jwt.claim.sub',(select owner_id::text from apps),true);
+insert into features(app_id,kind,feature_key,name) select id,'deep','checkout','checkout' from apps;
+insert into app_versions(app_id,version) select id,'v1' from apps;
+select register_external_probe(app_id,id,'https://example.org/ready') from features;
+create function pg_temp.record_probe(result text) returns void language plpgsql as $$
+declare job record;
+begin
+ update external_probes set next_at=now()-interval '1 minute';
+ select * into strict job from claim_external_probes();
+ perform finish_external_probes(jsonb_build_array(jsonb_build_object('id',job.id,'lease',job.lease,'result',result,'ms',case when result='timeout' then 10000 else 20 end)));
+end $$;
+select pg_temp.record_probe('success');
+select is((select count(*) from attempts),0::bigint,'pending endpoint cannot produce results');
+select pg_temp.record_probe('verified');
+select pg_temp.record_probe('timeout') from generate_series(1,3);
+select evaluate_all();
+select evaluate_all();
+select is((select count(*) from incidents where kind='failure' and status='open'),1::bigint,'three timeouts open one failure');
+select is((select metric_at_open->'external_probe'->>'timeouts' from incidents),'3','captures timeout evidence');
+update incidents set opened_at=now()-interval '1 minute';
+insert into app_versions(app_id,version,last_seen_at) select id,'v2',now()+interval '1 second' from apps;
+select pg_temp.record_probe('success') from generate_series(1,5);
+select evaluate_all();
+select is((select status from incidents),'resolved','new version successes resolve through normal evaluation');
+select * from finish();
+rollback;
