@@ -4,7 +4,7 @@ import { runProbe, checkUrl, publicAddress, runBatch } from "../src/external-pro
 
 test("only public HTTPS names and standard port", () => {
   for (const url of ["http://example.org", "https://127.1", "https://[::1]", "https://169.254.169.254", "https://localhost", "https://example.org:8443", "https://x.local", "https://u:p@example.org", "https://example.org/?key=x"]) assert.throws(() => checkUrl(url));
-  for (const ip of ["0.0.0.0","10.1.2.3","127.0.0.1","169.254.169.254","100.64.0.1","172.16.0.1","192.168.0.1","::1","fe80::1","fc00::1","::ffff:10.1.2.3","2002:a00::1"]) assert.equal(publicAddress(ip),false,ip);
+  for (const ip of ["0.0.0.0","10.1.2.3","127.0.0.1","169.254.169.254","100.64.0.1","172.16.0.1","192.168.0.1","::1","fe80::1","fc00::1","::ffff:10.1.2.3","2002:a00::1","2001::1"]) assert.equal(publicAddress(ip),false,ip);
 });
 const row = { id: "1", lease: "x", url: "https://example.org/ready", token: "abc", verified: false, timeout_ms: 10000 };
 function transport(requests) {

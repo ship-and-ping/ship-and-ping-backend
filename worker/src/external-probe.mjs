@@ -13,15 +13,17 @@ export function publicAddress(value) {
     // Accept global unicast only. Exclude transition and special-use ranges.
     try {
       const ip = new URL("https://[" + value + "]").hostname.slice(1,-1);
+      const [prefix, subnet] = ip.split(":");
+      if (prefix === "2001" && (parseInt(subnet || "0",16) < 0x200 || subnet === "db8")) return false;
       return /^[23][a-f0-9]{3}:/.test(ip) &&
-        !/^(?:2001:(?:[0-1]?[a-f0-9]{1,2}|db8):|2002:|3fff:)/.test(ip);
+        !/^(?:2002:|3fff:)/.test(ip);
     } catch { return false; }
   }
   const parts = value.split(".");
   if (parts.length !== 4 || parts.some(x => !/^\d{1,3}$/.test(x) || Number(x)>255)) return false;
   const [a,b,c] = parts.map(Number);
   return !(a===0 || a===10 || a===127 || a>=224 || a===100 && b>=64 && b<=127 ||
-    a===169 && b===254 || a===172 && b>=16 && b<=31 || a===192 && (b===168 || b===0 || b===2 || b===88 && c===99) ||
+    a===169 && b===254 || a===172 && b>=16 && b<=31 || a===192 && (b===168 || b===0 && (c===0 || c===2) || b===88 && c===99) ||
     a===198 && (b===18 || b===19 || b===51 && c===100) || a===203 && b===0 && c===113);
 }
 
