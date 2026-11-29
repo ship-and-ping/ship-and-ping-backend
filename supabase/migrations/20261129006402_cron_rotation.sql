@@ -15,10 +15,11 @@ begin
  ) then return '[]'; end if;
  with selected as (
   select a.id from public.apps a left join private.evaluation_turns t on t.app_id=a.id
-  order by coalesce(t.dispatched_at,a.created_at),a.id limit least(greatest(app_limit,0),23)
+  order by coalesce(t.dispatched_at,a.created_at),(t.app_id is not null),a.created_at,a.id
+  limit least(greatest(app_limit,0),23)
  ), reserved as (
   insert into private.evaluation_turns(app_id,dispatched_at)
-  select id,tick from selected on conflict(app_id) do update set dispatched_at=excluded.dispatched_at
+  select id,statement_timestamp() from selected on conflict(app_id) do update set dispatched_at=excluded.dispatched_at
   returning app_id
  )
  select coalesce(jsonb_agg(app_id order by app_id),'[]'::jsonb) into result from reserved;

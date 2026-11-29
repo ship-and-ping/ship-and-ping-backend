@@ -29,6 +29,51 @@ language sql stable set search_path='' as $$
 $$;
 revoke all on function private.flow_recovery_version(public.incidents) from public,anon,authenticated,service_role;
 
+-- Each failed result is claimed once. Independent rows keep a concurrent ingest
+-- outside the evaluator's snapshot pending for the next turn.
+create table private.pending_failure_results (
+ app_id uuid not null, attempt_id uuid not null, feature_id uuid not null, ended_at timestamptz not null,
+ primary key(app_id,attempt_id),
+ foreign key(app_id,attempt_id) references public.attempts(app_id,attempt_id) on delete cascade
+);
+revoke all on private.pending_failure_results from public,anon,authenticated,service_role;
+create function private.remember_failure_result() returns trigger language plpgsql set search_path='' as $$
+begin
+ insert into private.pending_failure_results values(new.app_id,new.attempt_id,new.feature_id,new.ended_at)
+ on conflict do nothing;
+ return new;
+end $$;
+revoke all on function private.remember_failure_result() from public,anon,authenticated,service_role;
+create trigger remember_failure_result after insert or update of ended_at,status on public.attempts
+ for each row when (new.status='failure' and new.ended_at>=now()-interval '30 minutes')
+ execute function private.remember_failure_result();
+
+create function private.consume_failure_streaks(target_app uuid)
+returns table(feature_id uuid, failure_at timestamptz, version text)
+language sql volatile set search_path='' as $$
+ with claimed as (
+  delete from private.pending_failure_results p where p.app_id=target_app and p.ended_at<=now()
+  returning p.feature_id,p.attempt_id,p.ended_at
+ ), bounds as (
+  select c.feature_id,min(c.ended_at) lo,max(c.ended_at) hi from claimed c group by 1
+ ), ordered as (
+  select a.feature_id,a.version,a.ended_at,a.attempt_id,
+   count(*) over w samples, bool_and(a.status='failure') over w failed,
+   bool_or(c.attempt_id is not null) over w newly_claimed,min(a.ended_at) over w first_at
+  from bounds b join public.features f on f.id=b.feature_id and f.kind='deep'
+  join public.attempts a on a.feature_id=b.feature_id and a.app_id=target_app
+   and a.ended_at between b.lo-interval '30 minutes' and least(now(),b.hi+interval '30 minutes')
+  left join claimed c on c.attempt_id=a.attempt_id
+  where a.status in ('failure','success')
+  window w as (partition by a.feature_id order by a.ended_at,a.attempt_id desc rows between 2 preceding and current row)
+ )
+ select distinct on (o.feature_id) o.feature_id,o.ended_at,o.version from ordered o
+ where o.samples=3 and o.failed and o.newly_claimed and o.first_at>=o.ended_at-interval '30 minutes'
+ and not exists(select from public.incidents i where i.feature_id=o.feature_id and i.kind='failure' and i.closed_at>=o.first_at)
+ order by o.feature_id,o.ended_at,o.attempt_id desc
+$$;
+revoke all on function private.consume_failure_streaks(uuid) from public,anon,authenticated,service_role;
+
 create function public.evaluate_app(target_app uuid) returns jsonb
 language plpgsql security definer set search_path='' set jit=off set plan_cache_mode=force_custom_plan as $$
 declare
@@ -48,11 +93,21 @@ begin
  update public.attempts set status='unconfirmed' where app_id=target_app and status='pending' and ended_at is null
   and started_at<=now()-interval '10 minutes';
  perform private.refresh_app_baselines(target_app);
- for signal in select s.*,i.id open_id from private.signals_for(target_app) s
+ for signal in select s.*,i.id open_id,h.failure_at,h.version failure_version from private.signals_for(target_app) s
   left join public.incidents i on i.feature_id=s.feature_id and i.kind=s.kind and i.status='open'
-  where s.breached or i.id is not null order by s.feature_id,s.kind loop
+  left join private.consume_failure_streaks(target_app) h on h.feature_id=s.feature_id and s.kind='failure' and i.id is null
+  where s.breached or i.id is not null or h.failure_at is not null order by s.feature_id,s.kind loop
   begin
   change := null;
+  if signal.failure_at is not null then
+   if not coalesce(signal.breached,false) then
+    signal.metric := jsonb_build_object('total',3,'failures',3,'consecutive',true);
+    signal.severity := 1;
+    signal.latest := signal.failure_at;
+    signal.version := signal.failure_version;
+   end if;
+   signal.metric := signal.metric || jsonb_build_object('failure_at',signal.failure_at);
+  end if;
   metric := signal.metric || jsonb_build_object('severity',signal.severity);
   if signal.open_id is null then
    if exists(select from public.incidents i where i.feature_id=signal.feature_id and i.kind=signal.kind

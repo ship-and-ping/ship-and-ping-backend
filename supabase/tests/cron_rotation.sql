@@ -4,13 +4,14 @@ set search_path=public,extensions;
 select no_plan();
 create temp table owners as select n,gen_random_uuid() id from generate_series(1,50) n;
 insert into auth.users(id) select id from owners;
-insert into apps(id,owner_id,name,created_at) select id,id,'rotation',now()-interval '1 hour' from owners where n<=30;
+insert into apps(id,owner_id,name,created_at) select id,id,'rotation',now() from owners where n<=30;
 create temp table turns(turn int, app uuid,unique(turn,app));
 insert into turns select 1,app::uuid from jsonb_array_elements_text(claim_evaluation_apps(999)) app;
 select is((select count(*) from turns),23::bigint,'database enforces the app cap');
 select is(claim_evaluation_apps(23),'[]'::jsonb,'duplicate tick cannot allocate another page');
 -- Advance the stored dispatch history, keeping real RPC selection and locks.
 update private.evaluation_turns set dispatched_at=dispatched_at-interval '1 minute';
+update apps set created_at=created_at-interval '1 minute';
 insert into turns select 2,app::uuid from jsonb_array_elements_text(claim_evaluation_apps(23)) app;
 select is((select count(distinct app) from turns),30::bigint,'all thirty apps selected in two ticks');
 insert into apps(id,owner_id,name) select id,id,'rotation' from owners where n>30;
