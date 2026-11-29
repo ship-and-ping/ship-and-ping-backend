@@ -11,6 +11,17 @@ it("끊김 없는 멈춤의 관측값과 판단 순서를 복사한다", () => {
   expect(text).toContain("가장 오래된 요청 12초");
   expect(text).toMatch(/스레드 덤프.*DB 커넥션 풀.*잠금.*외부 호출 대기/);
 });
+it("부하 회복 후에는 새 정상 기록을 기다리고 장기 미회복 종료는 확인 못 함으로 안내한다", () => {
+  const recovering = buildIssuePrompt({ ...base, volumeRecovering: true }).text;
+  expect(recovering).toContain("요청량이 돌아왔어요");
+  expect(recovering).not.toContain("요청이 줄어 정상처럼 보여요");
+  expect(buildIssuePrompt({ ...base, volumeUnverified: true }).text).toContain("해결 여부를 확인하지 못했어요");
+});
+it("부하가 줄어든 해결 후보에 요청량과 재확인 안내를 표시한다", () => {
+  const { text } = buildIssuePrompt({ ...base, openingRpm: 200, currentRpm: 3, volumeQuiet: true });
+  expect(text).toContain("개설 때 분당 200건 → 지금 분당 3건");
+  expect(text).toContain("같은 부하에서 다시 확인해 주세요");
+});
 it("Trova에서 대기가 큰 경우 서버 자원을 먼저 조사한다", () => {
   const measured = { ...base, versions: ["3e66a68"], queueMs: 433, queuePct: 77, interruptions: 124, cpuPct: 96, stealPct: 73 };
   const {text, diagnosis} = buildIssuePrompt(measured);
