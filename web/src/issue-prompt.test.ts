@@ -32,6 +32,7 @@ it("Trova에서 대기가 큰 경우 서버 자원을 먼저 조사한다", () =
   expect(text).toContain("응답 멈춤");
   expect(text).toContain("서버 CPU 최대 96%");
   expect(text).toContain("CPU steal 최대 73%");
+  expect(text).toContain("서버가 잰 시간은 사용자 체감보다 짧을 수 있음(접속 대기열·CPU steal)");
   expect(text).toContain("CPU·스레드 풀·인스턴스 크기부터");
   expect(text).not.toContain("바뀐 코드부터");
   expect(buildIssuePrompt({...measured, queuePct: 49}).text).not.toContain("인스턴스 크기부터");

@@ -60,6 +60,8 @@ export interface IssueInput {
   lastReceived?: string;
   consecutive?: boolean;
   queueMs?: number;
+  avgMs?: number;
+  inFlight?: number;
   queuePct?: number;
   cpuPct?: number;
   stealPct?: number;
@@ -240,13 +242,18 @@ export function buildIssuePrompt(input: IssueInput, includeStrong = false) {
   const metrics = [
     input.stall && "응답이 멈췄어요 · 확신 " + (input.stall.confidence === "high" ? "높음" : "낮음"),
     input.stall?.peer_drop && "같은 앱의 다른 기능도 동시 급감했고 서버 기록은 계속 도착했어요",
-    Number.isFinite(input.stall?.completed) && "10초간 완료 " + Number(input.stall?.completed) + "건",
+    Number.isFinite(input.stall?.completed) && (input.stall?.window_seconds ?? 10) + "초간 완료 " + Number(input.stall?.completed) + "건",
     Number.isFinite(input.stall?.in_flight) && "처리 중 요청 " + Number(input.stall?.in_flight) + "개",
     Number.isFinite(input.stall?.oldest_in_flight_ms) && "가장 오래된 요청 " + Number(input.stall?.oldest_in_flight_ms) / 1000 + "초",
     Number.isFinite(input.stall?.cpu_before) && Number.isFinite(input.stall?.cpu_after) &&
       "서버 CPU " + Number(input.stall?.cpu_before) + "%→" + Number(input.stall?.cpu_after) + "%",
     volumeComparison(input.openingRpm, input.currentRpm),
     queue,
+    Number.isFinite(input.avgMs) && "서버 평균 " + input.avgMs + "ms",
+    (Number.isFinite(input.avgMs) || input.stall?.window_seconds === 20) && Number.isFinite(input.cpuPct) && "감지 시 CPU " + input.cpuPct + "%",
+    (Number.isFinite(input.avgMs) || input.stall?.window_seconds === 20) && Number.isFinite(input.stealPct) && "감지 시 CPU steal " + input.stealPct + "%",
+    Number.isFinite(input.inFlight) && "처리 중 요청 " + input.inFlight + "개",
+    (queue || Number.isFinite(input.stall?.cpu_pct)) && "서버가 잰 시간은 사용자 체감보다 짧을 수 있음(접속 대기열·CPU steal)",
     checkServerFirst && Number.isFinite(input.cpuPct) && "서버 CPU 최대 " + Number(input.cpuPct) + "%",
     checkServerFirst && Number.isFinite(input.stealPct) && "CPU steal 최대 " + Number(input.stealPct) + "%",
     input.interruptions && "10초간 응답 멈춤 · 끊김 또는 시간 초과 " + Number(input.interruptions) + "건",

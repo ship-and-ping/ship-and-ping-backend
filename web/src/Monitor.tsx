@@ -557,8 +557,10 @@ function issueContext(data: Monitor, f: Feature, i: Incident) {
     stall: metric?.stall ?? i.metric_at_open?.stall,
     queueMs: metric?.queue_ms,
     queuePct: metric?.queue_pct,
-    cpuPct: data.serverContext?.peaks?.system_cpu_pct,
-    stealPct: data.serverContext?.peaks?.steal_pct,
+    cpuPct: metric?.cpu_pct ?? opening?.cpu_pct ?? metric?.stall?.cpu_pct ?? data.serverContext?.peaks?.system_cpu_pct,
+    stealPct: metric?.steal_pct ?? opening?.steal_pct ?? metric?.stall?.steal_pct ?? data.serverContext?.peaks?.steal_pct,
+    avgMs: opening?.avg_ms,
+    inFlight: opening?.in_flight,
     opened: i.opened_at,
     closed: i.closed_at,
     versionFirstSeen: openedVersion?.first_seen_at,
@@ -659,7 +661,8 @@ function Issue({
     if (i.status === "dismissed" && i.closed_at)
       return when(new Date(Date.parse(i.closed_at) + day).toISOString()) + "까지 다시 알리지 않아요.";
     if (i.status === "resolved") return "해결 전 기록 · " + details(i, metric, f);
-    if (input.stall) return "10초 동안 완료 " + input.stall.completed + "건 · 확신 " + (input.stall.confidence === "high" ? "높음" : "낮음");
+    if (input.stall) return (input.stall.window_seconds ?? 10) + "초 동안 완료 " + input.stall.completed + "건 · 확신 " + (input.stall.confidence === "high" ? "높음" : "낮음");
+    if (metric?.slow_rule === "saturation") return "2분 연속 과부하 · 서버 평균 " + metric.avg_ms + "ms · 대기 " + metric.queue_pct + "%";
     if (input.interruptions) return "10초 동안 완료 응답 0건 · 끊김 또는 시간 초과 " + input.interruptions + "건";
     if (i.kind === "unconfirmed" && metric?.unconfirmed != null)
       return "사용 결과를 확인하지 못한 기록 " + displayText(String(metric.unconfirmed)) + "건";

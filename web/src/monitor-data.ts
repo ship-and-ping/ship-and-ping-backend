@@ -30,6 +30,9 @@ export interface Stat {
   success_durations?: Record<string, number>;
 }
 export interface StallEvidence {
+  window_seconds?: number;
+  cpu_pct?: number;
+  steal_pct?: number;
   confidence: "high" | "low";
   completed?: number;
   peer_drop?: boolean;
@@ -39,9 +42,13 @@ export interface StallEvidence {
   cpu_after?: number;
 }
 interface Metric {
+  avg_ms?: number;
+  cpu_pct?: number;
+  steal_pct?: number;
+  in_flight?: number;
   stall?: StallEvidence;
   timing_basis?: "handler" | "inclusive" | "mixed" | "deep";
-  slow_rule?: "relative" | "absolute";
+  slow_rule?: "relative" | "absolute" | "saturation";
   queue_ms?: number;
   queue_pct?: number;
   interruptions?: number;
