@@ -160,6 +160,7 @@ grant execute on function public.evaluation_app_ids(),public.evaluate_app(uuid) 
 create or replace function public.evaluate_all() returns jsonb language plpgsql security definer set search_path='' as $$
 declare app uuid; events jsonb := '[]';
 begin
+ if not pg_try_advisory_xact_lock(62911006) then return events; end if;
  for app in select id from public.apps order by id loop
   events := events || public.evaluate_app(app);
  end loop;

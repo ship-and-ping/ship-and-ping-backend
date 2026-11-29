@@ -81,10 +81,10 @@ select dblink_exec('load_writer','commit');
 select is((select sum(total)::int from stats_5m where app_id=:'load_owner' and version='concurrent'),2,
  'both concurrent batches survived evaluation and committed');
 select is((select count(*) from private.latency_baselines where n=0 and computed_at=(select stamp from marker)),
- (select count(*) from features where split_part(name,'-',2)::int<=5),'absent handler-only cohorts skip the warm seven-day scan');
+ (select count(distinct feature_id) from private.queue_success_5m),'absent handler-only cohorts skip the warm seven-day scan');
 select ok(max(warm)<8000,'warm evaluation under the 8 s RPC deadline') from times;
 do $$ begin raise warning 'evaluate_app load: % apps, % features; cold max % ms, warm max % ms; serial cold % ms, warm % ms',
- (select count(*) from times),(select count(*) from features),(select max(cold) from times),(select max(warm) from times),
+ (select count(*) from times),(select count(*) from features where route like '/f/%'),(select max(cold) from times),(select max(warm) from times),
  (select sum(cold) from times),(select sum(warm) from times); end $$;
 select is((select count(*) from incidents),0::bigint,'healthy traffic stays quiet');
 select * from finish();
