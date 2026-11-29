@@ -97,6 +97,7 @@ impl Supabase {
         h.set("Content-Type", "application/json")?;
         let mut init = RequestInit::new();
         init.with_method(Method::Post)
+            .with_redirect(RequestRedirect::Manual)
             .with_headers(h)
             .with_body(Some(
                 String::from_utf8(body)

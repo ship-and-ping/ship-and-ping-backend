@@ -173,9 +173,8 @@ async fn current_push_target(db: &Supabase, notice: &Notice) -> Result<Option<Ta
     .await
 }
 
-pub async fn deliver(db: &Supabase, env: &Env) -> Result<()> {
-    // Ten rows leave room for one provider request, reservation and completion per row.
-    let rows: Vec<ClaimedNotice> = rpc(db, "claim_notification_payloads", json!({"limit":10}))
+pub async fn deliver(db: &Supabase, env: &Env, limit: usize) -> Result<()> {
+    let rows: Vec<ClaimedNotice> = rpc(db, "claim_notification_payloads", json!({"limit":limit}))
         .await?
         .json()
         .await?;

@@ -150,11 +150,8 @@ begin
    return '[]';
 end $$;
 
-create function public.evaluation_app_ids() returns jsonb language sql stable security definer set search_path='' as $$
- select coalesce(jsonb_agg(id order by id),'[]'::jsonb) from public.apps
-$$;
-revoke all on function public.evaluation_app_ids(),public.evaluate_app(uuid) from public,anon,authenticated;
-grant execute on function public.evaluation_app_ids(),public.evaluate_app(uuid) to service_role;
+revoke all on function public.evaluate_app(uuid) from public,anon,authenticated;
+grant execute on function public.evaluate_app(uuid) to service_role;
 
 -- Compatibility entry point for operator scripts; the Worker calls each app in a separate RPC.
 create or replace function public.evaluate_all() returns jsonb language plpgsql security definer set search_path='' as $$

@@ -3,9 +3,17 @@ use crate::endpoint::Supabase;
 #[cfg(target_arch = "wasm32")]
 use worker::*;
 
+const MAX_APPS_PER_TICK: usize = 23;
+
+fn notification_limit(app_calls: usize) -> usize {
+    // One RPC each for rotation, silence and queue claim. A single digest
+    // row can need expansion, mail reservation, provider POST and completion.
+    ((50 - 3 - app_calls) / 4).min(10)
+}
+
 fn scheduled_rpc(cron: &str) -> Option<&'static str> {
     match cron {
-        "* * * * *" => Some("evaluation_app_ids"),
+        "* * * * *" => Some("claim_evaluation_apps"),
         "15 0 * * *" => Some("cleanup_daily"),
         _ => None,
     }
@@ -35,14 +43,21 @@ async fn evaluation_rpc<T: serde::de::DeserializeOwned>(
 }
 
 #[cfg(target_arch = "wasm32")]
-async fn evaluate_apps(db: &Supabase) {
+async fn evaluate_apps(db: &Supabase) -> usize {
     use futures_util::{StreamExt, stream};
-    let Some(apps) =
-        evaluation_rpc::<Vec<uuid::Uuid>>(db, "evaluation_app_ids", b"{}".to_vec()).await
+    let Some(apps) = evaluation_rpc::<Vec<uuid::Uuid>>(
+        db,
+        "claim_evaluation_apps",
+        serde_json::json!({"app_limit":MAX_APPS_PER_TICK})
+            .to_string()
+            .into_bytes(),
+    )
+    .await
     else {
-        return;
+        return 0;
     };
-    stream::iter(apps)
+    let app_calls = apps.len().min(MAX_APPS_PER_TICK);
+    stream::iter(apps.into_iter().take(app_calls))
         .for_each_concurrent(3, |app| async move {
             let body = serde_json::json!({"target_app":app})
                 .to_string()
@@ -50,6 +65,7 @@ async fn evaluate_apps(db: &Supabase) {
             let _ = evaluation_rpc::<Vec<serde::de::IgnoredAny>>(db, "evaluate_app", body).await;
         })
         .await;
+    app_calls
 }
 
 #[cfg(target_arch = "wasm32")]
@@ -65,12 +81,15 @@ pub async fn scheduled(event: ScheduledEvent, env: Env, _ctx: ScheduleContext) {
         );
         return;
     };
-    if rpc == "evaluation_app_ids" {
-        let _ = futures_util::join!(
+    if rpc == "claim_evaluation_apps" {
+        let (app_calls, _) = futures_util::join!(
             evaluate_apps(&db),
             evaluation_rpc::<serde::de::IgnoredAny>(&db, "evaluate_silence", b"{}".to_vec())
         );
-        if crate::notify::deliver(&db, &env).await.is_err() {
+        if crate::notify::deliver(&db, &env, notification_limit(app_calls))
+            .await
+            .is_err()
+        {
             console_error!("Notification delivery interrupted");
         }
     } else {
@@ -86,6 +105,16 @@ pub async fn scheduled(event: ScheduledEvent, env: Env, _ctx: ScheduleContext) {
 mod tests {
     use super::*;
     use std::collections::BTreeMap;
+
+    #[test]
+    fn every_claimed_notice_has_room_for_delivery_and_completion() {
+        for apps in 0..=MAX_APPS_PER_TICK {
+            let notices = notification_limit(apps);
+            assert!(notices >= 6 && 3 + apps + 4 * notices <= 50);
+        }
+        assert_eq!(notification_limit(2), 10);
+        assert_eq!(notification_limit(MAX_APPS_PER_TICK), 6);
+    }
 
     #[test]
     fn production_requires_only_core_secrets() {
@@ -128,7 +157,7 @@ mod tests {
             assert_eq!(
                 routes,
                 BTreeMap::from([
-                    ("* * * * *", "evaluation_app_ids"),
+                    ("* * * * *", "claim_evaluation_apps"),
                     ("15 0 * * *", "cleanup_daily")
                 ])
             );
