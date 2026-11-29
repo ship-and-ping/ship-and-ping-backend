@@ -62,11 +62,11 @@ test("NXDOMAIN on an owned hostname records a DNS failure", async () => {
 
 test("only the probe response supplies a deployment version", async () => {
   const dns = transport([]);
-  for (const version of [null, "v1"]) {
+  for (const [version, expected] of [[null,null], ["aB0._+-","aB0._+-"], ["v 1",null], ["a/b",null], ["a".repeat(65),null]]) {
     const result = await runProbe({...row, verified:true}, (url, options) =>
       String(url).startsWith("https://cloudflare-dns.com/") ? dns(url, options) :
         new Response(null, {headers:version ? {"X-App-Version":version} : {}}));
-    assert.equal(result.version, version);
+    assert.equal(result.version, expected);
   }
 });
 

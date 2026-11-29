@@ -16,7 +16,7 @@ begin
  perform finish_external_probes(jsonb_build_array(jsonb_build_object('id',job.id,'lease',job.lease,'result',result,'ms',case when result='timeout' then 10000 else 20 end)));
 end $$;
 select pg_temp.record_probe('success');
-select is((select count(*) from attempts),0::bigint,'pending endpoint cannot produce results');
+select is((select count(*) from private.external_results),0::bigint,'pending endpoint cannot produce results');
 select ok((select next_at=now()+interval '5 minutes' from external_probes),'first hour retries in five minutes');
 update external_probes set created_at=now()-interval '2 hours';
 select pg_temp.record_probe('pending');
@@ -38,27 +38,27 @@ select is((select (metric_at_open->'external_probe'->>'server_ms')::int from inc
  private.hist_percentile(array(select (i=private.duration_bin(100,16))::int from generate_series(1,16) i),0.5),'server p50 uses matching GET histograms');
 select is((select metric_at_open->'external_probe'->>'timeouts' from incidents),'3','captures timeout evidence');
 update incidents set opened_at=now()-interval '1 minute';
-update attempts set ended_at=now()-interval '2 minutes',started_at=now()-interval '2 minutes' where status='failure';
+update private.external_results set ended_at=now()-interval '2 minutes' where status='failure';
 insert into app_versions(app_id,version,last_seen_at) select id,'v2',now()+interval '1 second' from apps;
 select pg_temp.record_probe('success') from generate_series(1,5);
 select evaluate_all();
 select is((select status from incidents),'open','five rapid probes cannot prove five minutes of recovery');
-select is((select count(*) from attempts where external_probe and version is not null),0::bigint,'another client cannot label an external result');
+select is((select count(*) from private.external_results where version is not null),0::bigint,'another client cannot label an external result');
 select ok((select opened_version is null from incidents),'missing version remains unknown');
 update incidents set opened_at=now()-interval '10 minutes';
-update attempts set ended_at=now()-interval '6 minutes', started_at=now()-interval '6 minutes'
- where attempt_id=(select attempt_id from attempts where external_probe and status='success' limit 1);
-update attempts set ended_at=now()-interval '11 minutes',started_at=now()-interval '11 minutes' where status='failure';
+update private.external_results set ended_at=now()-interval '6 minutes'
+ where attempt_id=(select attempt_id from private.external_results where status='success' limit 1);
+update private.external_results set ended_at=now()-interval '11 minutes' where status='failure';
 select evaluate_all();
 select is((select status from incidents),'resolved','five external successes spanning five minutes resolve');
 update external_probes set next_at=now();
 select finish_external_probes(jsonb_build_array(jsonb_build_object('id',j.id,'lease',j.lease,
  'result','failure','error_kind','dns','ms',50))) from claim_external_probes() j;
-select ok(exists(select from attempts where status='failure' and error_kind='dns' and version is null),'DNS failure retains its category');
+select ok(exists(select from private.external_results where status='failure' and error_kind='dns' and version is null),'DNS failure retains its category');
 update external_probes set next_at=now();
 select finish_external_probes(jsonb_build_array(jsonb_build_object('id',j.id,'lease',j.lease,
  'result','success','version','deploy-123','ms',5))) from claim_external_probes() j;
-select ok(exists(select from attempts where external_probe and version='deploy-123'),'previously unseen response version is retained');
+select ok(exists(select from private.external_results where version='deploy-123'),'previously unseen response version is retained');
 update external_probes set proof_due=now(), next_at=now();
 select pg_temp.record_probe('pending');
 update external_probes set proof_due=now();
@@ -72,5 +72,96 @@ select is_empty('select * from claim_external_probes()','expired proof does not 
 insert into external_probes(app_id,feature_id,url) select app_id,id,'https://example.org/'||n from features
  cross join generate_series(1,2) n where kind='deep';
 select is((select count(*) from claim_external_probes()),1::bigint,'each app can claim only one proof slot');
+
+
+delete from incidents;
+delete from attempts;
+delete from private.external_results;
+update external_probes set disabled=false,verified=true,proof_due=now()+interval '1 day'
+ where url='https://example.org/ready';
+update external_probes set disabled=true where url<>'https://example.org/ready';
+create function pg_temp.observe(n int, outcome text, elapsed int, ver text) returns void language plpgsql as $$
+begin
+ for i in 1..n loop
+  update external_probes set next_at=now() where verified;
+  perform finish_external_probes(jsonb_build_array(jsonb_build_object('id',j.id,'lease',j.lease,
+   'result',outcome,'ms',elapsed,'version',ver))) from claim_external_probes() j;
+ end loop;
+end $$;
+create function pg_temp.client(n int,outcome text,ver text,age_seconds int) returns void language sql as $$
+ insert into attempts(app_id,feature_id,version,attempt_id,started_at,ended_at,status,duration_ms)
+ select app_id,id,ver,gen_random_uuid(),now()-age_seconds*interval '1 second',
+  now()-age_seconds*interval '1 second',outcome,20 from features cross join generate_series(1,n) where feature_key='checkout'
+$$;
+select pg_temp.observe(5,'success',10000,null);
+update private.external_results set ended_at=now()-interval '1 minute';
+select pg_temp.client(1,'success','v1',1);
+select evaluate_all();
+select ok((select opened_version is null and metric_at_open->>'source'='external' from incidents where kind='slow'),
+ 'five slow probes retain their own source and unknown version after a fast client');
+update incidents set opened_at=now()-interval '30 seconds';
+select pg_temp.client(5,'success','v2',1);
+select evaluate_all();
+select is((select status from incidents where kind='slow'),'open','fast clients cannot resolve slow probes');
+delete from incidents;
+delete from attempts;
+delete from private.external_results;
+select pg_temp.client(1,'failure','v1',10);
+select pg_temp.client(3,'success','v1',5);
+select pg_temp.observe(1,'success',20,null);
+select evaluate_all();
+select is_empty('select id from incidents','one probe cannot supply the fifth sample for the client failure rate');
+
+select pg_temp.client(1,'success','v1',1);
+select evaluate_all();
+select is((select opened_version from incidents where kind='failure'),'v1','five client results open a client failure');
+update incidents set opened_at=now()-interval '30 seconds';
+select pg_temp.observe(5,'success',20,'v2');
+select evaluate_all();
+select is((select status from incidents where kind='failure'),'open','versioned probe successes cannot resolve client failure');
+update incidents set metric_at_open=jsonb_set(metric_at_open,'{external_probe}','{"affected":null}');
+select is((select private.external_recovered(i) from incidents i),false,'JSON null affected list is safe');
+insert into apps(owner_id,name) select owner_id,'other app' from apps;
+insert into app_versions(app_id,version) select id,'v1' from apps where name='other app';
+insert into features(app_id,kind,feature_key,name) select id,'deep','other','other' from apps;
+insert into attempts(app_id,feature_id,version,attempt_id,started_at,ended_at,status,duration_ms)
+ select app_id,id,'v1',gen_random_uuid(),now(),now(),'failure',20 from features cross join generate_series(1,3) where feature_key='other';
+create temporary sequence rejected_updates;
+create function pg_temp.reject_checkout_update() returns trigger language plpgsql as $$
+begin
+ if new.feature_id=(select id from public.features where feature_key='checkout') then perform nextval('pg_temp.rejected_updates'); raise data_exception; end if;
+ return new;
+end $$;
+create trigger reject_checkout before update on incidents for each row execute function pg_temp.reject_checkout_update();
+
+select pg_temp.client(5,'success','v2',0);
+select evaluate_all();
+select is((select count(distinct i.app_id) from incidents i join features f on i.feature_id=f.id
+ where f.feature_key='other' and i.status='open'),2::bigint,'other feature and other app both evaluate');
+select ok((select is_called from pg_temp.rejected_updates),'checkout exception was exercised');
+
+drop trigger reject_checkout on incidents;
+select pg_temp.observe(1,'success',37,' release-1 ');
+select ok(exists(select from private.external_results where duration_ms=37 and version is null),
+ 'DB rejects surrounding spaces in deployment headers');
+delete from incidents;
+delete from attempts;
+delete from private.external_results;
+select pg_temp.observe(3,'failure',20,'release+1');
+select evaluate_all();
+select is((select opened_version from incidents where metric_at_open->>'source'='external'),'release+1',
+ 'versioned probes open an external incident with their own version');
+update incidents set opened_at=now()-interval '6 minutes' where metric_at_open->>'source'='external';
+update private.external_results set ended_at=now()-interval '7 minutes';
+select pg_temp.client(5,'success','v2',0);
+select evaluate_all();
+select is((select status from incidents where metric_at_open->>'source'='external'),'open',
+ 'client recovery cannot close a versioned probe incident');
+select pg_temp.observe(1,'success',20,null);
+update private.external_results set ended_at=now()-interval '5 minutes' where status='success';
+select pg_temp.observe(4,'success',20,null);
+select evaluate_all();
+select is((select status from incidents where metric_at_open->>'source'='external'),'resolved',
+ 'a versioned probe incident recovers on five minutes of external successes');
 select * from finish();
 rollback;

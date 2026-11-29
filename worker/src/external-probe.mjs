@@ -84,8 +84,8 @@ export async function runProbe(row, send = fetch) {
     phase = "connect";
     const response = await send(url,{method:"GET",headers:{"User-Agent":"ShipAndPing/"+hash},
       credentials:"omit",redirect:"manual",cache:"no-store",signal:controller.signal});
-    const header = response.headers.get("X-App-Version")?.trim();
-    if (header && header.length<=64) version = header;
+    const header = response.headers.get("X-App-Version");
+    if (header && /^[A-Za-z0-9._+-]{1,64}$/.test(header)) version = header;
     const body = await readPrefix(response,!row.verified);
     const ms = Date.now()-started;
     if (!row.verified) return {...ticket,result:response.ok && body.split(/\r?\n/).some(line => line.trim()===row.token) ? "verified" : "pending"};

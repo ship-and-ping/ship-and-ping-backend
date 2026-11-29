@@ -38,16 +38,26 @@ end $$;
 revoke all on function public.register_external_probe(uuid,uuid,text) from public,anon;
 grant execute on function public.register_external_probe(uuid,uuid,text) to authenticated;
 
-alter table public.attempts add column external_probe boolean not null default false;
-alter table public.attempts alter column version drop not null,
- add check (external_probe or version is not null),
- add column external_probe_id uuid;
+create table private.external_results (
+ attempt_id uuid primary key,
+ app_id uuid not null,
+ feature_id uuid not null,
+ foreign key(app_id,feature_id) references public.features(app_id,id) on delete cascade,
+ external_probe_id uuid not null,
+ ended_at timestamptz not null default now(),
+ status text not null check(status in ('failure','success')),
+ duration_ms integer not null,
+ error_kind text,
+ version text check(version collate "C" ~ '^[A-Za-z0-9._+-]{1,64}$')
+);
+revoke all on private.external_results from public,anon,authenticated,service_role;
+create index on private.external_results(ended_at);
+create index on private.external_results(app_id,feature_id,ended_at);
 alter table public.incidents alter column opened_version drop not null;
-create index external_attempt_expiry on public.attempts(ended_at) where external_probe;
 create function public.claim_external_probes() returns table(id uuid,url text,token uuid,verified boolean,timeout_ms integer,lease uuid)
 language plpgsql security definer set search_path='' as $$
 begin
- delete from public.attempts a where a.external_probe and a.ended_at<now()-interval '1 day';
+ delete from private.external_results a where a.ended_at<now()-interval '1 day';
  update public.external_probes p set disabled=true,lease=null
  where not p.verified and not disabled and created_at<=now()-interval '7 days';
  -- Ownership checks get one slot per app and at most four of the twelve slots.
@@ -91,17 +101,11 @@ begin
   end if;
   if not job.verified or r.result not in ('failure','timeout','success') then continue; end if;
   elapsed := least(job.timeout_ms,greatest(r.ms,0));
-  if length(trim(r.version)) between 1 and 64 then
-   r.version := trim(r.version);
-   insert into public.app_versions(app_id,version) values(job.app_id,r.version)
-    on conflict(app_id,version) do update set last_seen_at=greatest(public.app_versions.last_seen_at,now());
-  else r.version := null;
-  end if;
-  insert into public.attempts(app_id,feature_id,version,attempt_id,started_at,ended_at,status,error_kind,duration_ms,external_probe,external_probe_id)
-   values(job.app_id,job.feature_id,r.version,r.lease,now()-elapsed*interval '1 millisecond',now(),
+  insert into private.external_results(app_id,feature_id,version,attempt_id,status,error_kind,duration_ms,external_probe_id)
+   values(job.app_id,job.feature_id,case when r.version collate "C" ~ '^[A-Za-z0-9._+-]{1,64}$' then r.version end,r.lease,
     case when r.result='success' then 'success' else 'failure' end,
     case when r.result='timeout' then 'timeout' when r.result='failure' and r.error_kind in ('http','dns','tls','connect','connection_refused') then r.error_kind end,
-    elapsed,true,job.id);
+    elapsed,job.id);
  end loop;
 end $$;
 revoke all on function public.claim_external_probes(), public.finish_external_probes(jsonb) from public,anon,authenticated;
@@ -140,43 +144,42 @@ grant execute on function public.ingest_batch(text,jsonb) to service_role;
 create function private.snapshot_external_probe() returns trigger language plpgsql set search_path='' as $$
 declare evidence jsonb;
 begin
- select jsonb_build_object('total',count(*) filter(where external_probe),
-  'timeouts',count(*) filter(where external_probe and error_kind='timeout'),
-  'outside_ms',percentile_disc(0.5) within group(order by duration_ms) filter(where external_probe),
+ select jsonb_build_object('total',count(*),
+  'timeouts',count(*) filter(where error_kind='timeout'),
+  'outside_ms',percentile_disc(0.5) within group(order by duration_ms),
   'server_ms',(select private.hist_percentile(private.sum_hist(t.server_hist),0.5) from public.feature_timing_5m t
    where t.app_id=new.app_id and t.server_hist is not null and (t.feature_id=new.feature_id or exists(
     select from public.external_probes p join public.features f on f.app_id=p.app_id and f.kind='auto' and f.method='GET'
      and f.route=coalesce(nullif(regexp_replace(p.url,'^https://[^/]+',''),''),'/')
     where p.feature_id=new.feature_id and f.id=t.feature_id)) and t.bucket between new.opened_at-interval '30 minutes' and new.opened_at))
- into evidence from public.attempts where feature_id=new.feature_id and ended_at between new.opened_at-interval '30 minutes' and new.opened_at
- having count(*) filter(where external_probe)>0;
- if new.opened_version is null or new.metric_at_open ? 'failure_at' and exists (
-  select from public.attempts a where a.feature_id=new.feature_id and a.external_probe and a.version is null
-   and a.status='failure' and a.ended_at=(new.metric_at_open->>'failure_at')::timestamptz
- ) then
-  new.opened_version:=null;
-  evidence:=evidence||jsonb_build_object('affected',(
-   select jsonb_agg(distinct a.external_probe_id) from public.attempts a where a.feature_id=new.feature_id
-   and a.external_probe and a.version is null and (a.status='failure' or new.kind='slow') and a.ended_at between
-   coalesce((new.metric_at_open->>'streak_start')::timestamptz,new.opened_at-coalesce((new.metric_at_open->>'window')::int,30)*interval '1 minute')
-   and coalesce((new.metric_at_open->>'failure_at')::timestamptz,new.opened_at)));
- end if;
+ into evidence from private.external_results where feature_id=new.feature_id and ended_at between new.opened_at-interval '30 minutes' and new.opened_at
+ having count(*)>0;
+ evidence:=evidence||jsonb_build_object('affected',coalesce((
+   select jsonb_agg(distinct a.external_probe_id) from private.external_results a where a.feature_id=new.feature_id
+    and (a.status='failure' and new.kind='failure' or a.status='success' and new.kind='slow' and a.duration_ms>case
+      when new.metric_at_open->>'slow_rule'='relative' then least((new.metric_at_open->>'threshold')::int,
+       greatest((new.metric_at_open->>'baseline_p95')::int,(new.metric_at_open->>'baseline_p50')::int+499))
+      else (new.metric_at_open->>'threshold')::int end)
+    and a.ended_at between new.opened_at-(new.metric_at_open->>'window')::int*interval '1 minute' and new.opened_at
+    and not exists(select from public.incidents i where i.feature_id=a.feature_id and i.kind=new.kind
+     and i.metric_at_open->>'source'='external' and i.closed_at>=a.ended_at)), '[]'::jsonb));
  if evidence is not null then new.metric_at_open:=new.metric_at_open||jsonb_build_object('external_probe',evidence); end if;
  return new;
 end $$;
-create trigger snapshot_external_probe before insert on public.incidents for each row when(new.kind in ('failure','slow'))
+create trigger snapshot_external_probe before insert on public.incidents for each row when(new.metric_at_open->>'source'='external')
  execute function private.snapshot_external_probe();
 
 create function private.external_recovered(issue public.incidents) returns boolean
 language sql stable set search_path='' as $$
  with affected as (
-  select value::uuid external_probe_id from jsonb_array_elements_text(issue.metric_at_open->'external_probe'->'affected')
+  select value::uuid external_probe_id from jsonb_array_elements_text(case when jsonb_typeof(issue.metric_at_open->'external_probe'->'affected')='array'
+   then issue.metric_at_open->'external_probe'->'affected' else '[]'::jsonb end)
   ), healthy as (
   select a.*,a.status='success' and (issue.kind<>'slow' or a.duration_ms<=least(
    (issue.metric_at_open->>'threshold')::int,
    case when issue.metric_at_open->>'slow_rule'='relative' then least((issue.metric_at_open->>'baseline_p95')::int+500,
     greatest((issue.metric_at_open->>'baseline_p95')::int,(issue.metric_at_open->>'baseline_p50')::int+499)) end)) as ok
-  from public.attempts a where a.feature_id=issue.feature_id and a.external_probe and a.ended_at>issue.opened_at
+  from private.external_results a where a.feature_id=issue.feature_id and a.ended_at>issue.opened_at
  ), streaks as (
   select a.external_probe_id,count(*) as n,max(a.ended_at)-min(a.ended_at) as span
   from healthy a where a.ok and not exists(select from healthy b where b.external_probe_id=a.external_probe_id
@@ -187,21 +190,86 @@ language sql stable set search_path='' as $$
   select from streaks s where s.external_probe_id=f.external_probe_id and s.n>=5 and s.span>=interval '5 minutes'))
 $$;
 
--- The legacy signal merger requires a known version. Preserve genuine deep
--- breaches when the latest observation came from an unversioned probe.
+-- Keep client aggregation, baseline refresh, failure queues and verification on
+-- their original input. External windows read only completed probe results.
+create function private.external_signals_for(target_app uuid) returns table(app_id uuid,feature_id uuid,kind text,
+ breached boolean,severity numeric,metric jsonb,version text,latest timestamptz)
+language sql stable set search_path='' as $$
+ with recent as materialized (
+  select r.*, f.slow_threshold_ms from private.external_results r
+  join public.features f on f.id=r.feature_id
+  where r.app_id=target_app and r.ended_at between now()-interval '30 minutes' and now()
+ ), windows(kind,minutes) as (values ('failure',30),('slow',10),('slow',30)), samples as (
+  select r.*,w.kind,w.minutes,
+   count(*) filter(where status='failure') over last_three=3 as streak
+  from recent r cross join windows w
+  where r.ended_at>=now()-w.minutes*interval '1 minute' and not exists(
+   select from public.incidents i where i.feature_id=r.feature_id and i.kind=w.kind
+    and i.closed_at>=r.ended_at and i.metric_at_open->>'source'='external')
+  window last_three as (partition by r.feature_id,w.kind,w.minutes order by r.ended_at,r.attempt_id rows between 2 preceding and current row)
+ ), totals as (
+  select s.feature_id,s.kind,s.minutes,s.slow_threshold_ms,count(*) n,count(*) filter(where status='failure') failures,
+   bool_or(streak) consecutive,count(*) filter(where status='success' and duration_ms>slow_threshold_ms) slow,
+   percentile_cont(0.5) within group(order by duration_ms) filter(where status='success') p50,
+   (array_agg(s.version order by ended_at desc,attempt_id desc))[1] version,max(ended_at) latest
+  from samples s group by s.feature_id,s.kind,s.minutes,s.slow_threshold_ms
+ ), baseline as (
+  select r.feature_id,percentile_cont(array[0.5,0.95]) within group(order by duration_ms) q
+  from private.external_results r where r.app_id=target_app and status='success'
+   and ended_at between now()-interval '1 day' and now()-interval '10 minutes'
+   and not exists(select from public.incidents i where i.feature_id=r.feature_id and i.metric_at_open->>'source'='external'
+     and r.ended_at>=i.opened_at and (i.closed_at is null or r.ended_at<i.closed_at))
+  group by r.feature_id having count(*)>=30
+ ), rules as (
+  select t.*,round(b.q[1])::int baseline_p50,round(b.q[2])::int baseline_p95,
+   t.minutes=10 and t.n-t.failures>=5 and t.slow*2>=t.n-t.failures cap,
+   t.n-t.failures>=5 and t.p50>round(b.q[2]) and t.p50>=round(b.q[1])+500 relative
+  from totals t left join baseline b using(feature_id)
+ ), chosen as (
+  select distinct on (r.feature_id,r.kind) r.* from rules r
+  where r.kind='failure' or r.minutes=10 or r.baseline_p95 is not null
+  order by r.feature_id,r.kind,(r.minutes=10 and (r.cap or r.n-r.failures>=10)) desc,r.minutes desc
+ )
+ select target_app,r.feature_id,r.kind,
+  case when r.kind='failure' then r.consecutive or (r.n>=5 and r.failures*5>=r.n) else r.cap or coalesce(r.relative,false) end,
+  case when r.kind='failure' then r.failures::numeric/r.n else r.p50::numeric/nullif(coalesce(r.baseline_p50,r.slow_threshold_ms),0) end,
+  jsonb_build_object('source','external','window',r.minutes) || case when r.kind='failure' then
+   jsonb_build_object('total',r.n,'failures',r.failures,'consecutive',r.consecutive)
+   else jsonb_build_object('total',r.n-r.failures,'p50',r.p50,'slow',r.slow,'threshold',r.slow_threshold_ms,
+    'timing_basis','deep','baseline',r.baseline_p50,'baseline_p50',r.baseline_p50,'baseline_p95',r.baseline_p95,
+    'slow_rule',case when r.relative then 'relative' else 'absolute' end) end,r.version,r.latest
+ from chosen r
+$$;
+
 alter function private.signals_for(uuid) rename to signals_before_probes;
 create function private.signals_for(target_app uuid) returns table(app_id uuid,feature_id uuid,kind text,
  breached boolean,severity numeric,metric jsonb,version text,latest timestamptz)
 language sql stable set search_path='' as $$
- select s.app_id,s.feature_id,s.kind,s.breached or b.breached is true,
-  coalesce(b.severity,s.severity),case when b.breached then s.metric||b.metric else s.metric end,
-  s.version,coalesce(b.latest,s.latest)
- from private.signals_before_probes(target_app) s left join private.base_signals_for(target_app) b
-  on b.feature_id=s.feature_id and b.kind=s.kind and b.breached and s.version is null and b.version is null
-   and exists(select from public.attempts a where a.app_id=target_app and a.feature_id=s.feature_id
-    and a.external_probe and a.version is null and a.ended_at=b.latest)
+ with candidates as (
+  select s.app_id,s.feature_id,s.kind,s.breached,s.severity,coalesce(s.metric,'{}'::jsonb)||'{"source":"client"}'::jsonb metric,s.version,s.latest
+  from private.signals_before_probes(target_app) s
+  union all select * from private.external_signals_for(target_app)
+  union all
+  select i.app_id,i.feature_id,i.kind,false,null,'{"source":"external"}'::jsonb,null,null
+  from public.incidents i where i.app_id=target_app and i.status='open' and i.metric_at_open->>'source'='external'
+ )
+ select distinct on (s.feature_id,s.kind) s.* from candidates s
+ left join public.incidents i on i.feature_id=s.feature_id and i.kind=s.kind and i.status='open'
+ where (i.id is null and (s.metric->>'source'='client' or s.breached)) or (i.id is not null and coalesce(i.metric_at_open->>'source','client')=s.metric->>'source')
+ order by s.feature_id,s.kind,s.breached desc nulls last,s.latest desc nulls last,s.metric->>'source'
 $$;
-revoke all on function private.signals_for(uuid), private.external_recovered(public.incidents) from public,anon,authenticated,service_role;
+create or replace view private.evaluation_signals as
+ select s.* from public.apps a cross join lateral private.signals_for(a.id) s;
+
+-- Version-based verification readers must not report client progress on a probe incident.
+alter function private.verification_progress(public.incidents) rename to client_verification_progress;
+create function private.verification_progress(issue public.incidents)
+returns table(version text,consecutive_successes integer,latest_duration_ms integer,latest_success boolean)
+language sql stable set search_path='' as $$
+ select p.* from private.client_verification_progress(issue) p where issue.metric_at_open->>'source' is distinct from 'external'
+$$;
+revoke all on function private.verification_progress(public.incidents) from public,anon,authenticated,service_role;
+revoke all on function private.external_signals_for(uuid), private.signals_for(uuid), private.external_recovered(public.incidents) from public,anon,authenticated,service_role;
 
 create or replace function public.evaluate_app(target_app uuid) returns jsonb
 language plpgsql security definer set search_path='' set jit=off set plan_cache_mode=force_custom_plan as $$
@@ -232,14 +300,14 @@ begin
   begin
   change := null;
   streak := null;
-  if signal.kind='failure' then
+  if signal.kind='failure' and signal.metric->>'source' is distinct from 'external' then
    -- An incident or notification error rolls this feature's claim back too.
    select to_jsonb(h) into streak from private.consume_failure_streaks(target_app,signal.feature_id) h;
    if signal.open_id is null and not coalesce(signal.breached,false) and streak is null then continue; end if;
   end if;
   if signal.open_id is null and signal.kind='failure' and streak is not null then
    if not coalesce(signal.breached,false) then
-    signal.metric := jsonb_build_object('total',3,'failures',3,'consecutive',true);
+    signal.metric := jsonb_build_object('source','client','total',3,'failures',3,'consecutive',true);
     signal.severity := 1;
     signal.latest := (streak->>'failure_at')::timestamptz;
     signal.version := streak->>'version';
@@ -250,7 +318,9 @@ begin
   if signal.open_id is null then
    if exists(select from public.incidents i where i.feature_id=signal.feature_id and i.kind=signal.kind
     and (i.dismissed_until>now() or i.closed_at>=signal.latest)) then continue; end if;
-   metric := metric || jsonb_build_object('requests_per_minute',private.feature_rpm(signal.app_id,signal.feature_id));
+   if metric->>'source' is distinct from 'external' then
+    metric := metric || jsonb_build_object('requests_per_minute',private.feature_rpm(signal.app_id,signal.feature_id));
+   end if;
    insert into public.incidents(app_id,feature_id,kind,status,opened_at,opened_version,metric_at_open,metric_worst,last_notified_at)
     values(signal.app_id,signal.feature_id,signal.kind,'open',now(),signal.version,metric,metric,now()) returning * into issue;
    change := 'open';
@@ -268,8 +338,8 @@ begin
      end if;
     end if;
    end if;
-   external_recovered := issue.opened_version is null and private.external_recovered(issue);
-   if issue.opened_version is null then
+   external_recovered := issue.metric_at_open->>'source'='external' and private.external_recovered(issue);
+   if issue.metric_at_open->>'source'='external' or issue.opened_version is null then
     recovered := null;
    elsif issue.metric_at_open ? 'stall' then
     recovered := private.flow_recovery_version(issue);
@@ -313,7 +383,7 @@ begin
    elsif issue.volume_quiet_since<=now()-interval '24 hours' and issue.volume_recovered_at is null then
     update public.incidents set status='quiet',closed_at=now(),last_notified_at=now() where id=issue.id;
     change := 'volume_unverified';
-   elsif issue.opened_version is not null and issue.volume_quiet_since is null and not exists(select from public.app_versions where app_id=issue.app_id and version<>issue.opened_version and last_seen_at>issue.opened_at) then
+   elsif issue.metric_at_open->>'source' is distinct from 'external' and issue.opened_version is not null and issue.volume_quiet_since is null and not exists(select from public.app_versions where app_id=issue.app_id and version<>issue.opened_version and last_seen_at>issue.opened_at) then
     if issue.below_since is null then
      update public.incidents set below_since=now() where id=issue.id;
     elsif issue.below_since<=now()-interval '2 hours' then
