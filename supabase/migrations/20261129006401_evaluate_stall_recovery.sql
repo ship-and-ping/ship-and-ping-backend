@@ -49,7 +49,7 @@ create trigger remember_failure_result after insert or update of ended_at,status
  execute function private.remember_failure_result();
 
 create function private.consume_failure_streaks(target_app uuid)
-returns table(feature_id uuid, failure_at timestamptz, version text)
+returns table(feature_id uuid, failure_at timestamptz, first_at timestamptz, version text)
 language sql volatile set search_path='' as $$
  with claimed as (
   delete from private.pending_failure_results p where p.app_id=target_app and p.ended_at<=now()
@@ -67,12 +67,20 @@ language sql volatile set search_path='' as $$
   where a.status in ('failure','success')
   window w as (partition by a.feature_id order by a.ended_at,a.attempt_id desc rows between 2 preceding and current row)
  )
- select distinct on (o.feature_id) o.feature_id,o.ended_at,o.version from ordered o
+ select distinct on (o.feature_id) o.feature_id,o.ended_at,o.first_at,o.version from ordered o
  where o.samples=3 and o.failed and o.newly_claimed and o.first_at>=o.ended_at-interval '30 minutes'
  and not exists(select from public.incidents i where i.feature_id=o.feature_id and i.kind='failure' and i.closed_at>=o.first_at)
  order by o.feature_id,o.ended_at,o.attempt_id desc
 $$;
 revoke all on function private.consume_failure_streaks(uuid) from public,anon,authenticated,service_role;
+
+create or replace function private.snapshot_incident_start() returns trigger language plpgsql security definer set search_path='' as $$
+begin
+ if new.kind='slow' then new.first_slow_bucket := private.first_slow_bucket(new);
+ else new.first_failure_at := coalesce((new.metric_at_open->>'streak_start')::timestamptz,private.first_failure_at(new,true));
+ end if;
+ return new;
+end $$;
 
 create function public.evaluate_app(target_app uuid) returns jsonb
 language plpgsql security definer set search_path='' set jit=off set plan_cache_mode=force_custom_plan as $$
@@ -93,7 +101,7 @@ begin
  update public.attempts set status='unconfirmed' where app_id=target_app and status='pending' and ended_at is null
   and started_at<=now()-interval '10 minutes';
  perform private.refresh_app_baselines(target_app);
- for signal in select s.*,i.id open_id,h.failure_at,h.version failure_version from private.signals_for(target_app) s
+ for signal in select s.*,i.id open_id,h.failure_at,h.first_at,h.version failure_version from private.signals_for(target_app) s
   left join public.incidents i on i.feature_id=s.feature_id and i.kind=s.kind and i.status='open'
   left join private.consume_failure_streaks(target_app) h on h.feature_id=s.feature_id and s.kind='failure' and i.id is null
   where s.breached or i.id is not null or h.failure_at is not null order by s.feature_id,s.kind loop
@@ -101,7 +109,7 @@ begin
   change := null;
   if signal.failure_at is not null then
    if not coalesce(signal.breached,false) then
-    signal.metric := jsonb_build_object('total',3,'failures',3,'consecutive',true);
+    signal.metric := jsonb_build_object('total',3,'failures',3,'consecutive',true,'streak_start',signal.first_at);
     signal.severity := 1;
     signal.latest := signal.failure_at;
     signal.version := signal.failure_version;

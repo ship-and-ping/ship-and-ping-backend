@@ -19,5 +19,6 @@ select is(jsonb_array_length(evaluate_all()),1,'only the uninterrupted triple op
 select is((select (metric_at_open->>'failure_at')::timestamptz from incidents i join features f on f.id=i.feature_id
  where f.name='three'),now()-interval '87 seconds','evidence identifies the third actual failure');
 select is(evaluate_all(),'[]'::jsonb,'a second evaluation does not replay consumed evidence');
+select is((select first_failure_at from incidents),now()-interval '89 seconds','incident prompt starts at the first failure of the claimed triple');
 select * from finish();
 rollback;
