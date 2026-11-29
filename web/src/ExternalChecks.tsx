@@ -34,7 +34,7 @@ export function ExternalChecks({ app, api, probes }: {
     {error && <p role="alert">{error}</p>}
     {rows.map(row => <div key={row.id}>
       <strong>{features.find(f=>f.id===row.feature_id)?.name}</strong> <code>{row.url}</code>
-      {row.verified ? <p>소유 확인 완료</p> : <p>같은 호스트의 <code>/.well-known/ship-and-ping.txt</code>에 아래 토큰 한 줄을 배포해 주세요. 다음 점검에서 확인해요.<br/><code>{row.token}</code></p>}
+      {row.disabled ? <p>소유 확인이 중단되어 이 주소를 점검하지 않아요. 다시 확인하려면 주소를 삭제한 뒤 등록해 주세요.</p> : row.verified ? <p>소유 확인 완료</p> : <p>같은 호스트의 <code>/.well-known/ship-and-ping.txt</code>에 아래 토큰 한 줄을 배포해 주세요. 다음 점검에서 확인해요.<br/><code>{row.token}</code></p>}
       <button type="button" disabled={busy} onClick={()=>change(()=>probes.remove(app,row.id))}>주소 삭제</button>
     </div>)}
     <button type="button" disabled={busy} onClick={()=>setRefresh(n=>n+1)}>확인 상태 새로고침</button>

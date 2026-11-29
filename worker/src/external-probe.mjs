@@ -1,10 +1,12 @@
 // Two DNS queries and one HTTPS GET per row, plus claim and finish RPCs.
 const batchSize = 12;
+class RestrictedAddress extends Error {}
+
 export function checkUrl(value) {
   const url = new URL(value);
   if (!/^https:\/\/[a-z0-9.-]+(?::443)?(?:\/[a-z0-9/_~.-]*)?$/i.test(value) ||
       url.protocol !== "https:" || !/^[a-z0-9-]+(?:\.[a-z0-9-]+)*\.[a-z]{2,63}$/i.test(url.hostname) ||
-      /\.(?:local|internal|localhost|test|invalid|onion|arpa)$/.test(url.hostname)) throw Error("Unsupported address");
+      /\.(?:local|internal|localhost|test|invalid|onion|arpa)$/.test(url.hostname)) throw new RestrictedAddress("Unsupported address");
   return url;
 }
 
@@ -37,7 +39,8 @@ async function checkDns(host, send, signal) {
     if (records.Status !== 0 || records.TC) throw Error("Incomplete DNS response");
     for (const answer of records.Answer ?? []) {
       if (answer.type === 5) continue;
-      if (![1,28].includes(answer.type) || !publicAddress(answer.data)) throw Error("Restricted address");
+      if (![1,28].includes(answer.type)) throw Error("Unexpected DNS record");
+      if (!publicAddress(answer.data)) throw new RestrictedAddress("Restricted address");
       addresses++;
     }
   }
@@ -67,7 +70,8 @@ export async function runProbe(row, send = fetch) {
   const controller = new AbortController();
   let timer = setTimeout(() => controller.abort(),3000);
   let started = Date.now();
-  let contacted = false;
+  let phase = "dns";
+  let version = null;
   try {
     const url = checkUrl(row.url);
     await checkDns(url.hostname,send,controller.signal);
@@ -77,16 +81,27 @@ export async function runProbe(row, send = fetch) {
     started = Date.now();
     clearTimeout(timer);
     timer = setTimeout(() => controller.abort(),row.timeout_ms);
-    contacted = true;
+    phase = "connect";
     const response = await send(url,{method:"GET",headers:{"User-Agent":"ShipAndPing/"+hash},
       credentials:"omit",redirect:"manual",cache:"no-store",signal:controller.signal});
+    const header = response.headers.get("X-App-Version")?.trim();
+    if (header && header.length<=64) version = header;
     const body = await readPrefix(response,!row.verified);
     const ms = Date.now()-started;
-    if (!row.verified) return {...ticket,result:response.ok && body.trim()===row.token ? "verified" : "pending"};
-    return {...ticket,result:controller.signal.aborted || ms>=row.timeout_ms ? "timeout" : response.ok ? "success" : "failure",ms};
-  } catch {
-    return {...ticket,result:!row.verified ? "pending" : !contacted ? "skipped" :
-      controller.signal.aborted ? "timeout" : "failure",ms:Date.now()-started};
+    if (!row.verified) return {...ticket,result:response.ok && body.split(/\r?\n/).some(line => line.trim()===row.token) ? "verified" : "pending"};
+    const result = controller.signal.aborted || ms>=row.timeout_ms ? "timeout" : response.ok ? "success" : "failure";
+    return {...ticket,result,ms,version,error_kind:result==="failure" ? "http" : result==="timeout" ? "timeout" : null};
+  } catch (error) {
+    if (!row.verified) return {...ticket,result:"pending"};
+    if (error instanceof RestrictedAddress) return {...ticket,result:"skipped"};
+    const detail = [error.message,error.code,error.cause?.code,error.cause?.message].join(" ");
+    let kind = phase;
+    if (phase==="connect") {
+      if (controller.signal.aborted) kind = "timeout";
+      else if (/tls|ssl|certificat|cert_|handshake/i.test(detail)) kind = "tls";
+      else if (/ECONNREFUSED|connection refused/i.test(detail)) kind = "connection_refused";
+    }
+    return {...ticket,result:kind==="timeout" ? "timeout" : "failure",error_kind:kind,version,ms:Date.now()-started};
   } finally { clearTimeout(timer); }
 }
 

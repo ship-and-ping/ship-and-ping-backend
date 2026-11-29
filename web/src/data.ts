@@ -43,7 +43,7 @@ export interface Snapshot {
   labels: Label[];
 }
 export interface ExternalProbe {
-  id: string; feature_id: string; url: string; verified: boolean; token: string;
+  id: string; feature_id: string; url: string; verified: boolean; disabled: boolean; token: string;
 }
 export interface Gateway {
   probes?: {
@@ -286,7 +286,7 @@ export function gateway(client: SupabaseClient, origin?: string): Gateway {
     requests,
     probes: {
       async list(app) {
-        return value(await client.from("external_probes").select("id,feature_id,url,verified,token").eq("app_id",app).order("url"));
+        return value(await client.from("external_probes").select("id,feature_id,url,verified,disabled,token").eq("app_id",app).order("url"));
       },
       async add(app,feature,url) {
         value(await client.rpc("register_external_probe",{target_app:app,target_feature:feature,address:url}));

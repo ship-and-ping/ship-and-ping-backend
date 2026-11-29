@@ -62,7 +62,7 @@ export interface Incident {
   feature_id: string | null;
   kind: "slow" | "failure" | "unconfirmed" | "silent";
   status: "open" | "resolved" | "quiet" | "dismissed";
-  opened_version: string;
+  opened_version: string | null;
   resolved_version: string | null;
   opened_at: string;
   closed_at: string | null;

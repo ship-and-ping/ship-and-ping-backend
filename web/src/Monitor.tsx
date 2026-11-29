@@ -548,7 +548,7 @@ function issueContext(data: Monitor, f: Feature, i: Incident) {
     feature: f.name,
     route: f.route ?? "",
     method: f.method,
-    versions,
+    versions: i.opened_version ? versions.filter((v): v is string => v !== null) : [],
     step: data.step,
     kind: i.kind,
     externalProbe: i.metric_at_open?.external_probe,
@@ -563,7 +563,7 @@ function issueContext(data: Monitor, f: Feature, i: Incident) {
     opened: i.opened_at,
     closed: i.closed_at,
     versionFirstSeen: openedVersion?.first_seen_at,
-    openedVersion: i.opened_version,
+    openedVersion: i.opened_version ?? undefined,
     hadPreviousVersion: openedVersion && data.versions.some(v => Date.parse(v.first_seen_at) < Date.parse(openedVersion.first_seen_at)),
     otherRecentVersion: data.versions.some(v => v.version !== i.opened_version &&
       Date.parse(v.first_seen_at) >= onset - 30 * 60000 && Date.parse(v.first_seen_at) <= onset),
@@ -602,6 +602,7 @@ function Issue({
     [dismissed, setDismissed] = useState(false);
   const { proof, version, fresh, after, streak, duration, slow, again, metric, input } = issueContext(data, f, i);
   function verificationMessage() {
+    if (i.opened_version === null) return i.status === "resolved" ? "바깥 확인이 5분 이상 연속으로 정상 응답했어요." : "바깥 확인이 5분 이상 연속으로 5회 성공하는지 확인하고 있어요.";
     if (proof?.volume_quiet) return volumeQuietMessage;
     if (proof?.volume_recovering) return volumeRecoveringMessage;
     if (proof?.volume_unverified) return volumeUnverifiedMessage;
@@ -624,7 +625,7 @@ function Issue({
   const events = [
     {
       at: i.opened_at,
-      text: "버전 " + displayVersion(i.opened_version) + "에서 처음 감지했어요",
+      text: i.opened_version ? "버전 " + displayVersion(i.opened_version) + "에서 처음 감지했어요" : "배포 버전 정보가 없는 바깥 확인에서 처음 감지했어요",
     },
     ...i.notifications
       .filter((n) => n.ok)
@@ -645,6 +646,7 @@ function Issue({
   const copyTitle = prompt.strongCount ? "그 줄 빼고 요청문 복사" : again ? "다시 보낼 요청문 복사" : "AI 조사 요청문 복사";
   const hasFailureCounts = i.kind === "failure" && metric?.total != null && metric.failures != null;
   function summaryTitle() {
+    if (i.opened_version === null) return i.status === "resolved" ? "바깥 확인이 5분 이상 연속으로 정상 응답했어요." : "바깥 확인이 5분 이상 연속으로 5회 성공하는지 확인하고 있어요.";
     if (proof?.volume_quiet) return "조용해짐 — 같은 부하에서 확인 필요";
     if (proof?.volume_unverified) return "해결 여부 확인 못 함";
     if (proof?.volume_recovering) return "요청량 회복 · 새 버전 확인 중";

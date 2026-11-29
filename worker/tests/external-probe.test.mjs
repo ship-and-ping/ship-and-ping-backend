@@ -53,3 +53,31 @@ test("DB and DNS included in invocation budget", async () => {
   assert.equal(writes,1);
   assert.ok(calls.length>0 && calls.length+2<=50);
 });
+
+test("NXDOMAIN on an owned hostname records a DNS failure", async () => {
+  const result = await runProbe({...row, verified:true}, async () => Response.json({Status:3}));
+  assert.equal(result.result, "failure");
+  assert.equal(result.error_kind, "dns");
+});
+
+test("only the probe response supplies a deployment version", async () => {
+  const dns = transport([]);
+  for (const version of [null, "v1"]) {
+    const result = await runProbe({...row, verified:true}, (url, options) =>
+      String(url).startsWith("https://cloudflare-dns.com/") ? dns(url, options) :
+        new Response(null, {headers:version ? {"X-App-Version":version} : {}}));
+    assert.equal(result.version, version);
+  }
+});
+
+test("transport failures distinguish TLS, connection refusal and opaque network errors", async () => {
+  const dns = transport([]);
+  for (const [code, kind] of [["CERT_HAS_EXPIRED","tls"], ["ECONNREFUSED","connection_refused"], ["UNKNOWN","connect"]]) {
+    const result = await runProbe({...row,verified:true}, async (url,options) => {
+      if (String(url).startsWith("https://cloudflare-dns.com/")) return dns(url,options);
+      throw new TypeError("fetch failed", {cause:Object.assign(new Error(), {code})});
+    });
+    assert.equal(result.result,"failure");
+    assert.equal(result.error_kind,kind);
+  }
+});
