@@ -785,7 +785,8 @@ impl Aggregate {
                 row.failures += u32::from(failed);
                 row.server_errors += u32::from(status >= 500);
                 row.client_errors += u32::from(client);
-                row.excluded_client_errors += u32::from(client && matches!(status, 401 | 403 | 429));
+                row.excluded_client_errors +=
+                    u32::from(client && matches!(status, 401 | 403 | 429));
                 row.duration_sum_ms += u64::from(duration_ms);
                 if let Some(ms) = queue_ms {
                     let minute = ts.timestamp().div_euclid(60) * 60;
