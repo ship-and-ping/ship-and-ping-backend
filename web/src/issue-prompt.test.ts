@@ -8,11 +8,11 @@ import { shown, hidden } from "../../worker/tests/version-vectors.mjs";
 const base = { feature: "결제", route: "/buy", versions: ["v1"], errors: [] };
 it("개설 시 측정값이 없으면 다른 시점의 최대 CPU를 개설 근거로 쓰지 않는다", () => {
   const input = { ...base, avgMs: 300, cpuPct: 99, stealPct: 70, queuePct: 60, queueMs: 180 };
-  expect(buildIssuePrompt(input).text).not.toContain("감지 시 CPU");
-  expect(buildIssuePrompt(input).text).toContain("서버 CPU 최대 99%");
+  expect(buildIssuePrompt(input).text).not.toContain("감지 분 CPU");
+  expect(buildIssuePrompt(input).text).toContain("사건 구간 시스템 CPU 최대 99%");
   const measured = buildIssuePrompt({ ...input, saturation: true, openingCpuPct: 96, openingStealPct: 45 }).text;
-  expect(measured).toContain("감지 시 CPU 96%");
-  expect(measured).toContain("감지 시 CPU steal 45%");
+  expect(measured).toContain("감지 분 CPU(시스템·프로세스 중 높은 값) 96%");
+  expect(measured).toContain("감지 분 CPU steal 45%");
   expect(measured).toContain("완료된 두 분");
 });
 it("끊김 없는 멈춤의 관측값과 판단 순서를 복사한다", () => {
@@ -40,7 +40,7 @@ it("Trova에서 대기가 큰 경우 서버 자원을 먼저 조사한다", () =
   expect(diagnosis.type).toBe("resource");
   expect(diagnosis.reasons.join(" ")).toContain("77%");
   expect(text).toContain("응답 멈춤");
-  expect(text).toContain("서버 CPU 최대 96%");
+  expect(text).toContain("사건 구간 시스템 CPU 최대 96%");
   expect(text).toContain("CPU steal 최대 73%");
   expect(text).toContain("서버가 잰 시간은 사용자 체감보다 짧을 수 있음(접속 대기열·CPU steal)");
   expect(text).toContain("스레드 풀의 사용량과 대기열 길이");
@@ -245,7 +245,18 @@ it("장소 목록 과부하를 DB 지연보다 먼저 판단한다", () => {
   const { text } = buildIssuePrompt({ feature: "장소 목록", route: "/api/places", method: "GET", kind: "slow",
     versions: ["63de9fb", "ab12345"], opened: "2026-11-30T01:54:05Z", versionFirstSeen: "2026-11-29T14:54:05Z",
     errors: [{ at: "2026-11-30T01:54:01Z", http_status: 0, error_kind: "aborted", message: null }],
-    context: { usual_rpm: 20.13, incident_rpm: 6500, feature_rpm: 3900, rpm_bucket: "2026-11-30T01:55:00Z", slow_start: null, server_errors: 0, client_errors: 0, db_slow: true },
+    context: { usual_rpm: 20.13, incident_rpm: 6500, feature_rpm: 3900, rpm_bucket: "2026-11-30T01:55:00Z", rpm_span: 1, rpm_floor: false,
+      rpm_fixed: true, slow_start: null, server_errors: 0, client_errors: 0, db_slow: true, flow_minutes: [
+        { minute_at: "2026-11-30T01:49:00+00:00", requests: 20.2, basis: "avg5", system_cpu_pct: 22, process_cpu_pct: 18, steal_pct: 3, in_flight: 1 },
+        { minute_at: "2026-11-30T01:50:00+00:00", requests: 20.2, basis: "avg5", system_cpu_pct: 24, process_cpu_pct: 19, steal_pct: 4, in_flight: 1 },
+        { minute_at: "2026-11-30T01:51:00+00:00", requests: 6100, basis: "exact", system_cpu_pct: 96, process_cpu_pct: 99, steal_pct: 70, in_flight: 31, queue_pct: 48 },
+        { minute_at: "2026-11-30T01:52:00+00:00", requests: 6400, basis: "exact", system_cpu_pct: 99, process_cpu_pct: 100, steal_pct: 76, in_flight: 40, queue_pct: 52 },
+        { minute_at: "2026-11-30T01:53:00+00:00", requests: 6450, basis: "exact", system_cpu_pct: 99, process_cpu_pct: 100, steal_pct: 76, in_flight: 9, queue_pct: 54 },
+        { minute_at: "2026-11-30T01:54:00+00:00", requests: 6480, basis: "exact", system_cpu_pct: 98, process_cpu_pct: 100, steal_pct: 75, in_flight: 12, queue_pct: 53 },
+        { minute_at: "2026-11-30T01:55:00+00:00", requests: 6500, basis: "exact", system_cpu_pct: 99, process_cpu_pct: 100, steal_pct: 76, in_flight: 14, queue_pct: 55 },
+        { minute_at: "2026-11-30T01:56:00+00:00", requests: 6300, basis: "floor", system_cpu_pct: 99, process_cpu_pct: 100, steal_pct: 74, in_flight: 11 },
+      ] },
+    cpuPct: 99, stealPct: 76,
     saturation: metric.slow_rule === "saturation", openingCpuPct: metric.cpu_pct, openingStealPct: metric.steal_pct,
     queuePct: metric.queue_pct, queueMs: metric.queue_ms, avgMs: metric.avg_ms, baseline: metric.baseline_p50,
     p50: metric.p50, worst: metric.p50, total: metric.total, window: metric.window, inFlight: metric.in_flight,

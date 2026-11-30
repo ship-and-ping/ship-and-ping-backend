@@ -149,11 +149,32 @@ function traffic(context: PromptContext) {
     const least = floor ? "최소 " : "";
     return "사건 중 요청이 가장 많았던 " + (average ? "5분" : "1분") + " (" + kst(context.rpm_bucket) + " 시작)" +
       (average ? "의 분당 평균" : "") + " · 쉽앤핑 수집 기록" +
-      (floor ? " · 일부만 집계돼 실제는 더 많을 수 있음" : average ? " · 순간 최대는 더 높을 수 있음" : "") + "\n" +
+      (floor ? " · 일부만 집계돼 실제는 더 많을 수 있음" : average ? " · 순간 최대는 더 높을 수 있음" : "") +
+      (context.rpm_fixed === false ? " · 감지 직후 값이라 몇 분 뒤 다시 보면 바뀔 수 있음" : "") + "\n" +
       "앱 전체 분당 요청: " + typical + "(직전 7일 장애 구간 제외) → 이 구간 " + least + rate(current) + "건" + multiple +
       " · 이 기능 분당 " + least + rate(context.feature_rpm) + "건";
   }
   return "앱 분당 요청(평소는 직전 7일의 장애 구간 제외): " + typical + " → 사건 중 " + (current == null ? "기록 부족" : rate(current) + "건") + multiple;
+}
+
+// Minute rows around detection. Every cell is a number from the RPC, never app text.
+function flowTable(rows: PromptContext["flow_minutes"]) {
+  if (!Array.isArray(rows)) return [];
+  if (!rows.length) return ["분 단위 흐름: 분 단위 기록 없음"];
+  const num = (n: unknown) => typeof n === "number" && Number.isFinite(n) ? n : undefined;
+  const cell = (n: unknown, unit = "") => num(n) == null ? "-" : num(n)!.toLocaleString("ko-KR", { maximumFractionDigits: 1 }) + unit;
+  const requests = (row: NonNullable<PromptContext["flow_minutes"]>[number]) =>
+    num(row.requests) == null || !row.basis ? "-" :
+    row.basis === "avg5" ? "약 " + cell(row.requests) + " (5분 평균)" :
+    (row.basis === "floor" ? "최소 " : "") + cell(row.requests);
+  return [
+    "분 단위 흐름 (KST, 앱 전체 요청 · CPU는 그 분의 서버 표본 · 대기는 응답 시간 중 처리 전 대기 비율):",
+    "시각 | 요청 | 시스템 CPU | 프로세스 CPU | steal | in_flight | 대기",
+    ...rows.slice(0, 8).filter(row => Number.isFinite(Date.parse(row.minute_at))).map(row => [
+      kst(row.minute_at).slice(6, 11), requests(row), cell(row.system_cpu_pct, "%"), cell(row.process_cpu_pct, "%"),
+      cell(row.steal_pct, "%"), cell(row.in_flight), cell(row.queue_pct, "%"),
+    ].join(" | ")),
+  ];
 }
 
 function serverCount(count: number | null | undefined, partial?: boolean) {
@@ -265,6 +286,8 @@ export function buildIssuePrompt(input: IssueInput, includeStrong = false) {
   const checkServerFirst = diagnosis.type === "resource" && Boolean(queue) && Number(input.queuePct) >= 50;
   const overload = diagnosis.overload;
   const clientGaveUp = records.some(r => /^(aborted|timeout)$/i.test(typeof r === "string" ? r : r.error_kind ?? ""));
+  // The SDK records both a client disconnect and a request cut off at shutdown as aborted.
+  const aborted = records.some(r => /^aborted$/i.test(typeof r === "string" ? r : r.error_kind ?? ""));
   const metrics = [
     input.stall && "응답이 멈췄어요 · 확신 " + (input.stall.confidence === "high" ? "높음" : "낮음"),
     input.stall?.peer_drop && "같은 앱의 다른 기능도 동시 급감했고 서버 기록은 계속 도착했어요",
@@ -278,12 +301,13 @@ export function buildIssuePrompt(input: IssueInput, includeStrong = false) {
     overload && Number(input.baseline) > 0 && Number.isFinite(input.p50) &&
       "중앙값: 평소 " + input.baseline + "ms → 감지 " + input.p50 + "ms",
     Number.isFinite(input.avgMs) && (overload ? "감지 시 대기 포함 평균 " : "서버 평균 ") + input.avgMs + "ms",
-    Number.isFinite(input.openingCpuPct) && "감지 시 CPU " + Math.round(input.openingCpuPct!) + "%",
-    Number.isFinite(input.openingStealPct) && "감지 시 CPU steal " + Math.round(input.openingStealPct!) + "%",
+    // The detection minute takes the higher of system and process CPU; the incident peak is system CPU only.
+    Number.isFinite(input.openingCpuPct) && "감지 분 CPU(시스템·프로세스 중 높은 값) " + Math.round(input.openingCpuPct!) + "%",
+    Number.isFinite(input.openingStealPct) && "감지 분 CPU steal " + Math.round(input.openingStealPct!) + "%",
     Number.isFinite(input.inFlight) && "처리 중 요청 " + input.inFlight + "개",
     (overload || queue || Number.isFinite(input.stall?.cpu_pct)) && "서버가 잰 시간은 사용자 체감보다 짧을 수 있음(접속 대기열·CPU steal)",
-    (overload || checkServerFirst) && Number.isFinite(input.cpuPct) && "서버 CPU 최대 " + Math.round(input.cpuPct!) + "%",
-    (overload || checkServerFirst) && Number.isFinite(input.stealPct) && "CPU steal 최대 " + Math.round(input.stealPct!) + "%",
+    (overload || checkServerFirst) && Number.isFinite(input.cpuPct) && "사건 구간 시스템 CPU 최대 " + Math.round(input.cpuPct!) + "%",
+    (overload || checkServerFirst) && Number.isFinite(input.stealPct) && "사건 구간 CPU steal 최대 " + Math.round(input.stealPct!) + "%",
     input.interruptions && "10초간 응답 멈춤 · 끊김 또는 시간 초과 " + Number(input.interruptions) + "건",
     !input.saturation && Number.isFinite(input.total) && (input.kind === "unconfirmed" ? "최근 1시간 " : input.kind === "slow" && input.window === 10 ? "최근 10분 " : "최근 30분 ") + Number(input.total) + "건",
     input.externalProbe && `바깥 확인: 최근 ${Number(input.externalProbe.total)}회 중 시간 초과 ${Number(input.externalProbe.timeouts)}회, 바깥 p50 ${Number(input.externalProbe.outside_ms)}ms / 서버 측 p50 ${input.externalProbe.server_ms == null ? "표본 없음" : Number(input.externalProbe.server_ms)+"ms"}`,
@@ -318,13 +342,15 @@ export function buildIssuePrompt(input: IssueInput, includeStrong = false) {
       ")",
     ...(stepName(input.step) ? ["실패한 단계: " + stepName(input.step)] : []),
     ...(guide ? ["서버 지표 보는 법(앱 프로필): " + guide] : []),
-    ...(ctx ? [traffic(ctx)] : []),
+    ...(ctx ? [traffic(ctx), ...flowTable(ctx.flow_minutes)] : []),
     ...(input.related?.length ? ["동시 장애 (시작 ±10분, 다른 기능):", ...input.related.slice(0,5).map(relatedLine)] : []),
     ...(ctx ? [
       "이 기능 " + serverCount(ctx.server_errors, ctx.server_partial) + (input.related?.length
         ? " · 같이 느려진 기능 포함 " + serverCount(ctx.related_server_errors, ctx.related_server_partial) : ""),
-      "이 기능 " + (input.kind === "slow" ? "관련 없을 가능성 높은 4xx " : "4xx ") +
-        (ctx.client_errors == null ? "집계 미확인" : (ctx.client_partial ? "최소 " : "") + ctx.client_errors + "건"),
+      // 4xx are counted together; a rate limiter's 429 cannot be told apart.
+      "이 기능 " + (input.kind === "slow" && !overload ? "관련 없을 가능성 높은 4xx " : "4xx ") +
+        (ctx.client_errors == null ? "집계 미확인" : (ctx.client_partial ? "최소 " : "") + ctx.client_errors + "건") +
+        (overload ? " (429만 따로 세지 않음 · 요청 제한 설정은 앱에서 확인)" : ""),
     ] : []),
     "오류 종류 (사건 시작 10분 전부터, 최근 5개):",
     ...(lines.length ? [] : [noErrorSamples]),
@@ -355,9 +381,11 @@ export function buildIssuePrompt(input: IssueInput, includeStrong = false) {
       diagnosis.trafficSurge || input.noRecentDeployment ? "사람이 결정할 선택지: 서버 CPU 늘리기(유료 사양)와 요청 제한 정책(누구에게 어떤 한도를 적용할지)은 비용·영향을 비교해 보고만 해.\n코드 구현 후보: 사람이 정한 한도를 넘은 요청의 빠른 거절(503/429), 응답 캐시, 요청당 CPU 줄이기. 빠른 거절 처리 구현 전에 사람에게 한도 값을 확인해." :
         "최근 배포 코드에서 요청당 CPU 사용량이 늘었는지 확인하고 같은 부하에서 배포 전후를 비교해.",
       ...(!diagnosis.trafficSurge && input.noRecentDeployment ? ["사건 시각의 CPU steal과 백그라운드 작업이 사용한 CPU를 확인해."] : []),
-      ...(diagnosis.trafficSurge ? ["요청이 한두 출처에 몰리면 부하 시험·봇일 수 있으니 확인해."] : []),
+      // Monitoring never collects IP addresses or user IDs.
+      "출처 분포는 수집하지 않음 — 앱 로그에서 상위 출처 비중 확인. 한두 출처에 몰리면 부하 시험·봇일 수 있어.",
     ] : input.stall ? ["판단 순서: 스레드 덤프(jstack <PID>, py-spy dump --pid <PID>, 기존 pprof goroutine 프로필) → DB 커넥션 풀 → 잠금 → 외부 호출 대기. 대기 중인 스택과 풀 사용량, 잠금 대기, 호출 시간 기록을 순서대로 대조해."] :
       [diagnosis.title + " · 확신: " + diagnosis.confidence, "근거: " + diagnosis.reasons.join(" "), "판단 순서: " + investigation[diagnosis.type]]),
+    ...(aborted ? ["aborted는 클라이언트 연결 끊김과 서버 종료 때 남은 요청 마감이 같은 값으로 기록돼 구분할 수 없어. 사건 시각에 재시작·배포가 없었다면 클라이언트 끊김 쪽이야."] : []),
     overload ? "사건 시각에 수집된 서버 표본으로 확인하고 추가로 필요한 자료는 사람에게 요청해." :
     "추측하기 전에 서버에서 직접 확인해: " + (guide ? "데이터에 나온 앱 프로필의 서버 지표 위치를 우선 확인해. " : "") +
       "top -b -n1, vmstat 1 5, free -m, 클라우드 콘솔 CPU 그래프(무료 서버는 steal 확인). 사건 시각의 CPU·메모리·steal·DB 연결·스레드와 클라이언트 시간 초과를 비교해.",

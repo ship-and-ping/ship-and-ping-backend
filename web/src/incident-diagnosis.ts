@@ -8,6 +8,8 @@ const titles = {
   auth: "설정·인증 문제로", traffic: "비정상 트래픽으로", silent: "기록 끊김으로", unknown: "종류 불명으로",
 };
 export type IncidentType = keyof typeof titles;
+/** Below this app-wide rate a request surge is not declared, whatever the multiple. */
+export const surgeMinimumRpm = 30;
 type Confidence = "높음" | "보통" | "낮음";
 function diagnosis(type: IncidentType, confidence: Confidence, ...reasons: string[]) {
   return { type, overload: false, trafficSurge: false, title: titles[type] + " 보여요", confidence, reasons };
@@ -29,10 +31,13 @@ export function classifyIncident(input: IssueInput) {
   const peers = input.related?.length;
   if (input.kind === "slow" && !input.stall && !input.interruptions &&
       (input.saturation || (input.openingCpuPct ?? 0) >= 95)) {
-    const trafficSurge = ratio != null && ratio >= 3;
+    // A few arrivals in a quiet app can triple its usual rate, so a surge also needs real volume.
+    const enough = current != null && current >= surgeMinimumRpm;
+    const trafficSurge = ratio != null && ratio >= 3 && enough;
     const evidence = [
-      !input.saturation && "감지 시 서버 CPU 사용률이 " + Math.round(input.openingCpuPct!) + "%였어요.",
+      !input.saturation && "감지 분 CPU(시스템·프로세스 중 높은 값)가 " + Math.round(input.openingCpuPct!) + "%였어요.",
       ratio != null && "앱 분당 요청이 평소의 " + +ratio.toFixed(1) + (ctx?.rpm_floor ? "배 이상이에요." : "배예요."),
+      ratio != null && ratio >= 3 && !enough && "다만 분당 " + surgeMinimumRpm + "건 미만이라 급증으로 보지 않았어요.",
       input.queuePct != null && "전체 응답 시간의 " + Math.round(input.queuePct) + "%가 처리 전 대기예요.",
       ctx?.db_slow && "DB 시간 증가는 CPU가 부족할 때 함께 늘어나는 2차 증상일 수 있어요.",
     ].filter((reason): reason is string => typeof reason === "string");

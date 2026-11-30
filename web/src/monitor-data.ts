@@ -79,6 +79,18 @@ export interface Incident {
   metric_worst: Metric | null;
   notifications: { event: string; sent_at: string; ok: boolean }[];
 }
+export interface FlowMinute {
+  minute_at: string;
+  /** App-wide requests: exact count, a lower bound, or the five-minute average. */
+  requests?: number;
+  basis?: "exact" | "floor" | "avg5";
+  system_cpu_pct?: number;
+  process_cpu_pct?: number;
+  steal_pct?: number;
+  in_flight?: number;
+  /** Share of response time spent waiting before processing. */
+  queue_pct?: number;
+}
 export interface PromptContext {
   slow_start: string | null;
   incident_start?: string;
@@ -89,6 +101,10 @@ export interface PromptContext {
   rpm_span?: number | null;
   /** The counted requests are a lower bound of the completed ones. */
   rpm_floor?: boolean | null;
+  /** False while the numbers are read live and may change once late arrivals land or the flow expires. */
+  rpm_fixed?: boolean | null;
+  /** Five minutes before the detection minute through two after; minutes without any record are left out. */
+  flow_minutes?: FlowMinute[] | null;
   client_errors: number | null;
   server_errors: number | null;
   client_partial?: boolean;
