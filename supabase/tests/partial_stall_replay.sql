@@ -75,10 +75,10 @@ from apps,replay_clock,(values
  (timestamptz '2026-11-29 14:34:01+00',592110)
 ) samples(stamp,oldest);
 savepoint sparse_mutation;
-do $ begin execute replace(pg_get_functiondef('private.flow_stalls_for(uuid,boolean)'::regprocedure), 'where t.stamp<b.hi', 'where t.stamp<b.hi and (h.stamp is not null or a.stamp is not null)'); end $;
+do $mutation$ begin execute replace(pg_get_functiondef('private.flow_stalls_for(uuid,boolean)'::regprocedure), 'where t.stamp<b.hi', 'where t.stamp<b.hi and (h.stamp is not null or a.stamp is not null)'); end $mutation$;
 select is((select count(*) from stalls),1::bigint,'continuous measured samples support the later event after empty seconds');
 rollback to sparse_mutation;
-do $ begin execute replace(pg_get_functiondef('private.flow_stalls_for(uuid,boolean)'::regprocedure), '(last_break is null or sampled_at>last_break)', 'true'); end $;
+do $mutation$ begin execute replace(pg_get_functiondef('private.flow_stalls_for(uuid,boolean)'::regprocedure), '(last_break is null or sampled_at>last_break)', 'true'); end $mutation$;
 savepoint late_sample;
 update server_minutes set resources=resources||'{"oldest_in_flight_ms":1000}' where resources->>'oldest_in_flight_ms'='592110';
 select is((select count(*) from stalls),0::bigint,'a reset beyond the onset window invalidates the CPU evidence');
