@@ -77,6 +77,12 @@ function verticalTicks(peak: number, duration: boolean, divisions = 5) {
   return Array.from({length:count + 1}, (_, index) => index * step);
 }
 
+const compactCount = new Intl.NumberFormat("ko-KR", {notation:"compact", maximumFractionDigits:1});
+/** 축 눈금 글자. 만 건부터는 "5000만건"처럼 줄여 좁은 축 칸을 넘지 않게 한다. 정확한 값은 툴팁과 표에 있다. */
+export function axisCount(level: number) {
+  return (level >= 10000 ? compactCount.format(level) : level.toLocaleString("ko-KR")) + "건";
+}
+
 function DurationMarks({ points, max, baseline, p95, active }: { points: Bucket[]; max: number; baseline: number | null; p95: number | null; active:number | null }) {
   const clip = useId();
   const top = p95 === null ? null : y(plotTime(p95), max);
@@ -258,7 +264,7 @@ function Plot({ points, labels, duration = false, baseline, p95 = null, samples 
     </>}</div>}
     <div className="flow-coordinates">
       <div className="flow-y">{levels.map(level => <span key={level} style={{top:percent(y(level,max))}}>
-        {duration ? (level / 1000).toLocaleString("ko-KR",{maximumFractionDigits:3}) + "초" : level.toLocaleString("ko-KR") + "건"}
+        {duration ? (level / 1000).toLocaleString("ko-KR",{maximumFractionDigits:3}) + "초" : axisCount(level)}
       </span>)}</div>
       <div className="flow-plot">
         <svg className="flow-marks" aria-hidden="true">
@@ -333,8 +339,10 @@ function CursorTip({index,points,p95,metric}:{index:number; points:Bucket[]; p95
       <span key={name}><span className="tip-label">{" · "+name+" "}</span><em>{value}</em></span>)}</div>;
 }
 
-export function Chart({ rows, days, now, baseline, p95 = null, samples, learnsRange = true, thresholds, aggregate, resources = [] }: {
+export function Chart({ rows, days, now, baseline, p95 = null, samples, learnsRange = true, thresholds, aggregate, resources = [], show = "all" }: {
   resources?:ServerSlot[];
+  /** 페이지마다 필요한 부분만 그린다. usage: 숫자 카드+그래프, plots: 그래프만, server: 서버 숫자 카드만. */
+  show?: "all" | "usage" | "plots" | "server";
   rows: Stat[]; days: number; now: number; baseline: number | null; p95?: number | null; samples?: number;
   learnsRange?: boolean;
   thresholds?:ReadonlyMap<string,number>; aggregate?:boolean;
@@ -366,13 +374,13 @@ export function Chart({ rows, days, now, baseline, p95 = null, samples, learnsRa
   const totalLabel = period.total.toLocaleString("ko-KR")+"건";
   return <>
     <p className="flow-range">{dateTime.format(start)} ~ {dateTime.format(now)} · 한국 시간</p>
-    <div className="stat-grid" data-readout-size={longestTime+" · "+(totalLabel.length > 6 ? totalLabel : "기록 없음")}>
+    {(show === "all" || show === "usage") && <div className="stat-grid" data-readout-size={longestTime+" · "+(totalLabel.length > 6 ? totalLabel : "기록 없음")}>
       <StatPanel {...shared} title="사용 건수" unit="건" help="선택한 기간의 전체 사용 횟수예요." value={totalLabel} series={points.map(p => p.hasRecords ? p.total : null)}/>
       <StatPanel {...shared} title="실패율" unit="%" help="판정할 수 있는 요청 중 실패한 비율이에요." value={rate(period.eligible,period.failures)} series={points.map(p => p.eligible ? 100*p.failures/p.eligible : null)}/>
       <StatPanel {...shared} title="보통 속도" unit="초" help="성공 요청에 걸린 시간의 중앙값이에요." value={approximateDuration(period.median)} series={points.map(p => p.median)}/>
       {!!thresholds?.size && <StatPanel {...shared} title="만족도" unit="%" help="선택 기간 중 평소 상한 안에 끝난 성공 요청 비율이에요." value={period.satisfaction === null ? "기록 없음" : period.satisfaction+"%"} series={points.map(p => p.satisfaction)}/>}
-    </div>
-    <section aria-label="서버 상태"><h3>서버 상태</h3>
+    </div>}
+    {(show === "all" || show === "server") && <section aria-label="서버 상태"><h3 className={show === "server" ? "sp-vh" : undefined}>서버 상태</h3>
       {resources.some(row => serverMetrics.some(([key]) => row.peaks[key] != null)) ? <div className="stat-grid"
         data-readout-size={longestTime+" · "+formatMetric(1_000_000,"개")}>
         {serverMetrics.map(([key,title,unit]) => {
@@ -382,10 +390,11 @@ export function Chart({ rows, days, now, baseline, p95 = null, samples, learnsRa
             help={"앱 서버 전체의 구간별 최댓값이에요."} value={formatMetric(Math.max(...measured),unit)} series={series}/> : null;
         })}
       </div> : <p>추가 연결 요청문으로 서버 상태도 볼 수 있어요</p>}
-    </section>
+    </section>}
+    {show !== "server" && <>
     {occupied <= 3 && <p className="flow-note">{occupied ? "아직 사용 기록이 적어요. 쌓이면 흐름이 보여요." : "이 기간에는 표시할 사용 기록이 없어요."}</p>}
     <div className="flow-plots"><Plot points={points} labels={labels} baseline={null} p95={p95} selection={selection}
-      summary={worst.failures ? worst.label + " 구간에 실패 " + worst.failures + "건이 있었어요." : undefined} />
+      summary={worst.failures ? worst.label + " 구간에 실패 " + worst.failures.toLocaleString("ko-KR") + "건이 있었어요." : undefined} />
     <Plot points={points} labels={labels} duration baseline={baseline} p95={p95} samples={samples} learnsRange={learnsRange} selection={selection} aggregate={aggregate}
       summary={period.median === null ? "선택한 기간에 걸린 시간 측정값이 없어요." : "선택한 기간 보통 " + approximateDuration(period.median)} /></div>
     <details><summary>표로 보기</summary>
@@ -395,5 +404,6 @@ export function Chart({ rows, days, now, baseline, p95 = null, samples, learnsRa
           <td>{p.total}</td><td>{p.failures}</td><td>{approximateDuration(p.median)}</td></tr>)}</tbody>
       </table>
     </details>
+    </>}
   </>;
 }

@@ -5,6 +5,7 @@ import { buildConnectPrompt, connectRestriction, keyWarning } from "./domain";
 import { displayText, sanitizeRoute } from "./normalize";
 import { Hero, CurrentAppName } from "./Layout";
 import { useToast } from "./Toast";
+import { Icon, PageHead } from "./ui";
 import { cleanFeatureField } from "./deep";
 import { isStrong } from "./issue-prompt";
 
@@ -300,7 +301,7 @@ export function Connect({
     Date.now() - Date.parse(snapshot.app.created_at) >= 1800000;
   return (
     <>
-      <h1 tabIndex={-1}>연결하기</h1>
+      <PageHead title="연결하기" app={snapshot ? { id, name: snapshot.app.name } : undefined} trail={[["연결하기"]]} />
       {pollError && (
         <p role="alert">
           잠시 연결이 끊겼어요. 앱 접근 권한을 확인해 주세요. 5초 뒤 다시
@@ -408,7 +409,7 @@ export function Connect({
             <aside className="panel">
               <h2>연결 4단계</h2>
               <ol>
-                <li>연결 요청 복사 {copied && "✓"}</li>
+                <li>연결 요청 복사 {copied && <span className="sp-done"><Icon name="check" size={16} /><span className="sp-vh">완료</span></span>}</li>
                 <li>코딩 AI 대화창에 붙여넣기</li>
                 <li>바뀐 코드 확인 후 배포</li>
                 <li>배포한 앱 한 번 써 보기</li>

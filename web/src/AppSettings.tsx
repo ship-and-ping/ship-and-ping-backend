@@ -1,9 +1,8 @@
 import { useContext, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { useNavigate, useParams } from "react-router-dom";
+import { Link, useNavigate, useParams } from "react-router-dom";
 import { CurrentAppName } from "./Layout";
 import { Copy } from "./Connect";
-import { ProfileSettings } from "./ProfileSettings";
-import { ExternalChecks } from "./ExternalChecks";
+import { PageHead } from "./ui";
 import { AiConnection } from "./AiConnection";
 import { useToast } from "./Toast";
 import { displayText, sanitizeRoute } from "./normalize";
@@ -97,7 +96,7 @@ function Settings({ api, id }: { api: Gateway; id: string }) {
   const deleteDisabled = busy || !confirmation || confirmation !== visible;
   return (
     <div className="sp-body narrow">
-      <h1 tabIndex={-1}>앱 설정</h1>
+      <PageHead title="앱 설정" app={snapshot ? { id, name: snapshot.app.name } : undefined} trail={[["앱 설정"]]} />
       {error && (
         <p role="alert" ref={feedback} tabIndex={-1}>
           {error}{" "}
@@ -274,8 +273,14 @@ function Settings({ api, id }: { api: Gateway; id: string }) {
               </section>
             );
           })}
-          <ProfileSettings id={id} access={api.profiles} />
-          {api.probes && <ExternalChecks app={id} api={api} probes={api.probes} />}
+          <section className="panel">
+            <h2>서버와 바깥 확인</h2>
+            <p>앱 프로필과 추가 연결 요청문은 서버 상태에서, 바깥에서 확인할 주소는 외부 확인에서 관리해요.</p>
+            <div className="sp-actions">
+              <Link to={"/apps/" + encodeURIComponent(id) + "/server"}>서버 상태와 앱 프로필 보기</Link>
+              <Link to={"/apps/" + encodeURIComponent(id) + "/probes"}>외부 확인 주소 관리</Link>
+            </div>
+          </section>
           {api.aiKeys && <AiConnection app={id} api={api.aiKeys} />}
           <section className="panel">
             <h2>앱 삭제</h2>

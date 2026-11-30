@@ -461,6 +461,16 @@ export function formatDuration(ms: number | null) {
   return ms === Infinity ? "30초 초과" : +(ms / 1000).toFixed(2) + "초";
 }
 
+/** 실패율 표기. 실패가 있는데 반올림으로 0%가 되거나, 성공이 남았는데 100%가 되지 않게 한다. */
+export function failureRate(failures: number, eligible: number) {
+  if (!eligible) return "기록 없음";
+  if (!failures) return "0%";
+  const p = (100 * failures) / eligible;
+  if (p >= 1) return Math.min(Math.round(p), failures < eligible ? 99 : 100) + "%";
+  if (p >= 0.01) return Number(p.toFixed(p >= 0.1 ? 1 : 2)) + "%";
+  return "0.01% 미만";
+}
+
 export function approximateDuration(ms: number | null) {
   return (ms !== null && Number.isFinite(ms) ? "약 " : "") + formatDuration(ms);
 }

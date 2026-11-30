@@ -12,6 +12,7 @@ import {
 } from "./deep";
 import { displayText } from "./normalize";
 import { Hero } from "./Layout";
+import { PageHead } from "./ui";
 
 const empty = { name: "", start: "", success: "" };
 const examples = {
@@ -194,10 +195,8 @@ function DeepForm({
   }
   return (
     <div className="narrow deep-page">
-      <Link to={base}>앱 홈으로</Link>
-      <h1 tabIndex={-1}>
-        {saved ? displayText(saved.name) + " 깊게 보기" : "깊게 볼 기능 추가"}
-      </h1>
+      <PageHead title={saved ? displayText(saved.name) + " 깊게 보기" : "깊게 볼 기능 추가"}
+        trail={[["기능", base + "/features"], [saved ? displayText(saved.name) : "깊게 볼 기능 추가"]]} />
       {error && (
         <p role="alert">
           {error}{" "}
