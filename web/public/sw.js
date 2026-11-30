@@ -73,7 +73,7 @@ self.addEventListener("push", event => event.waitUntil(inPushOrder(async () => {
   try { locked = await deviceLock("read"); } catch { /* Hide details if storage is unavailable. */ }
   if (locked !== false) {
     await Promise.all([
-      self.registration.showNotification("쉽앤핑 알림이 있어요 — 로그인해서 확인하세요", {icon: "/sheep-192.png"}),
+      self.registration.showNotification("쉽앤핑 알림이 있어요 — 로그인해서 확인하세요", {icon: "/icon-wordmark-192.png"}),
       locked && unsubscribeDevice().catch(() => {}),
     ]);
     return;
@@ -82,7 +82,7 @@ self.addEventListener("push", event => event.waitUntil(inPushOrder(async () => {
   try { notice = event.data?.json(); } catch { /* Use the generic notification. */ }
   await self.registration.showNotification(notice?.title ?? "쉽앤핑", {
     body: notice?.body ?? "앱에서 알림을 확인해 주세요.",
-    icon: "/sheep-192.png",
+    icon: "/icon-wordmark-192.png",
     data: { url: issueUrl(notice?.url) },
   });
 })));
