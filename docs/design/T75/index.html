@@ -1,0 +1,190 @@
+<!doctype html>
+<html lang="ko" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>T75 화면 개편 시안 비교</title>
+<link rel="stylesheet" href="../../../web/src/styles/tokens.css">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700;800&display=swap">
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--sp-bg); color: var(--sp-ink); font: 400 16px/1.6 var(--sp-font); letter-spacing: -0.01em; word-break: keep-all; }
+  main { max-width: 1480px; margin: 0 auto; padding: 40px 32px 80px; }
+  h1 { font-size: 30px; line-height: 1.3; letter-spacing: -0.03em; margin: 0 0 8px; }
+  h2 { font-size: 22px; line-height: 1.3; letter-spacing: -0.02em; margin: 56px 0 8px; }
+  h3 { font-size: 16px; margin: 0; }
+  p { margin: 0 0 12px; max-width: 76ch; }
+  .lead { font-size: 18px; }
+  .sub { color: var(--sp-ink-2); font-size: 14px; }
+  a { color: inherit; text-underline-offset: 3px; }
+  code { font: 13px var(--sp-mono); background: var(--sp-surface-2); padding: 1px 6px; border-radius: 6px; letter-spacing: 0; overflow-wrap: anywhere; }
+  .scroll { overflow-x: auto; }
+  table { width: 100%; border-collapse: collapse; font-size: 14px; background: var(--sp-surface); border: 1px solid var(--sp-line); border-radius: 12px; }
+  th, td { text-align: left; vertical-align: top; padding: 10px 14px; border-top: 1px solid var(--sp-line); }
+  thead th { border-top: 0; font-size: 13px; color: var(--sp-ink-2); font-weight: 500; white-space: nowrap; }
+  tbody th { font-weight: 700; white-space: nowrap; }
+  .controls { position: sticky; top: 0; z-index: 3; display: flex; flex-wrap: wrap; gap: 12px 24px; align-items: center; padding: 12px 0; background: var(--sp-bg); border-bottom: 1px solid var(--sp-line); margin-bottom: 20px; }
+  .controls span { font-size: 13px; color: var(--sp-ink-2); margin-right: 6px; }
+  .seg { display: inline-flex; padding: 3px; border-radius: 10px; background: var(--sp-surface-2); }
+  .seg button { min-height: 38px; padding: 0 14px; border: 0; border-radius: 8px; background: none; font: 500 14px var(--sp-font); color: var(--sp-ink-2); cursor: pointer; }
+  .seg button[aria-pressed="true"] { background: var(--sp-surface); color: var(--sp-ink); font-weight: 700; box-shadow: 0 0 0 1px var(--sp-line); }
+  .seg button:disabled { opacity: .45; cursor: default; }
+  button:focus-visible, a:focus-visible { outline: 3px solid var(--sp-focus); outline-offset: 2px; border-radius: 6px; }
+  .board { display: grid; gap: 24px; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .board.phone { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  figure { margin: 0; min-width: 0; }
+  figcaption { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin-bottom: 8px; }
+  figcaption b { font-size: 16px; }
+  figcaption a { font-size: 14px; white-space: nowrap; }
+  .frame { position: relative; overflow: hidden; border: 1px solid var(--sp-line-strong); border-radius: 12px; background: var(--sp-surface); }
+  .phone .frame { border-radius: 36px; border-width: 6px; border-color: var(--sp-ink); margin: 0 auto; }
+  .frame iframe { position: absolute; left: 0; top: 0; border: 0; transform-origin: 0 0; background: var(--sp-bg); }
+  .frame img { display: block; width: 100%; height: 100%; object-fit: cover; object-position: top; }
+  .frame .none { position: absolute; inset: 0; display: grid; place-content: center; gap: 6px; padding: 24px; text-align: center; color: var(--sp-ink-2); font-size: 14px; }
+  .pick { display: inline-block; padding: 2px 10px; border-radius: 999px; background: var(--sp-ok-soft); color: var(--sp-ok-ink); font-size: 13px; font-weight: 700; margin-left: 8px; }
+  @media (max-width: 900px) { .board, .board.phone { grid-template-columns: minmax(0, 1fr); } main { padding: 24px 16px 56px; } }
+</style>
+</head>
+<body>
+<main>
+  <h1>T75 화면 개편 시안 비교</h1>
+  <p class="lead">한 페이지에 길게 쌓여 있던 앱 화면을 여러 페이지로 나누고, 숫자 카드 → 그래프 → 표 순서로 정돈한 시안 세 개예요.</p>
+  <p class="sub">구성은 bix5 9번(숫자 카드 한 줄, 큰 그래프, 아래 표), 모양은 Materialy처럼 어두운 왼쪽 메뉴와 밝은 본문을 참고했어요. 색, 글꼴, 간격은 쉽앤핑 토큰(<code>web/src/styles/tokens.css</code>)을 그대로 불러 써요. 숫자는 2026-11-30 트루바 300명 부하 사례를 본뜬 예시이고 운영 DB 값이 아니에요. 앱 코드는 바꾸지 않았어요.</p>
+
+  <h2>사용자 선택: 시안 A</h2>
+  <p>2026-11-30에 사용자가 시안 A(어두운 왼쪽 메뉴)를 골랐어요. 그래서 A는 아래 페이지를 모두 그렸고, B와 C는 비교용 개요까지만 다듬었어요(B, C의 다른 화면은 같은 내용을 틀만 바꿔 보여 주는 정도예요).</p>
+  <div class="scroll"><table>
+    <thead><tr><th>A의 페이지</th><th>파일</th><th>들어간 내용</th></tr></thead>
+    <tbody>
+      <tr><th>앱 개요</th><td><a href="overview-A.html">overview-A.html</a> (어둡게: <a href="overview-A.html?theme=dark">?theme=dark</a>)</td><td>숫자 카드 5개(열린 문제, 오늘 사용, 실패 비율, 걸린 시간, 서버 CPU), 사용과 실패 흐름 영역 그래프, 기능별 사용 막대, 많이 쓰인 기능 표, 열린 문제 3건</td></tr>
+      <tr><th>문제 목록</th><td><a href="issues-A.html">issues-A.html</a></td><td>열린 문제, 해결됨, 닫음 고르기와 열린 문제 3줄</td></tr>
+      <tr><th>문제 상세</th><td><a href="issue-A.html">issue-A.html</a></td><td>원인 요약, AI 조사 요청문 복사와 미리 보기, 근거 숫자 4개와 그래프 2개, 옆 열에 해결 확인 3단계, 같은 원인의 문제, 지금까지 흐름, 문제 아님으로 닫기</td></tr>
+      <tr><th>기능 목록</th><td><a href="features-A.html">features-A.html</a></td><td>상태로 고르기, 기능 7개 표(상태, 사용, 실패, 걸린 시간, 평소), 깊게 볼 기능 추가</td></tr>
+      <tr><th>기능 상세</th><td><a href="page-A.html?p=feature">page-A.html?p=feature</a></td><td>열린 문제 안내 줄, 숫자 카드 4개, 사용 흐름과 걸린 시간 그래프, 최근 버전 비교 표, 느림 기준</td></tr>
+      <tr><th>서버 상태</th><td><a href="page-A.html?p=server">page-A.html?p=server</a></td><td>숫자 카드 4개(서버 CPU, CPU 대기, 처리 중인 요청, 메모리), CPU 그래프, 숫자 읽는 법, 처리 중인 요청 그래프, 서버 정보</td></tr>
+      <tr><th>외부 확인</th><td><a href="page-A.html?p=probe">page-A.html?p=probe</a></td><td>확인하는 주소 표(연결한 기능, 상태, 바깥에서 잰 시간), 소유 확인 안내, 주소 추가</td></tr>
+      <tr><th>알림 설정</th><td><a href="page-A.html?p=alerts">page-A.html?p=alerts</a></td><td>휴대폰 알림, 이메일, 슬랙 켜고 끄기, 시험 알림, 알리는 때</td></tr>
+      <tr><th>앱 설정</th><td><a href="page-A.html?p=settings">page-A.html?p=settings</a></td><td>앱 정보, 연결 키, 기능 이름, 앱 삭제</td></tr>
+      <tr><th>더보기(휴대폰)</th><td><a href="page-A.html?p=more">page-A.html?p=more</a></td><td>아래 탭의 네 번째. 서버 상태, 외부 확인, 알림 설정, 앱 설정, 내 계정, 로그아웃</td></tr>
+    </tbody>
+  </table></div>
+  <p class="sub" style="margin-top:12px">휴대폰 화면은 창 너비를 390px로 줄이거나 아래 비교 칸에서 "휴대폰 390"을 고르면 보여요. 왼쪽 메뉴 대신 아래 탭 4개(개요, 문제, 기능, 더보기)가 나와요. 내 앱, 내 계정, 깊게 볼 기능 추가는 틀만 있어요.</p>
+
+  <h2>세 시안 나란히 보기</h2>
+  <p class="sub">화면 안에서 메뉴와 줄을 누르면 실제로 다른 페이지로 이동해요. 크게 보려면 각 시안의 "새 창으로 열기"를 누르세요.</p>
+  <div class="controls">
+    <div><span>화면</span><span class="seg" data-key="screen"><button data-v="overview" aria-pressed="true">앱 개요</button><button data-v="issue">문제 상세</button><button data-v="features">기능 목록</button></span></div>
+    <div><span>너비</span><span class="seg" data-key="width"><button data-v="1440" aria-pressed="true">PC 1440</button><button data-v="390">휴대폰 390</button></span></div>
+    <div><span>테마</span><span class="seg" data-key="theme"><button data-v="light" aria-pressed="true">밝게</button><button data-v="dark">어둡게</button></span></div>
+  </div>
+  <div class="board" id="board"></div>
+
+  <h2>지금 화면에서 길게 쌓인 곳과 제안 페이지</h2>
+  <p class="sub"><code>web/src/App.tsx</code>, <code>Layout.tsx</code>, <code>Monitor.tsx</code>, <code>AppSettings.tsx</code>를 읽고 정리했어요.</p>
+  <div class="scroll"><table>
+    <thead><tr><th>지금 위치</th><th>지금 동작</th><th>제안 페이지</th></tr></thead>
+    <tbody>
+      <tr><th>앱 홈 맨 위 상태 카드</th><td>열린 문제마다 카드가 생기고 카드마다 요청문 복사 단추가 있어요. 문제가 3건이면 카드 3장이 그래프를 아래로 밀어요.</td><td>개요의 숫자 카드 "열린 문제 3건" + 열린 문제 요약 한 칸. 복사는 문제 상세에서만.</td></tr>
+      <tr><th>앱 홈 "사용 흐름"</th><td>사용, 걸린 시간, 서버 지표 그래프와 기능 고르기, 속도 안내가 한 구역에 세로로 쌓여요.</td><td>개요에는 사용 흐름 그래프 하나. 서버 그래프는 서버 상태, 기능별 속도는 기능 상세.</td></tr>
+      <tr><th>앱 홈 "기능별 상태"</th><td>메뉴 "기능"을 누르면 주소 끝에 <code>#features</code>만 붙고 같은 페이지 아래로 내려가요. 속도는 "기능별 속도 보기"를 눌러야 펼쳐져요.</td><td>기능 목록 페이지(<code>/apps/:id/features</code>). 속도 열을 표에 늘 보여 줘요. 개요에는 많이 쓰인 5개만.</td></tr>
+      <tr><th>앱 홈 "다른 시간대 기록"</th><td>기능 목록 옆에 따로 있어 무엇을 봐야 하는지 흐려져요.</td><td>개요에서 빼고 기능 상세의 그래프로.</td></tr>
+      <tr><th>앱 홈 "문제 기록"</th><td>메뉴 "문제"를 누르면 <code>#issues</code>로 같은 페이지 맨 아래까지 내려가요.</td><td>문제 목록 페이지(<code>/apps/:id/issues</code>). 열린 문제, 해결됨, 닫음으로 걸러 봐요.</td></tr>
+      <tr><th>앱 홈 맨 아래 글 링크</th><td>새 버전 감지, 깊게 볼 기능 추가, 연결과 기능 이름 보기가 글 줄로 흩어져 있어요.</td><td>깊게 볼 기능 추가는 기능 목록 아래, 연결과 기능 이름은 앱 설정.</td></tr>
+      <tr><th>문제 상세</th><td>주소는 이미 따로 있어요(<code>/issues/:id</code>). 상태, 문제 종류, 복사, 서버 기록, 흐름, 업데이트 후 확인, 요청문 미리 보기, 자세히, 닫기가 한 줄로 이어져 복사 단추가 두 번 나오고 미리 보기는 접혀 있어요.</td><td>문제 상세 한 페이지를 원인 → 요청문 복사 → 근거, 옆 열에 해결 확인 진행으로 다시 묶어요.</td></tr>
+      <tr><th>기능 상세</th><td>주소는 이미 따로 있어요(<code>/features/:id</code>). 그래프, 버전 비교, 자세히, 느림 기준 입력이 세로로 이어져요.</td><td>기능 상세 페이지 유지. 숫자 카드 → 그래프 → 버전 비교 표 순서로, 느림 기준은 맨 아래 설정 칸.</td></tr>
+      <tr><th>서버 지표</th><td>앱 홈 그래프 안과 문제 상세의 "사건 구간 서버 기록"에만 있어 평소에는 찾기 어려워요.</td><td>서버 상태 페이지(CPU, CPU 대기, 처리 중인 요청).</td></tr>
+      <tr><th>앱 설정</th><td>앱 정보, 기능 이름표, 키, 바깥에서 확인, 앱 삭제가 한 페이지에 쌓여 있어요.</td><td>외부 확인을 별도 페이지로 떼고, 앱 설정은 정보, 키, 삭제만.</td></tr>
+      <tr><th>알림 설정</th><td>이미 별도 페이지예요(<code>/apps/:id/notifications</code>).</td><td>그대로 두고 메뉴의 설정 묶음에 넣어요.</td></tr>
+    </tbody>
+  </table></div>
+
+  <h2>페이지 구조</h2>
+  <div class="scroll"><table>
+    <thead><tr><th>페이지</th><th>담는 것</th><th>들어오는 길</th><th>이번 시안</th></tr></thead>
+    <tbody>
+      <tr><th>내 앱</th><td>앱 카드와 앱 등록</td><td>로고, 앱 이름 단추</td><td>틀만</td></tr>
+      <tr><th>앱 개요</th><td>숫자 카드 5개, 사용 흐름 그래프, 기능별 사용, 열린 문제 요약, 많이 쓰인 기능 표</td><td>앱 카드, 메뉴 "개요"</td><td>그림</td></tr>
+      <tr><th>문제 목록</th><td>열린 문제, 해결됨, 닫음</td><td>메뉴 "문제", 숫자 카드</td><td>그림(간단히)</td></tr>
+      <tr><th>문제 상세</th><td>원인 요약, 근거 숫자와 그래프, AI 요청문 복사, 해결 확인 진행</td><td>문제 줄, 알림</td><td>그림</td></tr>
+      <tr><th>기능 목록</th><td>기능 표(상태, 사용, 실패, 걸린 시간, 평소)</td><td>메뉴 "기능"</td><td>그림</td></tr>
+      <tr><th>기능 상세</th><td>그 기능의 숫자, 그래프, 버전 비교, 느림 기준</td><td>기능 줄</td><td>틀만</td></tr>
+      <tr><th>서버 상태, 외부 확인, 알림 설정, 앱 설정</th><td>각각 한 가지 일</td><td>메뉴</td><td>틀만</td></tr>
+    </tbody>
+  </table></div>
+  <p class="sub" style="margin-top:12px">숫자 카드 이름은 디자인 시스템 9장의 말 규칙에 맞춰 "오류율" 대신 "실패 비율", "응답 시간" 대신 "걸린 시간"으로 썼어요.</p>
+
+  <h2>시안 세 개</h2>
+  <div class="scroll"><table>
+    <thead><tr><th>시안</th><th>콘셉트 한 줄</th><th>바뀌는 디자인 값</th><th>난이도와 위험</th><th>추천</th></tr></thead>
+    <tbody>
+      <tr><th>A 왼쪽 메뉴<span class="pick">추천</span></th>
+        <td>어두운 왼쪽 메뉴에서 페이지를 고르고, 밝은 본문은 숫자 카드 → 영역 그래프와 작은 막대 → 배지 표 순서로 읽어요. 휴대폰은 아래 탭 4개(개요, 문제, 기능, 더보기).</td>
+        <td>왼쪽 메뉴 248 → 232px, 바탕을 흰색에서 미드나이트 퍼플(<code>--sp-hero</code>)로. 본문 최대 폭 1080 → 1200px. 카드 사이 16px, 구역 사이 24px, 카드 안쪽 20px(휴대폰 12, 16, 16). 숫자 카드의 숫자 28px 굵기 800(휴대폰 24px), 이름 13px. 표 한 줄 52px. 문제 색은 문제가 있는 숫자와 줄에만.</td>
+        <td>중간. 디자인 시스템 10.2의 왼쪽 메뉴 규칙과 방향이 같아 틀 변경이 가장 작아요. 위험: 기능과 문제 목록을 새 주소로 떼면서 지금의 <code>#features</code>, <code>#issues</code> 링크와 알림에서 들어오는 주소를 옮겨 줘야 해요. 카드 그림자는 "그림자는 큰 문장 카드 하나만" 규칙을 바꾸는 것이라 결정이 필요해요.</td>
+        <td>1순위. 페이지가 8개라 세로 메뉴가 가장 여유 있고, 사용자가 고른 레퍼런스와 가장 가까워요.</td></tr>
+      <tr><th>B 위쪽 메뉴</th>
+        <td>어두운 위쪽 줄에 메뉴 7개를 가로로 두고, 본문 폭을 다 써서 그래프 3개(사용, 걸린 시간, 서버 CPU)를 한 줄에 놓아요. 휴대폰은 햄버거 메뉴.</td>
+        <td>위쪽 줄 60px. 그래프 3칸 격자, 그래프 높이 200px. 휴대폰 숫자 카드는 카드 5장 대신 한 장 안의 다섯 줄. 나머지 간격과 글자 크기는 A와 같아요.</td>
+        <td>중간보다 조금 높음. 위험: 메뉴가 7개라 1024~1200px 창에서 줄이 꽉 차고, 휴대폰에서는 메뉴가 햄버거 안에 숨어 문제 수가 한눈에 안 보여요. 그래프 3개가 한 줄이면 각 그래프가 좁아 글씨가 빽빽해져요.</td>
+        <td>3순위. 그래프를 한 번에 많이 보는 사람에게 맞지만 대상 사용자에게는 정보가 많아요.</td></tr>
+      <tr><th>C 상태 한 장</th>
+        <td>개요에는 큰 문장 한 장(지금 무슨 일인지와 다음 행동), 숫자 네 개, 열린 문제만 둬요. 그래프는 기능, 서버 페이지로 보내요. 휴대폰은 아래 탭 4개.</td>
+        <td>본문 최대 폭 880px 한 열. 큰 문장 34px 굵기 900(휴대폰 26px), 열린 문제 숫자 84px(휴대폰 52px). 큰 문장 카드는 지금 디자인 시스템 4.1 그대로. 숫자 띠의 숫자 22px.</td>
+        <td>낮음. 새 부품이 가장 적어요. 위험: 사용자가 고른 레퍼런스(숫자 카드, 그래프, 표)와 가장 멀고, 문제가 없는 날에는 개요가 비어 보여요.</td>
+        <td>2순위. A의 개요 맨 위에 C의 큰 문장 한 줄을 얹는 조합도 가능해요.</td></tr>
+    </tbody>
+  </table></div>
+
+  <h2>쓴 도구와 그 도구가 바꾼 결정</h2>
+  <div class="scroll"><table>
+    <thead><tr><th>스킬</th><th>쓴 곳</th><th>바뀐 결정</th></tr></thead>
+    <tbody>
+      <tr><th>ui-ux-pro-max</th><td>디자인 시스템 검색 1회, 내비게이션 규칙과 그래프 규칙 검색</td><td>1024px 이상은 왼쪽 메뉴, 휴대폰은 아래 탭을 5개 이하로 하고 아이콘과 글자를 함께 쓰기. 아래 탭에는 맨 위 단계 페이지만 두기. 세 단계 이상 깊이에는 현재 위치 줄 두기. 로그아웃은 일반 메뉴와 떨어뜨리기. 그래프의 이상 구간은 색만이 아니라 선과 글자("10:54 문제 감지")로 표시하기. 추천된 파란 색과 Fira 글꼴은 쓰지 않았어요(쉽앤핑 토큰 우선).</td></tr>
+      <tr><th>frontend-design</th><td>시안 구현 전 계획</td><td>대문자 꼬리표, 가운뎃점 나열, 그라데이션 장식을 넣지 않기. 그림자는 회색 대신 퍼플이 섞인 옅은 값 하나만. 그래프마다 위에 한 문장으로 값을 먼저 말하기. 강조는 개요의 문제 숫자 한 곳에만.</td></tr>
+      <tr><th>impeccable</th><td>쓰지 못했어요</td><td>마지막 점검은 화면을 띄워 보며 하는 단계인데, 이 작업 환경에서는 캡처 스크립트 실행이 막혀 있어 작업자가 화면을 직접 보지 못했어요. 그래서 실행하지 않았어요.</td></tr>
+    </tbody>
+  </table></div>
+
+  <h2>확인하지 못한 것</h2>
+  <p>작업자는 시안을 브라우저로 직접 보지 못했어요(작업 환경에서 캡처 스크립트 실행이 막혀 있어요). 개요 3장은 매니저가 로컬 서버로 열어 깨진 곳이 없다고 확인했어요. 그 뒤에 만든 A의 기능 상세, 서버 상태, 외부 확인, 알림 설정, 앱 설정과 휴대폰 배치는 코드만 읽어 점검했으니 열어서 확인이 필요해요. 캡처와 지금 화면 비교는 매니저가 운영 화면에서 찍어요. 지금 화면 캡처를 <code>docs/design/T75/shots/before-overview-1440.png</code>처럼 <code>before-화면-너비.png</code> 이름으로 넣으면 위 비교 칸에 나타나요(화면: overview, issue, features / 너비: 1440, 390).</p>
+</main>
+<script>
+(function () {
+  const state = { screen: "overview", width: "1440", theme: "light" };
+  const names = { a: "A 왼쪽 메뉴", b: "B 위쪽 메뉴", c: "C 상태 한 장" };
+  const board = document.getElementById("board");
+  function render() {
+    const phone = state.width === "390", w = phone ? 390 : 1440, h = phone ? 844 : 900;
+    if (state.screen !== "overview") state.theme = "light";
+    document.querySelectorAll(".seg").forEach((seg) => seg.querySelectorAll("button").forEach((b) => {
+      b.setAttribute("aria-pressed", String(state[seg.dataset.key] === b.dataset.v));
+      if (seg.dataset.key === "theme" && b.dataset.v === "dark") b.disabled = state.screen !== "overview";
+    }));
+    board.className = "board" + (phone ? " phone" : "");
+    const src = (v) => state.screen + "-" + v.toUpperCase() + ".html" + (state.theme === "dark" ? "?theme=dark" : "");
+    const before = "shots/before-" + state.screen + "-" + state.width + ".png";
+    board.innerHTML = `<figure><figcaption><b>지금 화면</b><span class="sub">운영 화면 캡처</span></figcaption>
+        <div class="frame" data-w="${w}" data-h="${h}"><img src="${before}" alt="지금 운영 화면"><div class="none" hidden><b>지금 화면 캡처가 아직 없어요</b><span>${before}</span></div></div></figure>` +
+      Object.keys(names).map((v) => `<figure><figcaption><b>${names[v]}</b><a href="${src(v)}" target="_blank" rel="noopener">새 창으로 열기</a></figcaption>
+        <div class="frame" data-w="${w}" data-h="${h}"><iframe title="시안 ${names[v]}" src="${src(v)}" width="${w}" height="${h}"></iframe></div></figure>`).join("");
+    board.querySelectorAll("img").forEach((img) => img.addEventListener("error", () => { img.hidden = true; img.nextElementSibling.hidden = false; }));
+    fit();
+  }
+  function fit() {
+    board.querySelectorAll(".frame").forEach((f) => {
+      const w = +f.dataset.w, h = +f.dataset.h;
+      if (w === 390) f.style.width = Math.min(402, f.parentElement.clientWidth) + "px";
+      const s = (f.clientWidth) / w;
+      f.style.height = Math.round(h * s) + (w === 390 ? 12 : 2) + "px";
+      const frame = f.querySelector("iframe");
+      if (frame) frame.style.transform = "scale(" + s + ")";
+    });
+  }
+  document.querySelectorAll(".seg button").forEach((b) => b.addEventListener("click", () => { state[b.parentElement.dataset.key] = b.dataset.v; render(); }));
+  addEventListener("resize", fit);
+  render();
+})();
+</script>
+</body>
+</html>
