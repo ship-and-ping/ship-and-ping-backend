@@ -37,6 +37,14 @@ describe("앱 서버 기록",() => {
     expect(serverInstructions).toContain("메모리에는 서버 표본 60개, 기록 100배치까지만 보관해. 각 상한을 넘으면 오래된 것부터 버려");
     expect(serverInstructions).toContain("폐기할 때마다 버린 배치 수와 기록 건수만 집계해");
     expect(serverInstructions).toContain("SSE(응답 Content-Type이 text/event-stream), WebSocket Upgrade 요청, 롱폴링으로 표시한 라우트는 이 표에서만 빼고 요청 완료 기록은 계속 보내");
+    expect(serverInstructions).toContain("모든 표본의 resources에 같은 값을 process_started_at으로 넣어");
+    for (const start of ["Math.floor(Date.now()/1000 - process.uptime())","ManagementFactory.getRuntimeMXBean().getStartTime()/1000",
+      "int(time.time())","time.Now().Unix()"]) expect(serverInstructions).toContain(start);
+    // A value fixed at import time is inherited by workers forked after a preload.
+    for (const fork of ["워커 프로세스가 시작될 때(fork 뒤)","모듈 import 시점에 정하지 마",
+      "cluster는 primary가 아니라 각 worker 안에서 계산해","gunicorn --preload는 post_fork 훅에서 정해"])
+      expect(serverInstructions).toContain(fork);
+    expect(serverInstructions).not.toContain("모듈 로드 때");
     expect(extraConnectPrompt).not.toMatch(/sp_(pub|srv)_|https?:\/\//);
     expect(extraConnectPrompt).toMatchSnapshot();
   });
