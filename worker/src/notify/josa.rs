@@ -74,7 +74,9 @@ fn final_sound(word: &str) -> Final {
         let start = head.trim_end_matches(|c: char| c.is_ascii_digit()).len();
         return number_final(&head[start..]);
     }
-    let start = head.trim_end_matches(|c: char| c.is_ascii_alphabetic()).len();
+    let start = head
+        .trim_end_matches(|c: char| c.is_ascii_alphabetic())
+        .len();
     word_final(&head[start..])
 }
 
