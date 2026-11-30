@@ -132,6 +132,19 @@ it("과부하·용량 판단에는 서버 확인 지시를 남긴다", () => {
   expect(text).toContain("top -b -n1, vmstat 1 5, free -m");
 });
 
+it("평소 기록이 없어 2초 임시 기준으로 잡은 느려짐은 그 기준을 요청문에 밝힌다", () => {
+  const { text } = buildIssuePrompt({ ...s2, baseline: undefined, baselineP95: undefined, slowRule: "no_baseline", floorMs: 2000, window: 10 });
+  expect(text.split("\n")[1]).toContain("감지 때 이 기능 최근 10분 6건, 보통 약 3초, 평소 기록이 없어 임시 기준(2초)으로 판단했어요");
+  expect(text).not.toContain("평소 약");
+});
+
+it("임시 평소 값과 비교한 느려짐은 이전 기록 건수를 요청문에 밝힌다", () => {
+  const { text } = buildIssuePrompt({ ...s2, slowRule: "provisional", baselineSamples: 24 });
+  expect(text.split("\n")[1]).toContain("평소 약 0.06초 (보통 1.38초 안), 이전 기록 24건으로 만든 임시 평소 값과 비교했어요");
+  expect(buildIssuePrompt({ ...s2, slowRule: "provisional" }).text).toContain("이전 기록으로 만든 임시 평소 값과 비교했어요");
+  expect(buildIssuePrompt({ ...s2, slowRule: "relative", baselineSamples: 24 }).text).not.toContain("임시");
+});
+
 it.each([["S1", s1], ["S2", s2]])("%s 요청문", (_, input) => {
   expect(buildIssuePrompt(input).text).toMatchSnapshot();
 });

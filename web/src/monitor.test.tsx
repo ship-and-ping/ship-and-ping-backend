@@ -568,6 +568,10 @@ it.each([
   ["unconfirmed", "open", { unconfirmed: 3 }, "신청의 기록 전송이 끊겼을 수 있어요", "사용 결과를 확인하지 못한 기록 3건", "진행 중"],
   ["failure", "resolved", { total: 6, failures: 2 }, "업데이트 후 신청 최근 5건이 모두 성공했어요.", "해결 전 기록 · 최근 30분 6건 중 실패 2건", "해결됐어요"],
   ["slow", "resolved", { p50: 6000 }, "업데이트 후 신청 최근 5건이 모두 평소 속도로 끝났어요.", "해결 전 기록 · 기준 5초 → 최근 30분 약 6초", "해결됐어요"],
+  ["slow", "open", { slow_rule: "no_baseline", floor_ms: 2000, threshold: 2000, p50: 3000, total: 6, window: 10 }, "신청이 느려졌어요",
+    "기준 2초 → 최근 10분 약 3초 (6건) · 평소 기록이 없어 임시 기준(2초)으로 판단했어요", "진행 중"],
+  ["slow", "open", { slow_rule: "provisional", baseline_p50: 60, baseline_p95: 1380, baseline_samples: 24, p50: 3000, total: 6, window: 10 }, "신청이 느려졌어요",
+    "평소 약 0.06초 (보통 1.38초 안) → 최근 10분 약 3초 (6건) · 이전 기록 24건으로 만든 임시 평소 값과 비교했어요", "진행 중"],
   ["failure", "quiet", null, "신청에서 실패가 늘었어요", "부터", "잠잠해졌어요"],
   ["failure", "dismissed", null, "신청에서 실패가 늘었어요", "까지 다시 알리지 않아요.", "문제 아님으로 닫았어요"],
 ] as const)("문제 상세 요약 %s · %s · %j", async (kind, status, metric, title, detail, badge) => {

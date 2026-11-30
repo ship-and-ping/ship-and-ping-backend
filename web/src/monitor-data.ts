@@ -51,7 +51,12 @@ interface Metric {
   stall?: StallEvidence;
   stall_at?: string;
   timing_basis?: "handler" | "inclusive" | "mixed" | "deep";
-  slow_rule?: "relative" | "absolute" | "saturation";
+  /** provisional: compared with a baseline made on the spot; no_baseline: a fixed median floor. */
+  slow_rule?: "relative" | "absolute" | "saturation" | "provisional" | "no_baseline";
+  /** Earlier successes behind a provisional baseline. */
+  baseline_samples?: number;
+  /** Median floor used when the feature has no earlier record. */
+  floor_ms?: number;
   queue_ms?: number;
   queue_pct?: number;
   interruptions?: number;
@@ -491,6 +496,16 @@ export function failureRate(failures: number, eligible: number) {
 
 export function approximateDuration(ms: number | null) {
   return (ms !== null && Number.isFinite(ms) ? "약 " : "") + formatDuration(ms);
+}
+
+/** Says which stand-in the slow rule used when the feature had no learned baseline. */
+export function slowBasis(rule?: string, samples?: number | null, floorMs?: number | null) {
+  const count = (n?: number | null) => n != null && Number.isFinite(n);
+  if (rule === "no_baseline")
+    return "평소 기록이 없어 임시 기준(" + formatDuration(count(floorMs) ? Number(floorMs) : 2000) + ")으로 판단했어요";
+  if (rule === "provisional")
+    return "이전 기록" + (count(samples) ? " " + Number(samples) + "건" : "") + "으로 만든 임시 평소 값과 비교했어요";
+  return "";
 }
 
 export function usualDuration(p50: number, p95?: number | null) {

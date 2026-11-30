@@ -1,4 +1,4 @@
-import { approximateDuration, formatDuration, slowErrorCandidate, usualDuration, type concurrentIssues, type Monitor, type PromptContext } from "./monitor-data";
+import { approximateDuration, formatDuration, slowBasis, slowErrorCandidate, usualDuration, type concurrentIssues, type Monitor, type PromptContext } from "./monitor-data";
 import { errorName, errorKind, stepName, displayText, normalizePromptInput, sanitizeRoute } from "./normalize";
 
 import { isCommitVersion, maskedVersion, versionLabel } from "../../worker/src/version.js";
@@ -64,6 +64,9 @@ export interface IssueInput {
   queueMs?: number;
   avgMs?: number;
   saturation?: boolean;
+  slowRule?: NonNullable<Monitor["incidents"][number]["metric_at_open"]>["slow_rule"];
+  baselineSamples?: number;
+  floorMs?: number;
   noRecentDeployment?: boolean;
   sameCauseCount?: number;
   inFlight?: number;
@@ -364,6 +367,7 @@ export function buildIssuePrompt(input: IssueInput, includeStrong = false) {
     !overload && Number.isFinite(input.p50) && "보통 " + approximateDuration(Number(input.p50)),
     !overload && Number.isFinite(input.baseline) &&
       usualDuration(Number(input.baseline), input.baselineP95),
+    !overload && input.kind === "slow" && slowBasis(input.slowRule, input.baselineSamples, input.floorMs),
   ]
     .filter(Boolean)
     .join(", ");
