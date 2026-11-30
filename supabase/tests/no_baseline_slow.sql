@@ -9,7 +9,10 @@ insert into app_versions(app_id,version) select id,'v1' from apps;
 insert into features(app_id,kind,name,route,method)
  select a.id,'auto',f.route,f.route,f.method from apps a cross join (values
   ('/new-slow','GET'),('/new-fast','GET'),('/few','GET'),('/upload-known','POST'),('/upload-new','POST'),
-  ('/batch-new','POST'),('/regressed','GET'),('/established','GET'),('/cap','GET'),('*','*')) f(route,method);
+  ('/batch-new','POST'),('/regressed','GET'),('/established','GET'),('/cap','GET'),('/queued-new','GET'),
+  ('*','*')) f(route,method);
+insert into features(app_id,kind,feature_key,name)
+ select id,'deep',label,label from apps cross join unnest(array['deep-new','deep-regressed']) label;
 
 -- One occupied bin with its mean: the evaluation reads the mean as the median.
 with traffic(route,age,n,ms,bin) as (values
@@ -22,15 +25,25 @@ with traffic(route,age,n,ms,bin) as (values
  ('/regressed',interval '1 day',20,200,3),('/regressed',interval '0',6,1500,8),
  ('/established',interval '1 day',30,200,3),('/established',interval '0',6,1400,8),
  ('/cap',interval '0',6,9000,13),
+ ('/queued-new',interval '0',6,3000,10),
  ('*',interval '0',6,3000,10)
 )
 insert into stats_5m(app_id,feature_id,version,bucket,total,failures,client_errors,duration_sum_ms,hist)
  select f.app_id,f.id,'v1',date_bin('5 minutes',now(),'epoch')-t.age,t.n,0,0,t.n*t.ms,
   array_fill(0,array[t.bin-1])||array[t.n]||array_fill(0,array[16-t.bin])
  from traffic t join features f using(route);
+-- A feature whose agent reports queue time is judged on the queue-inclusive basis.
+insert into private.queue_success_5m(app_id,feature_id,version,bucket,n,sum_ms,lo,hi,hist,counts,slow_count,threshold_ms)
+ select s.app_id,s.feature_id,s.version,s.bucket,s.total,s.duration_sum_ms,3000,3000,s.hist,'{"3000":6}'::jsonb,0,5000
+ from stats_5m s join features f on f.id=s.feature_id where f.route='/queued-new';
+insert into attempts(app_id,feature_id,version,attempt_id,status,started_at,ended_at,duration_ms)
+ select f.app_id,f.id,'v1',gen_random_uuid(),'success',now()-t.age-t.ms*interval '1 ms',now()-t.age,t.ms
+ from (values ('deep-new',interval '2 minutes',6,3000),('deep-regressed',interval '1 day',20,200),
+  ('deep-regressed',interval '2 minutes',6,1500)) t(label,age,n,ms)
+ join features f on f.feature_key=t.label cross join generate_series(1,t.n);
 
 create temp view slow_issues as
- select f.route,i.* from incidents i join features f on f.id=i.feature_id where i.kind='slow';
+ select coalesce(f.route,f.feature_key) route,i.* from incidents i join features f on f.id=i.feature_id where i.kind='slow';
 
 select evaluate_all();
 
@@ -62,9 +75,17 @@ select results_eq($$select route,metric_at_open->>'slow_rule' from slow_issues
  $$values ('/cap','absolute'),('/established','relative')$$,
  'the five-second cap and the learned baseline still decide first');
 
-select is((select count(*) from slow_issues),6::bigint,'exactly the six slow features open');
+-- Deep features and queue-inclusive timings follow the same two fallbacks.
+select results_eq($$select route,metric_at_open->>'slow_rule',metric_at_open->>'timing_basis',
+ (metric_at_open->>'baseline_samples')::int,first_slow_bucket is not null from slow_issues
+ where route in ('deep-new','deep-regressed','/queued-new') order by route collate "C"$$,
+ $$values ('/queued-new','no_baseline','inclusive',null::int,true),('deep-new','no_baseline','deep',null::int,true),
+  ('deep-regressed','provisional','deep',20,true)$$,
+ 'deep and queue-inclusive features record the fallback rule, their timing basis and the onset');
+
+select is((select count(*) from slow_issues),9::bigint,'exactly the nine slow features open');
 select evaluate_all();
-select is((select count(*) from slow_issues),6::bigint,'a second evaluation opens nothing new');
+select is((select count(*) from slow_issues),9::bigint,'a second evaluation opens nothing new');
 select is((select count(*) from notifications n join slow_issues i on i.id=n.incident_id where n.event<>'open'),
  0::bigint,'steady slowness sends no further notification');
 
