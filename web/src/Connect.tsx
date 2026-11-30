@@ -5,6 +5,7 @@ import { buildConnectPrompt, connectRestriction, keyWarning } from "./domain";
 import { displayText, sanitizeRoute } from "./normalize";
 import { Hero, CurrentAppName } from "./Layout";
 import { useToast } from "./Toast";
+import { PageHead } from "./ui";
 import { cleanFeatureField } from "./deep";
 import { isStrong } from "./issue-prompt";
 
@@ -300,7 +301,7 @@ export function Connect({
     Date.now() - Date.parse(snapshot.app.created_at) >= 1800000;
   return (
     <>
-      <h1 tabIndex={-1}>연결하기</h1>
+      <PageHead title="연결하기" app={snapshot ? { id, name: snapshot.app.name } : undefined} trail={[["연결하기"]]} />
       {pollError && (
         <p role="alert">
           잠시 연결이 끊겼어요. 앱 접근 권한을 확인해 주세요. 5초 뒤 다시

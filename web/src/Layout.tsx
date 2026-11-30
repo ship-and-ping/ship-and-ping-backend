@@ -1,7 +1,7 @@
 import {
   createContext,
-  useEffect,
-  useRef,
+  useCallback,
+  useMemo,
   useState,
   type ReactNode,
 } from "react";
@@ -10,6 +10,7 @@ import { Sheep } from "./Sheep";
 import { LogoutButton } from "./LogoutButton";
 export { Landing } from "./Landing";
 import { displayText } from "./normalize";
+import { Icon, ShellApp, type IconName } from "./ui";
 import mark from "./assets/wordmark.png";
 import "./styles/layout.css";
 
@@ -19,7 +20,7 @@ export const CurrentAppName = createContext<(heading: AppHeading) => void>(
 );
 
 export function LoadingRows({ children }: { children: ReactNode }) {
-  return <section className="monitor-loading" role="status">
+  return <section className="sp-loading monitor-loading" role="status">
     {children}
     <div aria-hidden="true" /><div aria-hidden="true" />
   </section>;
@@ -74,6 +75,19 @@ export function PublicBar({ showMenu = true }: { showMenu?: boolean } = {}) {
     </header>
   );
 }
+
+/** 앱 안의 페이지. 왼쪽 메뉴(PC)와 아래 탭·더보기(휴대폰)가 같은 목록을 쓴다. */
+export const appPages: readonly (readonly [label: string, suffix: string, icon: IconName])[] = [
+  ["개요", "", "home"],
+  ["문제", "/issues", "alert"],
+  ["기능", "/features", "list"],
+  ["서버 상태", "/server", "server"],
+  ["외부 확인", "/probes", "globe"],
+  ["알림 설정", "/notifications", "bell"],
+  ["앱 설정", "/settings", "gear"],
+];
+const outside = ["new", "phone", "notifications"];
+
 export function Shell({
   children,
   onLogout,
@@ -81,101 +95,92 @@ export function Shell({
   children: ReactNode;
   onLogout: (deviceOnly?: boolean) => Promise<void>;
 }) {
-  const [open, setOpen] = useState(false);
-  const { pathname, hash: currentHash } = useLocation();
-  const appPath = pathname.match(/^\/apps\/([^/]+)(?:\/(?:features\/[^/]+|issues\/[^/]+|notifications))?\/?$/);
-  const dashboard = appPath && !["new","notifications"].includes(appPath[1]) && !pathname.endsWith("/features/deep");
+  const { pathname } = useLocation();
   const [heading, setHeading] = useState<AppHeading>();
-  const currentName =
-    heading && pathname.split("/")[2] === heading.id
-      ? displayText(heading.name)
-      : "";
-  const toggle = useRef<HTMLButtonElement>(null);
-  const first = useRef<HTMLAnchorElement>(null);
-  useEffect(() => {
-    if (open) first.current?.focus();
-  }, [open]);
-  function close() {
-    setOpen(false);
-    toggle.current?.focus();
+  // 설정처럼 문제 수를 모르는 페이지가 이름만 알려 와도 메뉴의 문제 수 배지는 유지한다.
+  const report = useCallback((next: AppHeading) => setHeading(previous =>
+    next.issues == null && previous?.id === next.id ? { ...next, issues: previous.issues } : next), []);
+  const segment = pathname.match(/^\/apps\/([^/]+)/)?.[1];
+  const inUrl = segment && !outside.includes(segment) ? segment : undefined;
+  // 내 계정에서는 방금 보던 앱의 메뉴를 그대로 둔다. 앱을 고르는 내 앱 화면에서는 앱 메뉴를 보이지 않는다.
+  const appId = inUrl ?? (pathname === "/account" ? heading?.id : undefined);
+  const known = heading && heading.id === appId ? heading : undefined;
+  const name = known ? displayText(known.name) : "";
+  const issues = known?.issues;
+  const base = appId ? "/apps/" + appId : "";
+  const rest = inUrl ? pathname.slice(base.length).replace(/\/$/, "") : pathname === "/account" ? "/account" : "";
+  const current = (suffix: string) =>
+    !inUrl ? false : suffix ? rest === suffix || rest.startsWith(suffix + "/") : rest === "";
+  const detail = inUrl && rest.match(/^\/(issues|features)\/.+/)?.[1];
+  const shellApp = useMemo(() => known ? { id: known.id, name: known.name } : undefined, [known]);
+
+  function item([label, suffix, icon]: (typeof appPages)[number], withCount = true) {
+    const count = suffix === "/issues" && withCount && issues ? issues : 0;
+    return <Link key={label} to={base + suffix} aria-current={current(suffix) ? "page" : undefined}>
+      <Icon name={icon} />{label}
+      {count > 0 && <span className="sp-count">{count}<span className="sp-vh">건 열림</span></span>}
+    </Link>;
   }
+  const more = rest === "/more" || rest === "/account" ||
+    appPages.slice(3).some(([, suffix]) => current(suffix)) || rest === "/connect";
   return (
-    <div
-      className={"shell" + (dashboard ? " dashboard-shell" : "")}
-      onKeyDown={(e) => {
-        if (open && e.key === "Escape") close();
-      }}
-    >
+    <div className={"shell sp-shell" + (appId ? " has-tabs" : "")}>
       <a className="skip" href="#main">
         본문으로 가기
       </a>
-      <header className="compact">
-        <Brand />
-        {currentName && <span>{currentName}</span>}
-        <Link to="/account" aria-label="내 계정"><svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg></Link>
-        <button
-          ref={toggle}
-          aria-controls="member-menu"
-          aria-expanded={open}
-          onClick={() => setOpen(!open)}
-        >
-          메뉴
-        </button>
+      <header className="sp-phead">
+        {detail ? <>
+          <Link className="sp-iconbtn" to={base + "/" + detail}
+            aria-label={(detail === "issues" ? "문제" : "기능") + " 목록으로 돌아가기"}><Icon name="back" size={22} /></Link>
+          <span className="sp-phead-title">{detail === "issues" ? "문제 상세" : "기능 상세"}</span>
+        </> : appId ? <Link className="sp-phead-app" to="/apps" aria-label={"앱 바꾸기, 지금 " + (name || "앱")}>
+          <img src={mark} alt="" width="28" height="28" /><span>{name || "앱"}</span><Icon name="down" size={16} />
+        </Link> : <Brand />}
+        <Link className="sp-iconbtn" to="/account" aria-label="내 계정"><Icon name="user" size={22} /></Link>
       </header>
-      <aside id="member-menu" className={"rail" + (open ? " open" : "")}>
+      <aside id="member-menu" className="sp-side">
         <Brand />
-        <nav aria-label="회원 메뉴">
-          <Link
-            ref={first}
-            to="/apps"
-            aria-current={pathname === "/apps" ? "page" : undefined}
-            onClick={() => setOpen(false)}
-          >
-            내 앱
-          </Link>
-          {currentName && <small>{currentName}</small>}
-          {currentName &&
-            heading &&
-            [
-              ["앱 홈", ""],
-              ["기능", "#features"],
-              ["문제", "#issues"],
-            ].map(([label, hash]) => (
-              <Link
-                key={label}
-                aria-current={(pathname === "/apps/" + heading.id && currentHash === hash) ||
-                  (hash && pathname.startsWith("/apps/" + heading.id + "/" + hash.slice(1) + "/")) ? "page" : undefined}
-                onClick={() => setOpen(false)}
-                to={"/apps/" + heading.id + hash}
-              >
-                {label}{hash === "#issues" && heading.issues != null ? " " + heading.issues : ""}
-              </Link>
-            ))}
-          <Link onClick={() => setOpen(false)} to={currentName && heading ? "/apps/"+heading.id+"/notifications" : "/apps/notifications"} aria-current={pathname.endsWith("/notifications") ? "page" : undefined}>알림 설정</Link>
-          {currentName && heading && <Link to={"/apps/"+heading.id+"/settings"} aria-current={pathname.endsWith("/settings")?"page":undefined} onClick={()=>setOpen(false)}>앱 설정</Link>}
-          <Link to="/account" aria-current={pathname==="/account"?"page":undefined} onClick={()=>setOpen(false)}>내 계정</Link>
+        {appId && <Link className="sp-switch" to="/apps" aria-label={"앱 바꾸기, 지금 " + (name || "앱")}>
+          <span className={"sp-dot" + (issues ? " is-bad" : "")} aria-hidden="true" />
+          <span className="sp-switch-text"><strong>{name || "앱"}</strong>
+            {issues != null && <small>{issues ? "문제 " + issues + "건 열림" : "열린 문제 없음"}</small>}</span>
+          <Icon name="down" size={16} />
+        </Link>}
+        {appId ? <nav className="sp-nav" aria-label={(name || "앱") + " 메뉴"}>
+          {appPages.slice(0, 5).map(page => item(page))}
+          <p className="sp-nav-title">설정</p>
+          {appPages.slice(5).map(page => item(page))}
+        </nav> : <nav className="sp-nav" aria-label="회원 메뉴">
+          <Link to="/apps" aria-current={pathname === "/apps" ? "page" : undefined}><Icon name="apps" />내 앱</Link>
+          <Link to="/apps/notifications" aria-current={pathname === "/apps/notifications" ? "page" : undefined}><Icon name="bell" />알림 설정</Link>
+        </nav>}
+        <nav className="sp-nav sp-nav-foot" aria-label="계정">
+          <Link to="/account" aria-current={pathname === "/account" ? "page" : undefined}><Icon name="user" />내 계정</Link>
           <LogoutButton logout={onLogout} />
         </nav>
       </aside>
-      {dashboard && <nav className="dashboard-tabs" aria-label="대시보드 메뉴">
-        {[
-          ["앱 홈", "", "M3 10 12 3l9 7v10h-6v-6H9v6H3Z"],
-          ["기능 목록", "#features", "M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z"],
-          ["문제" + (heading?.id === appPath[1] && heading.issues != null ? " "+heading.issues+"개" : ""), "#issues", "M12 3 2 21h20Z M12 9v5m0 2v1"],
-          ["알림 설정", "/notifications", "M5 16h14l-2-3V9a5 5 0 0 0-10 0v4Z M10 20h4"],
-        ].map(([label,suffix,icon]) => {
-          const base = "/apps/" + appPath[1];
-          const current = pathname + currentHash === base + suffix ||
-            (suffix.startsWith("#") && pathname.startsWith(base + "/" + suffix.slice(1) + "/"));
-          return <Link key={label} to={base + suffix} aria-current={current ? "page" : undefined} onClick={() => setOpen(false)}>
-            <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden="true"><path d={icon}/></svg>{label}</Link>;
-        })}
-      </nav>}
-      <main id="main" className="workspace">
-        <CurrentAppName.Provider value={setHeading}>
-          {children}
-        </CurrentAppName.Provider>
+      <main id="main" className="workspace sp-main">
+        <ShellApp.Provider value={shellApp}>
+          <CurrentAppName.Provider value={report}>
+            {children}
+          </CurrentAppName.Provider>
+        </ShellApp.Provider>
       </main>
+      {appId && <nav className="sp-tabbar" aria-label="아래 메뉴">
+        {appPages.slice(0, 3).map(page => item(page))}
+        <Link to={base + "/more"} aria-current={more ? "page" : undefined}><Icon name="more" />더보기</Link>
+      </nav>}
     </div>
   );
+}
+
+/** 휴대폰 아래 탭의 '더보기': 탭에 없는 페이지와 계정. */
+export function MoreMenu({ id, onLogout }: { id: string; onLogout: (deviceOnly?: boolean) => Promise<void> }) {
+  const base = "/apps/" + encodeURIComponent(id);
+  return <nav className="sp-more" aria-label="더보기 메뉴">
+    {appPages.slice(3).map(([label, suffix, icon]) =>
+      <Link key={label} to={base + suffix}><Icon name={icon} />{label}<Icon name="go" size={18} /></Link>)}
+    <Link to="/account"><Icon name="user" />내 계정<Icon name="go" size={18} /></Link>
+    <LogoutButton logout={onLogout} />
+  </nav>;
 }

@@ -6,6 +6,7 @@ import { displayText } from "./normalize";
 import { PushChannel } from "./PushChannel";
 import { InstallEntry } from "./InstallGuide";
 import { useToast } from "./Toast";
+import { PageHead, StatePill } from "./ui";
 
 const ticketKey = "ship-ping-slack-state";
 type Props = { api: Gateway; origin: string };
@@ -67,7 +68,7 @@ export function Notifications({ api, origin }: Props) {
   }, [selected, setHeading]);
   return (
     <>
-      <h1 tabIndex={-1}>알림 설정</h1>
+      <PageHead title="알림 설정" app={selected ? { id: selected.id, name: selected.name } : id ? undefined : null} trail={[["알림 설정"]]} />
       <InstallEntry/>
       {message && <p role="alert">{message}</p>}
       {!apps ? (
@@ -212,7 +213,7 @@ function Settings({ app, api, origin }: Props & { app: string }) {
               <header><h2>슬랙</h2><small>팀용 · 선택</small></header>
               {settings.connected ? (
                 <>
-                  <span className="badge ok">✓ 연결됐어요</span>
+                  <StatePill state="ok">연결됐어요</StatePill>
                   <p>{displayText(settings.channel ?? "")} 채널로 보내요.</p>
                   <p>문제가 생길 때 한 번, 해결될 때 한 번 보내요.</p>
                   <div className="actions">

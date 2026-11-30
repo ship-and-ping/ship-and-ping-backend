@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
+import { useCallback, useContext, useEffect, useRef, useState, type FormEvent } from "react";
 import {
   Link,
   Navigate,
@@ -11,7 +11,9 @@ import {
 import type { AppSummary, Gateway } from "./data";
 import { appAddressHelp, appAddressLabel, validateApp } from "./domain";
 import { displayText } from "./normalize";
-import { Hero, Landing, LoadingRows, Shell } from "./Layout";
+import { CurrentAppName, Hero, Landing, LoadingRows, MoreMenu, Shell } from "./Layout";
+import { EmptyState, PageHead, StatePill } from "./ui";
+import { ExternalChecks } from "./ExternalChecks";
 import { AuthPage } from "./AuthPage";
 import { ApprovalComplete, LoginApproval } from "./LoginApproval";
 import { notificationIssuePath } from "./login-requests";
@@ -104,7 +106,7 @@ function Apps({ api }: { api: Gateway }) {
   const { apps, error, retry } = useApps(api);
   return (
     <>
-      <h1 tabIndex={-1}>내 앱</h1>
+      <PageHead title="내 앱" app={null} />
       {error ? (
         <LoadError retry={retry} />
       ) : apps ? (
@@ -140,19 +142,13 @@ function Apps({ api }: { api: Gateway }) {
                 to={"/apps/" + app.id + (app.first_record_at ? "" : "/connect")}
               >
                 <h2>{displayText(app.name)}</h2>
-                <span
-                  className={
-                    "badge " +
-                    (app.issues ? "bad" : app.first_record_at ? "ok" : "wait")
-                  }
-                >
-                  <span aria-hidden="true">{app.issues ? "⚠" : app.first_record_at ? "✓" : "◷"}</span>{" "}
+                <StatePill state={app.issues ? "bad" : app.first_record_at ? "ok" : "wait"}>
                   {app.issues
                     ? "문제 있어요"
                     : app.first_record_at
                       ? "괜찮아요"
                       : "기록을 기다려요"}
-                </span>
+                </StatePill>
                 <p>열린 문제 {app.issues}개</p>
                 <small>
                   마지막 기록 {app.last ? relative(app.last) : "없음"}
@@ -222,7 +218,7 @@ function Register({
   }
   return (
     <div className="narrow">
-      <h1 tabIndex={-1}>앱 등록</h1>
+      <PageHead title="앱 등록" app={null} trail={[["앱 등록"]]} />
       <InstallEntry/>
       <p>등록하면 코딩 AI에 붙여넣을 연결 요청문을 드려요.</p>
       {loadError ? (
@@ -288,6 +284,34 @@ function Connection({
       initialKey={takeKey(id)}
     />
   );
+}
+/** 외부 확인: 앱 설정 안에 있던 구역을 별도 페이지로 옮겼다. */
+function Probes({ api }: { api: Gateway }) {
+  const { id = "" } = useParams();
+  const setHeading = useContext(CurrentAppName);
+  const [name, setName] = useState("");
+  useEffect(() => {
+    let active = true;
+    api.snapshot(id).then(({ app }) => {
+      if (!active) return;
+      setName(app.name);
+      setHeading(app);
+    }).catch(() => { /* 이름을 못 불러와도 아래 목록은 따로 불러오고 오류도 거기서 알린다. */ });
+    return () => { active = false; };
+  }, [api, id, setHeading]);
+  return <div className="sp-page">
+    <PageHead title="외부 확인" app={name ? { id, name } : undefined} trail={[["외부 확인"]]} />
+    <p className="sp-lead">쉽앤핑이 바깥에서 앱 주소를 직접 불러 봐요. 서버 안에서 잰 시간에는 안 보이는, 사용자가 실제로 기다린 시간을 알 수 있어요.</p>
+    {api.probes ? <ExternalChecks key={id} app={id} api={api} probes={api.probes} />
+      : <EmptyState title="외부 확인을 쓸 수 없어요" detail="이 환경에는 외부 확인이 연결되어 있지 않아요." icon="globe" />}
+  </div>;
+}
+function More({ onLogout }: { onLogout: (deviceOnly?: boolean) => Promise<void> }) {
+  const { id = "" } = useParams();
+  return <div className="sp-page narrow">
+    <PageHead title="더보기" trail={[["더보기"]]} />
+    <MoreMenu id={id} onLogout={onLogout} />
+  </div>;
 }
 export function App({ api, ingest }: { api: Gateway; ingest: string }) {
   return <ToastProvider><AppRoutes api={api} ingest={ingest}/></ToastProvider>;
@@ -450,7 +474,12 @@ function AppRoutes({ api, ingest }: { api: Gateway; ingest: string }) {
                     />
                   }
                 />
-                <Route path=":id" element={<MonitorRoute api={api} />} />
+                <Route path=":id" element={<MonitorRoute api={api} view="overview" />} />
+                <Route path=":id/issues" element={<MonitorRoute api={api} view="issues" />} />
+                <Route path=":id/features" element={<MonitorRoute api={api} view="features" />} />
+                <Route path=":id/server" element={<MonitorRoute api={api} view="server" />} />
+                <Route path=":id/probes" element={<Probes api={api} />} />
+                <Route path=":id/more" element={<More onLogout={logout} />} />
                 <Route path=":id/features/deep/:tracking" element={<DeepPage api={api} ingest={ingest} />} />
                 <Route
                   path=":id/features/:feature"
