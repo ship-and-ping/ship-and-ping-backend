@@ -120,7 +120,7 @@
   .dashboard-tabs { display: grid; grid-template-columns: repeat(4, minmax(0,1fr)); gap: 0; padding-inline: var(--sp-space-2); }
   .dashboard-tabs a { justify-content: center; padding-inline: 0; font-size: .83rem; min-height: 50px; }
   .dashboard-tabs svg { display: none; }
-  .dashboard-shell .workspace { padding: 24px 16px calc(88px + env(safe-area-inset-bottom)); }
+  .dashboard-shell .workspace { padding: 24px 16px max(24px, env(safe-area-inset-bottom)); }
   .dashboard-shell .monitor { gap: 12px; }
   .dashboard-shell .workspace:has(.dashboard-dock) { padding-bottom: 0; }
   .dashboard-shell .workspace :focus-visible { scroll-margin-block: 16px 84px; }
