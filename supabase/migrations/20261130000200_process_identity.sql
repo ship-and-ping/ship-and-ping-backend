@@ -6,7 +6,10 @@ language sql immutable strict set search_path='' as $$
  with numbers as (
   select key,value,(value#>>'{}')::numeric n from jsonb_each(r) where jsonb_typeof(value)='number'
  ), valid as materialized (
-  select * from numbers where n>=0 and case
+  -- Whole numbers written with a fraction part (2.0) are stored as integers,
+  -- so integer casts of the stored text cannot fail later.
+  select key,case when key in ('busy_threads','db_pool_in_use','db_pool_max','in_flight','oldest_in_flight_ms',
+   'process_started_at') then to_jsonb(trunc(n)) else value end as value,n from numbers where n>=0 and case
    when key in ('process_cpu_pct','system_cpu_pct','steal_pct','mem_used_pct') then n<=100
    when key in ('gc_pause_ms','event_loop_lag_ms') then n<=60000
    when key in ('busy_threads','db_pool_in_use','db_pool_max','in_flight') then n=trunc(n) and n<=1000000
@@ -75,10 +78,11 @@ language sql stable set search_path='' as $$
  ), candidates as materialized (
   select a.* from anchored a cross join bounds b where a.stamp>=b.lo and (a.legacy or a.partial)
  ), sample_pairs as materialized (
-  select s.sampled_version,s.sampled_at,s.resources,(s.resources->>'oldest_in_flight_ms')::bigint oldest,
-   lag(s.sampled_at) over samples prev_at,lag((s.resources->>'oldest_in_flight_ms')::bigint) over samples prev_oldest,
-   (s.resources->>'process_started_at')::bigint started,
-   lag((s.resources->>'process_started_at')::bigint) over samples prev_started
+  -- Cast through numeric: a row stored as 1796000000.0 is not valid bigint text.
+  select s.sampled_version,s.sampled_at,s.resources,(s.resources->>'oldest_in_flight_ms')::numeric::bigint oldest,
+   lag(s.sampled_at) over samples prev_at,lag((s.resources->>'oldest_in_flight_ms')::numeric::bigint) over samples prev_oldest,
+   (s.resources->>'process_started_at')::numeric::bigint started,
+   lag((s.resources->>'process_started_at')::numeric::bigint) over samples prev_started
   from public.server_minutes s cross join bounds b where s.app_id=target_app
    -- Include the predecessor of the earliest possible pre-decline CPU sample.
    and s.sampled_at>=b.lo-interval '7 minutes' and s.sampled_at<b.hi+interval '80 seconds'
@@ -93,7 +97,7 @@ language sql stable set search_path='' as $$
   from sample_pairs p
  ), evidence as (
   select c.*,current_sample.resources sample,prior.resources previous,cpu.peak_cpu,cpu.continuous,
-   (current_sample.resources->>'in_flight')::int>(prior.resources->>'in_flight')::int growing,
+   (current_sample.resources->>'in_flight')::numeric>(prior.resources->>'in_flight')::numeric growing,
    exists(select from public.ingest_batches b where b.app_id=target_app and b.server_received and b.received_version=c.version
     and b.received_at>=c.stamp-interval '9 seconds' and b.received_at<c.stamp+interval '1 second')
     -- Receipt time alone cannot distinguish an active app from a delayed
