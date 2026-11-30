@@ -850,6 +850,9 @@ h1[tabindex="-1"]:focus { outline: none; }
 .login-approval { max-width:36rem; margin-inline:auto; }
 .login-waiting, .key-instructions { display: grid; gap: var(--sp-space-3); }
 .key-instructions { min-width: 0; }
+.stack-pick { min-width: 0; font-weight: 600; }
+.stack-pick select { width: 100%; max-width: 24rem; font-weight: 400; }
+.stack-help { margin: 0; color: var(--sp-ink-2); }
 .key-instructions ol { margin: 0; padding-inline-start: 1.5em; }
 .match-code, .request-info, .key-notice {
   background: var(--sp-surface-2);

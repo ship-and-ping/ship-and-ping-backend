@@ -1,5 +1,6 @@
 import { normalizePromptInput } from "./normalize";
-import { serverInstructions } from "./server-prompt";
+import { checkAddressRule, profileRules, serverRecordRules } from "./server-prompt";
+import { browserPublicKeyRule, stackGuide, stackKind, stackLabel, type AppStack } from "./stack-prompt";
 
 export function httpsOrigin(value: string) {
   const clean = normalizePromptInput(value);
@@ -31,7 +32,7 @@ function keyInstructions(key: string) {
   return [
     key.startsWith("sp_pub_")
       ? "이 공개 키는 브라우저에 보여도 되는 쓰기 전용 키야. 레포에 직접 적지 말고 빌드 환경 변수로 넣어."
-      : "이 서버 키는 서버에서만 사용해. 브라우저 코드나 클라이언트 빌드에 넣지 마.",
+      : "이 서버 키는 서버에서만 사용해. 브라우저 코드나 클라이언트 빌드에 넣지 마. NEXT_PUBLIC_·VITE_처럼 브라우저로 내보내는 환경 변수 접두사도 붙이지 마.",
     "키를 코드·커밋·로그에 직접 쓰지 마. 환경 변수 SHIP_AND_PING_KEY(브라우저만이면 빌드 환경 변수)에서 읽게 만들어.",
     "로컬은 .env(또는 해당 프레임워크 방식)에 넣고, .env가 .gitignore에 들어 있는지 확인해. 없으면 추가해.",
     "배포 환경(Vercel·Netlify·Render·Railway·Cloudflare·직접 서버 등)에 이 키를 넣어야 해. 네가 직접 넣을 수 있는 도구가 있으면 넣고, 아니면 내 배포 환경에 맞춰 넣는 방법을 쉬운 말로 3~4단계로 알려 줘.",
@@ -48,26 +49,47 @@ ${keyInstructions(key)}
 ${connectRestriction}`;
 }
 
-export function buildConnectPrompt(key: string, endpoint: string) {
+// 수집 서버는 공개 키 묶음의 resources를 400으로 거절한다(worker prepare_ingest, DB ingest_batch).
+const publicKeyServerNote = "지금 키는 공개 키라서 서버 기록은 보내지 마(보내면 400). 앱에 서버가 있으면 쉽앤핑 연결 화면의 '내 앱 종류'에서 서버 언어를 골라 서버 키로 다시 받은 요청문을 쓰라고 나에게 알려 줘.";
+
+export function buildConnectPrompt(key: string, endpoint: string, stack: AppStack = "unknown") {
   const base = httpsOrigin(endpoint);
+  const keyLine = keyInstructions(key);
+  const publicKey = key.startsWith("sp_pub_");
+  // 키는 앱 종류가 정한다. 어긋난 조합(예: 브라우저만 + 서버 키)은 요청문을 만들지 않는다.
+  const want = stackKind(stack);
+  if (want && want !== (publicKey ? "pub" : "srv")) throw new Error("앱 종류와 키 종류가 맞지 않아요");
+  const guide = stackGuide(stack);
+  const how = stack === "browser" && publicKey ? `${browserPublicKeyRule}\n${guide.how}` : guide.how;
+  const server = stack !== "browser";
+  const example = server ? "server" : "browser";
   return `[쉽앤핑 연결 요청]
 내 웹앱에 쉽앤핑 모니터링을 연결해 줘. 앱 기능은 그대로 두고 기록 전송만 추가해.
 이 앱의 쉽앤핑 키: ${key}
+내 앱 종류: ${stackLabel(stack)}
 
-1. 서버가 있으면 API 요청마다, 없으면 브라우저의 저장·조회 요청마다 주소 형태, method, status, 걸린 시간(ms)을 기록해. error_kind에는 오류 종류 코드만 넣어. error_message에는 오류 클래스 이름만 보내.
-2. 30초마다 또는 50건이 모이면 POST "${base}/v1/ingest" 로 비동기 전송해. Content-Type은 application/json, Authorization은 Bearer 인증이야. 위 키를 지정한 환경 변수에서 읽어.
-3. 묶음마다 batch_id에는 새 UUID를, sent_at에는 현재 ISO 시각을 넣어. 서버에서 보내면 platform을 server로 바꿔.
-${versionRule}
-{"spec":"sp-1","batch_id":"<UUID>","app_version":"<빌드 버전>","platform":"browser","sent_at":"<ISO 시각>","records":[{"type":"request","route":"/meetings/:id","method":"GET","status":200,"duration_ms":80,"ts":"<ISO 시각>"}]}
-4. 이름·전화·이메일 같은 입력값, 사용자 계정 ID, 요청·응답 본문, 쿠키·토큰·쿼리 문자열은 보내지 마. 주소 안의 실제 값은 :id로 바꾸고 오류에서 개인정보를 지워.
-5. 쉽앤핑 주소로 가는 요청은 기록하지 말고 전송 오류가 앱 동작을 막지 않게 해. 묶음은 64KB·100건 이내로 나눠. 페이지를 떠날 때도 인증 헤더를 유지해 남은 기록을 보내.
-6. 앱 코드를 읽고 주소별 한국어 기능 이름을 만들어 수집 키로 POST "${base}/v1/feature-map" 에 한 번 보내. 형식은 [{"route":"/meetings/:id","method":"GET","name":"모임 보기"}], 최대 200개야.
-7. ${serverInstructions}
-8. 배포 후 앱을 한 번 써 보고 프로필과 기록 전송 응답이 202인지 확인하는 방법을 알려 줘.
+[공통 규칙]
+- 보낼 것: ${guide.who} 주소 형태(route, 실제 값은 :id), method, status, duration_ms(정수 ms).
+- 보내지 말 것: 이름·전화·이메일 같은 입력값, 사용자 계정 ID, 요청·응답 본문, 쿠키·토큰·쿼리 문자열. 오류에서도 개인정보를 지우고, 쉽앤핑 주소로 가는 요청은 기록하지 마.
+- 전송: 30초마다 또는 50건이 모이면 POST "${base}/v1/ingest" 로 비동기 전송해(Content-Type: application/json, Authorization: Bearer 키). 쉽앤핑으로 보내는 요청에는 User-Agent를 ship-and-ping-<언어>/<버전>처럼 직접 넣어(기본 라이브러리 User-Agent는 차단될 수 있어). 전송 오류가 앱 동작을 막지 않게 해.
+- 묶음: 최종 JSON의 UTF-8 크기 65536바이트·100건 이하로 나누고 묶음마다 batch_id는 새 UUID, sent_at은 현재 ISO 시각이야. platform은 ${guide.platform}야.
+{"spec":"sp-1","batch_id":"<UUID>","app_version":"<빌드 버전>","platform":"${example}","sent_at":"<ISO 시각>","records":[{"type":"request","route":"/meetings/:id","method":"GET","status":200,"duration_ms":80,"ts":"<ISO 시각>"}]}
+- error_kind: 실패한 요청에만 넣어(성공 응답에 넣으면 실패로 세). 영문·숫자·_.- 80자 이내, 숫자 4자리 연속 금지. aborted는 응답 전 연결 끊김, timeout은 응답 기한 초과(늦은 200 포함)이고, 그 밖에는 network, http_500, validation, db 같은 짧은 코드를 써.
+- error_message: 오류 클래스 이름만(예: TypeError, IllegalStateException). 메시지·스택은 빼. Error·Exception·Fault로 끝나는 이름만 저장돼.
+- 시간: duration_ms는 요청을 받은 때(못 재면 핸들러 진입)부터 응답 완료까지. queue_ms는 잴 수 있을 때만 보내고 못 재면 빼도 돼.
+- 버전: ${versionRule} ${guide.version} ${guide.commitNote}
+- 기능 이름: 앱 코드를 읽고 주소별 한국어 기능 이름을 만들어 같은 키로 POST "${base}/v1/feature-map" 에 보내. 형식은 [{"route":"/meetings/:id","method":"GET","name":"모임 보기"}], 최대 200개야. 바뀔 때만 보내기 어려우면 시작할 때마다 보내도 돼 — 같은 주소는 덮어쓰고, 내가 화면에서 고친 기능 이름은 바뀌지 않아.
+- 확인: 배포 후 앱을 한 번 써 보고 기록 전송 응답이 202인지 확인하는 방법을 알려 줘. 첫 전송의 응답 상태 코드만 로그에 한 줄 남겨도 돼(키·본문은 출력하지 마). 403이고 본문이 error code: 1010이면 User-Agent 문제야.
+
+[${stackLabel(stack)}에 맞춘 방법]
+${how}
+
+[앱 프로필${server ? "·서버 기록" : ""}]
+${profileRules}${server ? `\n${checkAddressRule}\n${serverRecordRules(guide.notes ?? [])}` : ""}${server && publicKey ?`\n${publicKeyServerNote}` : ""}
 
 쉽앤핑 MCP를 연결하면 문제 조사 때 직접 조회할 수 있어요. 앱 설정의 ‘AI 연결’에서 AI 조회 키를 발급하고 사용자 환경 변수에 저장한 뒤, 사용하는 코딩 AI의 설정 예시대로 연결하세요.
 
-${keyInstructions(key)}
+${keyLine}
 앞에서 지정한 쉽앤핑 수집 주소(INGEST_URL)는 예외야. ${connectRestriction}`;
 }
 
