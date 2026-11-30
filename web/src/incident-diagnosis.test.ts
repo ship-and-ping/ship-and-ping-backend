@@ -37,7 +37,8 @@ it.each(cases)("%s", (_, type, input, signals) => {
 it("부하 재현에는 기능 경로와 기능별 분당 요청을 쓰고 CPU 측정이 있으면 확신을 높인다", () => {
   const result = buildIssuePrompt({ ...base, related: [peer], context: { ...context, ...surge, cpu_high: true } });
   expect(result.diagnosis.confidence).toBe("높음");
-  expect(result.text).toContain('k6 설정 JSON: {"path":"/places"}');
+  expect(result.text.split("===== 데이터 끝 =====")[0]).not.toContain("check-route.json");
+  expect(result.text).toContain("로컬 시험용 설정(쉽앤핑이 만든 값)");
   expect(result.text).toContain("로컬 또는 스테이징");
   expect(result.text).toContain("운영 대상 금지");
   expect(result.text).toContain("ramping-arrival-rate");

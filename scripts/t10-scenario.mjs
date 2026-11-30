@@ -492,7 +492,7 @@ try {
     interruptions:stall.metric_at_open.interruptions}).text;
   assert.match(prompt,/처리 전 대기 평균 0.4초\(전체의 77%\)/);
   assert.match(prompt,/응답 멈춤.*124건/);
-  assert.match(prompt,/요청: 사건 (구간|당시) 서버[^\n]*CPU[^\n]*대기/);
+  assert.match(prompt,/요청: (사건 (구간|당시) 서버|수집된)[^\n]*CPU[^\n]*대기/);
   // Independently reproduce a queue-dominated slowdown with no lost response.
   const timed = (ts, duration_ms, queue_ms) => ({type:"request",method:"GET",route:"/queued-search",
     status:200,ts:new Date(ts).toISOString(),duration_ms,queue_ms});
@@ -514,7 +514,7 @@ try {
     versions:[slow.opened_version],errors:queueDetail.samples,queueMs:slow.metric_at_open.queue_ms,
     queuePct:slow.metric_at_open.queue_pct,cpuPct:queueDetail.serverContext?.peaks?.system_cpu_pct,
     stealPct:queueDetail.serverContext?.peaks?.steal_pct}).text;
-  assert.match(slowPrompt,/요청: 사건 (구간|당시) 서버[^\n]*CPU[^\n]*대기/);
+  assert.match(slowPrompt,/요청: (사건 (구간|당시) 서버|수집된)[^\n]*CPU[^\n]*대기/);
   assert.match(slowPrompt,/서버 자원 부족으로 보여요/);
   assert.match(slowPrompt,/전체 응답 시간의 .*%를 처리 시작 전에 기다렸어요/);
   assert.match(slowPrompt,/서버 CPU 최대 96%/);
