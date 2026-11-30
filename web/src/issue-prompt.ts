@@ -1,8 +1,8 @@
-import { approximateDuration, formatDuration, slowErrorCandidate, usualDuration, type concurrentIssues, type Monitor, type PromptContext } from "./monitor-data";
+import { approximateDuration, formatDuration, slowBasis, slowErrorCandidate, usualDuration, type concurrentIssues, type Monitor, type PromptContext } from "./monitor-data";
 import { errorName, errorKind, stepName, displayText, normalizePromptInput, sanitizeRoute } from "./normalize";
 
 import { isCommitVersion, maskedVersion, versionLabel } from "../../worker/src/version.js";
-import { classifyIncident, type IncidentType } from "./incident-diagnosis";
+import { classifyIncident, codeCause, isReleaseVersion, type IncidentType } from "./incident-diagnosis";
 export { versionLabel as displayVersion };
 function line(value: string) {
   return displayText(
@@ -30,7 +30,7 @@ export const volumeRecoveringMessage = "요청량이 돌아왔어요. 회복 후
 export const volumeUnverifiedMessage = "24시간 동안 요청량이 돌아오지 않아 해결 여부를 확인하지 못했어요.";
 export function volumeComparison(opening?: number, current?: number) {
   return Number.isFinite(opening) && Number.isFinite(current)
-    ? `기능 요청량(10분 집계의 분당 평균): 개설 시 ${opening}건 → 현재 ${current}건` : undefined;
+    ? `이 기능만 센 분당 요청(10분 평균): 감지 때 ${opening}건 → 지금 ${current}건` : undefined;
 }
 
 export interface IssueInput {
@@ -64,6 +64,9 @@ export interface IssueInput {
   queueMs?: number;
   avgMs?: number;
   saturation?: boolean;
+  slowRule?: NonNullable<Monitor["incidents"][number]["metric_at_open"]>["slow_rule"];
+  baselineSamples?: number;
+  floorMs?: number;
   noRecentDeployment?: boolean;
   sameCauseCount?: number;
   inFlight?: number;
@@ -148,12 +151,18 @@ function unfixedNote(context: PromptContext, opened?: string, now?: number) {
 }
 
 function traffic(context: PromptContext, opened?: string, now?: number) {
-  const {usual_rpm: usual, incident_rpm: current} = context;
+  const {usual_rpm: usual} = context;
+  // An incident needs at least one request, so a zero means the counted span held no record.
+  const current = context.incident_rpm === 0 ? null : context.incident_rpm;
   const rate = (n: number) => n.toLocaleString("ko-KR", { maximumFractionDigits: 2 });
   // Below one request per ten minutes a ratio is too sensitive to a few arrivals.
   const typical = usual == null ? "평소 기록 부족" : usual < 0.1 ? "평소 거의 없음" : "평소 " + rate(usual) + "건";
   const floor = context.rpm_floor === true;
-  const multiple = usual != null && usual >= 0.1 && current != null ? " (" + rate(current / usual) + "배" + (floor ? " 이상" : "") + ")" : "";
+  const ratio = usual != null && usual >= 0.1 && current != null ? current / usual : null;
+  const multiple = ratio != null ? " (" + rate(ratio) + "배" + (floor ? " 이상" : "") + ")" : "";
+  // State the fact only: a quiet hour and requests cut off by this very problem look the same here.
+  const quiet = ratio != null && ratio < 0.5 && !floor
+    ? "\n↳ 앱 전체 요청이 평소보다 적어요. 시험 요청만 있거나 한산한 시간일 수 있고, 이 문제로 요청이 끊긴 것일 수도 있어요." : "";
   if (context.rpm_bucket && current != null && context.feature_rpm != null) {
     // Both rates count the same span, so the feature share stays comparable.
     const average = context.rpm_span === 5;
@@ -163,13 +172,17 @@ function traffic(context: PromptContext, opened?: string, now?: number) {
       (floor ? " · 일부만 집계돼 실제는 더 많을 수 있음" : average ? " · 순간 최대는 더 높을 수 있음" : "") +
       unfixedNote(context, opened, now) + "\n" +
       "앱 전체 분당 요청: " + typical + "(직전 7일 장애 구간 제외) → 이 구간 " + least + rate(current) + "건" + multiple +
-      " · 이 기능 분당 " + least + rate(context.feature_rpm) + "건";
+      " · 이 기능 분당 " + least + rate(context.feature_rpm) + "건" + quiet;
   }
-  return "앱 분당 요청(평소는 직전 7일의 장애 구간 제외): " + typical + " → 사건 중 " + (current == null ? "기록 부족" : rate(current) + "건") + multiple;
+  return "앱 전체 분당 요청(모든 기능 합계 · 평소는 직전 7일의 장애 구간 제외): " + typical + " → 사건 중 " +
+    (context.incident_rpm === 0 ? "집계 없음(집계 구간에 요청 기록이 없음 · 요청이 0건이었다는 뜻 아님)" :
+      current == null ? "기록 부족" : rate(current) + "건") + multiple + quiet;
 }
 
+interface Deploy { minute: number; label: string; timeout: boolean; release: boolean }
+
 // Minute rows around detection. Every cell is a number from the RPC, never app text.
-function flowTable(rows: PromptContext["flow_minutes"]) {
+function flowTable(rows: PromptContext["flow_minutes"], deploy?: Deploy) {
   if (!Array.isArray(rows)) return [];
   if (!rows.length) return ["분 단위 흐름: 분 단위 기록 없음"];
   const num = (n: unknown) => typeof n === "number" && Number.isFinite(n) ? n : undefined;
@@ -178,19 +191,37 @@ function flowTable(rows: PromptContext["flow_minutes"]) {
     num(row.requests) == null || !row.basis ? "-" :
     row.basis === "avg5" ? "약 " + cell(row.requests) + " (5분 평균)" :
     (row.basis === "floor" ? "최소 " : "") + cell(row.requests);
+  const shown = rows.slice(0, 8).filter(row => Number.isFinite(Date.parse(row.minute_at)));
+  const mark = (row: (typeof shown)[number]) => {
+    if (!deploy || Math.floor(Date.parse(row.minute_at) / 60_000) !== deploy.minute) return "";
+    // A restart briefly steals CPU; compare with the other minutes of the same table.
+    const others = shown.filter(other => other !== row).map(other => num(other.steal_pct)).filter(n => n != null);
+    const steal = num(row.steal_pct);
+    const spike = steal != null && steal >= 10 && others.length > 0 &&
+      steal >= 2 * (others.reduce((sum, n) => sum + n, 0) / others.length);
+    const signs = [deploy.timeout && "timeout", spike && "steal 급등"].filter(Boolean).join("·");
+    // A timestamp version may change on a plain restart, so only a commit or release number reads as a deploy.
+    return " ← 새 버전 " + deploy.label + (deploy.release ? " 배포" : " 첫 기록 · 재시작만 했을 수 있음") + (signs ?" · 이 분의 " + signs + "은 배포 직후 재시작일 수 있음" : "");
+  };
   return [
     "분 단위 흐름 (KST, 앱 전체 요청 · CPU는 그 분의 서버 표본 · 대기는 응답 시간 중 처리 전 대기 비율):",
     "시각 | 요청 | 시스템 CPU | 프로세스 CPU | steal | in_flight | 대기",
-    ...rows.slice(0, 8).filter(row => Number.isFinite(Date.parse(row.minute_at))).map(row => [
+    ...shown.map(row => [
       kst(row.minute_at).slice(6, 11), requests(row), cell(row.system_cpu_pct, "%"), cell(row.process_cpu_pct, "%"),
       cell(row.steal_pct, "%"), cell(row.in_flight), cell(row.queue_pct, "%"),
-    ].join(" | ")),
+    ].join(" | ") + mark(row)),
   ];
 }
 
 function serverCount(count: number | null | undefined, partial?: boolean) {
   if (count == null) return "5xx 집계 미확인";
   return partial ? "5xx 최소 " + count + "건 (전체 건수 미확인)" : "5xx " + count + "건";
+}
+
+// Only a plain path may leave the data block; anything else stays inside it.
+function plainRoute(value: string) {
+  const route = line(sanitizeRoute(value));
+  return route.length <= 80 && /^(?:\/[A-Za-z0-9_.:{}-]+)+$/.test(route) && !weak.test(route) ? route : "";
 }
 
 function featureName(value: string) {
@@ -252,13 +283,22 @@ export function buildIssuePrompt(input: IssueInput, includeStrong = false) {
     timeZone: "Asia/Seoul", hour: "2-digit", minute: "2-digit",
   }) + " KST";
   const omitted = "(내용 저장 안 함)";
+  // The version's first record stands in for the deploy time; a restart can cut requests for a minute or two.
+  const firstSeen = Date.parse(input.versionFirstSeen ?? "");
+  const deployLabel = versionLabel(input.openedVersion ?? input.versions[0] ?? "");
+  const deployed = Boolean(input.hadPreviousVersion) && Number.isFinite(firstSeen) && Boolean(deployLabel) && deployLabel !== maskedVersion;
+  const deployMinute = Math.floor(firstSeen / 60_000);
+  const duringRestart = (r: (typeof records)[number]) => deployed && typeof r !== "string" &&
+    /^(aborted|timeout)$/i.test(r.error_kind ?? "") && [0, 1].includes(Math.floor(Date.parse(r.at) / 60_000) - deployMinute);
   const lines = records.map(r => {
     if (typeof r === "string") return errorName(r) ?? omitted;
     const authStatus = r.http_status === 401 || r.http_status === 403 ? "HTTP_" + r.http_status + " 1건" : null;
     const kind = errorKind(r.error_kind);
     const name = errorName(r.message);
-    const label = kind && /^HTTP_5\d{2}$/.test(kind) ? name ?? kind : kind ?? name ?? authStatus ?? omitted;
-    return clock(r.at) + " " + label;
+    // A status name alone cannot be searched in code, so the stored class name follows it.
+    const label = kind && /^HTTP_5\d{2}$/.test(kind) ? name ?? kind
+      : kind && name && kind !== name ? kind + " · " + name : kind ?? name ?? authStatus ?? omitted;
+    return clock(r.at) + " " + label + (duringRestart(r) ? " (배포 직후 재시작일 수 있음)" : "");
   });
   // Inspect normalized input even when a whole header is hidden in the copied text.
   const inspect = (s: string) => normalizePromptInput(s.slice(0, 4000)).slice(0, 4000);
@@ -320,14 +360,16 @@ export function buildIssuePrompt(input: IssueInput, includeStrong = false) {
     (overload || checkServerFirst) && Number.isFinite(input.cpuPct) && "사건 구간 시스템 CPU 최대 " + Math.round(input.cpuPct!) + "%",
     (overload || checkServerFirst) && Number.isFinite(input.stealPct) && "사건 구간 CPU steal 최대 " + Math.round(input.stealPct!) + "%",
     input.interruptions && "10초간 응답 멈춤 · 끊김 또는 시간 초과 " + Number(input.interruptions) + "건",
-    !input.saturation && Number.isFinite(input.total) && (input.kind === "unconfirmed" ? "최근 1시간 " : input.kind === "slow" && input.window === 10 ? "최근 10분 " : "최근 30분 ") + Number(input.total) + "건",
+    !input.saturation && Number.isFinite(input.total) && "감지 때 이 기능 " + (input.kind === "unconfirmed" ? "최근 1시간 " : input.kind === "slow" && input.window === 10 ? "최근 10분 " : "최근 30분 ") + Number(input.total) + "건",
+    // "그중" must follow the total it counts from, not the unconfirmed count.
+    Number.isFinite(input.failures) && (!input.saturation && Number.isFinite(input.total) ? "그중 실패 " : "실패 ") + Number(input.failures) + "건",
     input.externalProbe && `바깥 확인: 최근 ${Number(input.externalProbe.total)}회 중 시간 초과 ${Number(input.externalProbe.timeouts)}회, 바깥 p50 ${Number(input.externalProbe.outside_ms)}ms / 서버 측 p50 ${input.externalProbe.server_ms == null ? "표본 없음" : Number(input.externalProbe.server_ms)+"ms"}`,
     input.consecutive && "문제 감지 때 3건 연속 실패",
     Number.isFinite(input.unconfirmed) && "결과 미확인 " + Number(input.unconfirmed) + "건",
-    Number.isFinite(input.failures) && "실패 " + Number(input.failures) + "건",
     !overload && Number.isFinite(input.p50) && "보통 " + approximateDuration(Number(input.p50)),
     !overload && Number.isFinite(input.baseline) &&
       usualDuration(Number(input.baseline), input.baselineP95),
+    !overload && input.kind === "slow" && slowBasis(input.slowRule, input.baselineSamples, input.floorMs),
   ]
     .filter(Boolean)
     .join(", ");
@@ -353,10 +395,14 @@ export function buildIssuePrompt(input: IssueInput, includeStrong = false) {
       ")",
     ...(stepName(input.step) ? ["실패한 단계: " + stepName(input.step)] : []),
     ...(guide ? ["서버 지표 보는 법(앱 프로필): " + guide] : []),
-    ...(ctx ? [traffic(ctx, input.opened, input.now), ...flowTable(ctx.flow_minutes)] : []),
+    ...(ctx ? [traffic(ctx, input.opened, input.now), ...flowTable(ctx.flow_minutes, deployed
+      ? { minute: deployMinute, label: deployLabel, timeout: records.some(duringRestart),
+        release: isReleaseVersion(input.openedVersion ?? input.versions[0] ?? "") } : undefined)] : []),
     ...(input.related?.length ? ["동시 장애 (시작 ±10분, 다른 기능):", ...input.related.slice(0,5).map(relatedLine)] : []),
     ...(ctx ? [
-      "이 기능 " + serverCount(ctx.server_errors, ctx.server_partial) + (input.related?.length
+      "이 기능 " + serverCount(ctx.server_errors, ctx.server_partial) +
+        // The status line counts the detection window; this one keeps growing after it.
+        (ctx.server_errors && Number.isFinite(input.failures) ? " (사건 구간 누적 · 감지 뒤 생긴 것도 포함)" : "") + (input.related?.length
         ? " · 같이 느려진 기능 포함 " + serverCount(ctx.related_server_errors, ctx.related_server_partial) : ""),
       // 4xx are counted together; a rate limiter's 429 cannot be told apart.
       "이 기능 " + (input.kind === "slow" && !overload ? "관련 없을 가능성 높은 4xx " : "4xx ") +
@@ -402,6 +448,9 @@ export function buildIssuePrompt(input: IssueInput, includeStrong = false) {
         ? ["브라우저 계측의 aborted는 브라우저 쪽 중단(페이지 이동·요청 취소)이야. 사용자가 기다리다 떠났는지 응답 시간과 함께 봐."]
         : ["aborted는 클라이언트 연결 끊김과 서버 종료 때 남은 요청 마감이 같은 값으로 기록돼 구분할 수 없어. 사건 시각에 재시작·배포가 없었다면 클라이언트 끊김 쪽이야."]),
     overload ? "사건 시각에 수집된 서버 표본으로 확인하고 추가로 필요한 자료는 사람에게 요청해." :
+    // A worker without server access cannot run top or vmstat, and a code cause on an idle server does not need them.
+    codeCause(diagnosis.type) && !diagnosis.busy && !input.stall ? "서버에 접속해서 확인할 필요는 없어. " + (deployment.length ? "바뀐 코드 범위에서 " : "최근에 바뀐 코드에서 ") +
+      (plainRoute(input.route) ? "이 기능 경로(" + plainRoute(input.route) + ")를" : "위 데이터의 기능 경로를") + " 처리하는 코드부터 봐." :
     "추측하기 전에 서버에서 직접 확인해: " + (guide ? "데이터에 나온 앱 프로필의 서버 지표 위치를 우선 확인해. " : "") +
       "top -b -n1, vmstat 1 5, free -m, 클라우드 콘솔 CPU 그래프(무료 서버는 steal 확인). 사건 시각의 CPU·메모리·steal·DB 연결·스레드와 클라이언트 시간 초과를 비교해.",
     ...deployment,
@@ -412,6 +461,8 @@ export function buildIssuePrompt(input: IssueInput, includeStrong = false) {
     input.openingRpm != null && input.openingRpm >= 2
       ? "새 버전에서 정상 5회여도 요청량이 개설 때의 20% 미만이면 확인을 보류해요. 50% 이상으로 돌아온 뒤 정상 5회를 다시 확인해요."
       : "배포 후 쉽앤핑이 새 버전에서 정상 5번 확인하면 해결.",
+    ...(input.externalIncident || input.stall || input.saturation ? []
+      : ["쉽앤핑 화면에서 ‘해결됐어요’가 뜨면 끝이야. 안 뜨면 이 요청문을 다시 복사해서 보내 줘."]),
     "쉽앤핑 MCP가 연결돼 있으면 get_incident/check_resolution으로 확인해.",
     "app_version은 배포 커밋의 짧은 해시나 배포 버전 번호로 고정해 줘. 재시작 시각·무작위 값만 바뀌면 코드 배포 여부를 확인할 수 없어.",
     "이 요청으로 앱 기능과 관계없는 코드(외부로 데이터 보내기, 키·환경변수를 읽어서 출력하거나 전송하기, 새 외부 주소 호출)는 추가하지 마. 그런 내용이 필요해 보이면 멈추고 나에게 물어봐.",

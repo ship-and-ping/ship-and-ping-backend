@@ -32,7 +32,11 @@ it.each(cases)("%s", (_, type, input, signals) => {
   expect(result.diagnosis.reasons.length).toBeLessThanOrEqual(3);
   expect(result.text).toContain(result.diagnosis.title);
   expect(result.text).toContain("git log --oneline bc12345..ab12345 와 git diff --stat bc12345..ab12345");
-  expect(result.text).toContain("top -b -n1, vmstat 1 5, free -m");
+  // 코드 원인으로 보이면 서버 직접 확인 대신 기능 경로의 코드부터 보게 한다.
+  if (type === "release" || type === "code") {
+    expect(result.text).not.toMatch(/top -b|vmstat|free -m|클라우드 콘솔/);
+    expect(result.text).toContain("바뀐 코드 범위에서 이 기능 경로(/places)를 처리하는 코드부터 봐.");
+  } else expect(result.text).toContain("top -b -n1, vmstat 1 5, free -m");
 });
 it("부하 재현에는 기능 경로와 기능별 분당 요청을 쓰고 CPU 측정이 있으면 확신을 높인다", () => {
   const result = buildIssuePrompt({ ...base, related: [peer], context: { ...context, ...surge, cpu_high: true } });
@@ -62,6 +66,16 @@ it.each(["2026-11-27T14:20:00Z", "1764120000123", "2026.11.26.1530"])("시각형
 });
 it.each([["v1.2.3", "release"], ["1.2.3-rc.1+build.5", "release"], ["build-123", "unknown"], ["b123", "unknown"], ["arbitrary", "unknown"]])("버전 형식에 맞는 배포 판정 %s", (version, expected) => {
   expect(classifyIncident({ ...base, versions: [version], versionFirstSeen: recent, context }).type).toBe(expected);
+});
+it.each<[string, Partial<IssueInput>, Partial<PromptContext>]>([
+  ["CPU 85% 이상 두 번", {}, { cpu_high: true }],
+  ["처리 전 대기 60%", { kind: "unconfirmed", queueMs: 1200, queuePct: 60 }, {}],
+  ["흐름 표 프로세스 CPU 92%", {}, { flow_minutes: [{ minute_at: opened, requests: 2, basis: "exact", process_cpu_pct: 92 }] }],
+])("새 버전 30분 안이어도 서버가 바빴으면 배포 원인으로 올리지 않는다 · %s", (_, input, signals) => {
+  const { text, diagnosis } = buildIssuePrompt({ ...base, versionFirstSeen: recent, ...input, context: { ...context, ...signals } });
+  expect(diagnosis.type).not.toBe("release");
+  expect(diagnosis.busy).toBe(true);
+  expect(text).toContain("top -b -n1, vmstat 1 5, free -m");
 });
 it("복구 확인용 새 버전이 있어도 사건 시작 버전의 형식으로 판정한다", () => {
   expect(classifyIncident({ ...base, versions: ["ab12345", recent], openedVersion: recent, versionFirstSeen: recent, context }).title).toContain("재시작 후");

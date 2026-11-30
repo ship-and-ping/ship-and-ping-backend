@@ -5,6 +5,7 @@ import {
   summarize,
   formatDuration,
   approximateDuration,
+  slowBasis,
   usualDuration,
   concurrentIssues,
   saturationGroupSize,
@@ -55,7 +56,8 @@ export function details(i: Incident, m: Incident["metric_at_open"], f?: Feature)
       (baseline == null ? "기준 " + time(m.threshold ?? f?.slow_threshold_ms ?? 5000) : usualDuration(baseline, m.baseline_p95)) +
       " → 최근 " + (m.window === 10 ? 10 : 30) + "분 " +
       approximateDuration(m.p50 ?? null) +
-      (m.total == null ? "" : " (" + displayText(String(m.total)) + "건)")
+      (m.total == null ? "" : " (" + displayText(String(m.total)) + "건)") +
+      (slowBasis(m.slow_rule, m.baseline_samples, m.floor_ms) && " · " + slowBasis(m.slow_rule, m.baseline_samples, m.floor_ms))
     );
   }
   return (
@@ -127,6 +129,9 @@ export function issueContext(data: Monitor, f: Feature, i: Incident) {
     openingStealPct: i.metric_at_open?.steal_pct ?? i.metric_at_open?.stall?.steal_pct,
     avgMs: opening?.avg_ms,
     saturation: i.metric_at_open?.slow_rule === "saturation",
+    slowRule: opening?.slow_rule,
+    baselineSamples: opening?.baseline_samples,
+    floorMs: opening?.floor_ms,
     inFlight: opening?.in_flight,
     opened: i.opened_at,
     closed: i.closed_at,
