@@ -11,7 +11,8 @@ insert into features(app_id,kind,name,route,method)
   ('/new-slow','GET'),('/new-fast','GET'),('/few','GET'),('/upload-known','POST'),('/upload-new','POST'),
   ('/batch-new','POST'),('/regressed','GET'),('/established','GET'),('/cap','GET'),('/queued-new','GET'),
   ('/nineteen','GET'),('/late-detect','GET'),('/outage-excluded','GET'),('/dismissed-old','GET'),
-  ('/dismissed-week','GET'),('/was-capped','GET'),('*','*')) f(route,method);
+  ('/dismissed-week','GET'),('/was-capped','GET'),('/quiet-old','GET'),('/quiet-week','GET'),
+  ('/exact-floor','GET'),('/under-floor','GET'),('*','*')) f(route,method);
 insert into features(app_id,kind,feature_key,name)
  select id,'deep',label,label from apps cross join unnest(array['deep-new','deep-regressed']) label;
 
@@ -35,7 +36,10 @@ with traffic(route,age,n,ms,bin) as (values
  ('/outage-excluded',interval '2 days',20,200,3),('/outage-excluded',interval '1 day',5,3000,10),
  ('/outage-excluded',interval '0',6,1500,8),
  ('/dismissed-old',interval '0',6,2500,10),('/dismissed-week',interval '0',6,2500,10),
+ ('/quiet-old',interval '0',6,2500,10),('/quiet-week',interval '0',6,2500,10),
  ('/was-capped',interval '0',6,3000,10),
+ -- The floor itself: a median of exactly two seconds reaches it, one millisecond less does not.
+ ('/exact-floor',interval '0',6,2000,9),('/under-floor',interval '0',6,1999,9),
  ('*',interval '0',6,3000,10)
 )
 insert into stats_5m(app_id,feature_id,version,bucket,total,failures,client_errors,duration_sum_ms,hist)
@@ -80,6 +84,10 @@ select is((select first_slow_bucket from slow_issues where route='/new-slow'),
 -- (나) Fast or thin traffic stays closed.
 select is((select count(*) from slow_issues where route in ('/new-fast','/few','*')),0::bigint,
  '0.3 seconds, four samples, and the overflow feature do not open');
+select results_eq($$select route,count(*),min(metric_at_open->>'slow_rule'),min((metric_at_open->>'p50')::int)
+ from slow_issues where route in ('/exact-floor','/under-floor') group by route order by route$$,
+ $$values ('/exact-floor',1::bigint,'no_baseline',2000)$$,
+ 'a median of exactly two seconds opens on the floor and 1999ms does not');
 
 -- Earlier records of the same feature act as a provisional baseline.
 select results_eq($$select metric_at_open->>'slow_rule',(metric_at_open->>'baseline_p50')::int,
@@ -114,14 +122,14 @@ select results_eq($$select route,metric_at_open->>'slow_rule',metric_at_open->>'
   ('deep-regressed','provisional','deep',20,true)$$,
  'deep and queue-inclusive features record the fallback rule, their timing basis and the onset');
 
-select is((select count(*) from slow_issues where status='open'),15::bigint,'exactly the fifteen slow features open');
+select is((select count(*) from slow_issues where status='open'),18::bigint,'exactly the eighteen slow features open');
 select evaluate_all();
-select is((select count(*) from slow_issues where status='open'),15::bigint,'a second evaluation opens nothing new');
+select is((select count(*) from slow_issues where status='open'),18::bigint,'a second evaluation opens nothing new');
 select is((select count(*) from notifications n join slow_issues i on i.id=n.incident_id where n.event<>'open'),
  0::bigint,'steady slowness sends no further notification');
 
--- (다) A feature that is simply slow alerts once. After its owner dismisses it,
--- the floor does not reopen it on the same version within seven days.
+-- (다) A feature that is simply slow alerts once. After its owner dismisses it, or
+-- it goes quiet, the floor does not reopen it on the same version within seven days.
 update incidents set status='dismissed',opened_at=now()-interval '2 hours',closed_at=now()-interval '1 hour',
  dismissed_until=now()-interval '1 minute' where id=(select id from slow_issues where route='/upload-new');
 update incidents set status='dismissed',opened_version='v0',opened_at=now()-interval '2 hours',
@@ -129,15 +137,22 @@ update incidents set status='dismissed',opened_version='v0',opened_at=now()-inte
  where id=(select id from slow_issues where route='/dismissed-old');
 update incidents set status='dismissed',opened_at=now()-interval '8 days',closed_at=now()-interval '8 days',
  dismissed_until=now()-interval '7 days' where id=(select id from slow_issues where route='/dismissed-week');
--- Closed after two hours under the floor: the feature has shown it can be fast.
+-- Quiet only means two hours below the floor, which no traffic at all also gives:
+-- a slow feature used in a burst once a day would otherwise alert at every burst.
 update incidents set status='quiet',opened_at=now()-interval '3 hours',closed_at=now()-interval '2 hours'
  where id=(select id from slow_issues where route='/batch-new');
+update incidents set status='quiet',opened_version='v0',opened_at=now()-interval '3 hours',
+ closed_at=now()-interval '2 hours' where id=(select id from slow_issues where route='/quiet-old');
+update incidents set status='quiet',opened_at=now()-interval '8 days',closed_at=now()-interval '8 days'
+ where id=(select id from slow_issues where route='/quiet-week');
 select evaluate_all();
 select results_eq($$select route,count(*),count(*) filter(where status='open') from slow_issues
- where route in ('/upload-new','/dismissed-old','/dismissed-week','/batch-new') group by route order by route$$,
- $$values ('/batch-new',2::bigint,1::bigint),('/dismissed-old',2::bigint,1::bigint),
-  ('/dismissed-week',2::bigint,1::bigint),('/upload-new',1::bigint,0::bigint)$$,
- 'only a dismissal on the same version within seven days keeps the floor closed');
+ where route in ('/upload-new','/dismissed-old','/dismissed-week','/batch-new','/quiet-old','/quiet-week')
+ group by route order by route$$,
+ $$values ('/batch-new',1::bigint,0::bigint),('/dismissed-old',2::bigint,1::bigint),
+  ('/dismissed-week',2::bigint,1::bigint),('/quiet-old',2::bigint,1::bigint),('/quiet-week',2::bigint,1::bigint),
+  ('/upload-new',1::bigint,0::bigint)$$,
+ 'a dismissed or quiet floor incident on the same version within seven days keeps the floor closed');
 
 -- (마) Five results on a new version close it, and only results under the floor count.
 update incidents set opened_at=now()-interval '20 minutes'
