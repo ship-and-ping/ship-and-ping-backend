@@ -1,12 +1,12 @@
-begin;
+﻿begin;
 create extension if not exists pgtap with schema extensions;
 set search_path=public,extensions;
-select plan(14);
+select plan(21);
 insert into auth.users(id) values ('00000000-0000-0000-0000-000000000067');
 insert into apps(id,owner_id,name) select id,id,'Trova' from auth.users;
 select private.auto_feature(id,'GET','/places') from apps;
 
-create temporary view replay_clock as select date_trunc('minute',now())-interval '3 minutes'
+create temporary view replay_clock as select date_trunc('minute',now())-interval '5 minutes'
  - timestamptz '2026-11-29 14:32:00+00' as shift;
 -- Eight estimated buckets use 60% of 6115/minute, rounded to 610/10s.
 -- The remaining totals are measured. The distribution within each bucket is modeled.
@@ -48,6 +48,39 @@ from apps,replay_clock,(values
  (timestamptz '2026-11-29 14:33:41+00',40,61000)
 ) samples(stamp,cpu,oldest);
 select is((select count(*) from stalls),0::bigint,'sustained decline never reuses startup CPU as preceding saturation');
+savepoint restart;
+delete from private.request_flow_seconds using replay_clock
+ where stamp between timestamptz '2026-11-29 14:32:59+00'+shift and timestamptz '2026-11-29 14:33:00+00'+shift;
+select is((select count(*) from stalls),0::bigint,'two empty seconds at the first low window cannot move onset past startup CPU');
+rollback to restart;
+delete from private.request_flow_seconds using replay_clock where stamp=timestamptz '2026-11-29 14:32:39+00'+shift;
+select is((select count(*) from stalls),0::bigint,'empty second before decline stays quiet after restart');
+rollback to restart;
+delete from private.request_flow_seconds using replay_clock where stamp=timestamptz '2026-11-29 14:32:50+00'+shift;
+select is((select count(*) from stalls),0::bigint,'empty second inside decline stays quiet after restart');
+rollback to restart;
+delete from private.request_flow_seconds using replay_clock where stamp=timestamptz '2026-11-29 14:33:09+00'+shift;
+select is((select count(*) from stalls),0::bigint,'empty final second stays quiet after restart');
+rollback to replay;
+-- Leave a single event endpoint well after the first low window. The CPU
+-- sample and the original onset window agree even when a later sample resets.
+delete from private.request_flow_seconds using replay_clock where stamp>=timestamptz '2026-11-29 14:32:40+00'+shift;
+insert into private.request_flow_seconds(feature_id,stamp,version,completed,interrupted)
+select id,timestamptz '2026-11-29 14:34:02+00'+shift,'63de9fb',1,0 from features,replay_clock;
+insert into server_minutes(app_id,bucket,last_received,version,resources,sampled_at,sampled_version)
+select id,date_trunc('minute',stamp+shift+interval '1 minute'),stamp+shift+interval '1 minute','63de9fb',
+ jsonb_build_object('system_cpu_pct',40,'oldest_in_flight_ms',oldest),stamp+shift,'63de9fb'
+from apps,replay_clock,(values
+ (timestamptz '2026-11-29 14:33:41+00',572110),
+ (timestamptz '2026-11-29 14:34:01+00',592110)
+) samples(stamp,oldest);
+select is((select count(*) from stalls),1::bigint,'continuous measured samples support the later event after empty seconds');
+savepoint late_sample;
+update server_minutes set resources=resources||'{"oldest_in_flight_ms":1000}' where resources->>'oldest_in_flight_ms'='592110';
+select is((select count(*) from stalls),0::bigint,'a reset beyond the onset window invalidates the CPU evidence');
+rollback to late_sample;
+update server_minutes set resources=resources-'oldest_in_flight_ms' where resources->>'oldest_in_flight_ms'='592110';
+select is((select count(*) from stalls),0::bigint,'unknown oldest at the decision invalidates the CPU evidence');
 rollback to replay;
 update server_minutes set resources=resources||'{"oldest_in_flight_ms":1000}' where resources->>'in_flight'='1';
 select is((select count(*) from stalls),0::bigint,'same hash restart resets oldest request after prior CPU saturation');
