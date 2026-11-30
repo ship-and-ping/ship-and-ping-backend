@@ -136,6 +136,8 @@ export function Shell({
         </> : appId ? <Link className="sp-phead-app" to="/apps" title={name || undefined} aria-label={"앱 바꾸기, 지금 " + (name || "앱")}>
           <img src={mark} alt="" width="28" height="28" /><span>{name || "앱"}</span><Icon name="down" size={16} />
         </Link> : <Brand />}
+        {!appId && <Link className="sp-iconbtn sp-phead-bell" to="/apps/notifications" aria-label="전체 알림 설정"
+          aria-current={pathname === "/apps/notifications" ? "page" : undefined}><Icon name="bell" size={22} /></Link>}
         <Link className="sp-iconbtn" to="/account" aria-label="내 계정"><Icon name="user" size={22} /></Link>
       </header>
       <aside id="member-menu" className="sp-side">

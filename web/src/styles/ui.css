@@ -109,7 +109,8 @@
 .sp-actions > a { display: inline-flex; align-items: center; min-height: var(--sp-touch); }
 .sp-details > summary { min-height: var(--sp-touch); font-weight: var(--sp-weight-bold); }
 .sp-details[open] > summary { margin-bottom: var(--sp-space-1); }
-.sp-details ul { margin: 0; padding-left: 1.25em; }
+/* 닫힌 카드: 숨은 내용 칸에도 격자 간격이 붙어 아래가 비어 보였다. 간격을 없애고 위아래 안쪽을 줄인다(제목 줄 자체가 44px 이상). */
+.sp-details:not([open]) { gap: 0; padding-block: var(--sp-space-2); }.sp-details ul { margin: 0; padding-left: 1.25em; }
 .sp-form label { display: grid; gap: var(--sp-space-2); font-weight: var(--sp-weight-bold); }
 .sp-form [role="status"]:empty, .sp-feedback:empty { display: none; }
 
@@ -387,7 +388,7 @@ body { padding-inline: env(safe-area-inset-left, 0px) env(safe-area-inset-right,
 .sp-switch-text strong, .sp-phead-app span { min-width: 0; }
 
 /* ---------- 휴대폰 틀: 위 머리말 + 아래 탭 ---------- */
-.sp-phead, .sp-tabbar { display: none; }
+.sp-phead, .sp-tabbar, .issue-dock { display: none; }
 .sp-iconbtn { display: inline-grid; place-items: center; min-width: var(--sp-touch); min-height: var(--sp-touch); border-radius: 10px; color: var(--sp-ink-2); }
 @media (max-width: 1023px) {
   .shell.sp-shell { display: block; }
@@ -398,6 +399,21 @@ body { padding-inline: env(safe-area-inset-left, 0px) env(safe-area-inset-right,
     background: var(--sp-surface); border-bottom: 1px solid var(--sp-line);
   }
   .sp-phead:has(> .sp-iconbtn:first-child) { padding-left: var(--sp-space-1); }
+  .sp-phead-bell { margin-left: auto; }
+  .sp-phead-bell[aria-current="page"] { color: var(--sp-ink); }
+  /* 열린 문제 상세의 복사 독: 아래 탭 바로 위에 고정. 본문 아래 여백에 독 높이를 더해 마지막 내용이 가려지지 않게 한다. */
+  .issue-dock {
+    position: fixed; left: 0; right: 0; bottom: calc(var(--sp-tabbar) + env(safe-area-inset-bottom, 0px)); z-index: 7; display: grid;
+    padding: var(--sp-space-2) max(var(--sp-space-4), env(safe-area-inset-right, 0px)) var(--sp-space-2) max(var(--sp-space-4), env(safe-area-inset-left, 0px));
+    background: var(--sp-surface); border-top: 1px solid var(--sp-line);
+  }
+  .issue-dock .sp-copy, .issue-dock .sp-copy button { width: 100%; }
+  .issue-dock .sp-copy button { min-height: 48px; }
+  .issue-dock .sp-copy > :empty { display: none; }
+  /* 클립보드가 막혀 전문 칸이 열리면 고정을 풀어 본문 끝에 둔다 */
+  .issue-dock:has(textarea) { position: static; margin-top: var(--sp-space-4); border-top: 0; padding-inline: 0; }
+  .has-tabs .sp-main.workspace:has(.issue-dock) { padding-bottom: calc(var(--sp-tabbar) + var(--sp-dock) + env(safe-area-inset-bottom, 0px) + var(--sp-space-6)); }
+  .has-tabs .sp-main:has(.issue-dock) :focus-visible { scroll-margin-bottom: calc(var(--sp-tabbar) + var(--sp-dock) + env(safe-area-inset-bottom, 0px) + var(--sp-space-4)); }
   .sp-phead .brand { font-size: var(--sp-type-card); }
   .sp-phead .brand img, .sp-phead-app img { width: 28px; height: 28px; border-radius: var(--sp-radius-sm); }
   .sp-phead-app { flex: 1; min-width: 0; min-height: var(--sp-touch); display: flex; align-items: center; gap: var(--sp-space-2); color: var(--sp-ink); font-weight: var(--sp-weight-bold); text-decoration: none; }
@@ -411,7 +427,7 @@ body { padding-inline: env(safe-area-inset-left, 0px) env(safe-area-inset-right,
   .sp-page { gap: var(--sp-space-4); }
   .sp-crumb { display: none; }
   .sp-head { align-items: flex-start; }
-  :root { --sp-card-pad: 16px; --sp-card-gap: 12px; --sp-type-num: 1.5rem; }
+  :root { --sp-card-pad: 16px; --sp-card-gap: 12px; --sp-type-num: 1.5rem; --sp-dock: calc(48px + 2 * var(--sp-space-2) + 1px); }
   .sp-grid-21, .sp-grid-side { grid-template-columns: minmax(0, 1fr); gap: var(--sp-card-gap); }
   .sp-kpi-tile { width: 32px; height: 32px; border-radius: var(--sp-radius-sm); }
   .sp-main p > a, .sp-main .panel > a, .sp-card > a, .sp-card-head > a, .sp-main small > a { display: inline-flex; align-items: center; min-height: var(--sp-touch); }

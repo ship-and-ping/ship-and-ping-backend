@@ -122,11 +122,16 @@ try {
         await page.route("**/rest/v1/app_profiles?**", route => route.fulfill({json: null}));
         await page.route("**/rest/v1/external_probes?**", route => route.fulfill({json: []}));
       }
-      if (textScale > 1) await page.addInitScript(() => { document.documentElement.style.fontSize = "200%"; });
       await page.goto(origin + (stage === "after" ? next : previous));
       await page.locator(ready).first().waitFor({timeout: 15000}).catch(async error => {
         throw Error(name + " " + width + ": " + (await page.locator("body").innerText()).slice(0, 400), {cause: error});
       });
+      if (textScale > 1) {
+        // 초기화 스크립트 시점에는 <html>이 없어 적용되지 않았다. 그린 뒤 스타일을 넣고 실제로 커졌는지 확인한다.
+        await page.addStyleTag({content: "html { font-size: 200% !important; }"});
+        const root = await page.evaluate(() => getComputedStyle(document.documentElement).fontSize);
+        assert.equal(root, "32px", name + " " + width + " 글자 200%가 적용되지 않음");
+      }
       await page.evaluate(() => document.fonts.ready);
       const suffix = (colorScheme === "dark" ? "-dark" : "") + (textScale > 1 ? "-200" : "");
       await page.screenshot({path: fileURLToPath(new URL(stage + "-" + name + "-" + width + suffix + ".png", output)), fullPage: true});

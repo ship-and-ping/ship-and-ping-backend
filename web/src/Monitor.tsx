@@ -18,6 +18,7 @@ import { displayText } from "./normalize";
 import { buildIssuePrompt, displayVersion, saturationRecoveryRule, externalRecoveryRule, heartbeatResolution, noErrorSamples, queueDescription, volumeComparison, volumeQuietMessage, volumeRecoveringMessage, volumeUnverifiedMessage } from "./issue-prompt";
 import {
   summarize,
+  failureRate,
   approximateDuration,
   usualDuration,
   type Monitor,
@@ -206,7 +207,7 @@ function MonitorPage({
   );
 }
 function Outcomes({stats}: {stats:ReturnType<typeof summarize>}) {
-  const rate = stats.eligible ? Math.round(stats.failures / stats.eligible * 100) + "%" : "기록 없음";
+  const rate = failureRate(stats.failures, stats.eligible);
   return <p>성공 {stats.successes}건 · 실패 {stats.failures}건 · 중단 {stats.abandoned}건 · 결과 미확인 {stats.unconfirmed}건 · 실패율 {rate}</p>;
 }
 type FeatureRow = { f: Feature; s: ReturnType<typeof summarize>; problem?: Incident };
@@ -326,7 +327,7 @@ function Home({ app, data, base, days, toolbar, loadPrompt, stale, banner }: Pag
           <StatCard label="사용" value={count(period.total)} icon="users"
             note={"최근 " + periodName(days) + ", 기능 " + rows.length + "개"} to={base + "/features"} />
           <StatCard label="실패율" icon="x" tone={open.some(i => i.kind === "failure") ? "bad" : undefined}
-            value={period.eligible ? Math.round(period.failures / period.eligible * 100) + "%" : "기록 없음"}
+            value={failureRate(period.failures, period.eligible)}
             note={period.eligible ? count(period.eligible) + " 중 " + count(period.failures) + " 실패" : "판정할 사용 기록이 없어요"} to={base + "/features"} />
           <StatCard label="보통 걸린 시간" value={approximateDuration(period.median)} icon="wait"
             tone={open.some(i => i.kind === "slow") ? "bad" : undefined} note="성공한 사용의 가운데 값" to={base + "/features"} />
@@ -559,7 +560,7 @@ function FeaturePage({
                     <th scope="row">{displayVersion(v.version)}</th>
                     <td className="sp-r sp-num">{count(s.total)}</td>
                     <td className="sp-r sp-num">
-                      {s.eligible ? Math.round((100 * s.failures) / s.eligible) + "%" : "기록 없음"}
+                      {failureRate(s.failures, s.eligible)}
                     </td>
                     <td className="sp-r sp-num">{approximateDuration(s.median)}</td>
                   </tr>
@@ -836,6 +837,8 @@ function Issue({
           <p role="status" className="sp-feedback">{feedback}</p>
         </div>
       </div>
+      {/* 휴대폰에서만 보이는 아래 고정 복사 단추. 아래 탭 바로 위에 붙고, 본문 아래 여백을 그만큼 늘린다. */}
+      {i.status === "open" && !dismissed && <div className="issue-dock"><Copy compact text={prompt.text} title={copyTitle} /></div>}
     </>
   );
 }

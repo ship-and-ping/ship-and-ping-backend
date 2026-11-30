@@ -136,6 +136,26 @@ describe("왼쪽 메뉴와 아래 탭", () => {
     fireEvent.click(more.getByRole("button", { name: "로그아웃" }));
     await waitFor(() => expect(api.logout).toHaveBeenCalled());
   });
+  it("휴대폰 내 앱 머리말에서 전체 알림 설정으로 갈 수 있다", async () => {
+    open("/apps");
+    await screen.findByRole("heading", { level: 1, name: "내 앱" });
+    const bell = document.querySelector(".sp-phead")!.querySelector<HTMLAnchorElement>("a[aria-label='전체 알림 설정']");
+    expect(bell?.getAttribute("href")).toBe("/apps/notifications");
+    cleanup();
+    open("/apps/a");
+    await screen.findByRole("navigation", { name: "아래 메뉴" });
+    expect(screen.queryByRole("link", { name: "전체 알림 설정" })).toBeNull();
+  });
+  it("열린 문제 상세에만 아래 고정 복사 단추가 있다", async () => {
+    open("/apps/a/issues/i");
+    await screen.findByRole("heading", { name: "업데이트 후 확인" });
+    const dock = document.querySelector(".issue-dock");
+    expect(dock && within(dock as HTMLElement).getByRole("button").textContent).toMatch(/요청문 복사/);
+    cleanup();
+    open("/apps/a/issues/old");
+    await screen.findByRole("heading", { level: 1, name: /문제 상세/ });
+    expect(document.querySelector(".issue-dock")).toBeNull();
+  });
   it("휴대폰 상세 화면의 머리말은 목록으로 돌아가는 링크를 둔다", async () => {
     open("/apps/a/issues/i");
     expect((await screen.findByRole("link", { name: "문제 목록으로 돌아가기" })).getAttribute("href")).toBe("/apps/a/issues");
@@ -151,6 +171,8 @@ describe("페이지 내용", () => {
     expect(summary.getByRole("link", { name: /^서버 CPU / }).getAttribute("href")).toBe("/apps/a/server");
     expect(summary.getByText("서버 CPU").nextElementSibling?.textContent).toBe("71%");
     expect(summary.getByText("사용").nextElementSibling?.textContent).toBe("1,234건");
+    // 1,234건 중 2건 실패(0.16%)를 0%로 반올림하지 않는다.
+    expect(summary.getByText("실패율").nextElementSibling?.textContent).toBe("0.2%");
   });
   it("문제 목록은 상태별로 거른다", async () => {
     open("/apps/a/issues");
