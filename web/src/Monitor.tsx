@@ -12,7 +12,7 @@ import { MonitorToolbar, periodName } from "./MonitorToolbar";
 import { SpeedInsights } from "./SpeedInsights";
 import "./styles/dashboard.css";
 import { displayText, sanitizeRoute } from "./normalize";
-import { buildIssuePrompt, displayVersion, heartbeatResolution, noErrorSamples, queueDescription, volumeComparison, volumeQuietMessage, volumeRecoveringMessage, volumeUnverifiedMessage } from "./issue-prompt";
+import { buildIssuePrompt, displayVersion, saturationRecoveryRule, externalRecoveryRule, heartbeatResolution, noErrorSamples, queueDescription, volumeComparison, volumeQuietMessage, volumeRecoveringMessage, volumeUnverifiedMessage } from "./issue-prompt";
 import {
   summarize,
   formatDuration,
@@ -53,6 +53,13 @@ function details(i: Incident, m: Incident["metric_at_open"], f?: Feature) {
   if (i.kind === "unconfirmed")
     return "사용 결과를 확인하지 못했어요 · " + when(i.opened_at) + "부터";
   if (i.kind === "slow") {
+    if (i.metric_at_open?.slow_rule === "saturation") {
+      return ["2분 연속 과부하",
+        m.avg_ms != null && "대기 포함 평균 " + Math.round(m.avg_ms) + "ms",
+        m.queue_pct != null && "처리 전 대기 " + Math.round(m.queue_pct) + "%",
+        m.cpu_pct != null && "CPU " + Math.round(m.cpu_pct) + "%",
+      ].filter(Boolean).join(" · ");
+    }
     const baseline = m.baseline_p50 ?? m.baseline;
     return (
       (baseline == null ? "기준 " + time(m.threshold ?? f?.slow_threshold_ms ?? 5000) : usualDuration(baseline, m.baseline_p95)) +
@@ -337,7 +344,7 @@ function Home({ data, base, days, toolbar, loadPrompt }: { data: Monitor; base: 
         {updated && <Link to={base + "/issues/" + updated.id + "#verification"}>업데이트 후 확인</Link>}</p>}
       <div className="actions"><Link to={base + "/features/deep/new"}>깊게 볼 기능 추가</Link>
         <Link to={base + "/connect"}>연결과 기능 이름 보기</Link></div>
-      <div className="dashboard-dock"><Link className="button" to={action.to}>{action.label}</Link></div>
+      {!first && <div className="dashboard-dock"><Link className="button" to={action.to}>{action.label}</Link></div>}
     </>
   );
 }
@@ -553,6 +560,7 @@ function issueContext(data: Monitor, f: Feature, i: Incident) {
     versions: i.opened_version ? versions.filter((v): v is string => v !== null) : [],
     step: data.step,
     kind: i.kind,
+    externalIncident: i.metric_at_open?.source === "external",
     externalProbe: i.metric_at_open?.external_probe,
     consecutive: i.metric_at_open?.consecutive,
     unconfirmed: opening?.unconfirmed,
@@ -612,8 +620,8 @@ function Issue({
     [dismissed, setDismissed] = useState(false);
   const { proof, version, fresh, after, streak, duration, slow, again, metric, input } = issueContext(data, f, i);
   function verificationMessage() {
-    if (input.saturation) return i.status === "resolved" ? "과부하가 풀린 두 분의 측정값으로 해결을 확인했어요." : "분당 30건 이상 측정된 두 분에서 연속으로 과부하가 풀리는지 확인하고 있어요.";
-    if (i.opened_version === null) return i.status === "resolved" ? "바깥 확인이 5분 이상 연속으로 정상 응답했어요." : "바깥 확인이 5분 이상 연속으로 5회 성공하는지 확인하고 있어요.";
+    if (input.externalIncident) return externalRecoveryRule + (i.status === "resolved" ? "으로 해결을 확인했어요." : "인지 확인하고 있어요.");
+    if (input.saturation) return (i.status === "resolved" ? "과부하가 풀린 것을 확인했어요. " : "") + saturationRecoveryRule;
     if (proof?.volume_quiet) return volumeQuietMessage;
     if (proof?.volume_recovering) return volumeRecoveringMessage;
     if (proof?.volume_unverified) return volumeUnverifiedMessage;
@@ -657,10 +665,11 @@ function Issue({
   const copyTitle = prompt.strongCount ? "그 줄 빼고 요청문 복사" : again ? "다시 보낼 요청문 복사" : "AI 조사 요청문 복사";
   const hasFailureCounts = i.kind === "failure" && metric?.total != null && metric.failures != null;
   function summaryTitle() {
-    if (i.opened_version === null) return i.status === "resolved" ? "바깥 확인이 5분 이상 연속으로 정상 응답했어요." : "바깥 확인이 5분 이상 연속으로 5회 성공하는지 확인하고 있어요.";
+    if (input.externalIncident) return verificationMessage();
     if (proof?.volume_quiet) return "조용해짐 — 같은 부하에서 확인 필요";
     if (proof?.volume_unverified) return "해결 여부 확인 못 함";
     if (proof?.volume_recovering) return "요청량 회복 · 새 버전 확인 중";
+    if (input.saturation && i.status === "resolved") return "과부하가 풀렸어요";
     if (i.status === "resolved") return verificationMessage();
     if (input.stall || input.interruptions) return displayText(f.name) + "의 응답이 잠시 멈췄어요";
     if (hasFailureCounts && !i.metric_at_open?.consecutive) {
@@ -674,7 +683,6 @@ function Issue({
       return when(new Date(Date.parse(i.closed_at) + day).toISOString()) + "까지 다시 알리지 않아요.";
     if (i.status === "resolved") return "해결 전 기록 · " + details(i, metric, f);
     if (input.stall) return (input.stall.window_seconds ?? 10) + "초 동안 완료 " + input.stall.completed + "건 · 확신 " + (input.stall.confidence === "high" ? "높음" : "낮음");
-    if (metric?.slow_rule === "saturation") return "2분 연속 과부하 · 서버 평균 " + metric.avg_ms + "ms · 대기 " + metric.queue_pct + "%";
     if (input.interruptions) return "10초 동안 완료 응답 0건 · 끊김 또는 시간 초과 " + input.interruptions + "건";
     if (i.kind === "unconfirmed" && metric?.unconfirmed != null)
       return "사용 결과를 확인하지 못한 기록 " + displayText(String(metric.unconfirmed)) + "건";
@@ -711,8 +719,8 @@ function Issue({
           <span>코딩 AI에 붙여 넣으세요</span></div>
         <ol aria-label="요청문 복사 후 다음 단계" className="issue-steps">
           <li>요청문 붙여 넣기</li>
-          <li>{i.kind === "silent" ? "수집기 전송 재개" : input.stall ? "완료 흐름 회복" : "고친 뒤 배포"}</li>
-          <li>{i.kind === "silent" ? heartbeatResolution : input.saturation ? "완료된 두 분에서 연속으로 과부하 해소 확인" : input.stall ? "2분 동안 평소 절반 이상의 완료량과 끊김 0건을 확인" : input.openingRpm != null && input.openingRpm >= 2
+          <li>{input.externalIncident ? "바깥 응답 복구" : i.kind === "silent" ? "수집기 전송 재개" : input.stall ? "완료 흐름 회복" : "고친 뒤 배포"}</li>
+          <li>{input.externalIncident ? externalRecoveryRule : i.kind === "silent" ? heartbeatResolution : input.saturation ? "완료된 두 분에서 연속으로 과부하 해소 확인" : input.stall ? "2분 동안 평소 절반 이상의 완료량과 끊김 0건을 확인" : input.openingRpm != null && input.openingRpm >= 2
             ? "새 버전에서 5번 연속 정상인지와 요청량을 함께 확인" : "새 버전에서 5번 연속 정상이면 해결"}</li>
         </ol>
       </div>
@@ -727,10 +735,10 @@ function Issue({
               .map(event => ({ ...event, date: when(event.at) }))} />
           </section>
           {(i.status === "open" || i.status === "resolved" || proof?.volume_unverified) && <section id="verification" className="panel">
-            <h2>{i.kind === "silent" ? "신호 복구 확인" : "업데이트 후 확인"}</h2>
-            {version != null && <p>{i.status === "resolved" ? "해결 버전" : "확인 버전"} · {displayVersion(version)}</p>}
-            {!input.saturation && input.openingRpm != null && <p>{volumeComparison(input.openingRpm, input.currentRpm)}</p>}
-            <p>{i.status === "resolved" && i.kind !== "silent" && !input.saturation ? "업데이트 후 최근 5건의 사용 기록으로 해결을 확인했어요." : verificationMessage()}</p>
+            <h2>{input.externalIncident ? "바깥 확인 결과" : i.kind === "silent" ? "신호 복구 확인" : "업데이트 후 확인"}</h2>
+            {!input.externalIncident && version != null && <p>{i.status === "resolved" ? "해결 버전" : "확인 버전"} · {displayVersion(version)}</p>}
+            {!input.externalIncident && !input.saturation && input.openingRpm != null && <p>{volumeComparison(input.openingRpm, input.currentRpm)}</p>}
+            <p>{i.status === "resolved" && i.kind !== "silent" && !input.externalIncident && !input.saturation ? "업데이트 후 최근 5건의 사용 기록으로 해결을 확인했어요." : verificationMessage()}</p>
             {i.status === "resolved" && <div className="resolved-fill" aria-hidden="true" />}
           </section>}
         </div>

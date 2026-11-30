@@ -34,7 +34,7 @@
   background: var(--sp-surface); border: 1px solid var(--sp-line); border-radius: 24px; box-shadow: none;
 }
 .monitor .status-overview {
-  display: grid; grid-template-columns: minmax(0,1fr) minmax(0,.85fr); align-items: center;
+  display: grid; align-items: start;
   padding: 36px 44px 40px; gap: 36px; overflow-wrap: anywhere;
 }
 .status-overview dl, .status-overview dd { margin: 0; }
@@ -43,7 +43,7 @@
 .problem-count dd { font-size: 1.75rem; font-weight: 700; line-height: 1.15; margin-block: 10px 14px; }
 .problem-count dd strong { font-size: 5rem; letter-spacing: -.065em; margin-right: 6px; }
 .problem-count h2 { font-size: 1.5rem; margin: 0; }
-.incident-tickets { display: grid; gap: var(--sp-space-3); }
+.incident-tickets { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 1fr)); gap: var(--sp-space-3); }
 .incident-ticket { padding: 24px; border-radius: 18px; background: var(--sp-surface-2); }
 .ticket-heading { display: flex; gap: 12px; align-items: center; }
 .ticket-symbol { font-size: 1.15rem; padding: 7px 10px; background: var(--sp-surface); color: var(--sp-bad-ink); border-radius: 12px; }
@@ -117,9 +117,10 @@
 @media (max-width: 760px) {
   .dashboard-shell .compact { padding: 4px 16px; gap: 12px; }
   .dashboard-shell .compact > span { flex: 1 1 0; order: 0; }
-  .dashboard-tabs { flex-wrap: wrap; justify-content: space-between; gap: 0 6px; padding: 0 16px; }
-  .dashboard-tabs a { font-size: .83rem; min-height: 50px; }
-  .dashboard-shell .workspace { padding: 24px 16px calc(88px + env(safe-area-inset-bottom)); }
+  .dashboard-tabs { display: grid; grid-template-columns: repeat(4, minmax(0,1fr)); gap: 0; padding-inline: var(--sp-space-2); }
+  .dashboard-tabs a { justify-content: center; padding-inline: 0; font-size: .83rem; min-height: 50px; }
+  .dashboard-tabs svg { display: none; }
+  .dashboard-shell .workspace { padding: 24px 16px max(24px, env(safe-area-inset-bottom)); }
   .dashboard-shell .monitor { gap: 12px; }
   .dashboard-shell .workspace:has(.dashboard-dock) { padding-bottom: 0; }
   .dashboard-shell .workspace :focus-visible { scroll-margin-block: 16px 84px; }
@@ -131,6 +132,7 @@
   .incident-ticket { padding: 15px; }
   .incident-ticket p { margin: 8px 0 0; }
   .dashboard-shell .dashboard-primary, .incident-actions > .dashboard-primary { display: none; }
+  .incident-ticket .incident-actions > .dashboard-primary { display: inline-flex; }
   .dashboard-lower, .flow-plots { grid-template-columns: 1fr; gap: 12px; }
   .monitor .feature-list, .monitor .other-hours, .monitor .usage-panel { padding: 18px 15px; }
   .monitor #features .feature-row { grid-template-columns: minmax(0,1fr) minmax(0,1fr) 12px; gap: 3px 8px; }

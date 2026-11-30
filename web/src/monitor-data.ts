@@ -42,6 +42,7 @@ export interface StallEvidence {
   cpu_after?: number;
 }
 interface Metric {
+  source?: "client" | "external";
   external_probe?: { total: number; timeouts: number; outside_ms: number; server_ms: number | null };
   avg_ms?: number;
   cpu_pct?: number;
@@ -83,6 +84,7 @@ export interface PromptContext {
   incident_start?: string;
   usual_rpm: number | null;
   incident_rpm: number | null;
+  rpm_bucket?: string | null;
   client_errors: number | null;
   server_errors: number | null;
   client_partial?: boolean;
@@ -175,6 +177,7 @@ export function slowErrorCandidate(sample: Monitor["samples"][number], context?:
   // Legacy names alone cannot identify a client error in a mixed window.
   return !(context?.client_errors || context?.client_partial);
 }
+
 export async function loadMonitor(
   client: SupabaseClient,
   app: string,
