@@ -31,7 +31,7 @@ export function classifyIncident(input: IssueInput) {
       (input.saturation || (input.openingCpuPct ?? 0) >= 95)) {
     const trafficSurge = ratio != null && ratio >= 3;
     const evidence = [
-      !input.saturation && "감지 시 서버 CPU 사용률이 " + input.openingCpuPct + "%였어요.",
+      !input.saturation && "감지 시 서버 CPU 사용률이 " + Math.round(input.openingCpuPct!) + "%였어요.",
       ratio != null && "앱 분당 요청이 평소의 " + +ratio.toFixed(1) + "배예요.",
       input.queuePct != null && "전체 응답 시간의 " + Math.round(input.queuePct) + "%가 처리 전 대기예요.",
       ctx?.db_slow && "DB 시간 증가는 CPU가 부족할 때 함께 늘어나는 2차 증상일 수 있어요.",

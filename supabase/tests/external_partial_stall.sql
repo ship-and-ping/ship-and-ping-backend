@@ -33,6 +33,11 @@ select is((select count(*) from incidents where kind='failure'),1::bigint,
 select is((select count(*) from apps,lateral private.signals_for(apps.id) s where s.kind='failure'),1::bigint,
  'signals keep one failure candidate per feature');
 
+select is((select metric_at_open->>'source' from incidents where kind='failure'),'external',
+ 'the newer external timeout wins over the client partial stall');
+select is((select s.metric->>'source' from apps,lateral private.signals_for(apps.id) s where s.kind='failure'),'external',
+ 'the wrapper retains the open failure source');
+
 -- Two saturated minutes open a slow incident beside the failure incident.
 delete from server_minutes;
 create temporary table minutes as select date_trunc('minute',now())-n*interval '1 minute' stamp from generate_series(1,2) n;

@@ -42,6 +42,7 @@ export interface StallEvidence {
   cpu_after?: number;
 }
 interface Metric {
+  source?: "client" | "external";
   external_probe?: { total: number; timeouts: number; outside_ms: number; server_ms: number | null };
   avg_ms?: number;
   cpu_pct?: number;

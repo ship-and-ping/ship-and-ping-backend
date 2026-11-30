@@ -34,6 +34,7 @@ export function volumeComparison(opening?: number, current?: number) {
 }
 
 export interface IssueInput {
+  externalIncident?: boolean;
   externalProbe?: NonNullable<Monitor["incidents"][number]["metric_at_open"]>["external_probe"];
   openingRpm?: number;
   currentRpm?: number;
@@ -82,6 +83,7 @@ export interface IssueInput {
   window?: number;
 }
 export const noErrorSamples = "오류 예시가 없어요.";
+export const externalRecoveryRule = "바깥 확인 5회 연속 정상(5분 이상)";
 export const heartbeatResolution = "같은 버전의 살아 있음 신호가 1회 도착하면 해결";
 export const maxIssuePromptLength = 6000;
 
@@ -261,7 +263,7 @@ export function buildIssuePrompt(input: IssueInput, includeStrong = false) {
       "서버 CPU " + Math.round(input.stall!.cpu_before!) + "%→" + Math.round(input.stall!.cpu_after!) + "%",
     !overload && volumeComparison(input.openingRpm, input.currentRpm),
     queue,
-    Number.isFinite(input.avgMs) && (overload && Number.isFinite(input.baseline) ? "평소 중앙값 " + input.baseline + "ms, " : "") +
+    Number.isFinite(input.avgMs) && (overload && Number.isFinite(input.baseline) && Number(input.baseline) > 0 ? "평소 중앙값 " + input.baseline + "ms, " : "") +
       (overload ? "지금 대기 포함 평균 " : "서버 평균 ") + input.avgMs + "ms",
     Number.isFinite(input.openingCpuPct) && "감지 시 CPU " + Math.round(input.openingCpuPct!) + "%",
     Number.isFinite(input.openingStealPct) && "감지 시 CPU steal " + Math.round(input.openingStealPct!) + "%",
@@ -339,8 +341,9 @@ export function buildIssuePrompt(input: IssueInput, includeStrong = false) {
       ...(input.saturation && Number(input.sameCauseCount) > 1 ? ["함께 열린 " + input.sameCauseCount + "건은 같은 원인이라 기능별로 따로 고칠 필요 없음."] : []),
       ...(diagnosis.reasons.length ? ["근거: " + diagnosis.reasons.join(" ")] : []),
       ...(clientGaveUp ? ["aborted·timeout이 클라이언트 포기라면 클라이언트 시간 초과·연결 끊김은 대기 과다의 결과일 수 있어."] : []),
-      diagnosis.trafficSurge ? "대응 선택지: 서버 CPU 늘리기(유료·다른 사양), 요청 제한 켜기/유지, 응답 캐시·요청당 CPU 줄이기, 과부하 때 빠른 거절(503/429) 중 하나를 골라 같은 부하에서 확인해." :
+      diagnosis.trafficSurge || input.noRecentDeployment ? "대응 선택지: 서버 CPU 늘리기(유료·다른 사양), 요청 제한 켜기/유지, 응답 캐시·요청당 CPU 줄이기, 과부하 때 빠른 거절(503/429) 중 하나를 골라 같은 부하에서 확인해." :
         "최근 배포 코드에서 요청당 CPU 사용량이 늘었는지 확인하고 같은 부하에서 배포 전후를 비교해.",
+      ...(!diagnosis.trafficSurge && input.noRecentDeployment ? ["사건 시각의 CPU steal과 백그라운드 작업이 사용한 CPU를 확인해."] : []),
       ...(diagnosis.trafficSurge ? ["요청이 한두 출처에 몰리면 부하 시험·봇일 수 있으니 확인해."] : []),
     ] : input.stall ? ["판단 순서: 스레드 덤프(jstack <PID>, py-spy dump --pid <PID>, 기존 pprof goroutine 프로필) → DB 커넥션 풀 → 잠금 → 외부 호출 대기. 대기 중인 스택과 풀 사용량, 잠금 대기, 호출 시간 기록을 순서대로 대조해."] :
       [diagnosis.title + " · 확신: " + diagnosis.confidence, "근거: " + diagnosis.reasons.join(" "), "판단 순서: " + investigation[diagnosis.type]]),
@@ -349,6 +352,7 @@ export function buildIssuePrompt(input: IssueInput, includeStrong = false) {
       "top -b -n1, vmstat 1 5, free -m, 클라우드 콘솔 CPU 그래프(무료 서버는 steal 확인). 사건 시각의 CPU·메모리·steal·DB 연결·스레드와 클라이언트 시간 초과를 비교해.",
     ...deployment,
     ...(diagnosis.type === "resource" && !input.stall ? loadCheck(input) : []),
+    input.externalIncident ? externalRecoveryRule + "이면 해결로 확인해요." :
     input.stall ? "같은 버전으로 재시작해도 2분 동안 10초마다 완료량이 평소의 절반 이상이고 끊김이 없으면 해결로 확인해요." :
     input.saturation ? "각 분에 30건 이상 측정하고, 완료된 두 분에서 연속으로 과부하 조건이 풀리면 해결로 확인해요." :
     input.openingRpm != null && input.openingRpm >= 2

@@ -18,6 +18,33 @@ import { gateway } from "./data";
 import vectors from "../../docs/specs/sanitize-vectors.json";
 
 afterEach(cleanup);
+it.each(["/apps/a", "/apps/a/issues/i"])("%s에서 과부하 감지 지표를 읽는다", async path => {
+  setup(path, [], rows => Object.assign((rows.incidents as object[])[0], {
+    kind:"slow", metric_at_open:{slow_rule:"saturation",avg_ms:189,queue_pct:54,cpu_pct:99.9,p50:60},
+  }));
+  expect((await screen.findAllByText(/대기 포함 평균 189ms.*처리 전 대기 54%.*CPU 100%/)).length).toBeGreaterThan(0);
+});
+it.each([["open","v1"], ["resolved","v1"], ["open",null], ["resolved",null]])(
+  "외부 확인 %s 버전 %s의 해결 근거를 표시한다", async (status,opened_version) => {
+    setup("/apps/a/issues/i", [], rows => Object.assign((rows.incidents as object[])[0], {
+      status,opened_version,metric_at_open:{source:"external",total:5,failures:3},
+    }));
+    const section = (await screen.findByRole("heading",{name:"바깥 확인 결과"})).parentElement!;
+    expect(section.textContent).toContain("바깥 확인 5회 연속 정상(5분 이상)");
+    expect(section.textContent).not.toMatch(/배포|사용 기록/);
+});
+it.each([[60,false], [61,true]] as const)("가장 이른 사건 시각에서 %i분 떨어진 배포를 판별한다", async (minutes,absent) => {
+  const at = (hour:number, minute=0) => new Date(Date.UTC(2026,10,30,hour,minute)).toISOString();
+  setup("/apps/a/issues/i", [], rows => {
+    Object.assign((rows.incidents as object[])[0], {kind:"slow",opened_at:at(10),
+      metric_at_open:{slow_rule:"saturation",stall_at:at(3)}});
+    rows.incident_prompt_context = {slow_start:at(4),incident_start:at(5)};
+    rows.app_versions = [{version:"v1",first_seen_at:at(0),last_seen_at:at(10)},
+      {version:"v2",first_seen_at:at(3,minutes),last_seen_at:at(10)}];
+  });
+  const preview = (await screen.findByText("보낼 내용 미리 보기")).parentElement!.querySelector("pre")!;
+  expect(preview.textContent!.includes("최근 버전 변경 기록 없음")).toBe(absent);
+});
 it("요약 카드에서 시간 칸마다 값과 빈 기록을 읽고 모든 그래프의 위치를 맞춘다", () => {
   const now = Date.parse("2026-11-28T06:00:00Z");
   const row = {bucket:new Date(now - 60000).toISOString(), feature_id:"f", version:"1",

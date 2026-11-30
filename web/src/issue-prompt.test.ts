@@ -295,10 +295,20 @@ it("평소 요청량에서 배포 직후 CPU가 포화되면 최근 배포 코�
 });
 
 it("CPU가 높아도 멈춤은 스레드 덤프부터 확인한다", () => {
-  const { text } = buildIssuePrompt({ ...recent, kind: "slow", openingCpuPct: 96, stall: { confidence: "high" } });
+  const { text } = buildIssuePrompt({ ...recent, kind: "failure", openingCpuPct: 96, stall: { confidence: "high" } });
   expect(text).toMatch(/판단 순서: 스레드 덤프/);
 });
 
 it("최근 버전 변경이 없는 silent에서도 커밋 범위를 보존한다", () => {
   expect(buildIssuePrompt({ ...recent, kind: "silent", noRecentDeployment: true }).text).toContain("git diff");
+});
+
+it.each([74, null, 75])("배포 없이 분당 %s건일 때 3배 경계와 과부하 대응을 안내한다", incident_rpm => {
+  const {text, diagnosis} = buildIssuePrompt({...recent, kind:"slow", noRecentDeployment:true,
+    openingCpuPct:95.55, avgMs:189, baseline:0, context:{...recent.context, incident_rpm}});
+  expect(diagnosis.trafficSurge).toBe(incident_rpm === 75);
+  expect(diagnosis.reasons.join(" ")).toContain("96%");
+  expect(text).not.toMatch(/최근 배포 코드|평소 중앙값 0ms/);
+  for (const term of ["서버 CPU 늘리기", "요청 제한", "응답 캐시", "빠른 거절"]) expect(text).toContain(term);
+  if (incident_rpm !== 75) expect(text).toContain("백그라운드 작업");
 });
