@@ -62,6 +62,10 @@ interface Metric {
   interruptions?: number;
   unconfirmed?: number;
   consecutive?: boolean;
+  /** client_error_surge: 4xx share far above the feature's usual share (failures = counted 4xx). */
+  failure_rule?: "client_error_surge";
+  /** Most common sampled 4xx status other than 401/403/429. */
+  http_status?: number | null;
   total?: number;
   failures?: number;
   p50?: number;
