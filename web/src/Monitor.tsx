@@ -1,6 +1,6 @@
 import { errorKind, errorName, stepName } from "./normalize";
 import { useCallback, useContext, useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
-import { Link, Navigate, useLocation, useParams } from "react-router-dom";
+import { Link, Navigate, useLocation, useNavigate, useParams } from "react-router-dom";
 import { Copy } from "./Connect";
 import { InstallBanner } from "./InstallGuide";
 import { status, StatusBadge, Timeline } from "./IncidentSummary";
@@ -231,17 +231,20 @@ function usual({ f, s }: FeatureRow) {
   return low != null && high != null ? time(low) + "~" + time(high) : "알아가는 중";
 }
 /** 기능 표: 글은 왼쪽, 숫자 열은 오른쪽·같은 자릿수 폭. 좁은 화면에서는 숫자 열을 한 줄 요약으로 바꾼다. */
-function FeatureTable({ rows, base, label }: { rows: FeatureRow[]; base: string; label: string }) {
+function FeatureTable({ rows, base, label, compact = false }: { rows: FeatureRow[]; base: string; label: string; compact?: boolean }) {
+  const navigate = useNavigate();
   return <table className="sp-table sp-feature-table" aria-label={label}>
     <thead><tr>
       <th scope="col">기능</th><th scope="col">상태</th>
-      {["사용", "실패", "보통 걸린 시간", "평소"].map(h => <th scope="col" className="sp-r" key={h}>{h}</th>)}
+      {["사용", "실패", "보통 걸린 시간", ...(compact ? [] : ["평소"])].map(h => <th scope="col" className="sp-r" key={h}>{h}</th>)}
     </tr></thead>
     <tbody>{rows.map((row) => {
       const { f, s } = row;
       const state = rowState(row);
       const deep = f.kind === "deep";
-      return <tr key={f.id} className={state === "bad" ? "is-bad" : undefined}>
+      // 줄 어디를 눌러도 그 기능으로 간다. 이름 링크는 키보드·화면 낭독기용으로 그대로 둔다.
+      return <tr key={f.id} className={state === "bad" ? "is-bad" : undefined}
+        onClick={event => { if (!(event.target as Element).closest("a")) navigate(base + "/features/" + f.id); }}>
         <th scope="row">
           <Link to={base + "/features/" + f.id}>{displayText(f.name)}</Link>
           {deep && <Outcomes stats={s} />}
@@ -252,7 +255,7 @@ function FeatureTable({ rows, base, label }: { rows: FeatureRow[]; base: string;
         <td className="sp-r sp-num">{count(s.total)}</td>
         <td className="sp-r sp-num">{deep ? <span className="sp-vh">아래 결과 참고</span> : count(s.failures)}</td>
         <td className="sp-r sp-num">{approximateDuration(s.median)}</td>
-        <td className="sp-r sp-num">{usual(row)}</td>
+        {!compact && <td className="sp-r sp-num">{usual(row)}</td>}
       </tr>;
     })}</tbody>
   </table>;
@@ -331,7 +334,8 @@ function Home({ app, data, base, days, toolbar, loadPrompt, stale, banner }: Pag
             value={cpu == null ? "기록 없음" : formatMetric(cpu, "%")} tone={cpu != null && cpu >= 90 ? "bad" : undefined}
             note={cpu == null ? "서버 기록을 연결하면 볼 수 있어요" : memory == null ? "가장 최근 기록" : "메모리 " + formatMetric(memory, "%")} to={base + "/server"} />
         </StatRow>
-        {first ? <Card title={"열린 문제 " + open.length + "개"} className="sp-tickets">
+        {first ? <div className="sp-tickets">
+          <h2>{"열린 문제 " + open.length + "개"}</h2>
           <div className="incident-tickets">{open.map(issue => <div className="incident-ticket" key={issue.id}>
             <div className="ticket-heading"><span className="ticket-symbol" aria-hidden="true"><Icon name="alert" /></span><div>
               <small>{displayText(find(data, issue)?.name ?? "기능")} · 감지 당시</small>
@@ -340,21 +344,21 @@ function Home({ app, data, base, days, toolbar, loadPrompt, stale, banner }: Pag
             <p>처음 감지 · <time dateTime={issue.opened_at}>{when(issue.opened_at)}</time></p>
             <div className="incident-actions">
               <Copy compact text={() => loadPrompt(issue.id)} title={kindName[issue.kind] + " AI 조사 요청문 복사"} />
-              <Link className="button secondary dashboard-primary" to={base + "/issues/" + issue.id}>문제 보기</Link>
+              <Link className="button secondary" to={base + "/issues/" + issue.id}>문제 보기</Link>
             </div>
           </div>)}</div>
-        </Card> : <section className="sp-card sp-state dashboard-state hero-card">
+        </div> : <section className="sp-card sp-state hero-card">
           {sparse ? <StatePill state="wait" className="status-badge waiting">기록 적음</StatePill> : <StatusBadge state={hasRecords ? "healthy" : "waiting"} />}
           <h2>{stateTitle}</h2>
           <p role="status">{sparse ? "최근 " + periodName(days) + " 사용 " + total + "건 · 열린 문제가 없어요." : hasRecords ? "열린 문제가 없어요." : "연결한 앱을 한 번 사용하면 첫 기록을 확인할 수 있어요."}</p>
-          <Link className="button secondary dashboard-primary" to={action.to}>{action.label}</Link>
+          <Link className="button secondary" to={action.to}>{action.label}</Link>
         </section>}
       </section>
       <DashboardPanels data={data} days={days} show="plots" />
       <div className="sp-grid sp-grid-21">
         <Card title="많이 쓰인 기능" sub={"최근 " + periodName(days)}
           action={rows.length > 0 && <Link className="sp-more" to={base + "/features"}>기능 {rows.length}개 모두 보기</Link>}>
-          {rows.length ? <FeatureTable rows={rows.slice(0, 5)} base={base} label="많이 쓰인 기능" />
+          {rows.length ? <FeatureTable rows={rows.slice(0, 5)} base={base} label="많이 쓰인 기능" compact />
             : <EmptyState title="아직 기록된 기능이 없어요" detail="연결한 앱을 한 번 사용하면 기능이 여기에 보여요."
                 action={<Link className="button secondary" to={base + "/connect"}>연결 확인하기</Link>} />}
         </Card>
@@ -522,14 +526,14 @@ function FeaturePage({
       <PageHead title={displayText(f.name)} app={app} trail={[["기능", base + "/features"], [displayText(f.name)]]} tools={toolbar} />
       {stale}
       {f.kind === "deep" && <div className="sp-note"><Outcomes stats={summary} /><Link to={"../deep/" + encodeURIComponent(f.id)} relative="path">추가 연결 요청과 첫 결과 보기</Link></div>}
-      <section className="sp-card sp-state dashboard-state">
+      <section className="sp-card sp-state">
         <StatusBadge state={problem ? "open" : summary.total ? "healthy" : "waiting"} />
         <h2>{problem ? title(f, problem) : summary.total ? displayText(f.name) + " 기능은 괜찮아요" : "이 기간에는 사용 기록이 없어요"}</h2>
         <p>최근 {periodName(days)} 사용 {summary.total}건 중 {summary.failures}건 실패 · 보통 시간 {approximateDuration(summary.median)}</p>
         {f.baselines?.p50_ms != null && <p>{usualDuration(f.baselines.p50_ms, f.baselines.p95_ms)}</p>}
         <div className="incident-actions">
           {open.map(issue => <Copy key={issue.id} compact text={() => loadPrompt(issue.id)} title={kindName[issue.kind] + " AI 조사 요청문 복사"} />)}
-          <Link className="button secondary dashboard-primary" to={destination}>{action}</Link>
+          <Link className="button secondary" to={destination}>{action}</Link>
         </div>
       </section>
       <DashboardPanels data={data} days={days} feature={f} show="usage" />
@@ -553,7 +557,7 @@ function FeaturePage({
                 return (
                   <tr key={v.version}>
                     <th scope="row">{displayVersion(v.version)}</th>
-                    <td className="sp-r sp-num">{s.total}건</td>
+                    <td className="sp-r sp-num">{count(s.total)}</td>
                     <td className="sp-r sp-num">
                       {s.eligible ? Math.round((100 * s.failures) / s.eligible) + "%" : "기록 없음"}
                     </td>

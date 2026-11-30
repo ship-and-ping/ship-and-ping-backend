@@ -23,6 +23,7 @@ const paths = {
   users: "M9 5a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7Z M2.5 20a6.5 6.5 0 0 1 13 0 M16 5.5a3.5 3.5 0 0 1 0 6.5 M18 14.5a6.5 6.5 0 0 1 3.5 5.5",
   x: "M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18Z M9 9l6 6 M15 9l-6 6",
   minus: "M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18Z M8 12h8",
+  check: "M5 12.5l4.5 4.5L19 7.5",
 };
 export type IconName = keyof typeof paths;
 export function Icon({ name, size = 20 }: { name: IconName; size?: number }) {

@@ -43,7 +43,8 @@ try {
       assert.ok((await count.boundingBox()).y - panel.y < 64);
       await page.locator(".incident-ticket").first().getByText(/대기 포함 평균 189ms.*처리 전 대기 54%.*CPU 100%/).waitFor();
       if (width === 390) {
-        const tab = await page.getByRole("navigation",{name:"대시보드 메뉴"}).getByRole("link",{name:"알림 설정"}).boundingBox();
+        // T76부터 위쪽 탭 줄 대신 아래 탭(개요·문제·기능·더보기)을 쓴다.
+        const tab = await page.getByRole("navigation",{name:"아래 메뉴"}).getByRole("link",{name:"더보기"}).boundingBox();
         assert.ok(tab.x >= 0 && tab.x + tab.width <= width);
         await page.locator(".incident-ticket button").first().click({trial:true});
         assert.ok(await page.locator(".incident-ticket a").first().isVisible());

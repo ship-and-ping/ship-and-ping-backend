@@ -181,6 +181,16 @@ describe("페이지 내용", () => {
     fireEvent.click(screen.getByRole("button", { name: "문제 있어요 1" }));
     expect(table.getAllByRole("row")).toHaveLength(2);
   });
+  it("기능 표는 줄 어디를 눌러도 그 기능으로 가고 뒤로 가기 한 번이면 돌아온다", async () => {
+    open("/apps/a/features");
+    const table = within(await screen.findByRole("table", { name: "기능별 상태" }));
+    fireEvent.click(within(table.getAllByRole("row")[1]).getByText("1,234건"));
+    expect(await screen.findByRole("heading", { level: 1, name: "모임 신청" })).toBeTruthy();
+    expect(path()).toBe("/apps/a/features/f");
+    fireEvent.click(screen.getByRole("link", { name: "기능 목록으로 돌아가기" }));
+    fireEvent.click(await screen.findByRole("link", { name: "모임 신청" }));
+    await waitFor(() => expect(path()).toBe("/apps/a/features/f"));
+  });
   it("기능이 없으면 연결 확인으로 안내한다", async () => {
     open("/apps/a/features", fake(monitor(data => { data.features = []; data.incidents = []; data.stats = []; })));
     expect(await screen.findByRole("heading", { name: "아직 기록된 기능이 없어요" })).toBeTruthy();

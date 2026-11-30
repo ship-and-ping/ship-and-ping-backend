@@ -6,7 +6,7 @@ import { displayText } from "./normalize";
 import { PushChannel } from "./PushChannel";
 import { InstallEntry } from "./InstallGuide";
 import { useToast } from "./Toast";
-import { PageHead, StatePill } from "./ui";
+import { Icon, PageHead, StatePill } from "./ui";
 
 const ticketKey = "ship-ping-slack-state";
 type Props = { api: Gateway; origin: string };
@@ -182,7 +182,7 @@ function Settings({ app, api, origin }: Props & { app: string }) {
         <>
           {!settings.email && !settings.connected && !settings.broken && !(settings.push && settings.subscribed) && (
             <p className="notification-warning" role="alert">
-              <span aria-hidden="true">⚠</span><span><strong>알림을 받을 곳이 없어요.</strong> 문제가 생겨도 이 화면을 열기 전에는 알 수 없어요. 슬랙을 연결하거나 이메일 알림을 켜세요.</span>
+              <Icon name="alert" /><span><strong>알림을 받을 곳이 없어요.</strong> 문제가 생겨도 이 화면을 열기 전에는 알 수 없어요. 슬랙을 연결하거나 이메일 알림을 켜세요.</span>
             </p>
           )}
           <div className="dashboard-channels">
@@ -236,7 +236,7 @@ function Settings({ app, api, origin }: Props & { app: string }) {
                 <>
                   {settings.broken ? (
                     <>
-                      <strong className="badge bad" role="alert"><span aria-hidden="true">⚠ </span>연결이 끊겼어요</strong>
+                      <strong className="sp-pill bad" role="alert"><Icon name="alert" size={15} />연결이 끊겼어요</strong>
                       <p>
                         {displayText(settings.channel ?? "")} 채널에 다시 연결할
                         때까지 로그인 이메일로 보내요.

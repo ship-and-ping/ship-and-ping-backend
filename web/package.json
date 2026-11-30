@@ -6,6 +6,7 @@
   "scripts": {
     "qa:dashboard-bundle": "node qa/dashboard-bundle.mjs",
     "qa:shots": "node qa/shots.mjs",
+    "qa:t76": "node qa/t76-redesign.mjs",
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
     "typecheck": "tsc --noEmit",

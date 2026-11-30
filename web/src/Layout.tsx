@@ -133,14 +133,14 @@ export function Shell({
           <Link className="sp-iconbtn" to={base + "/" + detail}
             aria-label={(detail === "issues" ? "문제" : "기능") + " 목록으로 돌아가기"}><Icon name="back" size={22} /></Link>
           <span className="sp-phead-title">{detail === "issues" ? "문제 상세" : "기능 상세"}</span>
-        </> : appId ? <Link className="sp-phead-app" to="/apps" aria-label={"앱 바꾸기, 지금 " + (name || "앱")}>
+        </> : appId ? <Link className="sp-phead-app" to="/apps" title={name || undefined} aria-label={"앱 바꾸기, 지금 " + (name || "앱")}>
           <img src={mark} alt="" width="28" height="28" /><span>{name || "앱"}</span><Icon name="down" size={16} />
         </Link> : <Brand />}
         <Link className="sp-iconbtn" to="/account" aria-label="내 계정"><Icon name="user" size={22} /></Link>
       </header>
       <aside id="member-menu" className="sp-side">
         <Brand />
-        {appId && <Link className="sp-switch" to="/apps" aria-label={"앱 바꾸기, 지금 " + (name || "앱")}>
+        {appId && <Link className="sp-switch" to="/apps" title={name || undefined} aria-label={"앱 바꾸기, 지금 " + (name || "앱")}>
           <span className={"sp-dot" + (issues ? " is-bad" : "")} aria-hidden="true" />
           <span className="sp-switch-text"><strong>{name || "앱"}</strong>
             {issues != null && <small>{issues ? "문제 " + issues + "건 열림" : "열린 문제 없음"}</small>}</span>

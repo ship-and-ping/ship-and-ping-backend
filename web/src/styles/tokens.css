@@ -29,6 +29,9 @@
   --sp-hero-ink-2: #CFC5E8;
   --sp-hero-btn: #C3A6FF;
   --sp-on-hero-btn: #261B40;
+  --sp-hero-hover: rgba(255, 255, 255, .08);    /* 어두운 메뉴: 가리킨 항목 바탕 */
+  --sp-hero-active: rgba(255, 255, 255, .12);   /* 어두운 메뉴: 현재 페이지 바탕 */
+  --sp-hero-edge: rgba(255, 255, 255, .18);     /* 어두운 메뉴: 구분선·상자 테두리 */
   --sp-hero-focus: #FFFFFF;     /* 카드 안 초점 테두리: 카드 바탕과 16:1 (--sp-focus는 카드 위에서 2.07:1이라 못 씀) */
   --sp-hero-shadow: 0 24px 40px -24px rgba(38, 27, 64, .55);
 
@@ -76,14 +79,14 @@
   --sp-type-num: 1.75rem;       /* 숫자 큰 값 28px, 아주 굵게 */
 
   /* 회원 화면 배치(T76) */
-  --sp-side-width: 232px;       /* 왼쪽 메뉴 폭 */
+  --sp-side-width: 14.5rem;     /* 왼쪽 메뉴 폭 232px. rem이라 글자를 키우면 함께 넓어진다 */
   --sp-page-max: 1200px;        /* 본문 최대 폭 */
   --sp-measure: 65ch;           /* 한 줄 길이 */
   --sp-card-pad: 20px;          /* 카드 안쪽 여백 */
   --sp-card-gap: 16px;          /* 카드 사이 */
   --sp-section-gap: 24px;       /* 구역 사이 */
   --sp-row: 52px;               /* 표·목록 한 줄 높이 */
-  --sp-tabbar: 60px;            /* 휴대폰 아래 탭 높이 */
+  --sp-tabbar: 3.75rem;         /* 휴대폰 아래 탭 높이 60px */
 
   /* 간격 (4의 배수) */
   --sp-space-1: 4px;
