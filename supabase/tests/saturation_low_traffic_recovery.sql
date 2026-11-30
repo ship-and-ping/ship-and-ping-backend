@@ -86,6 +86,39 @@ delete from private.queue_success_5m;
 insert into private.queue_minutes select * from saved;
 insert into private.queue_success_5m select * from saved_success;
 
+-- 6. A success sent without queue_minutes (older agent format) has no minute.
+create temporary table saved_timing as select * from feature_timing_5m;
+create function pg_temp.answered(stamp timestamptz,per_minute jsonb) returns void language sql as $$
+ select ingest_batch(repeat('2',64),jsonb_build_object('batch_id',gen_random_uuid(),'app_version','v1','platform','server',
+  'attempts','[]'::jsonb,'error_samples','[]'::jsonb,'stats',jsonb_build_array(jsonb_strip_nulls(jsonb_build_object(
+  'method','GET','route','/places','bucket',date_bin('5 minutes',stamp,timestamptz 'epoch'),'total',1,'failures',0,
+  'client_errors',0,'duration_sum_ms',100,'hist',array(select (i=private.duration_bin(100,16))::int from generate_series(1,16) i),
+  'timings','[[0,100,true,true]]'::jsonb,'queue_ms_sum',10,'queue_total_ms',100,'queue_count',1,
+  'queue_minutes',per_minute)))));
+$$;
+delete from private.queue_minutes;
+delete from private.queue_success_5m;
+update feature_timing_5m set queue_ms_sum=0,queue_total_ms=0,queue_count=0;
+-- One old-format success somewhere in the bucket, then one measured HTTP 500
+-- in a calm minute: a queue sample and a timing count, but no success.
+select pg_temp.answered(max(stamp),null) from minutes;
+insert into private.queue_minutes(app_id,feature_id,version,bucket,minute_at,wait_ms,total_ms,samples)
+select s.app_id,s.feature_id,s.version,s.bucket,(select max(stamp) from minutes),10,100,1 from private.queue_success_5m s;
+update feature_timing_5m t set queue_ms_sum=queue_ms_sum+10,queue_total_ms=queue_total_ms+100,queue_count=queue_count+1
+ from private.queue_success_5m s where s.feature_id=t.feature_id and s.version=t.version and s.bucket=t.bucket;
+select is((select n from private.queue_success_5m),1::bigint,'the old-format success is stored without a minute');
+select is((select v from verdict),null::text,'a success with no minute cannot be attributed to a calm minute holding only a failure');
+-- Old and current formats mixed, with a real success in the calm minute.
+select pg_temp.answered(max(stamp),jsonb_build_object(extract(epoch from max(stamp))::bigint::text,jsonb_build_array(10,100,1))) from minutes;
+select is((select v from verdict),'v1','a success measured in a calm minute resolves beside an old-format success');
+delete from feature_timing_5m;
+select is((select v from verdict),null::text,'a bucket whose unattributed successes cannot be counted is not used');
+delete from private.queue_minutes;
+delete from private.queue_success_5m;
+insert into feature_timing_5m select * from saved_timing;
+insert into private.queue_minutes select * from saved;
+insert into private.queue_success_5m select * from saved_success;
+
 -- 5. Samples from another release say nothing about the release serving requests.
 update server_minutes set sampled_version='v2';
 select is((select v from verdict),null::text,'calm samples from another release cannot resolve');
