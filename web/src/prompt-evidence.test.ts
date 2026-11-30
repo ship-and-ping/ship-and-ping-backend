@@ -59,6 +59,17 @@ describe("출처·429·aborted", () => {
     expect(text).toContain("aborted는 클라이언트 연결 끊김과 서버 종료 때 남은 요청 마감이 같은 값으로 기록돼 구분할 수 없어");
     expect(build().text).not.toContain("aborted는");
   });
+  const aborted = { errors: [{ at: "2026-11-30T01:54:01Z", http_status: 0, error_kind: "aborted", message: null }] };
+  it("서버 계측 앱의 aborted는 연결 끊김 또는 서버 종료 마감으로 설명한다", () => {
+    const { text } = build(aborted, { server_connected: true });
+    expect(text).toContain("서버 계측의 aborted는 클라이언트 연결 끊김 또는 서버 종료 때 남은 요청 마감이야");
+    expect(text).not.toContain("브라우저 쪽 중단");
+  });
+  it("브라우저 전용 앱의 aborted는 브라우저 쪽 중단으로 설명하고 서버 종료를 꺼내지 않는다", () => {
+    const { text } = build(aborted, { server_connected: false });
+    expect(text).toContain("브라우저 계측의 aborted는 브라우저 쪽 중단(페이지 이동·요청 취소)이야");
+    expect(text).not.toMatch(/서버 종료/);
+  });
 });
 
 describe("요청량 급증 판단", () => {
@@ -74,6 +85,13 @@ describe("요청량 급증 판단", () => {
     expect(diagnosis.trafficSurge).toBe(false);
     expect(diagnosis.title).toBe("서버 CPU 포화");
   });
+  it("최소값(일부만 집계)이 30건 미만이면 급증 아님을 단정하지 않고 실제는 더 많을 수 있다고 쓴다", () => {
+    const { diagnosis } = build({}, { usual_rpm: 0.5, incident_rpm: 2, feature_rpm: 2, rpm_floor: true });
+    const reasons = diagnosis.reasons.join(" ");
+    expect(reasons).toContain("분당 최소 2건");
+    expect(reasons).toContain("실제는 더 많을 수 있어요");
+    expect(reasons).not.toContain("급증으로 보지 않았어요");
+  });
   it("분당 30건 이상이고 평소의 3배 이상이면 급증이다", () => {
     expect(build({}, { usual_rpm: 10, incident_rpm: 30 }).diagnosis.trafficSurge).toBe(true);
     expect(build({}, { usual_rpm: 10, incident_rpm: 29 }).diagnosis.trafficSurge).toBe(false);
@@ -81,8 +99,14 @@ describe("요청량 급증 판단", () => {
 });
 
 describe("감지 시점 값 고정", () => {
-  it("아직 고정되지 않은 값은 다시 보면 바뀔 수 있다고 표시한다", () => {
-    expect(build({}, { rpm_fixed: false }).text).toContain("감지 직후 값이라 몇 분 뒤 다시 보면 바뀔 수 있음");
-    expect(build({}, { rpm_fixed: true }).text).not.toContain("바뀔 수 있음");
+  const at = (minutes: number) => Date.parse(input.opened!) + minutes * 60_000;
+  it("감지 후 12분 안의 고정 전 값은 몇 분 뒤 바뀔 수 있다고 표시한다", () => {
+    expect(build({ now: at(5) }, { rpm_fixed: false }).text).toContain("감지 직후 값이라 몇 분 뒤 다시 보면 바뀔 수 있음");
+    expect(build({ now: at(5) }, { rpm_fixed: true }).text).not.toContain("바뀔 수 있음");
+  });
+  it("이미 12분이 지났는데 고정 값이 없는 사건은 이미 바뀐 뒤의 값일 수 있다고 사실대로 쓴다", () => {
+    const { text } = build({ now: at(60) }, { rpm_fixed: false });
+    expect(text).toContain("감지 시점 값이 저장되지 않아 이미 바뀐 뒤의 값일 수 있음");
+    expect(text).not.toContain("몇 분 뒤");
   });
 });

@@ -103,6 +103,8 @@ export interface PromptContext {
   rpm_floor?: boolean | null;
   /** False while the numbers are read live and may change once late arrivals land or the flow expires. */
   rpm_fixed?: boolean | null;
+  /** True when the app has a server key (server instrumentation); false when only the browser records. */
+  server_connected?: boolean | null;
   /** Five minutes before the detection minute through two after; minutes without any record are left out. */
   flow_minutes?: FlowMinute[] | null;
   client_errors: number | null;
