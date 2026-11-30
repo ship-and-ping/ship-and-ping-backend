@@ -273,8 +273,8 @@ fn validates_path_after_removing_query_and_fragment() {
 }
 
 #[test]
-fn auth_and_rate_limit_status_alone_produces_a_sample() {
-    // 429 is always sampled like 401/403, so the 4xx surge rule can take every one out.
+fn auth_status_alone_produces_a_sample() {
+    // 429 is counted, not sampled, so it does not push detailed 5xx samples out.
     let rows = [401, 403, 404, 429].map(|status| {
         let mut row = request();
         row["status"] = json!(status);
@@ -282,14 +282,43 @@ fn auth_and_rate_limit_status_alone_produces_a_sample() {
     });
     let rpc = run(batch(rows.to_vec())).unwrap();
     let samples = rpc["payload"]["error_samples"].as_array().unwrap();
-    assert_eq!(samples.len(), 3);
+    assert_eq!(samples.len(), 2);
     assert_eq!(samples[0]["http_status"], 401);
     assert_eq!(samples[1]["http_status"], 403);
-    assert_eq!(samples[2]["http_status"], 429);
     for sample in samples {
         assert!(sample["error_kind"].is_null());
         assert!(sample["message"].is_null());
     }
+}
+
+#[test]
+fn auth_and_rate_limit_4xx_are_counted_apart() {
+    // The 4xx surge rule subtracts these exactly instead of estimating from samples.
+    let mut rows: Vec<Value> = [401, 403, 429, 404, 404, 400, 500, 200]
+        .map(|status| {
+            let mut row = request();
+            row["status"] = json!(status);
+            row
+        })
+        .to_vec();
+    // A timed-out 401 is a failure, not a 4xx, so it is not counted as excluded.
+    let mut timeout = request();
+    timeout["status"] = json!(401);
+    timeout["error_kind"] = json!("timeout");
+    rows.push(timeout);
+    let rpc = run(batch(rows)).unwrap();
+    let stats = &rpc["payload"]["stats"][0];
+    assert_eq!(stats["total"], 9);
+    assert_eq!(stats["client_errors"], 6);
+    assert_eq!(stats["excluded_client_errors"], 3);
+    assert_eq!(stats["failures"], 2);
+}
+
+#[test]
+fn excluded_4xx_count_is_sent_even_when_zero() {
+    // A present zero tells the database this collector counts them; a missing field means an older one.
+    let rpc = run(batch(vec![request()])).unwrap();
+    assert_eq!(rpc["payload"]["stats"][0]["excluded_client_errors"], 0);
 }
 
 #[test]

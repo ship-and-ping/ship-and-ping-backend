@@ -12,23 +12,111 @@
 -- Both need five 4xx responses in the thirty-minute window. 401, 403 and 429 are
 -- left out (sign-in, permission and rate limit), when opening and when resolving.
 
--- 4xx kept after leaving out 401/403/429. The collector samples every 401/403/429
--- but other 4xx only with an error name or kind, so a sampled share would also
--- count a bare 404 as excluded. Take out the sampled ones by count, and use their
--- share only when other 4xx were sampled too, or when the twenty kept samples per
--- feature and version may have dropped some.
-create function private.kept_client_errors(target_app uuid,target_feature uuid,raw_errors bigint,since timestamptz,target_version text)
-returns table(errors bigint,status integer)
-language sql stable set search_path='' as $$
- select raw_errors-least(raw_errors,case when x.known-x.excluded>0 or x.known>=20
-   then ceil(raw_errors*x.excluded::numeric/x.known)::bigint else x.excluded end),x.status
- from (select count(*) known,count(*) filter(where e.http_status in (401,403,429)) excluded,
-   mode() within group(order by e.http_status) filter(where e.http_status not in (401,403,429)) status
-  from public.error_samples e where e.app_id=target_app and e.feature_id=target_feature
-   and e.http_status between 400 and 499 and e.at>=since and e.at<=now()
-   and (target_version is null or e.version=target_version)) x
-$$;
-revoke all on function private.kept_client_errors(uuid,uuid,bigint,timestamptz,text) from public,anon,authenticated,service_role;
+-- The collector counts 401/403/429 apart inside client_errors, so the rule subtracts
+-- them exactly. NULL marks a bucket that an older collector wrote to (alone or
+-- together with a newer one): its split is unknown, and a surge waits for it.
+alter table public.stats_5m add column excluded_client_errors integer
+ check (excluded_client_errors between 0 and client_errors);
+
+-- Same as 20261128005200_incident_http.sql, plus excluded_client_errors.
+create or replace function private.ingest_batch(app_key_hash text,payload jsonb) returns jsonb
+language plpgsql security definer set search_path='' as $$
+declare
+  k public.app_keys := private.lock_key(app_key_hash);
+  version_name text := trim(payload->>'app_version');
+  feature uuid;
+  accepted integer := 0;
+  dropped integer := 0;
+  item jsonb;
+  stamp timestamptz;
+  result_event boolean;
+  sampled_features uuid[] := '{}';
+begin
+  if jsonb_typeof(payload) is distinct from 'object' or payload ? 'app_id' or payload ? 'records'
+    or not (payload ?| array['stats','attempts','error_samples'])
+    or jsonb_typeof(payload->'batch_id') is distinct from 'string'
+    or jsonb_typeof(payload->'app_version') is distinct from 'string'
+    or length(version_name) not between 1 and 64 then
+    raise exception 'invalid aggregate envelope' using errcode='22023';
+  end if;
+  insert into public.ingest_batches(app_id,batch_id) values(k.app_id,(payload->>'batch_id')::uuid)
+    on conflict do nothing;
+  if not found then return jsonb_build_object('accepted',0,'dropped',0); end if;
+  insert into public.app_versions(app_id,version) values(k.app_id,version_name)
+    on conflict(app_id,version) do update set last_seen_at=greatest(public.app_versions.last_seen_at,excluded.last_seen_at);
+
+  for item in select value from jsonb_array_elements(payload->'stats') loop
+    if jsonb_typeof(item->'method') is distinct from 'string' or jsonb_typeof(item->'route') is distinct from 'string'
+      or jsonb_typeof(item->'bucket') is distinct from 'string' or jsonb_typeof(item->'hist') is distinct from 'array'
+      or exists (select from unnest(array['total','failures','client_errors','duration_sum_ms']) field
+                 where jsonb_typeof(item->field) is distinct from 'number')
+      or (item ? 'excluded_client_errors' and jsonb_typeof(item->'excluded_client_errors') is distinct from 'number') then
+      raise exception 'invalid aggregate fields' using errcode='22023';
+    end if;
+    if exists (select from jsonb_array_elements(item->'hist') bin where jsonb_typeof(bin)<>'number') then
+      raise exception 'invalid histogram bin' using errcode='22023';
+    end if;
+    feature := private.resolve_auto(k.app_id,item->>'method',item->>'route',true);
+    insert into public.stats_5m as s(app_id,feature_id,version,bucket,total,failures,client_errors,duration_sum_ms,hist,server_errors,
+      excluded_client_errors)
+      values(k.app_id,feature,version_name,(item->>'bucket')::timestamptz,(item->>'total')::integer,
+        (item->>'failures')::integer,(item->>'client_errors')::integer,(item->>'duration_sum_ms')::bigint,
+        array(select jsonb_array_elements_text(item->'hist')::integer),
+        coalesce((item->>'server_errors')::integer,case when (item->>'failures')::integer=0 then 0 end),
+        coalesce((item->>'excluded_client_errors')::integer,case when (item->>'client_errors')::integer=0 then 0 end))
+      on conflict(app_id,feature_id,version,bucket) do update set
+        server_errors=coalesce(s.server_errors,case when s.failures=0 then 0 end)+excluded.server_errors,
+        excluded_client_errors=coalesce(s.excluded_client_errors,case when s.client_errors=0 then 0 end)+excluded.excluded_client_errors,
+        total=s.total+excluded.total, failures=s.failures+excluded.failures, client_errors=s.client_errors+excluded.client_errors,
+        duration_sum_ms=s.duration_sum_ms+excluded.duration_sum_ms, hist=private.add_hist(s.hist,excluded.hist);
+    accepted := accepted+(item->>'total')::integer;
+  end loop;
+  for item in select value from jsonb_array_elements(payload->'attempts') loop
+    result_event := item->>'type'='attempt_result';
+    if jsonb_typeof(item->'feature_key') is distinct from 'string' or trim(item->>'feature_key')=''
+      or jsonb_typeof(item->'attempt_id') is distinct from 'string' or jsonb_typeof(item->'ts') is distinct from 'string'
+      or (item->>'type') is null or item->>'type' not in ('attempt_start','attempt_result') or
+      (result_event and (coalesce(item->>'source','') not in ('server','browser')
+      or coalesce(item->>'result','') not in ('success','failure','abandon')
+      or (item->>'source'='server' and k.kind <> 'srv'))) then
+      raise exception 'invalid attempt' using errcode='22023';
+    end if;
+    select id into feature from public.features where app_id=k.app_id and kind='deep' and feature_key=item->>'feature_key';
+    if not found then dropped := dropped+1; continue; end if;
+    stamp := (item->>'ts')::timestamptz;
+    insert into public.attempts as a(app_id,attempt_id,feature_id,version,started_at,ended_at,status,source,step,error_kind)
+      values(k.app_id,(item->>'attempt_id')::uuid,feature,version_name,case when not result_event then stamp end,
+        case when result_event then stamp end,case when result_event then item->>'result' else 'pending' end,
+        case when result_event then item->>'source' end,case when result_event then private.step_name(item->>'step') end,
+        case when result_event then private.error_kind(item->>'error_kind') end)
+      on conflict(app_id,attempt_id) do update set
+        started_at=coalesce(a.started_at,excluded.started_at), ended_at=coalesce(a.ended_at,excluded.ended_at),
+        status=case when result_event then excluded.status else a.status end,
+        source=coalesce(a.source,excluded.source),step=coalesce(a.step,excluded.step),error_kind=coalesce(a.error_kind,excluded.error_kind),
+        duration_ms=greatest(0,extract(epoch from (coalesce(a.ended_at,excluded.ended_at)-coalesce(a.started_at,excluded.started_at)))*1000)::integer
+      where a.feature_id=excluded.feature_id
+        and ((result_event and a.ended_at is null) or (not result_event and a.started_at is null));
+    if not found then dropped := dropped+1; continue; end if;
+    if result_event and (item->>'error_message' is not null or item->>'error_kind' is not null) then
+      insert into public.error_samples(app_id,feature_id,version,at,error_kind,message)
+        values(k.app_id,feature,version_name,stamp,private.error_kind(item->>'error_kind'),private.error_name(item->>'error_message'));
+      sampled_features := array_append(sampled_features,feature);
+    end if;
+    accepted := accepted+1;
+  end loop;
+  for item in select value from jsonb_array_elements(payload->'error_samples') loop
+    feature := private.resolve_auto(k.app_id,item->>'method',item->>'route',true);
+    insert into public.error_samples(app_id,feature_id,version,at,error_kind,message,http_status)
+      values(k.app_id,feature,version_name,(item->>'at')::timestamptz,private.error_kind(item->>'error_kind'),
+        private.error_name(item->>'message'),(item->>'http_status')::integer);
+    sampled_features := array_append(sampled_features,feature);
+  end loop;
+  delete from public.error_samples where id in (
+    select id from (select id,row_number() over(partition by feature_id order by at desc,id desc) as position
+      from public.error_samples where feature_id=any(sampled_features) and version=version_name) ranked where position>20);
+  if accepted>0 then update public.apps set first_record_at=now() where id=k.app_id and first_record_at is null; end if;
+  return jsonb_build_object('accepted',accepted,'dropped',dropped);
+end $$;
 
 create function private.client_error_surges(target_app uuid)
 returns table(feature_id uuid,severity numeric,metric jsonb,version text,latest timestamptz)
@@ -40,10 +128,11 @@ language sql stable set search_path='' as $$
   where i.app_id=target_app and i.kind='failure' and i.status in ('resolved','quiet') and i.closed_at>=now()-interval '1 hour'
   group by i.feature_id
  ), recent as materialized (
-  -- The raw 4xx count bounds the kept count, so this cheap filter drops every
-  -- feature without a possible surge before any sample or history is read.
+  -- The share threshold is never under 50%, so this drops every feature without a
+  -- possible surge before any sample or history is read.
   select f.id feature_id,max(c.closed_at) closed_at,sum(s.total)::bigint total,sum(s.failures)::bigint failures,
-   sum(s.client_errors)::bigint raw_errors,min(s.bucket) filter(where s.client_errors>0) first_bucket,max(s.bucket) latest,
+   sum(s.client_errors)::bigint raw_errors,sum(s.client_errors-s.excluded_client_errors)::bigint errors,
+   min(s.bucket) filter(where s.client_errors>s.excluded_client_errors) first_bucket,max(s.bucket) latest,
    (array_agg(s.version order by s.bucket desc,s.version))[1] version
   from public.features f cross join bounds b
   join public.stats_5m s on s.app_id=f.app_id and s.feature_id=f.id and s.bucket between b.window_start and now()
@@ -51,20 +140,19 @@ language sql stable set search_path='' as $$
   where f.app_id=target_app and f.kind='auto' and f.method is distinct from '*'
    and (c.closed_at is null or s.bucket>c.closed_at)
   group by f.id
-  having sum(s.client_errors)>=5 and sum(s.client_errors)*2>=sum(s.total)
- ), counted as (
-  select r.*,x.errors,x.status
-  from recent r cross join bounds b cross join lateral private.kept_client_errors(target_app,r.feature_id,r.raw_errors,
-   greatest(b.window_start,r.closed_at+interval '1 microsecond'),null) x
+  -- A bucket an older collector wrote 4xx to has no split yet: wait rather than
+  -- count its 401/403/429 as a surge.
+  having not bool_or(s.excluded_client_errors is null and s.client_errors>0)
+   and sum(s.client_errors-s.excluded_client_errors)>=5 and sum(s.client_errors-s.excluded_client_errors)*2>=sum(s.total)
  ), usual as (
-  -- The usual share keeps 401/403/429 in: it can only make the rule stricter.
-  select c.*,u.total usual_total,u.errors usual_errors,u.succeeded
-  from counted c cross join bounds b cross join lateral (
-   select coalesce(sum(s.total),0)::bigint total,coalesce(sum(s.client_errors),0)::bigint errors,
+  -- Buckets without a split keep their 401/403/429 in: that only makes the rule stricter.
+  select r.*,u.total usual_total,u.errors usual_errors,u.succeeded
+  from recent r cross join bounds b cross join lateral (
+   select coalesce(sum(s.total),0)::bigint total,coalesce(sum(s.client_errors-coalesce(s.excluded_client_errors,0)),0)::bigint errors,
     coalesce(bool_or(s.total>s.failures+s.client_errors),false) succeeded
-   from public.stats_5m s where s.app_id=target_app and s.feature_id=c.feature_id
+   from public.stats_5m s where s.app_id=target_app and s.feature_id=r.feature_id
     and s.bucket>=now()-interval '7 days' and s.bucket<b.window_start
-    and not exists(select from public.incidents i where i.app_id=target_app and i.feature_id=c.feature_id and i.kind='failure'
+    and not exists(select from public.incidents i where i.app_id=target_app and i.feature_id=r.feature_id and i.kind='failure'
      and s.bucket+interval '5 minutes'>i.opened_at and (i.closed_at is null or s.bucket<i.closed_at))
   ) u
  ), judged as (
@@ -79,12 +167,15 @@ language sql stable set search_path='' as $$
    'client_error_ratio',round(j.errors::numeric/j.total,3),'client_error_threshold',round(j.threshold,3),
    'usual_client_error_ratio',round(j.usual_ratio,3),'usual_total',j.usual_total,
    'client_error_basis',case when j.known_usual then 'usual' else 'no_baseline' end,
-   'http_status',j.status,
+   -- Only for the title: samples keep 4xx with an error name, so a bare 404 may be missing.
+   'http_status',(select mode() within group(order by e.http_status) from public.error_samples e cross join bounds b
+     where e.app_id=target_app and e.feature_id=j.feature_id and e.http_status between 400 and 499
+      and e.http_status not in (401,403,429) and e.at>=greatest(b.window_start,j.closed_at+interval '1 microsecond') and e.at<=now()),
    -- The still-open bucket mixes earlier requests in; it cannot date the onset before now.
    'surge_start',case when j.first_bucket>=date_bin('5 minutes',now(),timestamptz 'epoch') then now() else j.first_bucket end),
   j.version,j.latest
  from judged j
- where j.errors>=5 and j.errors>=j.threshold*j.total
+ where j.errors>=j.threshold*j.total
   and (j.known_usual or j.succeeded or j.total>j.failures+j.raw_errors)
 $$;
 revoke all on function private.client_error_surges(uuid) from public,anon,authenticated,service_role;
@@ -116,7 +207,8 @@ create or replace view private.evaluation_signals as
 -- include 4xx, so a version that still answers 4xx to half its requests (or to
 -- the opening share, when the feature had a usual share) is not a fix yet. The
 -- count leaves 401/403/429 out as when opening, so a sign-out still answering 401
--- to signed-out users can close.
+-- to signed-out users can close. A bucket without the split counts all its 4xx,
+-- so an older collector can delay a close but never cause one.
 alter function private.verification_progress(public.incidents) rename to verification_before_client_errors;
 create function private.verification_progress(issue public.incidents)
 returns table(version text,consecutive_successes integer,latest_duration_ms integer,latest_success boolean)
@@ -124,12 +216,11 @@ language sql stable set search_path='' as $$
  select p.version,
   case when issue.metric_at_open->>'failure_rule'='client_error_surge' and exists(
     select from (
-     select sum(s.client_errors)::bigint raw_errors,sum(s.total) total from public.stats_5m s
+     select sum(s.client_errors-coalesce(s.excluded_client_errors,0))::bigint errors,sum(s.total) total from public.stats_5m s
      where s.app_id=issue.app_id and s.feature_id=issue.feature_id and s.version=p.version
       and s.bucket>=date_bin('5 minutes',issue.opened_at,timestamptz 'epoch')
-    ) t cross join lateral private.kept_client_errors(issue.app_id,issue.feature_id,t.raw_errors,
-     date_bin('5 minutes',issue.opened_at,timestamptz 'epoch'),p.version) k
-    where k.errors>=5 and k.errors>=t.total*
+    ) t
+    where t.errors>=5 and t.errors>=t.total*
      case when issue.metric_at_open->>'client_error_basis'='usual'
       then coalesce((issue.metric_at_open->>'client_error_threshold')::numeric,0.5) else 0.5 end)
    then 0 else p.consecutive_successes end,

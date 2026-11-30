@@ -218,6 +218,9 @@ struct Stats {
     failures: u32,
     server_errors: u32,
     client_errors: u32,
+    // Sign-in, permission and rate-limit 4xx (401/403/429) inside client_errors. Always
+    // sent, even as 0, so the database can tell this collector from an older one.
+    excluded_client_errors: u32,
     duration_sum_ms: u64,
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
     queue_minutes: BTreeMap<i64, [u64; 3]>,
@@ -771,8 +774,7 @@ impl Aggregate {
                 let client = terminal.is_none() && (400..500).contains(&status);
                 let failed = !client && (status == 0 || status >= 500 || error_kind.is_some());
                 let has_details = error_message.is_some() || error_kind.is_some();
-                // 401/403/429 are always sampled: the 4xx surge rule takes each one out by count.
-                if matches!(status, 401 | 403 | 429) || (failed || client) && has_details {
+                if matches!(status, 401 | 403) || (failed || client) && has_details {
                     self.samples.push(json!({"route":path,"method":method,"at":ts,"http_status":status,"error_kind":error_kind.as_deref().and_then(self::error_kind),"message":error_message.as_deref().and_then(error_name)}));
                 }
                 let row = self
@@ -783,6 +785,7 @@ impl Aggregate {
                 row.failures += u32::from(failed);
                 row.server_errors += u32::from(status >= 500);
                 row.client_errors += u32::from(client);
+                row.excluded_client_errors += u32::from(client && matches!(status, 401 | 403 | 429));
                 row.duration_sum_ms += u64::from(duration_ms);
                 if let Some(ms) = queue_ms {
                     let minute = ts.timestamp().div_euclid(60) * 60;
