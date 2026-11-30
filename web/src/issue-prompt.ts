@@ -141,11 +141,17 @@ function traffic(context: PromptContext) {
   const rate = (n: number) => n.toLocaleString("ko-KR", { maximumFractionDigits: 2 });
   // Below one request per ten minutes a ratio is too sensitive to a few arrivals.
   const typical = usual == null ? "평소 기록 부족" : usual < 0.1 ? "평소 거의 없음" : "평소 " + rate(usual) + "건";
-  const multiple = usual != null && usual >= 0.1 && current != null ? " (" + rate(current / usual) + "배)" : "";
+  const floor = context.rpm_floor === true;
+  const multiple = usual != null && usual >= 0.1 && current != null ? " (" + rate(current / usual) + "배" + (floor ? " 이상" : "") + ")" : "";
   if (context.rpm_bucket && current != null && context.feature_rpm != null) {
-    return "사건 중 요청이 가장 많았던 1분 (" + kst(context.rpm_bucket) + " 시작) · 쉽앤핑 수집 기록\n" +
-      "앱 전체 분당 요청: " + typical + "(직전 7일 장애 구간 제외) → 이 구간 " + rate(current) + "건" + multiple +
-      " · 이 기능 분당 " + rate(context.feature_rpm) + "건";
+    // Both rates count the same span, so the feature share stays comparable.
+    const average = context.rpm_span === 5;
+    const least = floor ? "최소 " : "";
+    return "사건 중 요청이 가장 많았던 " + (average ? "5분" : "1분") + " (" + kst(context.rpm_bucket) + " 시작)" +
+      (average ? "의 분당 평균" : "") + " · 쉽앤핑 수집 기록" +
+      (floor ? " · 일부만 집계돼 실제는 더 많을 수 있음" : average ? " · 순간 최대는 더 높을 수 있음" : "") + "\n" +
+      "앱 전체 분당 요청: " + typical + "(직전 7일 장애 구간 제외) → 이 구간 " + least + rate(current) + "건" + multiple +
+      " · 이 기능 분당 " + least + rate(context.feature_rpm) + "건";
   }
   return "앱 분당 요청(평소는 직전 7일의 장애 구간 제외): " + typical + " → 사건 중 " + (current == null ? "기록 부족" : rate(current) + "건") + multiple;
 }

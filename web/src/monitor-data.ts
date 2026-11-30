@@ -85,6 +85,10 @@ export interface PromptContext {
   usual_rpm: number | null;
   incident_rpm: number | null;
   rpm_bucket?: string | null;
+  /** Minutes covered by rpm_bucket: one exact minute or a five-minute average. */
+  rpm_span?: number | null;
+  /** The counted requests are a lower bound of the completed ones. */
+  rpm_floor?: boolean | null;
   client_errors: number | null;
   server_errors: number | null;
   client_partial?: boolean;
