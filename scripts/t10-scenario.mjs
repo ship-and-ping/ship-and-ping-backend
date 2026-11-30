@@ -517,7 +517,7 @@ try {
   assert.match(slowPrompt,/요청: (사건 (구간|당시) 서버|수집된)[^\n]*CPU[^\n]*대기/);
   assert.match(slowPrompt,/서버 자원 부족으로 보여요/);
   assert.match(slowPrompt,/전체 응답 시간의 .*%를 처리 시작 전에 기다렸어요/);
-  assert.match(slowPrompt,/서버 CPU 최대 96%/);
+  assert.match(slowPrompt,/사건 구간 시스템 CPU 최대 96%/);
   assert.match(slowPrompt,/CPU steal 최대 73%/);
   assert.doesNotMatch(slowPrompt,/응답 멈춤/);
   await a.api.editApp(extra, "바뀐 이름", "https://example.invalid");
