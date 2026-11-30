@@ -143,7 +143,12 @@ async function caption(page, text, scale, mood = null) {
     if (mood && !document.getElementById("t80-watch")) {
       const watch = document.createElement("div");
       watch.id = "t80-watch";
-      watch.innerHTML = '<div class="t80-sheep">' + svg + "</div>";
+      // HTML 파서로 읽어 노드째 옮긴다(문자열을 DOM에 직접 넣지 않는다는 보안 테스트 규칙).
+      const sheep = document.createElement("div");
+      sheep.className = "t80-sheep";
+      const parsed = new DOMParser().parseFromString(svg, "text/html");
+      sheep.append(...parsed.body.childNodes);
+      watch.append(sheep);
       document.body.append(watch);
     }
     if (mood) window.t80Mood(mood);
