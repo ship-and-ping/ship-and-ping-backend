@@ -324,7 +324,7 @@ it("앱 홈의 기능 목록에 기능 지도의 이름을 바로 표시한다",
     Object.assign((rows.features as object[])[0], {kind:"auto", name:"참가 신청", name_source:"ai"});
     rows.incidents = [];
   });
-  const name = await screen.findByRole("heading", {name:"참가 신청"});
+  const name = await screen.findByRole("link", {name:"참가 신청"});
   expect(name.closest("#features")).toBeTruthy();
 });
 it("오류 코드가 비면 클래스 이름으로 종류를 집계한다", async () => {
@@ -375,7 +375,8 @@ it("깊게 보기 카드는 네 결과를 구분하고 확정 결과만 실패�
   });
   expect((await screen.findByText(/성공 1건 · 실패 1건 · 중단 1건 · 결과 미확인 1건/)).textContent).toContain("실패율 50%");
   expect(screen.getAllByText(/3건 연속 실패/).length).toBeGreaterThan(0);
-  expect(screen.getByText("4건 사용")).toBeTruthy();
+  const row = screen.getByRole("row", {name:/성공 1건/});
+  expect(within(row).getAllByRole("cell")[1].textContent).toBe("4건");
 });
 it("대기 중인 시도만 있는 기능은 사용을 기다린다", async () => {
   setup("/apps/a", [], rows => {
@@ -383,8 +384,8 @@ it("대기 중인 시도만 있는 기능은 사용을 기다린다", async () =
     rows.incidents = [];
     rows.attempts = [{ status: "pending", feature_id: "f", started_at: new Date().toISOString() }];
   });
-  expect(await screen.findByText("0건 사용")).toBeTruthy();
-  expect(screen.getByText(/사용을 기다려요/)).toBeTruthy();
+  const row = (await screen.findByText("사용을 기다려요")).closest("tr")!;
+  expect(within(row).getAllByRole("cell")[1].textContent).toBe("0건");
 });
 function setup(
   path: string,
@@ -482,15 +483,17 @@ function setup(
   const view = render(
     <MemoryRouter initialEntries={[path]}>
       <Routes>
-        {[
-          "/apps/:id",
-          "/apps/:id/features/:feature",
-          "/apps/:id/issues/:issue",
-        ].map((pattern) => (
+        {([
+          ["/apps/:id", "overview"],
+          ["/apps/:id/features", "features"],
+          ["/apps/:id/issues", "issues"],
+          ["/apps/:id/features/:feature", "overview"],
+          ["/apps/:id/issues/:issue", "overview"],
+        ] as const).map(([pattern, view]) => (
           <Route
             key={pattern}
             path={pattern}
-            element={<MonitorRoute api={api} />}
+            element={<MonitorRoute api={api} view={view} />}
           />
         ))}
       </Routes>
@@ -500,14 +503,16 @@ function setup(
 }
 it("앱 홈에서 기능 상세까지 가린 JSX를 쓰고 기간과 느림 기준을 바꾼다", async () => {
   const { key, container, requests } = setup("/apps/a");
-  const counts = /4건 사용 1건 실패$/;
-  const link = await screen.findByRole("link", { name: counts });
-  fireEvent.click(screen.getByRole("button", { name: "기능별 속도 보기", expanded: false }));
-  expect(screen.getByRole("link", { name: /4건 사용 1건 실패 보통 걸린 시간.*지금까지 4건/ })).toBe(link);
-  fireEvent.click(screen.getByRole("button", { name: "기능별 속도 접기", expanded: true }));
-  expect(screen.getByRole("link", { name: counts })).toBe(link);
-  expect(link.textContent).toContain("<b>&lt;b&gt; [가림]");
+  const all = await screen.findByRole("link", { name: /모두 보기/ });
   expect(container.textContent).toContain("버전 형식 확인 필요");
+  fireEvent.click(all);
+  const table = await screen.findByRole("table", { name: "기능별 상태" });
+  const row = within(table).getAllByRole("row")[1];
+  // 속도는 접었다 펴는 단추 없이 표의 숫자 열로 항상 보인다.
+  expect(within(row).getAllByRole("cell").map(cell => cell.textContent)).toEqual(
+    ["문제 있어요", "4건", "1건", "약 0.1초", "0.05초~0.1초"]);
+  const link = within(row).getByRole("link");
+  expect(link.textContent).toContain("<b>&lt;b&gt; [가림]");
   fireEvent.click(link);
   fireEvent.click(await screen.findByRole("button", { name: "7일" }));
   expect(

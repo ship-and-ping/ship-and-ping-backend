@@ -5,6 +5,7 @@ import { useToast } from "./Toast";
 import { LogoutButton } from "./LogoutButton";
 import type { Gateway } from "./data";
 import { displayText } from "./normalize";
+import { PageHead } from "./ui";
 
 async function loadAccount(api: Gateway) {
   const [member, apps] = await Promise.all([api.account(), api.apps()]);
@@ -126,7 +127,7 @@ export function Account({
   if (!info)
     return (
       <div>
-        <h1 tabIndex={-1}>내 계정</h1>
+        <PageHead title="내 계정" app={null} trail={[["내 계정"]]} />
         {loadError || (
           <p role="status" aria-busy="true">내 계정을 불러오는 중</p>
         )}
@@ -137,7 +138,8 @@ export function Account({
   const action = count ? "모든 앱과 기록을 지우고 탈퇴" : "계정을 지우고 탈퇴";
   return (
     <div className="sp-body narrow">
-      <h1 ref={title} tabIndex={-1}>{stage === "account" ? "내 계정" : "회원 탈퇴"}</h1>
+      <PageHead headingRef={title} title={stage === "account" ? "내 계정" : "회원 탈퇴"} app={null}
+        trail={stage === "account" ? [["내 계정"]] : [["내 계정"], ["회원 탈퇴"]]} />
       {stage === "account" ? (
         <>
           <section className="panel">

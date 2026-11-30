@@ -32,7 +32,7 @@ export function ExternalChecks({ app, api, probes }: {
     <h2>바깥에서 확인</h2>
     <p>깊게 추적하는 기능에 HTTPS GET 주소를 최대 3개 연결해요. 응답 기한은 10초예요.</p>
     {error && <p role="alert">{error}</p>}
-    {rows.map(row => <div key={row.id}>
+    {rows.map(row => <div className="external-check" key={row.id}>
       <strong>{features.find(f=>f.id===row.feature_id)?.name}</strong> <code>{row.url}</code>
       {row.disabled ? <p>소유 확인이 중단되어 이 주소를 점검하지 않아요. 다시 확인하려면 주소를 삭제한 뒤 등록해 주세요.</p> : row.verified ? <p>소유 확인 완료</p> : <p>같은 호스트의 <code>/.well-known/ship-and-ping.txt</code>에 아래 토큰 한 줄을 배포해 주세요. 다음 점검에서 확인해요.<br/><code>{row.token}</code></p>}
       <button type="button" disabled={busy} onClick={()=>change(()=>probes.remove(app,row.id))}>주소 삭제</button>

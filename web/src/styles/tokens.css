@@ -29,6 +29,9 @@
   --sp-hero-ink-2: #CFC5E8;
   --sp-hero-btn: #C3A6FF;
   --sp-on-hero-btn: #261B40;
+  --sp-hero-hover: rgba(255, 255, 255, .08);    /* 어두운 메뉴: 가리킨 항목 바탕 */
+  --sp-hero-active: rgba(255, 255, 255, .12);   /* 어두운 메뉴: 현재 페이지 바탕 */
+  --sp-hero-edge: rgba(255, 255, 255, .18);     /* 어두운 메뉴: 구분선·상자 테두리 */
   --sp-hero-focus: #FFFFFF;     /* 카드 안 초점 테두리: 카드 바탕과 16:1 (--sp-focus는 카드 위에서 2.07:1이라 못 씀) */
   --sp-hero-shadow: 0 24px 40px -24px rgba(38, 27, 64, .55);
 
@@ -66,6 +69,24 @@
   --sp-weight-bold: 700;
   --sp-weight-num: 800;
   --sp-weight-headline: 900;
+
+  /* 회원 화면 글자 단계(T76) — 회원 화면은 이 여섯 가지만 쓴다. rem이라 브라우저 큰 글자 설정을 따른다. */
+  --sp-type-page: 1.375rem;     /* 페이지 제목 22px, 굵게 */
+  --sp-type-card: 1.125rem;     /* 카드 제목 18px, 굵게 */
+  --sp-type-body: 1rem;         /* 본문·버튼·입력 16px */
+  --sp-type-sub: .875rem;       /* 보조글·표 머리·설명 14px */
+  --sp-type-caption: .8125rem;  /* 시각·배지·그래프 눈금 13px */
+  --sp-type-num: 1.75rem;       /* 숫자 큰 값 28px, 아주 굵게 */
+
+  /* 회원 화면 배치(T76) */
+  --sp-side-width: 14.5rem;     /* 왼쪽 메뉴 폭 232px. rem이라 글자를 키우면 함께 넓어진다 */
+  --sp-page-max: 1200px;        /* 본문 최대 폭 */
+  --sp-measure: 65ch;           /* 한 줄 길이 */
+  --sp-card-pad: 20px;          /* 카드 안쪽 여백 */
+  --sp-card-gap: 16px;          /* 카드 사이 */
+  --sp-section-gap: 24px;       /* 구역 사이 */
+  --sp-row: 52px;               /* 표·목록 한 줄 높이 */
+  --sp-tabbar: 3.75rem;         /* 휴대폰 아래 탭 높이 60px */
 
   /* 간격 (4의 배수) */
   --sp-space-1: 4px;

@@ -310,36 +310,7 @@ figure {
 figcaption {
   margin-top: 16px;
 }
-.shell {
-  display: grid;
-  grid-template-columns: 248px minmax(0, 1fr);
-  min-height: 100vh;
-}
-.rail {
-  border-right: 1px solid var(--sp-line);
-  background: var(--sp-surface);
-  padding: 20px 12px;
-}
-.rail nav {
-  display: grid;
-  gap: 4px;
-  margin-top: 28px;
-}
-.rail nav > * {
-  padding: 10px 12px;
-  min-height: 44px;
-}
-.rail small {
-  font-size: 0.8125rem;
-}
-.rail [aria-current] {
-  background: var(--sp-surface-2);
-  border-left: 3px solid var(--sp-btn);
-  font-weight: 700;
-}
-.compact {
-  display: none;
-}
+/* 회원 화면의 틀(왼쪽 메뉴·아래 탭·본문 폭)은 ui.css에 있다. */
 .workspace {
   max-width: 1080px;
   padding: 40px;
@@ -457,22 +428,6 @@ summary {
   color: var(--sp-bad-ink);
 }
 @media (max-width: 1023px) {
-  .compact {
-    display: flex;
-  }
-  .rail {
-    display: none;
-  }
-  .rail.open {
-    display: block;
-    border-bottom: 1px solid var(--sp-line);
-  }
-  .rail > .brand {
-    display: none;
-  }
-  .shell {
-    display: block;
-  }
   .grid,
   .cols,
   .even,
@@ -721,10 +676,7 @@ h1[tabindex="-1"]:focus { outline: none; }
 .hero-card[data-mood="relieved"] .sheep-eye { transform: scaleY(.8); }
 
 @media (max-width: 639px) {
-  .compact { flex-wrap: wrap; gap: var(--sp-space-2); }
-  .compact > a[aria-label="내 계정"] { display: grid; place-items: center; min-width: var(--sp-touch); min-height: var(--sp-touch); margin-inline-start: auto; }
-  .compact > span { flex: 1 0 100%; order: 1; }
-  .workspace a:not(.app-card):not(.button), .public a {
+  .public a {
     display: inline-flex;
     align-items: center;
     min-height: var(--sp-touch);
@@ -894,13 +846,6 @@ h1[tabindex="-1"]:focus { outline: none; }
 .sp-kv dt { color: var(--sp-ink-2); }
 .sp-kv dd { margin: 0; }
 .sp-body button.danger { color: var(--sp-bad-ink); background: var(--sp-bad-soft); }
-.compact { container-type: inline-size; }
-@container (max-width: 20rem) {
-  .compact > a[aria-label="내 계정"] { display: none; }
-}
-@media (min-width: 640px) {
-  .compact > a[aria-label="내 계정"] { display: none; }
-}
 .login-number { display:block; font-size:2.5rem; font-variant-numeric:tabular-nums; letter-spacing:.12em; }
 .login-approval { max-width:36rem; margin-inline:auto; }
 .login-waiting, .key-instructions { display: grid; gap: var(--sp-space-3); }

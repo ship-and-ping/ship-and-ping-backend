@@ -867,7 +867,7 @@ it("회원 앱 카드·연결 안내·이름표·주소는 가린 글자로 보�
   ).toBeTruthy();
   expect(screen.getByDisplayValue("기능 &lt;b&gt; [가림]")).toBeTruthy();
   expect(screen.getByText("GET /:id/<b>").children.length).toBe(0);
-  for (const selector of [".compact", "#member-menu"]) {
+  for (const selector of [".sp-phead", "#member-menu"]) {
     const menu = document.querySelector(selector)!;
     await waitFor(() => expect(menu.textContent).toContain("<em>앱</em> [가림]"));
     expect(menu.querySelector("em")).toBeNull();
@@ -1210,13 +1210,14 @@ it("로그인하지 않은 내 앱 방문자를 로그인으로 보낸다", asyn
       .violations,
   ).toEqual([]);
 });
-it("메뉴를 열고 Esc로 닫는다", async () => {
+it("앱을 고르기 전에는 회원 메뉴만 있고 접었다 펴는 메뉴 단추가 없다", async () => {
   open("/apps");
-  const toggle = await screen.findByRole("button", { name: "메뉴" });
-  fireEvent.click(toggle);
-  expect(toggle.getAttribute("aria-expanded")).toBe("true");
-  fireEvent.keyDown(toggle, { key: "Escape" });
-  expect(toggle.getAttribute("aria-expanded")).toBe("false");
+  const menu = within(await screen.findByRole("navigation", { name: "회원 메뉴" }));
+  expect(menu.getAllByRole("link").map(link => link.getAttribute("href"))).toEqual(["/apps", "/apps/notifications"]);
+  expect(menu.getByRole("link", { name: "내 앱" }).getAttribute("aria-current")).toBe("page");
+  expect(screen.queryByRole("button", { name: "메뉴" })).toBeNull();
+  expect(screen.queryByRole("navigation", { name: "아래 메뉴" })).toBeNull();
+  expect(within(screen.getByRole("navigation", { name: "계정" })).getByRole("button", { name: "로그아웃" })).toBeTruthy();
 });
 it("첫 기록을 확인한 뒤 수정한 이름과 숨김을 저장한다", async () => {
   const api = fake();

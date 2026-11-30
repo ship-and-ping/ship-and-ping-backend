@@ -1,4 +1,5 @@
 import { Link } from "react-router-dom";
+import { StatePill, type IconName } from "./ui";
 
 export const status = {
   open: "진행 중",
@@ -6,10 +7,15 @@ export const status = {
   quiet: "잠잠해졌어요",
   dismissed: "문제 아님으로 닫았어요",
 };
-export function StatusBadge({ state }: { state: keyof typeof status | "healthy" | "waiting" }) {
-  const icons = { open: "⚠", resolved: "✓", quiet: "◷", dismissed: "−", healthy: "✓", waiting: "◷" };
+type State = keyof typeof status | "healthy" | "waiting";
+const look: Record<State, ["bad" | "ok" | "wait", IconName]> = {
+  open: ["bad", "alert"], resolved: ["ok", "ok"], quiet: ["wait", "wait"],
+  dismissed: ["wait", "minus"], healthy: ["ok", "ok"], waiting: ["wait", "wait"],
+};
+/** 문제·앱 상태 배지. 모양은 공통 상태 배지(StatePill)를 그대로 쓴다. */
+export function StatusBadge({ state }: { state: State }) {
   const label = state === "healthy" ? "정상" : state === "waiting" ? "기록 대기" : status[state];
-  return <span className={"status-badge " + state}><span aria-hidden="true">{icons[state]}</span> {label}</span>;
+  return <StatePill state={look[state][0]} icon={look[state][1]} className={"status-badge " + state}>{label}</StatePill>;
 }
 
 export function IssueListItem({ summary, state, metric, href, onOpen }: {

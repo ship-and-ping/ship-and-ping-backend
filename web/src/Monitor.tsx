@@ -1,79 +1,42 @@
 import { errorKind, errorName, stepName } from "./normalize";
 import { useCallback, useContext, useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
-import { Link, useLocation, useParams } from "react-router-dom";
+import { Link, Navigate, useLocation, useNavigate, useParams } from "react-router-dom";
 import { Copy } from "./Connect";
 import { InstallBanner } from "./InstallGuide";
-import { status, StatusBadge, Timeline, IssueListItem } from "./IncidentSummary";
+import { status, StatusBadge, Timeline } from "./IncidentSummary";
 import type { Gateway } from "./data";
 import { Hero, CurrentAppName } from "./Layout";
 import { Chart } from "./Chart";
 import { IncidentServerSummary } from "./ServerIncident";
 import { MonitorToolbar, periodName } from "./MonitorToolbar";
 import { SpeedInsights } from "./SpeedInsights";
+import { ProfileSettings } from "./ProfileSettings";
+import { formatMetric, serverMetrics } from "./server-data";
+import { Card, Chips, EmptyState, ErrorState, Icon, LoadingState, PageHead, StatCard, StatePill, StatRow } from "./ui";
 import "./styles/dashboard.css";
-import { displayText, sanitizeRoute } from "./normalize";
+import { displayText } from "./normalize";
 import { buildIssuePrompt, displayVersion, saturationRecoveryRule, externalRecoveryRule, heartbeatResolution, noErrorSamples, queueDescription, volumeComparison, volumeQuietMessage, volumeRecoveringMessage, volumeUnverifiedMessage } from "./issue-prompt";
 import {
   summarize,
-  formatDuration,
+  failureRate,
   approximateDuration,
   usualDuration,
-  concurrentIssues,
-  saturationGroupSize,
   type Monitor,
   type Feature,
   type Incident,
 } from "./monitor-data";
+import { day, details, heartbeat, issueContext, kindName, observedAt, route, time, title, when } from "./incident-view";
 
-const day = 86400000;
-const kindName = { failure: "실패", slow: "느림", unconfirmed: "결과 미확인", silent: "기록 끊김" };
-const heartbeat: Feature = { id: "", name: "앱", method: null, route: null, slow_threshold_ms: 0, baselines: null };
-const when = (s: string) => new Date(s).toLocaleString("ko-KR", { year: "numeric", month: "numeric", day: "numeric", hour: "numeric", minute: "2-digit", timeZone: "Asia/Seoul" });
-const time = (ms: number | string | null) =>
-  typeof ms === "string" ? displayText(ms) : formatDuration(ms);
-
-function observedAt(v: Monitor["versions"][number], i?: Incident) {
-  return i && Date.parse(v.first_seen_at) <= Date.parse(i.opened_at) ? v.last_seen_at : v.first_seen_at;
-}
-const title = (f: Feature | undefined, i: Incident) =>
-  displayText(f?.name ?? "기능") +
-  {
-    slow: "이 느려졌어요",
-    failure: i.metric_at_open?.stall || i.metric_at_open?.interruptions ? "의 응답이 잠시 멈췄어요" : i.metric_at_open?.consecutive ? "에서 3건 연속 실패했어요" : "에서 실패가 늘었어요",
-    unconfirmed: "의 기록 전송이 끊겼을 수 있어요",
-    silent: "의 살아 있음 신호가 끊겼어요",
-  }[i.kind];
-const route = (f: Feature) =>
-  displayText(
-    [f.method, sanitizeRoute(f.route ?? "")].filter(Boolean).join(" "),
-  );
-function details(i: Incident, m: Incident["metric_at_open"], f?: Feature) {
-  if (i.kind === "silent") return "살아 있음 신호를 기다리고 있어요 · " + when(i.opened_at) + " 감지";
-  if (!m) return when(i.opened_at) + "부터";
-  if (i.kind === "unconfirmed")
-    return "사용 결과를 확인하지 못했어요 · " + when(i.opened_at) + "부터";
-  if (i.kind === "slow") {
-    if (i.metric_at_open?.slow_rule === "saturation") {
-      return ["2분 연속 과부하",
-        m.avg_ms != null && "대기 포함 평균 " + Math.round(m.avg_ms) + "ms",
-        m.queue_pct != null && "처리 전 대기 " + Math.round(m.queue_pct) + "%",
-        m.cpu_pct != null && "CPU " + Math.round(m.cpu_pct) + "%",
-      ].filter(Boolean).join(" · ");
-    }
-    const baseline = m.baseline_p50 ?? m.baseline;
-    return (
-      (baseline == null ? "기준 " + time(m.threshold ?? f?.slow_threshold_ms ?? 5000) : usualDuration(baseline, m.baseline_p95)) +
-      " → 최근 " + (m.window === 10 ? 10 : 30) + "분 " +
-      approximateDuration(m.p50 ?? null) +
-      (m.total == null ? "" : " (" + displayText(String(m.total)) + "건)")
-    );
-  }
-  return (
-    "최근 30분 " + displayText(String(m.total ?? 0)) + "건 중 실패 " + displayText(String(m.failures ?? 0)) + "건"
-  );
-}
-export function MonitorRoute({ api }: { api: Gateway }) {
+type AppRef = { id: string; name: string };
+/** 앱 단위 기록을 함께 쓰는 네 페이지. 주소만 다르고 같은 조회 결과를 본다. */
+export type MonitorView = "overview" | "issues" | "features" | "server";
+// 한 페이지에 섹션이 모여 있던 때의 주소(#features, #issues)를 새 페이지로 잇는다.
+const legacyAnchors: Record<string, string> = { "#features": "/features", "#issues": "/issues" };
+export function MonitorRoute({ api, view = "overview" }: { api: Gateway; view?: MonitorView }) {
   const { id = "", feature, issue } = useParams();
+  const { hash } = useLocation();
+  if (view === "overview" && !feature && !issue && legacyAnchors[hash])
+    return <Navigate replace to={"/apps/" + encodeURIComponent(id) + legacyAnchors[hash]} />;
   return (
     <MonitorPage
       key={[id, feature, issue].join("/")}
@@ -81,6 +44,7 @@ export function MonitorRoute({ api }: { api: Gateway }) {
       id={id}
       feature={feature}
       issue={issue}
+      view={view}
     />
   );
 }
@@ -89,11 +53,13 @@ function MonitorPage({
   id,
   feature,
   issue,
+  view,
 }: {
   api: Gateway;
   id: string;
   feature?: string;
   issue?: string;
+  view: MonitorView;
 }) {
   const [data, setData] = useState<Monitor>();
   const [error, setError] = useState(false);
@@ -177,7 +143,7 @@ function MonitorPage({
     const target = hash.slice(1);
     if (target) document.getElementById(target)?.scrollIntoView?.();
     else document.querySelector<HTMLElement>(".monitor h1")?.focus();
-  }, [loaded, hash]);
+  }, [loaded, hash, view]);
   const retry = () => void reload();
   const base = "/apps/" + encodeURIComponent(id);
   async function loadPrompt(issueId: string) {
@@ -189,14 +155,11 @@ function MonitorPage({
   }
   if (error && !data)
     return (
-      <section className="load-state" role="alert">
-        <h1 tabIndex={-1}>기록을 불러오지 못했어요</h1>
-        <p>연결 상태를 확인한 뒤 다시 불러와 주세요.</p>
-        <button onClick={retry}>다시 불러오기</button>{" "}
+      <ErrorState title="기록을 불러오지 못했어요" detail="연결 상태를 확인한 뒤 다시 불러와 주세요." retry={retry}>
         <Link to="/apps">내 앱</Link>
-      </section>
+      </ErrorState>
     );
-  if (!data) return <section role="status" aria-busy="true" className="monitor-loading"><h1>기록을 불러오는 중</h1><div aria-hidden="true" /><div aria-hidden="true" /></section>;
+  if (!data) return <LoadingState title="기록을 불러오는 중" />;
   const incident = data.incidents.find((i) => i.id === issue);
   const selected = incident?.kind === "silent" ? heartbeat : data.features.find(
     (f) => f.id === (feature ?? incident?.feature_id),
@@ -206,15 +169,13 @@ function MonitorPage({
       if (selected) { currentDays.current = range; setDays(range); }
       else if (range !== days) void reload(range);
     }} />;
+  const app = { id, name: data.name };
+  const stale = error && <p className="refresh-error sp-note is-bad" role="alert">새 기록을 불러오지 못했어요. 마지막으로 확인한 내용이에요. {issue && <button className="secondary" onClick={retry}>다시 불러오기</button>}</p>;
   return (
-    <div className="monitor">
-      {!feature && !issue && <InstallBanner key={id} api={api} app={id}/>}
-      {error && <p className="refresh-error" role="alert">새 기록을 불러오지 못했어요. 마지막으로 확인한 내용이에요. {issue && <button onClick={retry}>다시 불러오기</button>}</p>}
-      {(feature || issue) && (
-        <Link to={base}>{displayText(data.name)} 홈으로</Link>
-      )}
+    <div className="monitor sp-page">
       {selected && incident ? (
         <Issue
+          app={app} base={base} stale={stale}
           data={data}
           feature={selected}
           issue={incident}
@@ -225,34 +186,100 @@ function MonitorPage({
         />
       ) : selected ? (
         <FeaturePage
+          app={app} stale={stale}
           loadPrompt={loadPrompt}
           days={days} toolbar={toolbar}
           data={data}
           feature={selected}
           save={(ms) => api.threshold(id, selected.id, ms)}
         />
+      ) : view === "issues" ? (
+        <IssueList app={app} base={base} data={data} stale={stale} />
+      ) : view === "features" ? (
+        <FeatureList app={app} base={base} data={data} days={days} toolbar={toolbar} stale={stale} />
+      ) : view === "server" ? (
+        <ServerPage app={app} base={base} data={data} days={days} toolbar={toolbar} stale={stale} profiles={api.profiles} />
       ) : (
-        <Home data={data} base={base} days={days} toolbar={toolbar} loadPrompt={loadPrompt} />
+        <Home app={app} data={data} base={base} days={days} toolbar={toolbar} loadPrompt={loadPrompt} stale={stale}
+          banner={<InstallBanner key={id} api={api} app={id}/>} />
       )}
     </div>
   );
 }
 function Outcomes({stats}: {stats:ReturnType<typeof summarize>}) {
-  const rate = stats.eligible ? Math.round(stats.failures / stats.eligible * 100) + "%" : "기록 없음";
+  const rate = failureRate(stats.failures, stats.eligible);
   return <p>성공 {stats.successes}건 · 실패 {stats.failures}건 · 중단 {stats.abandoned}건 · 결과 미확인 {stats.unconfirmed}건 · 실패율 {rate}</p>;
 }
-function Home({ data, base, days, toolbar, loadPrompt }: { data: Monitor; base: string; days:number; toolbar:ReactNode; loadPrompt: (id: string) => Promise<string> }) {
-  const [showSpeed, setShowSpeed] = useState(false);
+type FeatureRow = { f: Feature; s: ReturnType<typeof summarize>; problem?: Incident };
+/** 숨기지 않은 기능을 문제 있는 것 먼저, 그다음 많이 쓰인 순서로 늘어놓는다. */
+function featureRows(data: Monitor): FeatureRow[] {
   const open = data.incidents.filter((i) => i.status === "open");
-  const find = (i: Incident) =>
-    i.kind === "silent" ? heartbeat : data.features.find((f) => f.id === i.feature_id);
-  const problems = new Set(open.map((i) => i.feature_id));
-  const rows = data.features.filter((f) => !f.hidden)
+  return data.features.filter((f) => !f.hidden)
     .map((f) => ({
       f,
       s: summarize(data.stats.filter((r) => r.feature_id === f.id)),
+      problem: open.find((i) => i.feature_id === f.id),
     }))
-    .sort((a, b) => Number(problems.has(b.f.id)) - Number(problems.has(a.f.id)) || b.s.total - a.s.total);
+    .sort((a, b) => Number(!!b.problem) - Number(!!a.problem) || b.s.total - a.s.total);
+}
+const rowState = ({ problem, s }: FeatureRow) => problem ? "bad" : s.total ? "ok" : "wait";
+const count = (n: number) => n.toLocaleString("ko-KR") + "건";
+function usual({ f, s }: FeatureRow) {
+  const baseline = f.baselines;
+  const low = baseline?.observed_min_ms ?? s.min;
+  const high = baseline?.observed_max_ms ?? s.max;
+  if (baseline?.p50_ms != null) return approximateDuration(baseline.p50_ms);
+  return low != null && high != null ? time(low) + "~" + time(high) : "알아가는 중";
+}
+/** 기능 표: 글은 왼쪽, 숫자 열은 오른쪽·같은 자릿수 폭. 좁은 화면에서는 숫자 열을 한 줄 요약으로 바꾼다. */
+function FeatureTable({ rows, base, label, compact = false }: { rows: FeatureRow[]; base: string; label: string; compact?: boolean }) {
+  const navigate = useNavigate();
+  return <table className="sp-table sp-feature-table" aria-label={label}>
+    <thead><tr>
+      <th scope="col">기능</th><th scope="col">상태</th>
+      {["사용", "실패", "보통 걸린 시간", ...(compact ? [] : ["평소"])].map(h => <th scope="col" className="sp-r" key={h}>{h}</th>)}
+    </tr></thead>
+    <tbody>{rows.map((row) => {
+      const { f, s } = row;
+      const state = rowState(row);
+      const deep = f.kind === "deep";
+      // 줄 어디를 눌러도 그 기능으로 간다. 이름 링크는 키보드·화면 낭독기용으로 그대로 둔다.
+      return <tr key={f.id} className={state === "bad" ? "is-bad" : undefined}
+        onClick={event => { if (!(event.target as Element).closest("a")) navigate(base + "/features/" + f.id); }}>
+        <th scope="row">
+          <Link to={base + "/features/" + f.id}>{displayText(f.name)}</Link>
+          {deep && <Outcomes stats={s} />}
+          <span className="sp-row-summary">사용 {count(s.total)}{deep ? "" : ", 실패 " + count(s.failures)}
+            {s.total ? ", 보통 " + approximateDuration(s.median) : ""}</span>
+        </th>
+        <td><StatePill state={state} /></td>
+        <td className="sp-r sp-num">{count(s.total)}</td>
+        <td className="sp-r sp-num">{deep ? <span className="sp-vh">아래 결과 참고</span> : count(s.failures)}</td>
+        <td className="sp-r sp-num">{approximateDuration(s.median)}</td>
+        {!compact && <td className="sp-r sp-num">{usual(row)}</td>}
+      </tr>;
+    })}</tbody>
+  </table>;
+}
+const find = (data: Monitor, i: Incident) =>
+  i.kind === "silent" ? heartbeat : data.features.find((f) => f.id === i.feature_id);
+/** 문제 한 줄: 제목이 링크이고 줄 전체를 누를 수 있다. */
+function IssueRows({ data, incidents, base, label }: { data: Monitor; incidents: Incident[]; base: string; label: string }) {
+  return <ul className="sp-rows" aria-label={label}>{incidents.map(i => <li key={i.id} className={"sp-irow " + i.status}>
+    <Icon name={i.status === "open" ? "alert" : i.status === "dismissed" ? "minus" : "ok"} />
+    <div><Link to={base + "/issues/" + i.id}>{title(find(data, i), i)}</Link>
+      <small className="issue-metric">{(i.metric_worst ? "가장 나빴을 때 · " : "감지 당시 · ") + details(i, i.metric_worst ?? i.metric_at_open, find(data, i))}</small></div>
+    <StatusBadge state={i.status} />
+    <Icon name="go" size={18} />
+  </li>)}</ul>;
+}
+type PageProps = { app: AppRef; base: string; data: Monitor; stale: ReactNode };
+
+function Home({ app, data, base, days, toolbar, loadPrompt, stale, banner }: PageProps & {
+  days: number; toolbar: ReactNode; loadPrompt: (id: string) => Promise<string>; banner: ReactNode;
+}) {
+  const open = data.incidents.filter((i) => i.status === "open");
+  const rows = featureRows(data);
   const updated = open.find((i) => i.id === data.verificationIncidentId && data.verification?.version != null);
   const latest = updated ? data.versions.find((v) => v.version === data.verification?.version) : data.versions[0];
   const bannerVersion = updated ? data.verification?.version : latest?.version;
@@ -260,10 +287,9 @@ function Home({ data, base, days, toolbar, loadPrompt }: { data: Monitor; base: 
   const total = rows.reduce((sum, row) => sum + row.s.total, 0);
   const hasRecords = total > 0;
   const sparse = total < 4 && (hasRecords || !!latest);
-  const stateTitle = first ? title(find(first), first) : sparse ? "최근 사용 기록이 적어요"
+  const stateTitle = first ? title(find(data, first), first) : sparse ? "최근 사용 기록이 적어요"
     : hasRecords ? "모두 괜찮아요" : "첫 기록을 기다리고 있어요";
-  const action = first ? {to:base + "/issues/" + first.id, label:"문제 보기"}
-    : hasRecords ? {to:base + "#features", label:"기능별 상태 보기"} : {to:base + "/connect", label:"연결 확인하기"};
+  const action = hasRecords ? {to:base + "/features", label:"기능별 상태 보기"} : {to:base + "/connect", label:"연결 확인하기"};
   const visible = new Map(rows.map(({f}) => [f.id, f]));
   const samples = new Map<string, Monitor["stats"]>();
   for (const row of data.stats) {
@@ -280,75 +306,155 @@ function Home({ data, base, days, toolbar, loadPrompt }: { data: Monitor; base: 
   const earlier = recent.filter(row => Math.floor(row.at / 3600000) !== Math.floor(last.at / 3600000));
   const slowest = earlier.sort((a,b) => (b.median ?? 0) - (a.median ?? 0))[0];
   const events = slowest ? [last, slowest] : recent.slice(0,1);
+  const period = summarize(data.stats.filter(r => visible.has(r.feature_id)));
+  const kinds = (["failure", "slow", "unconfirmed", "silent"] as const).flatMap(kind => {
+    const n = open.filter(i => i.kind === kind).length;
+    return n ? [kindName[kind] + " " + n + "건"] : [];
+  });
+  const server = [...(data.serverSeries?.[days] ?? [])].sort((a, b) => b.slot - a.slot)
+    .find(slot => slot.peaks.system_cpu_pct != null || slot.peaks.process_cpu_pct != null);
+  const cpu = server?.peaks.system_cpu_pct ?? server?.peaks.process_cpu_pct;
+  const memory = server?.peaks.mem_used_pct;
   return (
     <>
-      <div className="dashboard-title"><div><small>앱 홈</small><h1 tabIndex={-1}>{displayText(data.name)}</h1></div>
-        {toolbar}</div>
-      {first ? <section className="panel status-overview" aria-label="앱 상태 요약">
-        <div className="problem-count"><dl><dt>열린 문제 수</dt><dd><strong>{open.length}</strong>개</dd></dl><h2>{stateTitle}</h2></div>
-        <div className="incident-tickets">{open.map(issue => <div className="incident-ticket" key={issue.id}>
-          <div className="ticket-heading"><span className="ticket-symbol" aria-hidden="true">⚠</span><div>
-            <small>{displayText(find(issue)?.name ?? "기능")} · 감지 당시</small>
-            {issue.kind === "failure" && issue.metric_at_open?.failures != null ? <dl><dt>실패 건수</dt><dd>{issue.metric_at_open.failures}건</dd></dl> : <p>{details(issue, issue.metric_at_open, find(issue))}</p>}
-          </div></div>
-          <p>처음 감지 · <time dateTime={issue.opened_at}>{when(issue.opened_at)}</time></p>
-          <div className="incident-actions">
-            <Copy compact text={() => loadPrompt(issue.id)} title={kindName[issue.kind] + " AI 조사 요청문 복사"} />
-            <Link className="dashboard-primary" to={base + "/issues/" + issue.id}>문제 보기</Link>
-          </div>
-        </div>)}</div>
-      </section> : <section className="panel dashboard-state hero-card" aria-label="앱 상태 요약">
-        {sparse ? <span className="status-badge waiting">기록 적음</span> : <StatusBadge state={hasRecords ? "healthy" : "waiting"} />}<h2>{stateTitle}</h2>
-        <p role="status">{sparse ? "최근 " + periodName(days) + " 사용 " + total + "건 · 열린 문제가 없어요." : hasRecords ? "열린 문제가 없어요." : "연결한 앱을 한 번 사용하면 첫 기록을 확인할 수 있어요."}</p>
-        <Link className="button dashboard-primary" to={action.to}>{action.label}</Link>
-      </section>}
-      <DashboardPanels data={data} days={days} />
-      <div className="dashboard-lower">
-        <section className="panel feature-list" id="features">
-          <header><h2>기능별 상태</h2><small>최근 {periodName(days)} · 문제 있는 기능 먼저</small></header>
-          {rows.length ? rows.map(({f,s}) => {
-            const problem = open.find(i => i.feature_id === f.id);
-            const baseline = f.baselines;
-            const low = baseline?.observed_min_ms ?? s.min;
-            const high = baseline?.observed_max_ms ?? s.max;
-            return <Link key={f.id} className="feature-row" to={base + "/features/" + f.id}>
-              <h3>{displayText(f.name)}</h3>
-              <span className={"row-state " + (problem ? "problem" : s.total ? "healthy" : "waiting")}>
-                <span aria-hidden="true">{problem ? "⚠" : s.total ? "✓" : "◷"}</span> {problem ? "문제 있어요" : s.total ? "괜찮아요" : "사용을 기다려요"}
-              </span>
-              <span>{s.total}건 사용</span>{f.kind !== "deep" && <span>{s.failures}건 실패</span>}<span aria-hidden="true" className="row-next">›</span>
-              {showSpeed && <span className="row-metrics">보통 걸린 시간은 {approximateDuration(s.median)}예요.{" "}
-                {baseline?.p50_ms != null ? usualDuration(baseline.p50_ms, baseline.p95_ms) : low != null && high != null
-                  ? "지금까지 " + (baseline?.sample_count ?? s.total) + "건, " + time(low) + "~" + time(high) : "평소 속도를 알아가는 중이에요"}</span>}
-              {f.kind === "deep" && <Outcomes stats={s} />}
-            </Link>;
-          }) : <p>아직 기록된 기능이 없어요.</p>}
-          {rows.length > 0 && <button className="speed-toggle secondary" aria-expanded={showSpeed}
-            onClick={() => setShowSpeed(value => !value)}>기능별 속도 {showSpeed ? "접기" : "보기"}</button>}
-        </section>
-        <section className="panel other-hours"><h2>다른 시간대 기록</h2>
-          {events.length ? events.map(row => <div className="hour-row" key={row.at}>
-            <time dateTime={new Date(row.at).toISOString()}>{new Date(row.at).toLocaleTimeString("ko-KR",{hour:"2-digit",minute:"2-digit",hour12:false,timeZone:"Asia/Seoul"})}</time>
-            <div><strong>{displayText(visible.get(row.feature)?.name ?? "기능")} · {row.failures ? "실패 " + row.failures + "건" : "사용 " + row.total + "건"}</strong>
-            <p>{row.median === null ? "시간 측정값이 없어요." : "보통 " + approximateDuration(row.median)}</p></div></div>) : <p>사용 기록이 도착하면 여기에 보여요.</p>}
-        </section>
-      </div>
-      <section id="issues" className="panel dashboard-history"><h2>문제 기록</h2>
-        {data.incidents.length ? data.incidents.map(i => <IssueListItem key={i.id} href={base + "/issues/" + i.id}
-          summary={title(find(i), i)} state={i.status} metric={(i.metric_worst ? "가장 나빴을 때 · " : "감지 당시 · ") + details(i, i.metric_worst ?? i.metric_at_open, find(i))} />) : <p>열린 문제가 없어요.</p>}
+      <PageHead title={displayText(data.name)} app={app} tools={toolbar} />
+      {banner}
+      {stale}
+      <section className="sp-stack status-overview" aria-label="앱 상태 요약">
+        <StatRow>
+          <StatCard label="열린 문제 수" value={open.length + "개"} icon="alert" tone={first ? "bad" : undefined}
+            note={first ? kinds.join(", ") : "열린 문제가 없어요"} to={base + "/issues"} />
+          <StatCard label="사용" value={count(period.total)} icon="users"
+            note={"최근 " + periodName(days) + ", 기능 " + rows.length + "개"} to={base + "/features"} />
+          <StatCard label="실패율" icon="x" tone={open.some(i => i.kind === "failure") ? "bad" : undefined}
+            value={failureRate(period.failures, period.eligible)}
+            note={period.eligible ? count(period.eligible) + " 중 " + count(period.failures) + " 실패" : "판정할 사용 기록이 없어요"} to={base + "/features"} />
+          <StatCard label="보통 걸린 시간" value={approximateDuration(period.median)} icon="wait"
+            tone={open.some(i => i.kind === "slow") ? "bad" : undefined} note="성공한 사용의 가운데 값" to={base + "/features"} />
+          <StatCard label={server && server.peaks.system_cpu_pct == null ? "프로세스 CPU" : "서버 CPU"} icon="server"
+            value={cpu == null ? "기록 없음" : formatMetric(cpu, "%")} tone={cpu != null && cpu >= 90 ? "bad" : undefined}
+            note={cpu == null ? "서버 기록을 연결하면 볼 수 있어요" : memory == null ? "가장 최근 기록" : "메모리 " + formatMetric(memory, "%")} to={base + "/server"} />
+        </StatRow>
+        {first ? <div className="sp-tickets">
+          <h2>{"열린 문제 " + open.length + "개"}</h2>
+          <div className="incident-tickets">{open.map(issue => <div className="incident-ticket" key={issue.id}>
+            <div className="ticket-heading"><span className="ticket-symbol" aria-hidden="true"><Icon name="alert" /></span><div>
+              <small>{displayText(find(data, issue)?.name ?? "기능")} · 감지 당시</small>
+              {issue.kind === "failure" && issue.metric_at_open?.failures != null ? <dl><dt>실패 건수</dt><dd>{issue.metric_at_open.failures}건</dd></dl> : <p>{details(issue, issue.metric_at_open, find(data, issue))}</p>}
+            </div></div>
+            <p>처음 감지 · <time dateTime={issue.opened_at}>{when(issue.opened_at)}</time></p>
+            <div className="incident-actions">
+              <Copy compact text={() => loadPrompt(issue.id)} title={kindName[issue.kind] + " AI 조사 요청문 복사"} />
+              <Link className="button secondary" to={base + "/issues/" + issue.id}>문제 보기</Link>
+            </div>
+          </div>)}</div>
+        </div> : <section className="sp-card sp-state hero-card">
+          {sparse ? <StatePill state="wait" className="status-badge waiting">기록 적음</StatePill> : <StatusBadge state={hasRecords ? "healthy" : "waiting"} />}
+          <h2>{stateTitle}</h2>
+          <p role="status">{sparse ? "최근 " + periodName(days) + " 사용 " + total + "건 · 열린 문제가 없어요." : hasRecords ? "열린 문제가 없어요." : "연결한 앱을 한 번 사용하면 첫 기록을 확인할 수 있어요."}</p>
+          <Link className="button secondary" to={action.to}>{action.label}</Link>
+        </section>}
       </section>
+      <DashboardPanels data={data} days={days} show="plots" />
+      <div className="sp-grid sp-grid-21">
+        <Card title="많이 쓰인 기능" sub={"최근 " + periodName(days)}
+          action={rows.length > 0 && <Link className="sp-more" to={base + "/features"}>기능 {rows.length}개 모두 보기</Link>}>
+          {rows.length ? <FeatureTable rows={rows.slice(0, 5)} base={base} label="많이 쓰인 기능" compact />
+            : <EmptyState title="아직 기록된 기능이 없어요" detail="연결한 앱을 한 번 사용하면 기능이 여기에 보여요."
+                action={<Link className="button secondary" to={base + "/connect"}>연결 확인하기</Link>} />}
+        </Card>
+        <div className="sp-stack">
+          <Card title="최근 문제" action={data.incidents.length > 0 && <Link className="sp-more" to={base + "/issues"}>문제 전체 보기</Link>}>
+            {data.incidents.length ? <IssueRows data={data} incidents={data.incidents.slice(0, 4)} base={base} label="최근 문제" />
+              : <p className="sp-muted">열린 문제가 없어요.</p>}
+          </Card>
+          <Card title="다른 시간대 기록">
+            {events.length ? events.map(row => <div className="hour-row" key={row.at}>
+              <time dateTime={new Date(row.at).toISOString()}>{new Date(row.at).toLocaleTimeString("ko-KR",{hour:"2-digit",minute:"2-digit",hour12:false,timeZone:"Asia/Seoul"})}</time>
+              <div><strong>{displayText(visible.get(row.feature)?.name ?? "기능")} · {row.failures ? "실패 " + count(row.failures) : "사용 " + count(row.total)}</strong>
+              <p>{row.median === null ? "시간 측정값이 없어요." : "보통 " + approximateDuration(row.median)}</p></div></div>) : <p className="sp-muted">사용 기록이 도착하면 여기에 보여요.</p>}
+          </Card>
+        </div>
+      </div>
       {latest && data.versions.every(v => Date.parse(v.last_seen_at) < data.now - day) &&
-        <p>하루 동안 기록이 없어요 — 사용자가 없었거나 연결이 끊겼을 수 있어요</p>}
-      {bannerVersion != null && <p>새 버전 {displayVersion(bannerVersion)} 감지
+        <p className="sp-note">하루 동안 기록이 없어요 — 사용자가 없었거나 연결이 끊겼을 수 있어요</p>}
+      {bannerVersion != null && <p className="sp-note">새 버전 {displayVersion(bannerVersion)} 감지
         {latest && " (" + when(observedAt(latest, updated)) + ")"}{" "}
         {updated && <Link to={base + "/issues/" + updated.id + "#verification"}>업데이트 후 확인</Link>}</p>}
-      <div className="actions"><Link to={base + "/features/deep/new"}>깊게 볼 기능 추가</Link>
-        <Link to={base + "/connect"}>연결과 기능 이름 보기</Link></div>
-      {!first && <div className="dashboard-dock"><Link className="button" to={action.to}>{action.label}</Link></div>}
     </>
   );
 }
-function DashboardPanels({data,days,feature}: {data:Monitor; days:number; feature?:Feature}) {
+function IssueList({ app, base, data, stale }: PageProps) {
+  const groups = {
+    all: data.incidents,
+    open: data.incidents.filter(i => i.status === "open"),
+    resolved: data.incidents.filter(i => i.status === "resolved" || i.status === "quiet"),
+    dismissed: data.incidents.filter(i => i.status === "dismissed"),
+  };
+  const [filter, setFilter] = useState<keyof typeof groups>(groups.open.length ? "open" : "all");
+  const shown = groups[filter];
+  return <>
+    <PageHead title="문제" app={app} trail={[["문제"]]} />
+    {stale}
+    {data.incidents.length ? <>
+      <Chips label="문제 상태" value={filter} onChange={setFilter} options={[
+        ["open", "열린 문제", groups.open.length], ["resolved", "해결됨", groups.resolved.length],
+        ["dismissed", "닫음", groups.dismissed.length], ["all", "전체", groups.all.length]]} />
+      <Card>
+        {shown.length ? <IssueRows data={data} incidents={shown} base={base} label="문제 목록" />
+          : <p className="sp-muted">여기에 해당하는 문제가 없어요.</p>}
+      </Card>
+    </> : <Card><EmptyState icon="ok" title="열린 문제가 없어요" detail="문제가 생기면 여기에 모아서 보여 드려요."
+      action={<Link className="button secondary" to={base}>개요 보기</Link>} /></Card>}
+  </>;
+}
+function FeatureList({ app, base, data, days, toolbar, stale }: PageProps & { days: number; toolbar: ReactNode }) {
+  const rows = featureRows(data);
+  const [filter, setFilter] = useState<"all" | "bad" | "ok" | "wait">("all");
+  const of = (state: string) => rows.filter(row => rowState(row) === state);
+  const shown = filter === "all" ? rows : of(filter);
+  return <>
+    <PageHead title="기능" app={app} trail={[["기능"]]} tools={toolbar} />
+    {stale}
+    {rows.length ? <>
+      <Chips label="기능 상태" value={filter} onChange={setFilter} options={[
+        ["all", "전체", rows.length], ["bad", "문제 있어요", of("bad").length],
+        ["ok", "괜찮아요", of("ok").length], ["wait", "사용을 기다려요", of("wait").length]]} />
+      <Card id="features" title="기능별 상태" sub={"최근 " + periodName(days) + " · 문제 있는 기능 먼저"}>
+        {shown.length ? <FeatureTable rows={shown} base={base} label="기능별 상태" />
+          : <p className="sp-muted">여기에 해당하는 기능이 없어요.</p>}
+      </Card>
+    </> : <Card id="features"><EmptyState icon="list" title="아직 기록된 기능이 없어요" detail="연결한 앱을 한 번 사용하면 기능이 여기에 보여요."
+      action={<Link className="button secondary" to={base + "/connect"}>연결 확인하기</Link>} /></Card>}
+    <div className="sp-actions"><Link to={base + "/features/deep/new"}>깊게 볼 기능 추가</Link>
+      <Link to={base + "/connect"}>연결과 기능 이름 보기</Link></div>
+  </>;
+}
+function ServerPage({ app, data, days, toolbar, stale, profiles }: PageProps & {
+  days: number; toolbar: ReactNode; profiles: Gateway["profiles"];
+}) {
+  const resources = data.serverSeries?.[days] ?? [];
+  const measured = resources.some(row => serverMetrics.some(([key]) => row.peaks[key] != null));
+  return <>
+    <PageHead title="서버 상태" app={app} trail={[["서버 상태"]]} tools={toolbar} />
+    {stale}
+    {measured ? <Card title="서버 기록" sub={"최근 " + periodName(days) + " · 구간별 최댓값"} className="usage-panel metrics-board">
+      <Chart key={days} show="server" rows={data.stats} days={days} now={data.now} resources={resources} baseline={null} />
+    </Card> : <Card><EmptyState icon="server" title="서버 기록이 아직 없어요"
+      detail="추가 연결 요청문으로 서버 상태도 볼 수 있어요. 아래 앱 프로필 카드에서 요청문을 복사해 코딩 AI에 붙여 넣으세요." /></Card>}
+    <div className="sp-grid sp-grid-21">
+      <ProfileSettings id={app.id} access={profiles} />
+      <Card title="이 숫자는 이렇게 읽어요">
+        <dl className="sp-gloss">
+          <dt>서버 CPU</dt><dd>서버가 일하는 힘을 얼마나 쓰고 있는지예요. 100%면 더 빨리 처리할 수 없어요.</dd>
+          <dt>CPU 대기 (steal)</dt><dd>같은 기계를 나눠 쓰는 다른 서비스에 밀려 기다린 시간이에요.</dd>
+          <dt>메모리 사용률</dt><dd>서버 메모리를 얼마나 쓰고 있는지예요. 계속 오르면 서버가 다시 시작될 수 있어요.</dd>
+        </dl>
+      </Card>
+    </div>
+  </>;
+}
+function DashboardPanels({data,days,feature,show}: {data:Monitor; days:number; feature?:Feature; show:"usage"|"plots"}) {
   const [filter,setFilter] = useState("");
   const visible = feature ? [feature] : data.features.filter(f => !f.hidden);
   const selected = feature ?? visible.find(f => f.id === filter) ?? (visible.length === 1 ? visible[0] : undefined);
@@ -356,12 +462,12 @@ function DashboardPanels({data,days,feature}: {data:Monitor; days:number; featur
   const ids = new Set(features.map(f => f.id));
   const rows = data.stats.filter(r => ids.has(r.feature_id));
   const thresholds = new Map(features.flatMap(f => f.baselines?.p95_ms == null ? [] : [[f.id,f.baselines.p95_ms] as const]));
-  return <section className="usage-panel metrics-board" aria-label="사용 흐름">
-    <header className="board-heading"><h2>사용 흐름</h2>{!feature && visible.length > 1 &&
+  return <section className="sp-card usage-panel metrics-board" aria-label="사용 흐름">
+    <header className="sp-card-head board-heading"><h2>사용 흐름</h2>{!feature && visible.length > 1 &&
       <select aria-label="그래프에 표시할 기능" value={filter} onChange={e => setFilter(e.target.value)}>
         <option value="">모든 기능</option>{visible.map(f => <option key={f.id} value={f.id}>{displayText(f.name)}</option>)}
       </select>}</header>
-    <Chart key={days + "/" + (selected?.id ?? "")} rows={rows} days={days} now={data.now} resources={data.serverSeries?.[days]}
+    <Chart key={days + "/" + (selected?.id ?? "")} show={show} rows={rows} days={days} now={data.now}
       baseline={selected?.baselines?.p50_ms ?? null} p95={selected?.baselines?.p95_ms ?? null}
       thresholds={thresholds} aggregate={!selected && visible.length > 1} learnsRange={selected?.method !== "*"}
       samples={selected?.baselines?.sample_count ?? summarize(rows).successes}/>
@@ -369,12 +475,14 @@ function DashboardPanels({data,days,feature}: {data:Monitor; days:number; featur
   </section>;
 }
 function FeaturePage({
+  app, stale,
   data,
   feature: f,
   save,
   loadPrompt,
   days, toolbar,
 }: {
+  app: AppRef; stale: ReactNode;
   data: Monitor;
   feature: Feature;
   save: (ms: number) => Promise<void>;
@@ -389,11 +497,10 @@ function FeaturePage({
       r.feature_id === f.id && Date.parse(r.bucket) >= data.now - days * day,
   );
   const summary = summarize(rows);
-  const {id = ""} = useParams();
   const open = data.incidents.filter(i => i.feature_id === f.id && i.status === "open");
   const problem = open[0];
-  const base = "/apps/" + encodeURIComponent(id);
-  const destination = problem ? base + "/issues/" + problem.id : base + "#features";
+  const base = "/apps/" + encodeURIComponent(app.id);
+  const destination = problem ? base + "/issues/" + problem.id : base + "/features";
   const action = problem ? "문제 보기" : "기능 목록 보기";
   async function submit(e: FormEvent) {
     e.preventDefault();
@@ -414,57 +521,77 @@ function FeaturePage({
       const kind = errorKind(s.error_kind) ?? errorName(s.message) ?? "종류 미상";
       kinds.set(kind, (kinds.get(kind) ?? 0) + 1);
     });
+  const versions = data.versions.filter((v) => rows.some((r) => r.version === v.version)).slice(0, 3);
   return (
     <>
-      <div className="dashboard-title"><div><small>기능 상세</small><h1 tabIndex={-1}>{displayText(f.name)}</h1></div>{toolbar}</div>
-      {f.kind === "deep" && <><Outcomes stats={summary} /><Link to={"../deep/" + encodeURIComponent(f.id)} relative="path">추가 연결 요청과 첫 결과 보기</Link></>}
-      <section className="panel dashboard-state">
+      <PageHead title={displayText(f.name)} app={app} trail={[["기능", base + "/features"], [displayText(f.name)]]} tools={toolbar} />
+      {stale}
+      {f.kind === "deep" && <div className="sp-note"><Outcomes stats={summary} /><Link to={"../deep/" + encodeURIComponent(f.id)} relative="path">추가 연결 요청과 첫 결과 보기</Link></div>}
+      <section className="sp-card sp-state">
         <StatusBadge state={problem ? "open" : summary.total ? "healthy" : "waiting"} />
         <h2>{problem ? title(f, problem) : summary.total ? displayText(f.name) + " 기능은 괜찮아요" : "이 기간에는 사용 기록이 없어요"}</h2>
         <p>최근 {periodName(days)} 사용 {summary.total}건 중 {summary.failures}건 실패 · 보통 시간 {approximateDuration(summary.median)}</p>
         {f.baselines?.p50_ms != null && <p>{usualDuration(f.baselines.p50_ms, f.baselines.p95_ms)}</p>}
-        {problem ? <div className="incident-actions">
+        <div className="incident-actions">
           {open.map(issue => <Copy key={issue.id} compact text={() => loadPrompt(issue.id)} title={kindName[issue.kind] + " AI 조사 요청문 복사"} />)}
-          <Link className="dashboard-primary" to={destination}>{action}</Link>
-        </div> : <Link className="button dashboard-primary" to={destination}>{action}</Link>}
+          <Link className="button secondary" to={destination}>{action}</Link>
+        </div>
       </section>
-      <DashboardPanels data={data} days={days} feature={f} />
-      <section>
-        <h2>최근 버전 비교</h2>
-        <table>
-          <caption>선택 기간의 버전별 결과</caption>
-          <thead>
-            <tr>
-              {["버전", "사용", "실패율", "보통 시간"].map((h) => (
-                <th key={h}>{h}</th>
-              ))}
-            </tr>
-          </thead>
-          <tbody>
-            {data.versions
-              .filter((v) => rows.some((r) => r.version === v.version))
-              .slice(0, 3)
-              .map((v) => {
+      <DashboardPanels data={data} days={days} feature={f} show="usage" />
+      <div className="sp-grid sp-grid-21">
+        <Card title="최근 버전 비교">
+          {versions.length ? <table className="sp-table">
+            <caption className="sp-vh">선택 기간의 버전별 결과</caption>
+            <thead>
+              <tr>
+                <th scope="col">버전</th>
+                {["사용", "실패율", "보통 시간"].map((h) => (
+                  <th scope="col" className="sp-r" key={h}>{h}</th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {versions.map((v) => {
                 const s = summarize(
                   rows.filter((r) => r.version === v.version),
                 );
                 return (
                   <tr key={v.version}>
-                    <th>{displayVersion(v.version)}</th>
-                    <td>{s.total}건</td>
-                    <td>
-                      {s.eligible ? Math.round((100 * s.failures) / s.eligible) + "%" : "기록 없음"}
+                    <th scope="row">{displayVersion(v.version)}</th>
+                    <td className="sp-r sp-num">{count(s.total)}</td>
+                    <td className="sp-r sp-num">
+                      {failureRate(s.failures, s.eligible)}
                     </td>
-                    <td>{approximateDuration(s.median)}</td>
+                    <td className="sp-r sp-num">{approximateDuration(s.median)}</td>
                   </tr>
                 );
               })}
-          </tbody>
-        </table>
-      </section>
-      <details>
-        <summary>자세히</summary>
-        <p>{route(f)}</p>
+            </tbody>
+          </table> : <p className="sp-muted">이 기간에는 버전별로 비교할 사용 기록이 없어요.</p>}
+        </Card>
+        <form className="sp-card sp-form" onSubmit={submit}>
+          <h2>느림 기준</h2>
+          <label>
+            느림 기준 (초)
+            <input
+              type="number"
+              min=".001"
+              max="2147483.647"
+              step=".001"
+              required
+              value={seconds}
+              onChange={(e) => setSeconds(e.target.value)}
+            />
+          </label>
+          <small>보통 걸린 시간이 이 기준을 넘으면 느림으로 알려드려요.</small>
+          <button disabled={busy} aria-busy={busy}>{busy ? "저장하는 중" : "저장"}</button>
+          <p role="status">{result}</p>
+        </form>
+      </div>
+      <details className="sp-card sp-details">
+        <summary>자세히<span className="sp-details-hint">{["기능 주소", stepName(data.step) && "실패한 단계", "오류 종류 " + kinds.size + "가지",
+          "최근 오류 예시 " + data.samples.length + "개"].filter(Boolean).join(", ")}</span></summary>
+        <p className="sp-mono">{route(f)}</p>
         <h3>오류 종류별 기록</h3>
         {stepName(data.step) && <p>실패한 단계 · {stepName(data.step)}</p>}
         {[...kinds].map(([k, n]) => (
@@ -475,24 +602,6 @@ function FeaturePage({
         <h3>최근 오류 예시 {data.samples.length}개</h3>
         <Samples data={data} />
       </details>
-      <form className="panel" onSubmit={submit}>
-        <label>
-          느림 기준 (초)
-          <input
-            type="number"
-            min=".001"
-            max="2147483.647"
-            step=".001"
-            required
-            value={seconds}
-            onChange={(e) => setSeconds(e.target.value)}
-          />
-        </label>
-        <small>보통 걸린 시간이 이 기준을 넘으면 느림으로 알려드려요.</small>
-        <button disabled={busy} aria-busy={busy}>{busy ? "저장하는 중" : "저장"}</button>
-        <p role="status">{result}</p>
-      </form>
-      <div className="dashboard-dock"><Link className="button" to={destination}>{action}</Link></div>
     </>
   );
 }
@@ -509,107 +618,14 @@ function Samples({ data }: { data: Monitor }) {
     <p>{noErrorSamples}</p>
   );
 }
-function issueContext(data: Monitor, f: Feature, i: Incident) {
-  const proof = data.verification;
-  const version = i.resolved_version ?? proof?.version;
-  const fresh = data.versions.find((v) => v.version === version);
-  const after = summarize(
-    data.stats.filter(
-      (r) =>
-        r.feature_id === f.id &&
-        r.version === version &&
-        Date.parse(r.bucket) + 300000 > Date.parse(i.opened_at),
-    ),
-  );
-  const streak = proof?.consecutive_successes ?? 0;
-  const duration = proof?.latest_duration_ms;
-  const metric = i.metric_worst ?? i.metric_at_open;
-  const opening = i.metric_at_open ?? metric;
-  const p95 = opening?.baseline_p95 ?? Infinity;
-  const p50 = opening?.baseline_p50 ?? Infinity;
-  const cap = opening?.threshold ?? f.slow_threshold_ms;
-  const threshold = opening?.slow_rule === "absolute" ? cap
-    : Math.min(cap, p95 + 500, Math.max(p95, p50 + 499));
-  const slow = i.kind === "slow" && duration != null && duration > threshold;
-  const again = (proof?.latest_success === false || slow) && i.status === "open";
-  const versions = version != null
-    ? [version, i.opened_version]
-    : [
-        i.opened_version,
-        ...data.versions
-          .filter(
-            (v) =>
-              v.version !== i.opened_version &&
-              Date.parse(v.first_seen_at) < Date.parse(i.opened_at),
-          )
-          .slice(0, 1)
-          .map((v) => v.version),
-      ];
-  const openedVersion = data.versions.find(v => v.version === i.opened_version);
-  const onset = Math.min(...[i.opened_at, i.metric_at_open?.stall_at, data.promptContext?.slow_start,
-    data.promptContext?.incident_start].map(at => Date.parse(at ?? "")).filter(Number.isFinite));
-  const input = {
-    openingRpm: proof?.opening_rpm,
-    currentRpm: proof?.current_rpm,
-    volumeQuiet: proof?.volume_quiet,
-    volumeRecovering: proof?.volume_recovering,
-    volumeUnverified: proof?.volume_unverified,
-    feature: f.name,
-    route: f.route ?? "",
-    method: f.method,
-    versions: i.opened_version ? versions.filter((v): v is string => v !== null) : [],
-    step: data.step,
-    kind: i.kind,
-    externalIncident: i.metric_at_open?.source === "external",
-    externalProbe: i.metric_at_open?.external_probe,
-    consecutive: i.metric_at_open?.consecutive,
-    unconfirmed: opening?.unconfirmed,
-    interruptions: metric?.interruptions ?? i.metric_at_open?.interruptions,
-    stall: metric?.stall ?? i.metric_at_open?.stall,
-    queueMs: opening?.queue_ms ?? metric?.queue_ms,
-    queuePct: opening?.queue_pct ?? metric?.queue_pct,
-    cpuPct: data.serverContext?.peaks?.system_cpu_pct,
-    stealPct: data.serverContext?.peaks?.steal_pct,
-    openingCpuPct: i.metric_at_open?.cpu_pct ?? i.metric_at_open?.stall?.cpu_pct,
-    openingStealPct: i.metric_at_open?.steal_pct ?? i.metric_at_open?.stall?.steal_pct,
-    avgMs: opening?.avg_ms,
-    saturation: i.metric_at_open?.slow_rule === "saturation",
-    inFlight: opening?.in_flight,
-    opened: i.opened_at,
-    closed: i.closed_at,
-    versionFirstSeen: openedVersion?.first_seen_at,
-    noRecentDeployment: Boolean(openedVersion && Date.parse(openedVersion.first_seen_at) < onset - 3_600_000 &&
-      !data.versions.some(v => Math.abs(Date.parse(v.first_seen_at) - onset) <= 3_600_000)),
-    sameCauseCount: saturationGroupSize(i, data.incidents),
-    openedVersion: i.opened_version ?? undefined,
-    hadPreviousVersion: openedVersion && data.versions.some(v => Date.parse(v.first_seen_at) < Date.parse(openedVersion.first_seen_at)),
-    otherRecentVersion: data.versions.some(v => v.version !== i.opened_version &&
-      Date.parse(v.first_seen_at) >= onset - 30 * 60000 && Date.parse(v.first_seen_at) <= onset),
-    now: data.now,
-    context: data.promptContext,
-    related: concurrentIssues(i, data.promptContext?.incident_start ?? data.promptContext?.slow_start ?? i.opened_at, data.incidents, data.features),
-    mode: again
-      ? ("again" as const)
-      : i.notifications.some((n) => n.event === "worse")
-        ? ("worse" as const)
-        : ("first" as const),
-    total: opening?.total,
-    failures: opening?.failures,
-    p50: opening?.p50,
-    worst: i.metric_worst?.p50,
-    baseline: opening?.baseline_p50 ?? opening?.baseline,
-    baselineP95: opening?.baseline_p95,
-    window: opening?.window,
-    errors: data.samples,
-  };
-  return { proof, version, fresh, after, streak, duration, slow, again, metric, input };
-}
 function Issue({
+  app, base, stale,
   data,
   feature: f,
   issue: i,
   dismiss,
 }: {
+  app: AppRef; base: string; stale: ReactNode;
   data: Monitor;
   feature: Feature;
   issue: Incident;
@@ -700,51 +716,42 @@ function Issue({
       setBusy(false);
     }
   }
+  const queue = queueDescription(input.queueMs, input.queuePct);
+  // 5건 연속 확인으로 해결을 판정하는 문제만 진행 표시를 보여 준다. 과부하·바깥 확인·신호 끊김은 기준이 달라 글로만 알린다.
+  const counted = i.status === "open" && i.kind !== "silent" && version != null && !input.externalIncident && !input.saturation &&
+    !proof?.volume_quiet && !proof?.volume_recovering && !proof?.volume_unverified;
+  const confirmed = Math.min(5, Math.max(0, streak));
   return (
     <>
-      <h1 tabIndex={-1}>{displayText(f.name)} · {kindName[i.kind]} 문제 상세</h1>
-      <section aria-label="문제 상태" className="panel issue-overview">
-      <Hero showSheep={false} badge={<StatusBadge state={i.status} />}
-        mood={i.status === "open" ? "worried" : "relieved"} arrived={i.status === "resolved"}
-        title={summaryTitle()} detail={summaryDetail()} />
-      {queueDescription(input.queueMs, input.queuePct) && <p>{queueDescription(input.queueMs, input.queuePct)}</p>}
-      <section aria-label="문제 종류">
-        <h2>{prompt.diagnosis.title}</h2>
-        <p>확신: {prompt.diagnosis.confidence}</p>
-        <p>근거</p>
-        <ul>{prompt.diagnosis.reasons.map(reason => <li key={reason}>{reason}</li>)}</ul>
-      </section>
-      <div className="issue-copy">
-        <div className="incident-actions"><Copy compact text={prompt.text} title={copyTitle} />
-          <span>코딩 AI에 붙여 넣으세요</span></div>
-        <ol aria-label="요청문 복사 후 다음 단계" className="issue-steps">
-          <li>요청문 붙여 넣기</li>
-          <li>{input.externalIncident ? "바깥 응답 복구" : i.kind === "silent" ? "수집기 전송 재개" : input.stall ? "완료 흐름 회복" : "고친 뒤 배포"}</li>
-          <li>{input.externalIncident ? externalRecoveryRule : i.kind === "silent" ? heartbeatResolution : input.saturation ? "완료된 두 분에서 연속으로 과부하 해소 확인" : input.stall ? "2분 동안 평소 절반 이상의 완료량과 끊김 0건을 확인" : input.openingRpm != null && input.openingRpm >= 2
-            ? "새 버전에서 5번 연속 정상인지와 요청량을 함께 확인" : "새 버전에서 5번 연속 정상이면 해결"}</li>
-        </ol>
-      </div>
-      </section>
-      {f.kind === "deep" && <section><h2>문제 감지 구간부터의 결과</h2><Outcomes stats={summarize(data.stats.filter(r => r.feature_id === f.id && Date.parse(r.bucket) <= Date.parse(i.closed_at ?? new Date(data.now).toISOString())))} /></section>}
-      <IncidentServerSummary context={data.serverContext}/>
-      <div className="issue-columns">
-        <div className="issue-history">
-          <section>
-            <h2>지금까지 흐름</h2>
-            <Timeline events={events.sort((a, b) => Date.parse(a.at) - Date.parse(b.at))
-              .map(event => ({ ...event, date: when(event.at) }))} />
+      <PageHead title={displayText(f.name) + " · " + kindName[i.kind] + " 문제 상세"} app={app}
+        trail={[["문제", base + "/issues"], [displayText(f.name)]]} />
+      {stale}
+      <div className="sp-grid sp-grid-side">
+        <div className="sp-stack">
+          <section aria-label="문제 상태" className="sp-card issue-overview">
+            <Hero showSheep={false} badge={<StatusBadge state={i.status} />}
+              mood={i.status === "open" ? "worried" : "relieved"} arrived={i.status === "resolved"}
+              title={summaryTitle()} detail={summaryDetail()} />
+            {queue && <p>{queue}</p>}
+            <section aria-label="문제 종류" className="sp-diagnosis">
+              <h2>{prompt.diagnosis.title}</h2>
+              <p>확신: {prompt.diagnosis.confidence}</p>
+              <p>근거</p>
+              <ul>{prompt.diagnosis.reasons.map(reason => <li key={reason}>{reason}</li>)}</ul>
+            </section>
+            <div className="issue-copy">
+              <div className="incident-actions"><Copy compact text={prompt.text} title={copyTitle} />
+                <span>코딩 AI에 붙여 넣으세요</span></div>
+              <ol aria-label="요청문 복사 후 다음 단계" className="issue-steps">
+                <li>요청문 붙여 넣기</li>
+                <li>{input.externalIncident ? "바깥 응답 복구" : i.kind === "silent" ? "수집기 전송 재개" : input.stall ? "완료 흐름 회복" : "고친 뒤 배포"}</li>
+                <li>{input.externalIncident ? externalRecoveryRule : i.kind === "silent" ? heartbeatResolution : input.saturation ? "완료된 두 분에서 연속으로 과부하 해소 확인" : input.stall ? "2분 동안 평소 절반 이상의 완료량과 끊김 0건을 확인" : input.openingRpm != null && input.openingRpm >= 2
+                  ? "새 버전에서 5번 연속 정상인지와 요청량을 함께 확인" : "새 버전에서 5번 연속 정상이면 해결"}</li>
+              </ol>
+            </div>
           </section>
-          {(i.status === "open" || i.status === "resolved" || proof?.volume_unverified) && <section id="verification" className="panel">
-            <h2>{input.externalIncident ? "바깥 확인 결과" : i.kind === "silent" ? "신호 복구 확인" : "업데이트 후 확인"}</h2>
-            {!input.externalIncident && version != null && <p>{i.status === "resolved" ? "해결 버전" : "확인 버전"} · {displayVersion(version)}</p>}
-            {!input.externalIncident && !input.saturation && input.openingRpm != null && <p>{volumeComparison(input.openingRpm, input.currentRpm)}</p>}
-            <p>{i.status === "resolved" && i.kind !== "silent" && !input.externalIncident && !input.saturation ? "업데이트 후 최근 5건의 사용 기록으로 해결을 확인했어요." : verificationMessage()}</p>
-            {i.status === "resolved" && <div className="resolved-fill" aria-hidden="true" />}
-          </section>}
-        </div>
-        <div className="issue-actions">
-          <section className="panel">
-            <h2>코딩 AI에 맡기기</h2>
+          {f.kind === "deep" && <Card title="문제 감지 구간부터의 결과"><Outcomes stats={summarize(data.stats.filter(r => r.feature_id === f.id && Date.parse(r.bucket) <= Date.parse(i.closed_at ?? new Date(data.now).toISOString())))} /></Card>}
+          <Card title="코딩 AI에 맡기기" className="sp-prompt">
             <p>
               요청문에는 비밀 키가 들어가지 않아요. 이메일·전화번호 같은 개인정보는
               가린 뒤 복사돼요.
@@ -781,11 +788,11 @@ function Issue({
             )}
             <details>
               <summary>보낼 내용 미리 보기</summary>
-              <pre>{prompt.text}</pre>
+              <pre tabIndex={0}>{prompt.text}</pre>
               {prompt.strongCount > 0 && (
                 <details>
                   <summary>그대로 복사할 내용</summary>
-                  <pre>{buildIssuePrompt(input, true).text}</pre>
+                  <pre tabIndex={0}>{buildIssuePrompt(input, true).text}</pre>
                 </details>
               )}
             </details>
@@ -793,25 +800,45 @@ function Issue({
               <><p>그대로 복사하면 강함으로 표시한 줄도 데이터 블록에 포함돼요.</p>
               <Copy compact text={buildIssuePrompt(input, true).text} title="그대로 복사" /></>
             )}
-          </section>
-          <details>
-            <summary>자세히</summary>
-            <p>{route(f)}</p>
+          </Card>
+          <IncidentServerSummary context={data.serverContext}/>
+        </div>
+        <div className="sp-stack">
+          {(i.status === "open" || i.status === "resolved" || proof?.volume_unverified) && <Card id="verification"
+            title={input.externalIncident ? "바깥 확인 결과" : i.kind === "silent" ? "신호 복구 확인" : "업데이트 후 확인"}>
+            {!input.externalIncident && version != null && <p>{i.status === "resolved" ? "해결 버전" : "확인 버전"} · {displayVersion(version)}</p>}
+            {!input.externalIncident && !input.saturation && input.openingRpm != null && <p>{volumeComparison(input.openingRpm, input.currentRpm)}</p>}
+            <p>{i.status === "resolved" && i.kind !== "silent" && !input.externalIncident && !input.saturation ? "업데이트 후 최근 5건의 사용 기록으로 해결을 확인했어요." : verificationMessage()}</p>
+            {counted && <div className="sp-meter-row">
+              <span className="sp-meter" role="img" aria-label={"5건 중 " + confirmed + "건 확인"}><span style={{ width: confirmed * 20 + "%" }} /></span>
+              <small className="sp-num">{confirmed} / 5건</small>
+            </div>}
+            {i.status === "resolved" && <div className="resolved-fill" aria-hidden="true" />}
+          </Card>}
+          <Card title="지금까지 흐름">
+            <Timeline events={events.sort((a, b) => Date.parse(a.at) - Date.parse(b.at))
+              .map(event => ({ ...event, date: when(event.at) }))} />
+          </Card>
+          <details className="sp-card sp-details">
+            <summary>자세히<span className="sp-details-hint">{[route(f) && "기능 주소", stepName(data.step) && "실패한 단계",
+              data.samples.length ? "최근 오류 예시 " + Math.min(5, data.samples.length) + "개" : "오류 예시 없음"].filter(Boolean).join(", ")}</span></summary>
+            <p className="sp-mono">{route(f)}</p>
             {stepName(data.step) && <p>실패한 단계 · {stepName(data.step)}</p>}
             <Samples data={data} />
           </details>
           {i.status === "open" && !dismissed && (
-            <section>
+            <section className="sp-card sp-dismiss">
               <p>닫으면 같은 기능의 같은 문제는 24시간 동안 다시 열리지 않아요.</p>
               <button className="secondary" disabled={busy} aria-busy={busy} onClick={close}>
                 {busy ? "닫는 중" : "문제 아님으로 닫기"}
               </button>
             </section>
           )}
-          <p role="status">{feedback}</p>
+          <p role="status" className="sp-feedback">{feedback}</p>
         </div>
       </div>
-      <div className="dashboard-dock issue-dock"><Copy compact text={prompt.text} title={copyTitle} /></div>
+      {/* 휴대폰에서만 보이는 아래 고정 복사 단추. 아래 탭 바로 위에 붙고, 본문 아래 여백을 그만큼 늘린다. */}
+      {i.status === "open" && !dismissed && <div className="issue-dock"><Copy compact text={prompt.text} title={copyTitle} /></div>}
     </>
   );
 }
