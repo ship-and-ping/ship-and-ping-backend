@@ -10,7 +10,7 @@
 
 Cloudflare Workers Free 계정에서 workers.dev 하위 도메인을 선택한다. 운영 Worker 이름은 `ship-and-ping-ingest`다. Workers & Pages에서 **Direct Upload** 방식의 Pages 프로젝트를 만들고 운영 브랜치를 `main`으로 지정한다. 할당받은 Pages HTTPS 주소와 Worker HTTPS 주소를 기록한다.
 
-계정 범위를 해당 계정 하나로 제한한 API 토큰 두 개를 발급한다. Worker용은 Account → Workers Scripts → Edit, Pages용은 Account → Cloudflare Pages → Edit를 선택한다. 두 무료 주소에는 Zone·DNS 권한이 필요 없다. Workers Free 한도는 계정 전체 하루 100,000요청과 Cron 5개, 호출당 CPU 10ms·서브요청 50개다. 운영 Cron 두 개는 하루 1,441회 예약되므로 같은 계정의 다른 Worker 사용량도 확인한다. [Workers 한도](https://developers.cloudflare.com/workers/platform/limits/) · [Pages 배포용 권한](https://developers.cloudflare.com/pages/how-to/use-direct-upload-with-continuous-integration/)
+계정 범위를 해당 계정 하나로 제한한 API 토큰 두 개를 발급한다. Worker용은 Account → Workers Scripts → Edit, Pages용은 Account → Cloudflare Pages → Edit를 선택한다. 두 무료 주소에는 Zone·DNS 권한이 필요 없다. Workers Free 한도는 계정 전체 하루 100,000요청과 Cron 5개, 호출당 CPU 10ms·서브요청 50개다. 외부 확인(probe) Worker를 포함한 운영 Cron 세 개는 하루 약 2,881회 예약되므로 같은 계정의 다른 Worker 사용량도 확인한다. [Workers 한도](https://developers.cloudflare.com/workers/platform/limits/) · [Pages 배포용 권한](https://developers.cloudflare.com/pages/how-to/use-direct-upload-with-continuous-integration/)
 
 ## 2. GitHub 및 Worker 설정 · 사람
 
@@ -81,3 +81,95 @@ Authentication → URL Configuration의 **Site URL**에 운영 Pages 원점을 �
 - **Pages** — 프로젝트 → Deployments에서 직전 정상 production 배포의 메뉴 → Rollback to this deployment를 선택한다. 운영 주소의 새로고침과 로그인을 다시 확인한다.
 - **Worker** — Worker → Deployments에서 정상 버전의 메뉴 → Rollback을 선택한다. 적용된 버전, Cron 식, 바인딩 이름과 시험 앱의 수집 응답을 확인한다. [Worker 롤백](https://developers.cloudflare.com/workers/versions-and-deployments/rollbacks/)
 - Supabase 데이터·스키마와 외부 OAuth·SMTP 설정은 각각 관리한다. 먼저 이전 Worker와 현재 RPC의 호환성을 확인하고, DB 복원이 필요하면 별도 승인과 백업을 사용한다.
+
+## 7. 외부 확인(probe) Worker 배포 · 사람
+
+외부 확인은 수집 Worker와 분리된 Worker `ship-and-ping-probe`가 맡는다. 설정은 [wrangler.probe.toml](../worker/wrangler.probe.toml), 코드는 [external-probe.mjs](../worker/src/external-probe.mjs)다. 공개 주소가 없고(`workers_dev = false`) Cron `* * * * *` 하나로 매분 실행된다. 실행마다 `claim_external_probes`로 확인할 주소를 받아 호출하고 `finish_external_probes`로 결과를 저장한다.
+
+### 7.1 비밀값 등록 (처음 한 번)
+
+새 Worker이므로 첫 배포 전에 사용자가 아래 두 항목을 **Secret**으로 직접 등록한다. 값은 `ship-and-ping-ingest`에 등록한 것과 같다. 이후 배포에서는 다시 넣지 않는다.
+
+| Worker 비밀 이름 | 가져올 곳 |
+|---|---|
+| `SUPABASE_URL` | 운영 프로젝트 URL |
+| `SUPABASE_SECRET_KEY` | 같은 프로젝트의 서버 전용 Secret API key |
+
+등록 방법은 둘 중 하나를 고른다.
+
+- **터미널** — `worker/`에서 아래 두 명령을 차례로 실행하고 값을 붙여 넣는다. Worker가 아직 없으면 같은 이름으로 새로 만들지 묻는데, 만든다고 답한다.
+
+  ```sh
+  npx wrangler@4.168.0 secret put SUPABASE_URL --name ship-and-ping-probe
+  npx wrangler@4.168.0 secret put SUPABASE_SECRET_KEY --name ship-and-ping-probe
+  ```
+
+  반드시 값을 직접 입력할 수 있는 **대화형 터미널**에서 실행한다. Claude Code의 `!` 실행처럼 입력을 받지 못하는 환경에서는 오류 없이 **빈 값**이 저장된다. 이 경우 배포는 통과하지만 매분 실행이 실패하므로 대화형 터미널에서 다시 등록한다.
+- **Cloudflare 대시보드** — Workers & Pages → `ship-and-ping-probe` → Settings → Variables and Secrets → Add에서 유형을 Secret으로 골라 두 항목을 등록하고 적용한다. Worker가 아직 없으면 2장과 같이 같은 이름의 빈 Worker를 먼저 만든다.
+
+값은 문서·커밋·대화 기록에 남기지 않는다. 둘 중 하나라도 없으면 배포가 `required secrets have not been set` 오류로 실패한다.
+
+### 7.2 배포
+
+1. 운영 Supabase에 `20261130000100_external_probes.sql`이 적용됐는지 확인한다. 적용 전에 배포하면 매분 실행이 RPC 오류로 실패한다.
+2. 아래 명령을 실행하거나 GitHub Actions → **Deploy to Cloudflare** → Run workflow에서 `main`, `probe`를 선택한다. `main`이 아닌 ref에서는 작업이 건너뛰어진다.
+
+   ```sh
+   gh workflow run deploy.yml -R ship-and-ping/ship-and-ping-backend --ref main -f target=probe
+   ```
+
+3. 실행 화면에서 `production` 환경 승인을 마친다. 인증에는 수집 Worker와 같은 `CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLARE_WORKER_TOKEN`을 쓰므로 GitHub 설정을 추가할 필요는 없다.
+
+### 7.3 무료 요금제 한도
+
+| 항목 | 한도 | 현재 사용 |
+|---|---|---|
+| 계정 Cron | 5개 | 3개 (`ship-and-ping-ingest` 2개, `ship-and-ping-probe` 1개) |
+| 호출당 서브요청 | 50개 | 최대 38개 |
+
+한 번의 실행은 12행까지 처리한다. 행마다 DNS 조회 2회와 HTTPS 호출 1회를 쓰고 RPC 2회가 더해져 12 × 3 + 2 = 38개다. 소유 확인을 마친 probe가 12개를 넘으면 남은 행은 다음 분으로 밀려 probe 하나의 확인 주기가 `ceil(N/12)`분으로 늘어난다. 소유 확인(실행당 최대 4행)도 같은 12칸 중 일부를 쓰므로 이 주기는 추정치이며 실제로는 더 길어질 수 있다. 예를 들어 30개면 약 3분마다 확인하는 것으로 추정한다. 같은 계정에 Cron을 추가할 때는 남은 2개를 확인한다.
+
+### 7.4 배포 후 확인
+
+- [ ] Workers & Pages → `ship-and-ping-probe` → Settings에서 Triggers에 Cron `* * * * *` 1개, Variables and Secrets에 Secret 2개가 있는지 확인한다.
+- [ ] Worker의 Logs에서 scheduled 실행이 매분 성공으로 끝나는지 확인한다. Supabase 대시보드 Logs → API Gateway에는 `POST /rest/v1/rpc/claim_external_probes`가 매분 200으로 남는다. 401이면 Secret 값을, 404이면 마이그레이션 적용을 다시 확인한다.
+- [ ] Supabase SQL Editor에서 아래 두 조회를 실행한다. `private.external_results`는 API 역할에 권한이 없으므로 SQL Editor에서만 조회된다. 결과는 소유 확인을 마친 probe에만 쌓인다. 하루가 지난 결과는 즉시 사라지지 않고 다음 `claim_external_probes` 실행 때 지워진다. probe를 삭제해도 그 probe의 최근 결과는 이때까지 남을 수 있다. 따라서 등록된 probe가 없으면 첫 조회는 비어 있고, 둘째 조회에는 삭제한 probe의 최근 결과가 잠시 보일 수 있다.
+
+  ```sql
+  select verified, disabled, count(*), max(next_at) as next_at
+  from public.external_probes group by verified, disabled;
+
+  select status, error_kind, count(*), max(ended_at) as latest
+  from private.external_results
+  where ended_at > now() - interval '10 minutes'
+  group by status, error_kind;
+  ```
+
+### 7.5 끄기와 복구
+
+마이그레이션에는 down이 없다. 스키마는 그대로 두고 probe 실행만 끄는 방법을 권장한다. 둘 중 하나를 쓴다.
+
+- **Cron 삭제** — Worker → Settings → Triggers에서 `* * * * *`를 삭제한다. 다시 켤 때는 7.2의 배포를 다시 실행한다.
+- **probe 비활성화** — 끄기 전에 SQL Editor에서 아래 조회를 먼저 실행해 지금 켜져 있는 probe의 ID 목록을 보존한다. 이 목록이 없으면 원래 꺼져 있던 probe와 구분할 수 없어 되돌릴 수 없다.
+
+  ```sql
+  select id from public.external_probes where not disabled order by id;
+  ```
+
+  목록을 보존한 뒤 아래를 실행한다. Worker는 계속 실행되지만 이 시점에 있던 행은 받아 가지 않는다.
+
+  ```sql
+  update public.external_probes set disabled=true;
+  ```
+
+  이 명령은 실행 시점에 있던 행만 끈다. 끈 뒤에 회원이 새로 등록한 probe는 활성(`disabled=false`)으로 시작해 Worker가 다시 받아 간다. 새로 등록한 probe까지 실행되지 않게 하려면 Cron 삭제를 쓴다. 다시 켤 때는 보존한 ID의 행만 `disabled=false`로 되돌린다.
+
+Worker 코드만 문제라면 6장과 같이 Worker → Deployments에서 정상 버전으로 Rollback한다.
+
+probe를 끄면 새 결과가 쌓이지 않아 외부 확인으로 열린 문제는 자동으로 해결되지 않는다. 아래 조회로 남은 문제를 확인하고 필요하면 승인을 받아 직접 종료한다.
+
+```sql
+select id, app_id, feature_id, kind, opened_at
+from public.incidents
+where status='open' and metric_at_open->>'source'='external';
+```
