@@ -4,7 +4,7 @@ export type AppStack = "unknown" | "nextjs" | "node" | "spring" | "python" | "br
 
 export const appStacks: { id: AppStack; label: string }[] = [
   { id: "unknown", label: "잘 모르겠어요 — AI가 판단" },
-  { id: "nextjs", label: "Next.js (App Router)" },
+  { id: "nextjs", label: "Next.js" },
   { id: "node", label: "Node (Express 등)" },
   { id: "spring", label: "Java Spring" },
   { id: "python", label: "Python (FastAPI·Django·Flask)" },
@@ -16,12 +16,15 @@ export function stackLabel(stack: AppStack) {
   return appStacks.find(s => s.id === stack)?.label ?? appStacks[0].label;
 }
 
-// 이 종류가 쓰는 키. 비어 있으면 화면에서 고른 키를 그대로 쓴다.
+// 키는 앱 종류 하나로 정한다. 잘 모르겠어요만 비어 있고, 그때만 화면에서 브라우저만/서버 있음을 고른다.
 export function stackKind(stack: AppStack): "pub" | "srv" | undefined {
   if (stack === "browser") return "pub";
-  if (stack === "unknown" || stack === "other") return undefined;
+  if (stack === "unknown") return undefined;
   return "srv";
 }
+
+// 공개 키(sp_pub_) 요청문에만 넣는다. 서버 키 요청문에 들어가면 AI가 서버 키를 브라우저 번들에 넣을 수 있다.
+export const browserPublicKeyRule = "- 키: 이 키는 공개 키라 빌드 환경 변수 접두사(VITE_SHIP_AND_PING_KEY, NEXT_PUBLIC_SHIP_AND_PING_KEY 등)를 붙여도 돼. 빌드 도구가 없는 앱이면 공개 키를 설정 파일에 둬도 돼(이 공개 키만 '코드·커밋에 직접 쓰지 마'의 예외야). 서버 키는 절대 이렇게 두지 마.";
 
 const commitNote = "커밋한 뒤 빌드해야 버전이 맞아. 커밋하기 전에 빌드하면 이전 커밋의 해시가 들어가.";
 
@@ -41,7 +44,7 @@ const guides: Record<AppStack, StackGuide> = {
     platform: '서버에서 보내면 "server", 브라우저에서 보내면 "browser"',
     version: "빌드할 때 git rev-parse --short HEAD 값을 환경 변수(예: APP_VERSION)로 넣고 그 값을 읽어. Vercel이면 VERCEL_GIT_COMMIT_SHA 앞 7자리를 써.",
     how: `먼저 레포를 보고 앱 종류를 판단해. 판단한 종류를 한 줄로 먼저 알려 줘.
-- next.config.* 와 app/ 폴더 → Next.js App Router: 서버(route.ts)만 계측하고 키에 NEXT_PUBLIC_ 같은 브라우저 노출 접두사를 붙이지 마.
+- next.config.* → Next.js: app/ 또는 src/app이면 route handler(route.ts), pages/api 또는 src/pages/api면 API 라우트 handler만 계측하고 키에 NEXT_PUBLIC_ 같은 브라우저 노출 접두사를 붙이지 마.
 - package.json에 express·fastify·koa·nest → Node 서버
 - pom.xml·build.gradle에 spring-boot → Java Spring
 - requirements.txt·pyproject.toml에 fastapi·django·flask → Python 서버
@@ -50,11 +53,11 @@ const guides: Record<AppStack, StackGuide> = {
 서버와 브라우저가 한 레포에 있으면 서버만 계측해. 그 종류에서 흔히 쓰는 미들웨어·핸들러 감싸기 방식으로 아래 규칙을 지켜.`,
   },
   nextjs: {
-    who: "서버의 route handler(app/**/route.ts) 요청마다",
+    who: "서버의 route handler(app/**/route.ts 또는 pages/api) 요청마다",
     platform: '"server"',
     version: "next.config.*에서 빌드할 때 git rev-parse --short HEAD 결과를 SHIP_AND_PING_VERSION 같은 환경 변수로 넣고 읽어. Vercel이면 VERCEL_GIT_COMMIT_SHA 앞 7자리를 써.",
     how: `- 키: 이름은 SHIP_AND_PING_KEY 그대로 쓰고 NEXT_PUBLIC_ 접두사를 붙이지 마 — 붙이면 키가 브라우저 번들에 들어가. 키를 읽는 파일 맨 위에 import "server-only"를 넣어.
-- 계측: route.ts의 GET·POST 등 export를 감싸는 함수(예: withShipAndPing(route, handler))로 각 핸들러를 감싸. 진입 때 performance.now()로 재고 반환한 Response의 status를 기록해. 예외면 status 500, error_message에 err.name을 넣고 다시 던져. request.signal의 abort는 aborted야. route는 폴더 경로의 [id]를 :id로 바꾼 형태이고 queue_ms는 빼. middleware·Edge 런타임·브라우저 코드는 계측하지 마.
+- 계측: route.ts의 GET·POST 등 export를 감싸는 함수(예: withShipAndPing(route, handler))로 각 핸들러를 감싸. 진입 때 performance.now()로 재고 반환한 Response의 status를 기록해. 예외면 status 500, error_message에 err.name을 넣고 다시 던져. request.signal의 abort는 aborted야. route는 폴더 경로의 [id]를 :id로 바꾼 형태이고 queue_ms는 빼. pages/api면 (req, res) handler를 같은 방식으로 감싸고 res.statusCode를 기록해. middleware·Edge 런타임·브라우저 코드는 계측하지 마.
 - 시작 시 1회: instrumentation.ts의 register()에서 process.env.NEXT_RUNTIME === "nodejs"일 때만 전송 타이머·feature-map·profile·서버 기록을 등록하고, 개발 모드 중복 등록은 globalThis 플래그로 막아.
 - 종료: next start가 SIGTERM을 직접 처리해서 아래 정상 종료 규칙을 다 지킬 수 없어. process.once("SIGTERM")에서 남은 기록을 2초 안에 보내는 정도만 하고, 잃는 양을 줄이려면 전송 주기를 10초로 줄여. Vercel 같은 서버리스면 타이머가 멈추니 next/server의 after()로 응답 뒤에 쌓인 기록을 보내고 서버 기록은 생략해.`,
     notes: [{ inFlight: node.inFlight, startedAt: node.startedAt, sampler: node.sampler }],
@@ -86,9 +89,8 @@ const guides: Record<AppStack, StackGuide> = {
   browser: {
     who: "브라우저의 저장·조회 요청(fetch·supabase-js 호출)마다",
     platform: '"browser"',
-    version: "빌드 도구의 공개 환경 변수(Vite면 define이나 VITE_APP_VERSION)에 빌드할 때 git rev-parse --short HEAD 값을 넣어. Vercel이면 VERCEL_GIT_COMMIT_SHA, Netlify면 COMMIT_REF 앞 7자리를 써.",
-    how: `- 키: 이 키는 공개 키라 빌드 환경 변수 접두사(VITE_SHIP_AND_PING_KEY, NEXT_PUBLIC_SHIP_AND_PING_KEY 등)를 붙여도 돼. 서버 키는 절대 이렇게 두지 마.
-- 계측: fetch를 감싸거나 supabase-js 호출 결과마다 기록해. route는 테이블·함수 이름 형태(예: /rest/v1/todos, /rpc/save_todo)로 쓰고 필터·쿼리 값은 빼. 시간은 요청 시작부터 응답 본문 완료까지야. queue_ms와 서버 지표는 보내지 마.
+    version: "빌드 도구의 공개 환경 변수(Vite면 define이나 VITE_APP_VERSION)에 빌드할 때 git rev-parse --short HEAD 값을 넣어. Vercel이면 VERCEL_GIT_COMMIT_SHA, Netlify면 COMMIT_REF 앞 7자리를 써. 빌드 도구가 없는 앱이면 배포 버전 번호(또는 커밋 해시)를 설정 파일 상수로 두고 배포할 때마다 바꿔.",
+    how: `- 계측: fetch를 감싸거나 supabase-js 호출 결과마다 기록해. route는 테이블·함수 이름 형태(예: /rest/v1/todos, /rpc/save_todo)로 쓰고 필터·쿼리 값은 빼. 시간은 요청 시작부터 응답 본문 완료까지야. queue_ms와 서버 지표는 보내지 마.
 - 페이지를 떠날 때(pagehide·visibilitychange hidden) fetch의 keepalive로 인증 헤더를 유지해 남은 기록을 보내.
 - 프로필은 아는 값(language·framework·hosting·database)만 보내.`,
   },

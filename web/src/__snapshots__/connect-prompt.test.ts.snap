@@ -15,12 +15,12 @@ exports[`앱 종류별 연결 요청문 > browser 요청문 스냅샷 1`] = `
 - error_kind: 실패한 요청에만 넣어(성공 응답에 넣으면 실패로 세). 영문·숫자·_.- 80자 이내, 숫자 4자리 연속 금지. aborted는 응답 전 연결 끊김, timeout은 응답 기한 초과(늦은 200 포함)이고, 그 밖에는 network, http_500, validation, db 같은 짧은 코드를 써.
 - error_message: 오류 클래스 이름만(예: TypeError, IllegalStateException). 메시지·스택은 빼. Error·Exception·Fault로 끝나는 이름만 저장돼.
 - 시간: duration_ms는 요청을 받은 때(못 재면 핸들러 진입)부터 응답 완료까지. queue_ms는 잴 수 있을 때만 보내고 못 재면 빼도 돼.
-- 버전: app_version에는 배포한 git 커밋 짧은 해시(없으면 배포 버전 번호)를 넣고, 서버 시작 시각이나 무작위 값은 쓰지 마세요 — 재시작만으로 새 버전이 되면 '해결' 판정이 틀어져요. 빌드 도구의 공개 환경 변수(Vite면 define이나 VITE_APP_VERSION)에 빌드할 때 git rev-parse --short HEAD 값을 넣어. Vercel이면 VERCEL_GIT_COMMIT_SHA, Netlify면 COMMIT_REF 앞 7자리를 써. 커밋한 뒤 빌드해야 버전이 맞아. 커밋하기 전에 빌드하면 이전 커밋의 해시가 들어가.
+- 버전: app_version에는 배포한 git 커밋 짧은 해시(없으면 배포 버전 번호)를 넣고, 서버 시작 시각이나 무작위 값은 쓰지 마세요 — 재시작만으로 새 버전이 되면 '해결' 판정이 틀어져요. 빌드 도구의 공개 환경 변수(Vite면 define이나 VITE_APP_VERSION)에 빌드할 때 git rev-parse --short HEAD 값을 넣어. Vercel이면 VERCEL_GIT_COMMIT_SHA, Netlify면 COMMIT_REF 앞 7자리를 써. 빌드 도구가 없는 앱이면 배포 버전 번호(또는 커밋 해시)를 설정 파일 상수로 두고 배포할 때마다 바꿔. 커밋한 뒤 빌드해야 버전이 맞아. 커밋하기 전에 빌드하면 이전 커밋의 해시가 들어가.
 - 기능 이름: 앱 코드를 읽고 주소별 한국어 기능 이름을 만들어 같은 키로 POST "https://collect.example.test/v1/feature-map" 에 보내. 형식은 [{"route":"/meetings/:id","method":"GET","name":"모임 보기"}], 최대 200개야. 바뀔 때만 보내기 어려우면 시작할 때마다 보내도 돼 — 같은 주소는 덮어쓰고, 내가 화면에서 고친 기능 이름은 바뀌지 않아.
 - 확인: 배포 후 앱을 한 번 써 보고 기록 전송 응답이 202인지 확인하는 방법을 알려 줘. 첫 전송의 응답 상태 코드만 로그에 한 줄 남겨도 돼(키·본문은 출력하지 마). 403이고 본문이 error code: 1010이면 User-Agent 문제야.
 
 [브라우저만 / Supabase 직접 호출에 맞춘 방법]
-- 키: 이 키는 공개 키라 빌드 환경 변수 접두사(VITE_SHIP_AND_PING_KEY, NEXT_PUBLIC_SHIP_AND_PING_KEY 등)를 붙여도 돼. 서버 키는 절대 이렇게 두지 마.
+- 키: 이 키는 공개 키라 빌드 환경 변수 접두사(VITE_SHIP_AND_PING_KEY, NEXT_PUBLIC_SHIP_AND_PING_KEY 등)를 붙여도 돼. 빌드 도구가 없는 앱이면 공개 키를 설정 파일에 둬도 돼(이 공개 키만 '코드·커밋에 직접 쓰지 마'의 예외야). 서버 키는 절대 이렇게 두지 마.
 - 계측: fetch를 감싸거나 supabase-js 호출 결과마다 기록해. route는 테이블·함수 이름 형태(예: /rest/v1/todos, /rpc/save_todo)로 쓰고 필터·쿼리 값은 빼. 시간은 요청 시작부터 응답 본문 완료까지야. queue_ms와 서버 지표는 보내지 마.
 - 페이지를 떠날 때(pagehide·visibilitychange hidden) fetch의 keepalive로 인증 헤더를 유지해 남은 기록을 보내.
 - 프로필은 아는 값(language·framework·hosting·database)만 보내.
@@ -44,10 +44,10 @@ exports[`앱 종류별 연결 요청문 > nextjs 요청문 스냅샷 1`] = `
 "[쉽앤핑 연결 요청]
 내 웹앱에 쉽앤핑 모니터링을 연결해 줘. 앱 기능은 그대로 두고 기록 전송만 추가해.
 이 앱의 쉽앤핑 키: sp_srv_bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
-내 앱 종류: Next.js (App Router)
+내 앱 종류: Next.js
 
 [공통 규칙]
-- 보낼 것: 서버의 route handler(app/**/route.ts) 요청마다 주소 형태(route, 실제 값은 :id), method, status, duration_ms(정수 ms).
+- 보낼 것: 서버의 route handler(app/**/route.ts 또는 pages/api) 요청마다 주소 형태(route, 실제 값은 :id), method, status, duration_ms(정수 ms).
 - 보내지 말 것: 이름·전화·이메일 같은 입력값, 사용자 계정 ID, 요청·응답 본문, 쿠키·토큰·쿼리 문자열. 오류에서도 개인정보를 지우고, 쉽앤핑 주소로 가는 요청은 기록하지 마.
 - 전송: 30초마다 또는 50건이 모이면 POST "https://collect.example.test/v1/ingest" 로 비동기 전송해(Content-Type: application/json, Authorization: Bearer 키). 쉽앤핑으로 보내는 요청에는 User-Agent를 ship-and-ping-<언어>/<버전>처럼 직접 넣어(기본 라이브러리 User-Agent는 차단될 수 있어). 전송 오류가 앱 동작을 막지 않게 해.
 - 묶음: 최종 JSON의 UTF-8 크기 65536바이트·100건 이하로 나누고 묶음마다 batch_id는 새 UUID, sent_at은 현재 ISO 시각이야. platform은 "server"야.
@@ -59,9 +59,9 @@ exports[`앱 종류별 연결 요청문 > nextjs 요청문 스냅샷 1`] = `
 - 기능 이름: 앱 코드를 읽고 주소별 한국어 기능 이름을 만들어 같은 키로 POST "https://collect.example.test/v1/feature-map" 에 보내. 형식은 [{"route":"/meetings/:id","method":"GET","name":"모임 보기"}], 최대 200개야. 바뀔 때만 보내기 어려우면 시작할 때마다 보내도 돼 — 같은 주소는 덮어쓰고, 내가 화면에서 고친 기능 이름은 바뀌지 않아.
 - 확인: 배포 후 앱을 한 번 써 보고 기록 전송 응답이 202인지 확인하는 방법을 알려 줘. 첫 전송의 응답 상태 코드만 로그에 한 줄 남겨도 돼(키·본문은 출력하지 마). 403이고 본문이 error code: 1010이면 User-Agent 문제야.
 
-[Next.js (App Router)에 맞춘 방법]
+[Next.js에 맞춘 방법]
 - 키: 이름은 SHIP_AND_PING_KEY 그대로 쓰고 NEXT_PUBLIC_ 접두사를 붙이지 마 — 붙이면 키가 브라우저 번들에 들어가. 키를 읽는 파일 맨 위에 import "server-only"를 넣어.
-- 계측: route.ts의 GET·POST 등 export를 감싸는 함수(예: withShipAndPing(route, handler))로 각 핸들러를 감싸. 진입 때 performance.now()로 재고 반환한 Response의 status를 기록해. 예외면 status 500, error_message에 err.name을 넣고 다시 던져. request.signal의 abort는 aborted야. route는 폴더 경로의 [id]를 :id로 바꾼 형태이고 queue_ms는 빼. middleware·Edge 런타임·브라우저 코드는 계측하지 마.
+- 계측: route.ts의 GET·POST 등 export를 감싸는 함수(예: withShipAndPing(route, handler))로 각 핸들러를 감싸. 진입 때 performance.now()로 재고 반환한 Response의 status를 기록해. 예외면 status 500, error_message에 err.name을 넣고 다시 던져. request.signal의 abort는 aborted야. route는 폴더 경로의 [id]를 :id로 바꾼 형태이고 queue_ms는 빼. pages/api면 (req, res) handler를 같은 방식으로 감싸고 res.statusCode를 기록해. middleware·Edge 런타임·브라우저 코드는 계측하지 마.
 - 시작 시 1회: instrumentation.ts의 register()에서 process.env.NEXT_RUNTIME === "nodejs"일 때만 전송 타이머·feature-map·profile·서버 기록을 등록하고, 개발 모드 중복 등록은 globalThis 플래그로 막아.
 - 종료: next start가 SIGTERM을 직접 처리해서 아래 정상 종료 규칙을 다 지킬 수 없어. process.once("SIGTERM")에서 남은 기록을 2초 안에 보내는 정도만 하고, 잃는 양을 줄이려면 전송 주기를 10초로 줄여. Vercel 같은 서버리스면 타이머가 멈추니 next/server의 after()로 응답 뒤에 쌓인 기록을 보내고 서버 기록은 생략해.
 

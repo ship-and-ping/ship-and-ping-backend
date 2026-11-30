@@ -18,7 +18,7 @@
 
 [잘 모르겠어요 — AI가 판단에 맞춘 방법]
 먼저 레포를 보고 앱 종류를 판단해. 판단한 종류를 한 줄로 먼저 알려 줘.
-- next.config.* 와 app/ 폴더 → Next.js App Router: 서버(route.ts)만 계측하고 키에 NEXT_PUBLIC_ 같은 브라우저 노출 접두사를 붙이지 마.
+- next.config.* → Next.js: app/ 또는 src/app이면 route handler(route.ts), pages/api 또는 src/pages/api면 API 라우트 handler만 계측하고 키에 NEXT_PUBLIC_ 같은 브라우저 노출 접두사를 붙이지 마.
 - package.json에 express·fastify·koa·nest → Node 서버
 - pom.xml·build.gradle에 spring-boot → Java Spring
 - requirements.txt·pyproject.toml에 fastapi·django·flask → Python 서버

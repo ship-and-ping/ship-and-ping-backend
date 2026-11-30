@@ -178,9 +178,11 @@ export function Connect({
   const [error, setError] = useState("");
   const [pub, setPub] = useState(initialKey);
   const [server, setServer] = useState("");
-  const [kind, setKind] = useState<"pub" | "srv">("pub");
+  // 키는 앱 종류 하나로 정한다. 잘 모르겠어요일 때만 브라우저만/서버 있음을 고르고, 고르기 전에는 요청문을 내지 않는다.
   const [stack, setStack] = useState<AppStack>("unknown");
-  const appKey = kind === "pub" ? pub : server;
+  const [picked, setPicked] = useState<"pub" | "srv">();
+  const kind = stackKind(stack) ?? picked;
+  const appKey = kind === "pub" ? pub : kind === "srv" ? server : "";
   const keyTitle = kind === "pub" ? "수집 키" : "서버 키";
   const [busy, setBusy] = useState(false);
   const [copied, setCopied] = useState(false);
@@ -385,30 +387,33 @@ export function Connect({
           <div className="cols">
             <section className="panel">
               <h2>연결 요청문</h2>
-              <p>휴대폰 앱(플레이스토어·앱스토어)이라면 앱 서버에서 기록을 보내도록 <a href="#server-key"><strong>서버 있음</strong></a>을 골라 주세요. 휴대폰 앱 코드는 바꾸지 않아도 돼요.</p>
+              <p>휴대폰 앱(플레이스토어·앱스토어)이라면 앱 서버에서 기록을 보내도록 <strong>내 앱 종류</strong>에서 서버 언어를 골라 주세요. 휴대폰 앱 코드는 바꾸지 않아도 돼요.</p>
               <label className="stack-pick">
                 내 앱 종류
                 <select value={stack} disabled={busy}
                   onChange={e => {
-                    const next = e.target.value as AppStack;
-                    setStack(next);
-                    const want = stackKind(next);
-                    if (want) setKind(want);
+                    setStack(e.target.value as AppStack);
+                    setPicked(undefined);
                     setCopied(false);
                   }}>
                   {appStacks.map(s => <option key={s.id} value={s.id}>{s.label}</option>)}
                 </select>
               </label>
-              <p className="stack-help">고른 종류에 맞는 설명만 요청문에 넣어요. 모르면 그대로 두세요.</p>
-              <div id="server-key" className="actions" role="group" aria-label="기록을 보내는 곳">
-                {(["pub", "srv"] as const).map(option => (
-                  <button key={option} className="secondary" disabled={busy} aria-pressed={kind === option}
-                    onClick={() => { setKind(option); setCopied(false); }}>
-                    {option === "srv" ? "서버 있음" : "브라우저만"}
-                  </button>
-                ))}
-              </div>
-              {appKey ? (
+              <p className="stack-help">고른 종류에 맞는 키와 설명만 요청문에 넣어요.</p>
+              {stack === "unknown" && (
+                <>
+                  <p className="stack-help">종류를 모르면 기록을 보내는 곳을 골라 주세요. 하나를 고르기 전에는 요청문을 복사할 수 없어요.</p>
+                  <div id="server-key" className="actions" role="group" aria-label="기록을 보내는 곳">
+                    {(["pub", "srv"] as const).map(option => (
+                      <button key={option} className="secondary" disabled={busy} aria-pressed={picked === option}
+                        onClick={() => { setPicked(option); setCopied(false); }}>
+                        {option === "srv" ? "서버 있음" : "브라우저만"}
+                      </button>
+                    ))}
+                  </div>
+                </>
+              )}
+              {!kind ? null : appKey ? (
                 <div className="key-instructions" key={kind}>
                   <p className="key-notice">{keyWarning}</p>
                   <Copy text={buildConnectPrompt(appKey, ingest, stack)} title="연결 요청문 복사(키 포함)"

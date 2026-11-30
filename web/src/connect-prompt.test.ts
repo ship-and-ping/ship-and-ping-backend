@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { buildConnectPrompt } from "./domain";
-import { appStacks, type AppStack } from "./stack-prompt";
+import { appStacks, stackKind, type AppStack } from "./stack-prompt";
 
 const pub = "sp_pub_" + "a".repeat(64);
 const srv = "sp_srv_" + "b".repeat(64);
@@ -121,6 +121,52 @@ describe("앱 종류별 연결 요청문", () => {
   it("DB 확인용 주소는 선택 사항이라고 분명히 한다", () => {
     for (const stack of ["nextjs", "spring", "unknown"] as const)
       expect(prompt(stack)).toContain("확인용 주소(선택)");
+  });
+
+  it("키는 앱 종류 하나로 정해지고 모를 때만 화면에서 고른다", () => {
+    expect(Object.fromEntries(appStacks.map(s => [s.id, stackKind(s.id)]))).toEqual({
+      unknown: undefined, nextjs: "srv", node: "srv", spring: "srv", python: "srv", browser: "pub", other: "srv",
+    });
+  });
+
+  it("종류와 키가 어긋난 요청문은 만들지 않는다", () => {
+    expect(() => buildConnectPrompt(srv, base, "browser")).toThrow("앱 종류와 키 종류가 맞지 않아요");
+    for (const stack of ["nextjs", "node", "spring", "python", "other"] as const)
+      expect(() => buildConnectPrompt(pub, base, stack), stack).toThrow("앱 종류와 키 종류가 맞지 않아요");
+    expect(buildConnectPrompt(pub, base, "unknown")).toContain(pub);
+    expect(buildConnectPrompt(srv, base, "unknown")).toContain(srv);
+  });
+
+  it("빌드 환경 변수 접두사를 허락하는 문장은 공개 키 요청문에만 들어간다", () => {
+    const allow = "이 키는 공개 키라 빌드 환경 변수 접두사";
+    expect(prompt("browser")).toContain(allow);
+    for (const stack of appStacks.map(s => s.id).filter(s => s !== "browser")) {
+      const text = prompt(stack);
+      expect(text, stack).toContain("sp_srv_");
+      expect(text, stack).not.toContain(allow);
+      expect(text, stack).not.toContain("VITE_SHIP_AND_PING_KEY");
+      expect(text, stack).not.toContain("붙여도 돼");
+    }
+    expect(buildConnectPrompt(pub, base, "unknown")).not.toContain(allow);
+  });
+
+  it("기본 화면(잘 모르겠어요 + 공개 키) 요청문도 길이 상한 안이다", () => {
+    const text = buildConnectPrompt(pub, base, "unknown");
+    expect([...text].length).toBeLessThan(BEFORE_LENGTH);
+    expect(text).toContain("'내 앱 종류'에서 서버 언어를 골라");
+    expect(text).not.toContain("'서버 있음'을 골라");
+  });
+
+  it("브라우저만은 빌드 도구가 없는 앱의 버전·공개 키 두는 곳을 알려 준다", () => {
+    const text = prompt("browser");
+    expect(text).toContain("빌드 도구가 없는 앱이면 배포 버전 번호(또는 커밋 해시)를 설정 파일 상수로");
+    expect(text).toContain("빌드 도구가 없는 앱이면 공개 키를 설정 파일에 둬도 돼");
+  });
+
+  it("판단표는 Next.js Pages Router와 src/app 구조를 다룬다", () => {
+    const text = prompt("unknown");
+    for (const sign of ["src/app", "pages/api"]) expect(text).toContain(sign);
+    expect(prompt("nextjs")).toContain("pages/api");
   });
 
   it.each(["nextjs", "spring", "browser"] as const)("%s 요청문 스냅샷", stack => {

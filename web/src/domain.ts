@@ -1,6 +1,6 @@
 import { normalizePromptInput } from "./normalize";
 import { checkAddressRule, profileRules, serverRecordRules } from "./server-prompt";
-import { stackGuide, stackLabel, type AppStack } from "./stack-prompt";
+import { browserPublicKeyRule, stackGuide, stackKind, stackLabel, type AppStack } from "./stack-prompt";
 
 export function httpsOrigin(value: string) {
   const clean = normalizePromptInput(value);
@@ -50,12 +50,17 @@ ${connectRestriction}`;
 }
 
 // 수집 서버는 공개 키 묶음의 resources를 400으로 거절한다(worker prepare_ingest, DB ingest_batch).
-const publicKeyServerNote = "지금 키는 공개 키라서 서버 기록은 보내지 마(보내면 400). 앱에 서버가 있으면 쉽앤핑 연결 화면에서 '서버 있음'을 골라 서버 키로 다시 받은 요청문을 쓰라고 나에게 알려 줘.";
+const publicKeyServerNote = "지금 키는 공개 키라서 서버 기록은 보내지 마(보내면 400). 앱에 서버가 있으면 쉽앤핑 연결 화면의 '내 앱 종류'에서 서버 언어를 골라 서버 키로 다시 받은 요청문을 쓰라고 나에게 알려 줘.";
 
 export function buildConnectPrompt(key: string, endpoint: string, stack: AppStack = "unknown") {
   const base = httpsOrigin(endpoint);
   const keyLine = keyInstructions(key);
+  const publicKey = key.startsWith("sp_pub_");
+  // 키는 앱 종류가 정한다. 어긋난 조합(예: 브라우저만 + 서버 키)은 요청문을 만들지 않는다.
+  const want = stackKind(stack);
+  if (want && want !== (publicKey ? "pub" : "srv")) throw new Error("앱 종류와 키 종류가 맞지 않아요");
   const guide = stackGuide(stack);
+  const how = stack === "browser" && publicKey ? `${browserPublicKeyRule}\n${guide.how}` : guide.how;
   const server = stack !== "browser";
   const example = server ? "server" : "browser";
   return `[쉽앤핑 연결 요청]
@@ -77,10 +82,10 @@ export function buildConnectPrompt(key: string, endpoint: string, stack: AppStac
 - 확인: 배포 후 앱을 한 번 써 보고 기록 전송 응답이 202인지 확인하는 방법을 알려 줘. 첫 전송의 응답 상태 코드만 로그에 한 줄 남겨도 돼(키·본문은 출력하지 마). 403이고 본문이 error code: 1010이면 User-Agent 문제야.
 
 [${stackLabel(stack)}에 맞춘 방법]
-${guide.how}
+${how}
 
 [앱 프로필${server ? "·서버 기록" : ""}]
-${profileRules}${server ? `\n${checkAddressRule}\n${serverRecordRules(guide.notes ?? [])}` : ""}${server && key.startsWith("sp_pub_") ? `\n${publicKeyServerNote}` : ""}
+${profileRules}${server ? `\n${checkAddressRule}\n${serverRecordRules(guide.notes ?? [])}` : ""}${server && publicKey ?`\n${publicKeyServerNote}` : ""}
 
 쉽앤핑 MCP를 연결하면 문제 조사 때 직접 조회할 수 있어요. 앱 설정의 ‘AI 연결’에서 AI 조회 키를 발급하고 사용자 환경 변수에 저장한 뒤, 사용하는 코딩 AI의 설정 예시대로 연결하세요.
 
