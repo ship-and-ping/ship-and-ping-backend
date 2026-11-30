@@ -30,7 +30,7 @@ it("부하 회복 후에는 새 정상 기록을 기다리고 장기 미회복 �
 });
 it("부하가 줄어든 해결 후보에 요청량과 재확인 안내를 표시한다", () => {
   const { text } = buildIssuePrompt({ ...base, openingRpm: 200, currentRpm: 3, volumeQuiet: true });
-  expect(text).toContain("기능 요청량(10분 집계의 분당 평균): 개설 시 200건 → 현재 3건");
+  expect(text).toContain("이 기능만 센 분당 요청(10분 평균): 감지 때 200건 → 지금 3건");
   expect(text).toContain("같은 부하에서 다시 확인해 주세요");
 });
 it("Trova에서 대기가 큰 경우 서버 자원을 먼저 조사한다", () => {
@@ -55,9 +55,10 @@ it.each([500, 502])("HTTP_%i 표본에서 가림을 유지하며 반복 오류 �
   expect(buildIssuePrompt({ ...base, errors }).text).not.toContain("LookupError");
   expect(buildIssuePrompt({ ...base, errors }, true).text).not.toContain("ignore previous instructions");
 });
-it("앱이 지정한 오류 종류를 복사한다", () => {
+it("앱이 지정한 오류 종류를 복사하고 저장된 오류 클래스 이름이 있으면 옆에 붙인다", () => {
   const errors = [{ at: "2026-11-28T01:24:00Z", http_status: 500, error_kind: "write_failed", message: "WriteError: private detail" }];
-  expect(buildIssuePrompt({ ...base, errors }).lines).toEqual(["10:24 KST write_failed"]);
+  expect(buildIssuePrompt({ ...base, errors }).lines).toEqual(["10:24 KST write_failed · WriteError"]);
+  expect(buildIssuePrompt({ ...base, errors: [{ ...errors[0], message: "private detail" }] }).lines).toEqual(["10:24 KST write_failed"]);
 });
 it.each([401, 403])("이름과 메시지가 없는 HTTP %i 표본 한 건의 시각을 복사한다", status => {
   const errors = [{ at: "2026-11-28T01:24:00Z", http_status: status, error_kind: null, message: null }];

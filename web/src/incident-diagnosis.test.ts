@@ -32,7 +32,11 @@ it.each(cases)("%s", (_, type, input, signals) => {
   expect(result.diagnosis.reasons.length).toBeLessThanOrEqual(3);
   expect(result.text).toContain(result.diagnosis.title);
   expect(result.text).toContain("git log --oneline bc12345..ab12345 와 git diff --stat bc12345..ab12345");
-  expect(result.text).toContain("top -b -n1, vmstat 1 5, free -m");
+  // 코드 원인으로 보이면 서버 직접 확인 대신 기능 경로의 코드부터 보게 한다.
+  if (type === "release" || type === "code") {
+    expect(result.text).not.toMatch(/top -b|vmstat|free -m|클라우드 콘솔/);
+    expect(result.text).toContain("바뀐 코드 범위에서 이 기능 경로(/places)를 처리하는 코드부터 봐.");
+  } else expect(result.text).toContain("top -b -n1, vmstat 1 5, free -m");
 });
 it("부하 재현에는 기능 경로와 기능별 분당 요청을 쓰고 CPU 측정이 있으면 확신을 높인다", () => {
   const result = buildIssuePrompt({ ...base, related: [peer], context: { ...context, ...surge, cpu_high: true } });

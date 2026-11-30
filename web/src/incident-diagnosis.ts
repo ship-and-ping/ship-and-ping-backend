@@ -10,6 +10,11 @@ const titles = {
 export type IncidentType = keyof typeof titles;
 /** Below this app-wide rate a request surge is not declared, whatever the multiple. */
 export const surgeMinimumRpm = 30;
+/** A problem that starts this soon after a version's first record points at the deployed code. */
+export const deployWindowMs = 15 * 60_000;
+/** The investigation starts in the changed code, not on the server. */
+export const codeCause = (type: IncidentType) => type === "release" || type === "code";
+const clock = (ms: number) => new Date(ms + 9 * 3_600_000).toISOString().slice(11, 16);
 type Confidence = "높음" | "보통" | "낮음";
 function diagnosis(type: IncidentType, confidence: Confidence, ...reasons: string[]) {
   return { type, overload: false, trafficSurge: false, title: titles[type] + " 보여요", confidence, reasons };
@@ -51,8 +56,13 @@ export function classifyIncident(input: IssueInput) {
   if (ctx?.auth_spike && ((recentVersion && releaseVersion) || ctx.key_changed))
     return diagnosis("auth", "높음", ctx.key_changed ? "문제 직전에 키를 교체하거나 폐기했어요." : "새 버전 기록 직후에 시작됐어요.",
       "401·403 응답이 3건 이상이고 분당 빈도가 평소의 3배 이상이에요.");
+  const justDeployed = Boolean(input.hadPreviousVersion) && releaseVersion && versionAge >= 0 && versionAge <= deployWindowMs;
+  const minutes = Math.floor(onset / 60_000) - Math.floor((onset - versionAge) / 60_000);
+  const deployTiming = !justDeployed ? "" : "새 버전 " + label + " 첫 기록 " + clock(onset - versionAge) + " → " +
+    (input.kind === "slow" ? "느려짐 " : "문제 시작 ") + clock(onset) + " KST(" + (minutes ? minutes + "분 뒤" : "같은 분") + ").";
   if (ctx?.repeated_server_error)
-    return diagnosis("code", "높음", "서버 오류 응답이 여러 번 발생했어요.", "같은 오류 이름이 두 번 이상 기록됐어요.");
+    return diagnosis("code", "높음", "서버 오류 응답이 여러 번 발생했어요.", "같은 오류 이름이 두 번 이상 기록됐어요.",
+      ...(justDeployed ? [deployTiming] : []));
   if (ctx?.single_feature_spike && ctx.client_spike)
     return diagnosis("traffic", "보통", "이 기능만 분당 요청이 3배 이상 늘었어요.", "클라이언트 오류도 3배 이상 늘었어요.");
   if (ctx?.memory_rising)
@@ -72,6 +82,22 @@ export function classifyIncident(input: IssueInput) {
   if (ctx?.external_slow && versionAge > 30 * 60_000 && !input.otherRecentVersion)
     return diagnosis("external", "보통", "DB 시간은 비슷하고 여러 외부 호출의 평균 시간이 늘었어요.",
       "문제 직전에 새 버전이 관측되지 않았어요.", ...(ctx.timeout_step ? ["한 단계에서 시간 초과가 반복됐어요."] : []));
+  // Load measured from the onset minute on; the deploy minute itself may show a restart spike.
+  const cpu = [input.openingCpuPct, ...(ctx?.flow_minutes ?? [])
+    .filter(row => Date.parse(row.minute_at) >= Math.floor(onset / 60_000) * 60_000)
+    .map(row => Math.max(row.system_cpu_pct ?? NaN, row.process_cpu_pct ?? NaN))]
+    .filter((value): value is number => Number.isFinite(value));
+  const queue = Number.isFinite(input.queuePct) ? input.queuePct! : null;
+  const busy = ctx?.cpu_high || cpu.some(value => value >= 85) || (queue != null && queue >= 50);
+  // Deploy timing alone is one clue; a measured idle server is the second.
+  if (justDeployed && (cpu.length > 0 || queue != null) && !busy && !(ratio != null && ratio >= 3) &&
+      !input.stall && !input.interruptions && input.kind !== "unconfirmed") {
+    const load = [cpu.length > 0 && "서버 CPU 최대 " + Math.round(Math.max(...cpu)) + "%",
+      queue != null && "처리 전 대기 " + Math.round(queue) + "%"].filter(Boolean).join(", ");
+    return { ...diagnosis("release", "보통", deployTiming,
+      "그 뒤 " + load + "로 과부하 근거가 없어요."),
+      title: "새 버전 배포 직후 시작 — 코드 원인 가능성 높음" };
+  }
   if (recentVersion && peers != null && peers <= 1 && ratio != null && ratio >= 0.5 && ratio <= 1.5) {
     if (releaseVersion)
       return diagnosis("release", "보통", "새 버전의 첫 기록 뒤 30분 안에 시작됐어요.", "영향을 받은 기능이 한두 개예요.", "앱 분당 요청은 평소 수준이에요.");
