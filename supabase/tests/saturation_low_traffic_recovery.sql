@@ -19,6 +19,9 @@ insert into private.latency_baselines(feature_id,inclusive,n,p50,p95,computed_at
  on conflict(feature_id,inclusive) do update set p50=100,p95=110,computed_at=now();
 -- Ordinary traffic after the load: 13 requests per minute, 10% of the time waiting.
 update private.queue_minutes set samples=13,wait_ms=130,total_ms=1300;
+-- Every one of them answered successfully.
+update private.queue_success_5m s set n=(select sum(q.samples) from private.queue_minutes q
+ where q.feature_id=s.feature_id and q.version=s.version and q.bucket=s.bucket);
 delete from private.request_flow_seconds;
 delete from server_minutes;
 insert into incidents(app_id,feature_id,kind,status,opened_at,opened_version,metric_at_open,metric_worst,last_notified_at)
@@ -51,9 +54,11 @@ select is((select v from verdict),null::text,'the minute in which the incident o
 update incidents set opened_at=date_trunc('minute',now())-interval '3 minutes' where kind='slow';
 select is((select v from verdict),'v1','restoring the calm evidence resolves again');
 
--- 3. Calm CPU with no completed request is just silence.
+-- 3. Calm CPU without a successful response is not recovery.
 create temporary table saved as select * from private.queue_minutes;
+create temporary table saved_success as select * from private.queue_success_5m;
 delete from private.queue_minutes;
+delete from private.queue_success_5m;
 select is((select v from verdict),null::text,'zero completed requests cannot resolve');
 insert into private.request_flow_seconds(feature_id,stamp,version,completed,interrupted)
 select id,(select max(stamp) from minutes)+interval '10 seconds','v2',1,0 from features where route='/places';
@@ -61,9 +66,25 @@ select is((select v from verdict),null::text,'a completion on another release is
 update private.request_flow_seconds set version='v1',completed=0,interrupted=1;
 select is((select v from verdict),null::text,'an interrupted request is not a completion');
 update private.request_flow_seconds set completed=1,interrupted=0;
-select is((select v from verdict),'v1','one completed request without queue timing is enough');
+select is((select v from verdict),null::text,'a completed response that may be an HTTP 500 is not a success');
 delete from private.request_flow_seconds;
+insert into private.queue_minutes select * from saved limit 1;
+select is((select v from verdict),null::text,'measured requests with no success, such as interrupted ones, cannot resolve');
+insert into private.queue_success_5m select * from saved_success where bucket=(select bucket from private.queue_minutes);
+update private.queue_success_5m set n=13;
+select is((select v from verdict),'v1','successes that can only belong to a calm minute resolve');
+-- The five-minute success count cannot say which minute a success came from.
+insert into private.queue_minutes(app_id,feature_id,version,bucket,minute_at,wait_ms,total_ms,samples)
+select q.app_id,q.feature_id,q.version,q.bucket,m,130,1300,13 from private.queue_minutes q
+cross join lateral generate_series(q.bucket,q.bucket+interval '4 minutes',interval '1 minute') m
+where m not in (select stamp from minutes) limit 1;
+select is((select v from verdict),null::text,'successes that may all belong to another minute of the bucket are not attributed');
+update private.queue_success_5m set n=14;
+select is((select v from verdict),'v1','one success beyond what the other minutes can hold resolves');
+delete from private.queue_minutes;
+delete from private.queue_success_5m;
 insert into private.queue_minutes select * from saved;
+insert into private.queue_success_5m select * from saved_success;
 
 -- 5. Samples from another release say nothing about the release serving requests.
 update server_minutes set sampled_version='v2';
