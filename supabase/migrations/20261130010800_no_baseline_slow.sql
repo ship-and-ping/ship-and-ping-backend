@@ -81,12 +81,14 @@ begin
       'baseline_p50',usual.p50,'baseline_p95',usual.p95,'baseline_samples',usual.n);
     end if;
    -- A feature that is simply slow gets one notice. Once its owner dismisses it,
-   -- the same version stays unflagged for seven days; a new version, or a week
-   -- later, may open it again. An incident that closed because the feature got
-   -- faster (resolved, or quiet under the floor) never holds the floor back.
+   -- or it goes quiet, the same version stays unflagged for seven days; a new
+   -- version, or a week later, may open it again. Quiet is not proof of speed:
+   -- no traffic also keeps a feature under the floor for two hours. Only a
+   -- verified fix (resolved) never holds the floor back.
    elsif recent_p50>=2000 and not exists(select from public.incidents i where i.app_id=signal.app_id
      and i.feature_id=signal.feature_id and i.kind='slow' and i.metric_at_open->>'slow_rule'='no_baseline'
-     and i.status='dismissed' and i.opened_version=signal.version and i.closed_at>=now()-interval '7 days') then
+     and i.status in ('dismissed','quiet') and i.opened_version=signal.version
+     and i.closed_at>=now()-interval '7 days') then
     signal.breached := true;
     signal.severity := recent_p50/2000;
     -- threshold becomes the bound a result must stay under to count as recovered;
