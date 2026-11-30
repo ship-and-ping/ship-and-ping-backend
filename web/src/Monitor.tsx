@@ -539,8 +539,8 @@ function issueContext(data: Monitor, f: Feature, i: Incident) {
           .map((v) => v.version),
       ];
   const openedVersion = data.versions.find(v => v.version === i.opened_version);
-  const detected = Date.parse(i.opened_at);
-  const onset = Date.parse(data.promptContext?.incident_start ?? data.promptContext?.slow_start ?? i.opened_at);
+  const onset = Math.min(...[i.opened_at, i.metric_at_open?.stall_at, data.promptContext?.slow_start,
+    data.promptContext?.incident_start].map(at => Date.parse(at ?? "")).filter(Number.isFinite));
   const input = {
     openingRpm: proof?.opening_rpm,
     currentRpm: proof?.current_rpm,
@@ -570,8 +570,8 @@ function issueContext(data: Monitor, f: Feature, i: Incident) {
     opened: i.opened_at,
     closed: i.closed_at,
     versionFirstSeen: openedVersion?.first_seen_at,
-    noRecentDeployment: Boolean(openedVersion && Date.parse(openedVersion.first_seen_at) < detected - 3_600_000 &&
-      !data.versions.some(v => Math.abs(Date.parse(v.first_seen_at) - detected) <= 3_600_000)),
+    noRecentDeployment: Boolean(openedVersion && Date.parse(openedVersion.first_seen_at) < onset - 3_600_000 &&
+      !data.versions.some(v => Math.abs(Date.parse(v.first_seen_at) - onset) <= 3_600_000)),
     sameCauseCount: saturationGroupSize(i, data.incidents),
     openedVersion: i.opened_version ?? undefined,
     hadPreviousVersion: openedVersion && data.versions.some(v => Date.parse(v.first_seen_at) < Date.parse(openedVersion.first_seen_at)),

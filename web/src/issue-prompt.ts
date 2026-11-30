@@ -172,8 +172,8 @@ export function queueDescription(ms?: number, pct?: number) {
 
 export function buildIssuePrompt(input: IssueInput, includeStrong = false) {
   const diagnosis = classifyIncident(input);
-  const deployment = input.noRecentDeployment
-    ? ["관측된 버전 기준 사건 전후 배포 없음 → 코드 변경이 원인일 가능성 낮음."] : commitRange(input.versions);
+  const deployment = diagnosis.overload && input.noRecentDeployment
+    ? ["사건 시작 전후 1시간 동안 최근 버전 변경 기록 없음."] : commitRange(input.versions);
   if (input.kind === "silent") {
     const last = Date.parse(input.lastReceived ?? "");
     const opened = Date.parse(input.opened ?? "");
@@ -261,9 +261,8 @@ export function buildIssuePrompt(input: IssueInput, includeStrong = false) {
       "서버 CPU " + Math.round(input.stall!.cpu_before!) + "%→" + Math.round(input.stall!.cpu_after!) + "%",
     !overload && volumeComparison(input.openingRpm, input.currentRpm),
     queue,
-    Number.isFinite(input.avgMs) && (overload ? "대기 포함 평균 " : "서버 평균 ") + input.avgMs + "ms" +
-      (overload && input.baseline && input.baseline > 0 ? " (평소 중앙값 " + input.baseline + "ms의 " +
-        +(input.avgMs! / input.baseline).toFixed(1) + "배)" : ""),
+    Number.isFinite(input.avgMs) && (overload && Number.isFinite(input.baseline) ? "평소 중앙값 " + input.baseline + "ms, " : "") +
+      (overload ? "지금 대기 포함 평균 " : "서버 평균 ") + input.avgMs + "ms",
     Number.isFinite(input.openingCpuPct) && "감지 시 CPU " + Math.round(input.openingCpuPct!) + "%",
     Number.isFinite(input.openingStealPct) && "감지 시 CPU steal " + Math.round(input.openingStealPct!) + "%",
     Number.isFinite(input.inFlight) && "처리 중 요청 " + input.inFlight + "개",
@@ -308,7 +307,6 @@ export function buildIssuePrompt(input: IssueInput, includeStrong = false) {
       path: line(sanitizeRoute(input.route)) || "/:시험경로",
     })] : []),
     ...(ctx ? [traffic(ctx)] : []),
-    ...(input.saturation && Number(input.sameCauseCount) > 1 ? ["같은 원인으로 함께 열린 " + input.sameCauseCount + "건 — 하나만 고치면 됨"] : []),
     ...(input.related?.length ? ["동시 장애 (시작 ±10분, 다른 기능):", ...input.related.slice(0,5).map(relatedLine)] : []),
     ...(ctx ? [
       "이 기능 " + serverCount(ctx.server_errors, ctx.server_partial) + (input.related?.length
@@ -326,9 +324,9 @@ export function buildIssuePrompt(input: IssueInput, includeStrong = false) {
       : []),
     "===== 데이터 끝 =====",
     "",
-    overload && !checkServerFirst ? "요청: 사건 당시 서버 CPU와 steal, 처리 전 대기와 요청 증가 시각을 대조해 줘." :
+    overload && !checkServerFirst ? "요청: 사건 당시 서버 CPU와 steal, 처리 전 대기와 요청량 변화를 대조해 줘." :
     input.stall ? "사건 시각에 남은 자료를 읽기 전용으로 확인해 줘. CPU가 떨어졌다면 작업이 대기 중이었는지 확인해." :
-    checkServerFirst ? "요청: 사건 구간 서버 기록을 확인하고 CPU·스레드 풀·인스턴스 크기부터 조사해 줘. CPU 사용률과 steal, 사용 중인 스레드 수를 처리 전 대기 비중과 대조해 줘." :
+    checkServerFirst ? "요청: 사건 구간 서버 기록을 확인하고 CPU 사용률과 steal, 스레드 풀의 사용량과 대기열 길이를 처리 전 대기 비중과 대조해 줘." :
       input.kind === "unconfirmed" ? "요청: 실제 저장 뒤 결과 기록 전송이 끊기는지 조사해 원인을 설명하고 고쳐 줘." : "요청: 위 기능이 왜 느려지거나 실패하는지 코드를 조사해 원인을 설명하고 고쳐 줘.",
     ...(input.mode === "again"
       ? [
@@ -338,10 +336,12 @@ export function buildIssuePrompt(input: IssueInput, includeStrong = false) {
         ]
       : []),
     ...(overload ? [
+      ...(input.saturation && Number(input.sameCauseCount) > 1 ? ["함께 열린 " + input.sameCauseCount + "건은 같은 원인이라 기능별로 따로 고칠 필요 없음."] : []),
       ...(diagnosis.reasons.length ? ["근거: " + diagnosis.reasons.join(" ")] : []),
       ...(clientGaveUp ? ["aborted·timeout이 클라이언트 포기라면 클라이언트 시간 초과·연결 끊김은 대기 과다의 결과일 수 있어."] : []),
-      "대응 선택지: 서버 CPU 늘리기(유료·다른 사양), 요청 제한 켜기/유지, 응답 캐시·요청당 CPU 줄이기, 과부하 때 빠른 거절(503/429) 중 하나를 골라 같은 부하에서 확인해.",
-      "요청이 한두 출처에 몰리면 부하 시험·봇일 수 있으니 확인해.",
+      diagnosis.trafficSurge ? "대응 선택지: 서버 CPU 늘리기(유료·다른 사양), 요청 제한 켜기/유지, 응답 캐시·요청당 CPU 줄이기, 과부하 때 빠른 거절(503/429) 중 하나를 골라 같은 부하에서 확인해." :
+        "최근 배포 코드에서 요청당 CPU 사용량이 늘었는지 확인하고 같은 부하에서 배포 전후를 비교해.",
+      ...(diagnosis.trafficSurge ? ["요청이 한두 출처에 몰리면 부하 시험·봇일 수 있으니 확인해."] : []),
     ] : input.stall ? ["판단 순서: 스레드 덤프(jstack <PID>, py-spy dump --pid <PID>, 기존 pprof goroutine 프로필) → DB 커넥션 풀 → 잠금 → 외부 호출 대기. 대기 중인 스택과 풀 사용량, 잠금 대기, 호출 시간 기록을 순서대로 대조해."] :
       [diagnosis.title + " · 확신: " + diagnosis.confidence, "근거: " + diagnosis.reasons.join(" "), "판단 순서: " + investigation[diagnosis.type]]),
     overload ? "사건이 진행 중이면 top -b -n1, vmstat 1 5로 확인해. 끝났으면 사건 시각에 수집된 서버 표본(CPU·steal·처리 중 요청)을 확인해." :

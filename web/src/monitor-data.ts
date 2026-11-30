@@ -48,6 +48,7 @@ interface Metric {
   steal_pct?: number;
   in_flight?: number;
   stall?: StallEvidence;
+  stall_at?: string;
   timing_basis?: "handler" | "inclusive" | "mixed" | "deep";
   slow_rule?: "relative" | "absolute" | "saturation";
   queue_ms?: number;
