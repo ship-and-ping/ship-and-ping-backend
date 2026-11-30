@@ -29,12 +29,13 @@ insert into private.request_flow_seconds(feature_id,stamp,completed,interrupted,
     case a.name when 'fixed' then m-interval '7 minutes' else m-interval '1 minute' end,
     case a.name when 'fixed' then m-interval '4 minutes' else m-interval '1 minute' end,interval '1 minute') minute_at
   where a.name<>'retry';
--- Only buckets whose minutes and late arrivals have all landed, so the result never depends on the clock.
+-- Only buckets whose minutes and late arrivals have all landed carry requests, so the result
+-- never depends on the clock; a filling bucket stays empty and is never averaged.
 insert into stats_5m(app_id,feature_id,version,bucket,total,failures,client_errors,server_errors,duration_sum_ms,hist)
-  select f.app_id,f.id,'v1',b,1,0,0,0,10,array[1]||array_fill(0,array[15])
+  select f.app_id,f.id,'v1',b,n,0,0,0,10*n,array[n]||array_fill(0,array[15])
   from features f cross join anchor
   cross join generate_series(date_bin('5 minutes',m-interval '20 minutes','epoch'),m,interval '5 minutes') b
-  where b+interval '390 seconds'<=now();
+  cross join lateral (select case when b+interval '390 seconds'<=now() then 1 else 0 end n) filled;
 insert into private.queue_minutes(app_id,feature_id,version,bucket,minute_at,wait_ms,total_ms,samples)
   select f.app_id,f.id,'v1',date_bin('5 minutes',minute_at,'epoch'),minute_at,300*500,300*1000,300
   from features f join apps a on a.id=f.app_id cross join anchor
