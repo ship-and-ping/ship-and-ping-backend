@@ -56,7 +56,7 @@ export function AiConnection({ app, api }: { app: string; api: ReturnType<typeof
       <button type="button" className="secondary" disabled={busy} onClick={() => { setError(""); refresh(n => n + 1); }}>키 목록 새로고침</button>
     </div>
     {issued && <div className="key-instructions">
-      <p>새 키 {issued.id.slice(0, 8)}는 지금만 복사할 수 있어요. 사용자 환경 변수 <code>{variable}</code>에 저장하세요.</p>
+      <p>새 키({issued.id.slice(0, 8)})는 지금만 복사할 수 있어요. 사용자 환경 변수 <code>{variable}</code>에 저장하세요.</p>
       <Copy key={issued.id} compact text={issued.key} previewKey={issued.key} title="AI 조회 키 복사"
         successMessage="복사했어요. 사용자 환경 변수에 저장하세요." />
       <button type="button" className="secondary" onClick={() => setIssued(undefined)}>저장했어요 · 키 닫기</button>

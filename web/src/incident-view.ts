@@ -1,5 +1,6 @@
 // 문제를 화면 글과 요청문 입력으로 바꾸는 계산. Monitor.tsx에서 그대로 옮겼고 문구와 판단은 바꾸지 않았다.
 import { displayText, sanitizeRoute } from "./normalize";
+import { josa } from "./josa";
 import {
   summarize,
   formatDuration,
@@ -22,14 +23,16 @@ export const time = (ms: number | string | null) =>
 export function observedAt(v: Monitor["versions"][number], i?: Incident) {
   return i && Date.parse(v.first_seen_at) <= Date.parse(i.opened_at) ? v.last_seen_at : v.first_seen_at;
 }
-export const title = (f: Feature | undefined, i: Incident) =>
-  displayText(f?.name ?? "기능") +
-  {
-    slow: "이 느려졌어요",
+export const title = (f: Feature | undefined, i: Incident) => {
+  const name = displayText(f?.name ?? "기능");
+  // 이름은 사용자가 정하므로 받침이 갈리는 조사는 josa로 고른다("장소 목록 보기가", "로그인이").
+  if (i.kind === "slow") return josa(name, "이/가") + " 느려졌어요";
+  return name + {
     failure: i.metric_at_open?.stall || i.metric_at_open?.interruptions ? "의 응답이 잠시 멈췄어요" : i.metric_at_open?.consecutive ? "에서 3건 연속 실패했어요" : "에서 실패가 늘었어요",
     unconfirmed: "의 기록 전송이 끊겼을 수 있어요",
     silent: "의 살아 있음 신호가 끊겼어요",
   }[i.kind];
+};
 export const route = (f: Feature) =>
   displayText(
     [f.method, sanitizeRoute(f.route ?? "")].filter(Boolean).join(" "),

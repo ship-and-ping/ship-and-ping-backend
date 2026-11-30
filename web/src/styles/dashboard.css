@@ -29,21 +29,42 @@
 .speed-insights .speed-faster { color: var(--sp-ok-ink); }
 .speed-insights .speed-slower { color: var(--sp-change-slower); }
 
-.monitor-toolbar, .range-control, .auto-control, .refresh-button { display:flex; align-items:center; }
-.monitor-toolbar { justify-content:flex-end; flex-wrap:wrap; gap:0 var(--sp-space-2); font-variant-numeric:tabular-nums; }
-.monitor-toolbar button, .monitor-toolbar select, .board-heading select {
+.board-heading select {
   background:var(--sp-surface); color:var(--sp-ink); min-height:var(--sp-touch); padding:0 var(--sp-space-3);
   border:1px solid var(--sp-line-strong); border-radius:var(--sp-radius-sm); font:inherit; font-size:var(--sp-text-sm);
 }
-.range-control { gap:0; }
-.range-control button { border-radius:0; }
-.range-control button:first-child { border-radius:var(--sp-radius-sm) 0 0 var(--sp-radius-sm); }
-.range-control button:last-child { border-radius:0 var(--sp-radius-sm) var(--sp-radius-sm) 0; }
-.range-control button + button { margin-left:-1px; }
-.range-control button[aria-pressed=true] { background:var(--sp-btn); color:var(--sp-on-btn); }
-.refresh-button, .auto-control { gap:var(--sp-space-1); }
-.auto-control { font-size:var(--sp-text-sm); color:var(--sp-ink-2); }
-.refresh-age { flex-basis:100%; text-align:end; padding-top:var(--sp-space-1); }
+/* 도구 줄: 테두리 상자를 없앤다. 기간은 고른 탭만 채운 알약, 새로고침·갱신 시각·자동 갱신은 한 묶음의 조용한 글자. */
+.monitor-toolbar {
+  --tool-h:calc(var(--sp-touch) - var(--sp-space-2));
+  display:flex; align-items:center; justify-content:flex-end; flex-wrap:wrap;
+  gap:var(--sp-space-2) var(--sp-space-4); font-variant-numeric:tabular-nums;
+}
+.monitor-toolbar button, .monitor-toolbar select {
+  min-height:var(--tool-h); padding:0 var(--sp-space-3); border:0; border-radius:var(--sp-radius-pill);
+  background:transparent; color:var(--sp-ink-2); font:inherit; font-size:var(--sp-text-sm); font-weight:var(--sp-weight-medium);
+  cursor:pointer;
+}
+.monitor-toolbar button:disabled { background:transparent; color:var(--sp-ink-2); cursor:progress; }
+.range-control { display:flex; gap:2px; }
+.range-control button[aria-pressed=true], .range-control button[aria-pressed=true]:disabled {
+  background:var(--sp-btn); color:var(--sp-on-btn);
+}
+.refresh-status { display:flex; align-items:center; gap:var(--sp-space-1); color:var(--sp-ink-2); font-size:var(--sp-text-sm); }
+.monitor-toolbar .refresh-button { display:inline-grid; place-items:center; width:var(--tool-h); padding:0; }
+.refresh-age { white-space:nowrap; padding-inline:0 var(--sp-space-2); }
+.monitor-toolbar .auto-control { padding-inline:var(--sp-space-2) var(--sp-space-1); }
+@media (hover:hover) {
+  .range-control button[aria-pressed=false]:enabled:hover, .refresh-button:enabled:hover, .auto-control:hover {
+    background:var(--sp-surface-2); color:var(--sp-ink);
+  }
+}
+@media (prefers-reduced-motion:no-preference) {
+  .monitor-toolbar button, .monitor-toolbar select {
+    transition:background-color var(--sp-dur-press) var(--sp-ease-out), color var(--sp-dur-press) var(--sp-ease-out),
+      transform var(--sp-dur-press) var(--sp-ease-out);
+  }
+}
+@media (pointer:coarse) { .monitor-toolbar { --tool-h:var(--sp-touch); } }
 .refresh-button[aria-busy=true] svg { animation:refresh-turn var(--sp-dur-ring) linear infinite; }
 @keyframes refresh-turn { to { transform:rotate(1turn); } }
 .monitor .usage-panel.metrics-board { --sp-chart-time:var(--sp-ok-ink); }
@@ -99,10 +120,10 @@
 .metrics-board .speed-insights { padding:var(--sp-space-3) var(--sp-space-4); margin-top:var(--sp-space-2); }
 .metrics-board > details > summary { padding:var(--sp-space-2) 0; color:var(--sp-ink-2); }
 @media (max-width:760px) {
+  /* 휴대폰: 1줄 기간 탭, 2줄 새로고침 묶음. 둘 다 제목과 같은 왼쪽 선에서 시작한다. */
   .monitor-toolbar { justify-content:flex-start; gap:var(--sp-space-1); }
-  .refresh-age { text-align:start; }
-  .monitor-toolbar .refresh-button { width:var(--sp-touch); justify-content:center; }
-  .refresh-button > span { display:none; }
+  .range-control { flex:1 1 100%; margin-inline-start:calc(-1 * var(--sp-space-3)); }
+  .refresh-status { margin-inline-start:calc(-1 * var(--sp-space-3)); }
   .metrics-board .stat-grid { grid-auto-flow:row; grid-template-columns:repeat(2,minmax(0,1fr)); }
   .metrics-board .stat-grid { position:relative; }
   .stat-grid .stat-panel { position:static; }
@@ -123,7 +144,7 @@
     gap:var(--sp-space-1) var(--sp-space-3); }
   .plot-readout .flow-tip strong { flex-basis:100%; }
   .metrics-board .stat-panel, .metrics-board .flow-figure { padding-inline:var(--sp-space-3); }
-  .monitor-toolbar, .range-control, .auto-control { min-width:0; max-width:100%; flex-wrap:wrap; }
+  .monitor-toolbar, .refresh-status { min-width:0; max-width:100%; flex-wrap:wrap; }
   .monitor .panel input { min-width:0; max-width:100%; }
   .monitor .panel label { min-width:0; max-width:100%; }
   .monitor table { overflow-wrap:anywhere; }
