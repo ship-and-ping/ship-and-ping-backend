@@ -121,6 +121,7 @@ fn queue_share_uses_only_requests_with_valid_measured_wait() {
     assert_eq!(s["total"], 7);
     assert_eq!(s["queue_count"], 2);
     assert_eq!(s["queue_ms_sum"], 35);
+    assert_eq!(s["queue_minutes"]["1800000000"], json!([35, 100, 2]));
     assert_eq!(s["queue_total_ms"], 100);
 }
 
