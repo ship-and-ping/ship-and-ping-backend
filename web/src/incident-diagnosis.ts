@@ -10,9 +10,38 @@ const titles = {
 export type IncidentType = keyof typeof titles;
 /** Below this app-wide rate a request surge is not declared, whatever the multiple. */
 export const surgeMinimumRpm = 30;
+/** A problem that starts this soon after a version's first record points at the deployed code. */
+export const deployWindowMs = 15 * 60_000;
+/** The investigation starts in the changed code, not on the server. */
+export const codeCause = (type: IncidentType) => type === "release" || type === "code";
+const clock = (ms: number) => new Date(ms + 9 * 3_600_000).toISOString().slice(11, 16);
 type Confidence = "높음" | "보통" | "낮음";
 function diagnosis(type: IncidentType, confidence: Confidence, ...reasons: string[]) {
-  return { type, overload: false, trafficSurge: false, title: titles[type] + " 보여요", confidence, reasons };
+  return { type, overload: false, trafficSurge: false, busy: false, title: titles[type] + " 보여요", confidence, reasons };
+}
+
+const semver = /^v?(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)(?:-[\da-zA-Z-]+(?:\.[\da-zA-Z-]+)*)?(?:\+[\da-zA-Z-]+(?:\.[\da-zA-Z-]+)*)?$/;
+/** A commit hash or a release number names deployed code; a timestamp may change on a mere restart. */
+export const isReleaseVersion = (version: string) => isCommitVersion(version) || semver.test(version);
+
+/** Load measured from the onset minute on; the deploy minute itself may show a restart spike. */
+function measuredLoad(input: IssueInput, onset: number) {
+  const ctx = input.context;
+  const cpu = [input.openingCpuPct, ...(ctx?.flow_minutes ?? [])
+    .filter(row => Date.parse(row.minute_at) >= Math.floor(onset / 60_000) * 60_000)
+    // One missing column must not drop the other measurement of the same minute.
+    .map(row => Math.max(...[row.system_cpu_pct, row.process_cpu_pct].filter((n): n is number => Number.isFinite(n))))]
+    .filter((value): value is number => Number.isFinite(value));
+  const queue = Number.isFinite(input.queuePct) ? input.queuePct! : null;
+  const busy = Boolean(ctx?.cpu_high || cpu.some(value => value >= 85) || (queue != null && queue >= 50));
+  return { cpu, queue, busy };
+}
+
+/** Why a busy server keeps the server check, even when the records point at code. */
+function busyReason({ cpu, queue }: ReturnType<typeof measuredLoad>, cpuHigh?: boolean) {
+  const load = [cpuHigh ? "CPU 85% 이상 두 번 이상" : cpu.some(value => value >= 85) && "CPU 최대 " + Math.round(Math.max(...cpu)) + "%",
+    queue != null && queue >= 50 && "처리 전 대기 " + Math.round(queue) + "%"].filter(Boolean).join(", ");
+  return "다만 사건 중 서버가 바빴어요(" + load + "). 과부하로 생긴 오류일 수 있어요.";
 }
 
 export function classifyIncident(input: IssueInput) {
@@ -23,8 +52,7 @@ export function classifyIncident(input: IssueInput) {
   const recentVersion = input.hadPreviousVersion && versionAge >= 0 && versionAge <= 30 * 60_000;
   const version = input.openedVersion ?? input.versions[0] ?? "";
   const label = versionLabel(version);
-  const semver = /^v?(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)(?:-[\da-zA-Z-]+(?:\.[\da-zA-Z-]+)*)?(?:\+[\da-zA-Z-]+(?:\.[\da-zA-Z-]+)*)?$/;
-  const releaseVersion = isCommitVersion(version) || semver.test(version);
+  const releaseVersion = isReleaseVersion(version);
   const timestampVersion = /^\d\d\/\d\d /.test(label) || /^(?:\d{10}|\d{13}|\d{4}\.\d{2}\.\d{2}\.\d{4}|v?\d{8}-\d{4})$/.test(version);
   const usual = ctx?.usual_rpm, current = ctx?.incident_rpm;
   const ratio = usual != null && usual >= 0.1 && current != null ? current / usual : null;
@@ -51,8 +79,16 @@ export function classifyIncident(input: IssueInput) {
   if (ctx?.auth_spike && ((recentVersion && releaseVersion) || ctx.key_changed))
     return diagnosis("auth", "높음", ctx.key_changed ? "문제 직전에 키를 교체하거나 폐기했어요." : "새 버전 기록 직후에 시작됐어요.",
       "401·403 응답이 3건 이상이고 분당 빈도가 평소의 3배 이상이에요.");
+  const justDeployed = Boolean(input.hadPreviousVersion) && releaseVersion && versionAge >= 0 && versionAge <= deployWindowMs;
+  const minutes = Math.floor(onset / 60_000) - Math.floor((onset - versionAge) / 60_000);
+  const deployTiming = !justDeployed ? "" : "새 버전 " + label + " 첫 기록 " + clock(onset - versionAge) + " → " +
+    (input.kind === "slow" ? "느려짐 " : "문제 시작 ") + clock(onset) + " KST(" + (minutes ? minutes + "분 뒤" : "같은 분") + ").";
+  const load = measuredLoad(input, onset);
+  const { cpu, queue, busy } = load;
+  // Overload also repeats one error name (SERVICE_UNAVAILABLE, pool exhaustion), so a busy server keeps the server check.
   if (ctx?.repeated_server_error)
-    return diagnosis("code", "높음", "서버 오류 응답이 여러 번 발생했어요.", "같은 오류 이름이 두 번 이상 기록됐어요.");
+    return { ...diagnosis("code", "높음", "서버 오류 응답이 여러 번 발생했어요.", "같은 오류 이름이 두 번 이상 기록됐어요.",
+      ...(justDeployed ? [deployTiming] : []), ...(busy ? [busyReason(load, ctx.cpu_high)] : [])), busy };
   if (ctx?.single_feature_spike && ctx.client_spike)
     return diagnosis("traffic", "보통", "이 기능만 분당 요청이 3배 이상 늘었어요.", "클라이언트 오류도 3배 이상 늘었어요.");
   if (ctx?.memory_rising)
@@ -72,11 +108,21 @@ export function classifyIncident(input: IssueInput) {
   if (ctx?.external_slow && versionAge > 30 * 60_000 && !input.otherRecentVersion)
     return diagnosis("external", "보통", "DB 시간은 비슷하고 여러 외부 호출의 평균 시간이 늘었어요.",
       "문제 직전에 새 버전이 관측되지 않았어요.", ...(ctx.timeout_step ? ["한 단계에서 시간 초과가 반복됐어요."] : []));
-  if (recentVersion && peers != null && peers <= 1 && ratio != null && ratio >= 0.5 && ratio <= 1.5) {
+  // Deploy timing alone is one clue; a measured idle server is the second.
+  if (justDeployed && (cpu.length > 0 || queue != null) && !busy && !(ratio != null && ratio >= 3) &&
+      !input.stall && !input.interruptions && input.kind !== "unconfirmed") {
+    const load = [cpu.length > 0 && "서버 CPU 최대 " + Math.round(Math.max(...cpu)) + "%",
+      queue != null && "처리 전 대기 " + Math.round(queue) + "%"].filter(Boolean).join(", ");
+    return { ...diagnosis("release", "보통", deployTiming,
+      "그 뒤 " + load + "로 과부하 근거가 없어요."),
+      title: "새 버전 배포 직후 시작 — 코드 원인 가능성 높음" };
+  }
+  // A busy server leaves the deploy as one clue among others, so the server check stays.
+  if (recentVersion && !busy && peers != null && peers <= 1 && ratio != null && ratio >= 0.5 && ratio <= 1.5) {
     if (releaseVersion)
       return diagnosis("release", "보통", "새 버전의 첫 기록 뒤 30분 안에 시작됐어요.", "영향을 받은 기능이 한두 개예요.", "앱 분당 요청은 평소 수준이에요.");
     if (timestampVersion)
       return diagnosis("restart", "낮음", "시각형 버전이 처음 기록된 뒤 30분 안에 시작됐어요.", "코드 배포 여부는 확인이 필요해요.");
   }
-  return diagnosis("unknown", "낮음", "현재 기록만으로 원인을 가릴 수 없어요.", "서버 CPU·메모리·DB 시간 확인이 필요해요.");
+  return { ...diagnosis("unknown", "낮음", "현재 기록만으로 원인을 가릴 수 없어요.", "서버 CPU·메모리·DB 시간 확인이 필요해요."), busy };
 }
