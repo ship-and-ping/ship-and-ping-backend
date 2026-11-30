@@ -177,20 +177,6 @@ export function slowErrorCandidate(sample: Monitor["samples"][number], context?:
   // Legacy names alone cannot identify a client error in a mixed window.
   return !(context?.client_errors || context?.client_partial);
 }
-async function saturationTraffic(client: SupabaseClient, app: string, issue: Incident, now: number) {
-  const fiveMinutes = 300_000;
-  const start = Math.ceil(Date.parse(issue.opened_at) / fiveMinutes) * fiveMinutes;
-  const stop = Math.min(now, issue.closed_at ? Date.parse(issue.closed_at) : now);
-  const missing = {incident_rpm:null, feature_rpm:null, rpm_bucket:null};
-  if (!Number.isFinite(start) || start + fiveMinutes > stop || start < now - 7 * 86400000) return missing;
-  const bucket = new Date(start).toISOString();
-  const rows = await pages<Pick<Stat,"feature_id" | "total">>((a,b) => client.from("stats_5m")
-    .select("feature_id,total").eq("app_id",app).eq("bucket",bucket)
-    .order("feature_id").order("version").range(a,b));
-  if (!rows.length) return missing;
-  return {rpm_bucket:bucket, incident_rpm:rows.reduce((sum,r) => sum + r.total,0) / 5,
-    feature_rpm:rows.reduce((sum,r) => sum + (r.feature_id === issue.feature_id ? r.total : 0),0) / 5};
-}
 
 export async function loadMonitor(
   client: SupabaseClient,
@@ -320,7 +306,7 @@ export async function loadMonitor(
           .range(a, b),
       )
     : [];
-  const [rows, deepRows, errorKinds, samples, steps, proof, insights, serverSeries, saturationRate] = await Promise.all([
+  const [rows, deepRows, errorKinds, samples, steps, proof, insights, serverSeries] = await Promise.all([
     stats,
     attempts,
     kindRows,
@@ -353,8 +339,6 @@ export async function loadMonitor(
       });
       return [range,read<ServerSlot[]>(result)] as const;
     })),
-    incident?.metric_at_open?.slow_rule === "saturation" && promptContext
-      ? saturationTraffic(client, app, incident, now) : undefined,
   ]);
   const deepIds = new Set(deep.map((f) => f.id));
   const visibleRows = rows.filter((row) => !deepIds.has(row.feature_id));
@@ -378,7 +362,7 @@ export async function loadMonitor(
     });
   }
   return {
-    promptContext: saturationRate && promptContext ? {...promptContext,...saturationRate} : promptContext,
+    promptContext,
     name: read(header).name,
     serverSeries: serverSeries ? Object.fromEntries(serverSeries) : undefined,
     serverContext,

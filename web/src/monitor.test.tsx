@@ -18,25 +18,24 @@ import { gateway } from "./data";
 import vectors from "../../docs/specs/sanitize-vectors.json";
 
 afterEach(cleanup);
-it.each([true,false])("과부하 감지 뒤 첫 온전한 5분 버킷이 끝났는지 확인한다 (%s)", async complete => {
-  const hour = Math.floor(Date.now()/3600000)*3600000 - 7200000;
-  const stamp = (minute:number) => new Date(hour + minute*60000).toISOString();
-  const {requests} = setup("/apps/a/issues/i", [], rows => {
-    Object.assign((rows.incidents as object[])[0], {kind:"slow",opened_at:stamp(54),closed_at:stamp(complete ? 62 : 58),
-      metric_at_open:{slow_rule:"saturation"}});
-    rows.incident_prompt_context = {usual_rpm:25,incident_rpm:812.7,feature_rpm:400};
-    rows.stats_5m = ["f","peer"].map((feature_id,index) => ({feature_id,version:"v1",bucket:stamp(55),
-      total:index ? 13000 : 19500,failures:0,hist:[]}));
+it.each([
+  ["감지 2분 뒤 부하 종료", 56, 55, 250],
+  ["감지 직후 조회", null, null, 100],
+  ["감지 전부터 부하", 62, 51, 150],
+] as const)("%s에도 사건의 요청량 급증을 표시한다", async (_, close, peak, rpm) => {
+  const opened = Date.now() - (close === null ? 1000 : 3600000);
+  const stamp = (minute:number) => new Date(opened + (minute - 54)*60000).toISOString();
+  setup("/apps/a/issues/i", [], rows => {
+    Object.assign((rows.incidents as object[])[0], {kind:"slow",opened_at:stamp(54),closed_at:close && stamp(close),
+      metric_at_open:{slow_rule:"saturation",cpu_pct:99}});
+    rows.incident_prompt_context = {incident_start:stamp(51),usual_rpm:25,incident_rpm:rpm,
+      ...(peak === null ? {} : {rpm_bucket:stamp(peak),feature_rpm:rpm-10})};
+    rows.stats_5m = [];
   });
   const prompt = (await screen.findByText("보낼 내용 미리 보기")).parentElement!.querySelector("pre")!.textContent!;
-  expect(prompt).not.toContain("812.7건");
-  expect(prompt).toContain(complete ? "이 기능 분당 3,900건" : "완료된 5분 집계 없음");
-  if (complete) {
-    expect(prompt).toContain("6,500건");
-    expect(requests.some(url => url.searchParams.get("bucket") === "eq."+stamp(55) &&
-      !url.searchParams.has("feature_id") && url.searchParams.get("app_id") === "eq.a")).toBe(true);
-  }
-  expect(screen.getAllByText(/같은 버전.*CPU 85% 미만.*완료 1건 이상/).length).toBeGreaterThan(0);
+  expect(prompt.split("\n")[1]).toContain("요청량 급증");
+  expect(prompt).toContain(rpm/25 + "배");
+  if (peak !== null) expect(prompt).toContain("이 기능 분당 " + (rpm-10) + "건");
 });
 it.each(["/apps/a", "/apps/a/issues/i"])("%s에서 과부하 감지 지표를 읽는다", async path => {
   setup(path, [], rows => Object.assign((rows.incidents as object[])[0], {

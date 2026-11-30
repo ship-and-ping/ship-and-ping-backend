@@ -142,10 +142,8 @@ function traffic(context: PromptContext) {
   // Below one request per ten minutes a ratio is too sensitive to a few arrivals.
   const typical = usual == null ? "평소 기록 부족" : usual < 0.1 ? "평소 거의 없음" : "평소 " + rate(usual) + "건";
   const multiple = usual != null && usual >= 0.1 && current != null ? " (" + rate(current / usual) + "배)" : "";
-  if (context.rpm_bucket !== undefined) {
-    if (!context.rpm_bucket || current == null || context.feature_rpm == null) return "앱 전체 분당 요청: " + typical + " · 감지 후 완료된 5분 집계 없음";
-    const end = new Date(Date.parse(context.rpm_bucket) + 300_000).toISOString();
-    return "감지 후 첫 완료 5분 (" + kst(context.rpm_bucket) + " ~ " + kst(end) + ") · 쉽앤핑 수집 기록\n" +
+  if (context.rpm_bucket && current != null && context.feature_rpm != null) {
+    return "사건 중 요청이 가장 많았던 1분 (" + kst(context.rpm_bucket) + " 시작) · 쉽앤핑 수집 기록\n" +
       "앱 전체 분당 요청: " + typical + "(직전 7일 장애 구간 제외) → 이 구간 " + rate(current) + "건" + multiple +
       " · 이 기능 분당 " + rate(context.feature_rpm) + "건";
   }
@@ -348,7 +346,7 @@ export function buildIssuePrompt(input: IssueInput, includeStrong = false) {
       ...(diagnosis.reasons.length ? ["근거: " + diagnosis.reasons.join(" ")] : []),
       ...(clientGaveUp ? ["aborted·timeout이 클라이언트 포기라면 클라이언트 시간 초과·연결 끊김은 대기 과다의 결과일 수 있어."] : []),
       "서버 용량이 원인이면 코드 수정이 필요 없을 수 있어. 근거와 선택지만 보고해도 돼.",
-      diagnosis.trafficSurge || input.noRecentDeployment ? "사람이 결정할 선택지: 서버 CPU 늘리기(유료 사양)와 요청 제한 정책은 비용·영향을 비교해 보고만 해.\n코드 구현 후보: 과부하 때 빠른 거절(503/429), 응답 캐시, 요청당 CPU 줄이기." :
+      diagnosis.trafficSurge || input.noRecentDeployment ? "사람이 결정할 선택지: 서버 CPU 늘리기(유료 사양)와 요청 제한 정책(누구에게 어떤 한도를 적용할지)은 비용·영향을 비교해 보고만 해.\n코드 구현 후보: 사람이 정한 한도를 넘은 요청의 빠른 거절(503/429), 응답 캐시, 요청당 CPU 줄이기. 빠른 거절 처리 구현 전에 사람에게 한도 값을 확인해." :
         "최근 배포 코드에서 요청당 CPU 사용량이 늘었는지 확인하고 같은 부하에서 배포 전후를 비교해.",
       ...(!diagnosis.trafficSurge && input.noRecentDeployment ? ["사건 시각의 CPU steal과 백그라운드 작업이 사용한 CPU를 확인해."] : []),
       ...(diagnosis.trafficSurge ? ["요청이 한두 출처에 몰리면 부하 시험·봇일 수 있으니 확인해."] : []),
@@ -358,7 +356,7 @@ export function buildIssuePrompt(input: IssueInput, includeStrong = false) {
     "추측하기 전에 서버에서 직접 확인해: " + (guide ? "데이터에 나온 앱 프로필의 서버 지표 위치를 우선 확인해. " : "") +
       "top -b -n1, vmstat 1 5, free -m, 클라우드 콘솔 CPU 그래프(무료 서버는 steal 확인). 사건 시각의 CPU·메모리·steal·DB 연결·스레드와 클라이언트 시간 초과를 비교해.",
     ...deployment,
-    ...(diagnosis.type === "resource" && !input.stall ? loadCheck(input) : []),
+    ...(diagnosis.type === "resource" && !overload && !input.stall ? loadCheck(input) : []),
     input.externalIncident ? externalRecoveryRule + "이면 해결로 확인해요." :
     input.stall ? "같은 버전으로 재시작해도 2분 동안 10초마다 완료량이 평소의 절반 이상이고 끊김이 없으면 해결로 확인해요." :
     input.saturation ? saturationRecoveryRule :

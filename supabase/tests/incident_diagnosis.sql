@@ -58,5 +58,16 @@ update feature_timing_5m set external_ms_count=2,external_ms_sum=600 where bucke
 select is((ctx->>'external_slow')::bool,true,'repeated external timings rose while DB timing held steady') from report;
 update server_minutes set resources='{"mem_used_pct":85}';
 select is((ctx->>'memory_rising')::bool,false,'one high level does not imply a rising trend') from report;
+-- A short burst spans detection but never fills a five-minute bucket.
+update incidents set kind='slow',metric_at_open='{"slow_rule":"saturation","window":2}',
+ opened_at=t+interval '3 minutes',first_slow_bucket=t,closed_at=t+interval '5 minutes' from anchor;
+insert into private.request_flow_seconds(feature_id,stamp,completed,interrupted,version)
+ select id,t+offset_seconds*interval '1 second',n,0,'v1' from features,anchor,
+ (values (-1,9000),(70,75),(75,25),(180,40),(240,70),(301,8000)) bursts(offset_seconds,n);
+select is((ctx->>'incident_rpm')::numeric,200::numeric,'peak minute includes pre-detection load across both routes') from report;
+select is((ctx->>'feature_rpm')::numeric,100::numeric,'feature count comes from the same peak minute') from report;
+select is((ctx->>'rpm_bucket')::timestamptz,t+interval '1 minute','peak timestamp is inside onset through close') from report,anchor;
+delete from private.request_flow_seconds where stamp < (select t+interval '3 minutes' from anchor);
+select is((ctx->>'incident_rpm')::numeric,140::numeric,'load ending two minutes after detection is not diluted') from report;
 select * from finish();
 rollback;
