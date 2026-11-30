@@ -8,9 +8,9 @@
 | 길이 | 75.3초(1분 15초) |
 | 크기 | 약 6.6MB, 1920×1080, 30fps, H.264 + AAC 스테레오 48kHz |
 | 자막 | 앱·휴대폰 장면은 화면 아래 #261B40 띠에 흰 글자 56px(굵게), 카드 장면은 큰 문장 56~84px. 한 장면 한 문장 |
-| 내레이션 | Microsoft Edge 음성 합성 `ko-KR-InJoonNeural`(인준), 속도 +5%. 대본과 구간은 [narration.md](narration.md) |
+| 내레이션 | Microsoft Edge 음성 합성 `ko-KR-InJoonNeural`(인준), 속도 +0%(기본 속도). 또렷하게 들리도록 90Hz 아래를 걷고(`highpass`), 3kHz 근처를 3dB 올리고(`equalizer`), 가볍게 압축했다(`acompressor` threshold -20dB, ratio 3). 대본과 구간은 [narration.md](narration.md) |
 | 배경음악 | The Mountain, "Technology Upbeat"(Pixabay 콘텐츠 라이선스, 저작자 표기 불필요). **YouTube Content ID에 등록된 곡**이라 YouTube에 올리면 저작권 주장이 붙을 수 있다. 그때는 Pixabay 라이선스 증명서로 이의를 낸다 |
-| 음량 | 전체 -16 LUFS 근처(측정 -16.2). 음악은 앞 1초·끝 2초를 서서히 열고 닫고, 말이 나오는 동안에는 `sidechaincompress`로 줄인다(설정으로 계산한 줄임 폭은 약 10dB, 귀로 들어 확인하지는 못했다) |
+| 음량 | 전체 -16 LUFS 근처(측정 -16.2). **내레이션 구간 음악 대비 +6.0 dB**(내레이션 구간 평균 -18.5dB, 음악만 나오는 구간 평균 -24.5dB, `volumedetect`로 측정. 고치기 전에는 -17.7dB와 -21.2dB로 +3.5 dB였다). 음악은 기본 음량을 4dB 낮췄고(0.35 → 0.22), 앞 1초·끝 2초를 서서히 열고 닫고, 말이 나오는 동안에는 `sidechaincompress`로 더 줄인다(내레이션 구간에서 잰 줄임 폭은 평균 9.7dB. 목표 약 15dB에는 못 미친다). 귀로 들어 확인하지는 못했다 |
 | 브랜드 | 워드마크 `docs/design/brand/ship-and-ping-wordmark.png`, 양 `docs/design/brand/sheep.svg`. 색은 #261B40·#C3A6FF·#76E7C4 |
 
 ## 장면
@@ -53,11 +53,11 @@ node qa/t80-demo-video.mjs --assets=<재료 폴더> --resolved=<해결 알림 �
 | `--bgm` (`T80_BGM`) | 배경음악 파일 |
 | `--tts` (`T80_TTS`) | edge-tts 7.3.1 실행 파일(무료) |
 
-1. 내레이션 9문장을 합성해 길이를 재고, 장면보다 길면 녹화 전에 멈춘다.
+1. 내레이션 9문장을 합성해 또렷하게 다듬고(위 표의 내레이션 칸) 길이를 재고, 장면보다 길면 녹화 전에 멈춘다.
 2. vite로 실제 웹 앱을 띄우고 Playwright가 Supabase 응답을 예시 데이터로 바꾼 뒤 장면마다 `recordVideo`로 녹화한다. 자막 띠와 양은 페이지 안에 HTML로 얹어 함께 녹화한다. 로컬 ffmpeg에 글자 그리기 필터(drawtext)가 없어서다.
 3. 휴대폰 장면은 기기 틀과 글만 녹화하고, ffmpeg가 실제 녹화를 30fps로 고르게 편 뒤 필요한 구간만 잘라 398×862 둥근 모서리로 틀 안에 얹는다. 시뮬레이터 녹화의 멈춘 구간(약 70초)은 건너뛰고 세 구간만 이었다.
 4. PC 장면은 1440×810으로 녹화해 1920×1080으로 키운다.
-5. 장면을 이어 붙이고 소리를 섞는다. 내레이션을 기준 신호로 한 `sidechaincompress`(threshold 0.05, ratio 6)가 말이 나오는 동안 음악을 줄이고, 마지막에 `loudnorm`으로 -16 LUFS에 맞춘다. 전체 길이가 80초를 넘으면 스크립트가 실패한다.
+5. 장면을 이어 붙이고 소리를 섞는다. 내레이션을 기준 신호로 한 `sidechaincompress`(threshold 0.015, ratio 8)가 말이 나오는 동안 음악을 줄이고, 마지막에 `loudnorm`으로 -16 LUFS에 맞춘다. 끝나면 내레이션 구간과 음악만 나오는 구간의 평균 음량, 음악 줄임 폭을 `음량 | …` 한 줄로 찍는다. 전체 길이가 80초를 넘으면 스크립트가 실패한다.
 6. 장면별 대표 프레임을 뽑는다.
 
 `npm run qa:t80`은 같은 스크립트를 인자 없이 부르므로 환경 변수 네 개를 준 경우에만 쓴다. 유료 도구·폰트는 쓰지 않았다. 글꼴은 macOS 기본 Apple SD Gothic Neo다.

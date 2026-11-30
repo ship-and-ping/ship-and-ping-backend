@@ -1,4 +1,4 @@
-// T80 시연 영상 3판(80초 이내, 내레이션·배경음악 포함). web/에서 npm ci 뒤 실행한다(ffmpeg 필요).
+// T80 시연 영상 3판(80초 이내, 내레이션·배경음악 포함. 소리는 4차에서 또렷하게 다듬었다). web/에서 npm ci 뒤 실행한다(ffmpeg 필요).
 //   node qa/t80-demo-video.mjs --assets=<폴더> --resolved=<파일> --bgm=<파일> --tts=<edge-tts 실행 파일>
 //   node qa/t80-demo-video.mjs narration --tts=<...>   내레이션만 합성해 길이 표를 찍는다(녹화 없음)
 // 실제 웹 앱을 예시 데이터로 띄워 Playwright로 장면별 녹화하고, 자막 띠와 양 캐릭터는 화면 안에 얹은 채 함께 녹화한다.
@@ -7,7 +7,7 @@
 // 재료(휴대폰·시뮬레이터 녹화, 배경음악)는 용량 때문에 레포에 없다. 인자나 환경 변수(T80_ASSETS 등)로 경로를 준다.
 // 웹 장면의 숫자는 Trova 300명 시험 값에 맞춘 예시 픽스처다. 운영 DB·실제 키·개인정보를 쓰지 않는다.
 import assert from "node:assert/strict";
-import {execFileSync} from "node:child_process";
+import {execFileSync, spawnSync} from "node:child_process";
 import {mkdir, mkdtemp, readdir, readFile, rm, stat, writeFile} from "node:fs/promises";
 import {tmpdir} from "node:os";
 import {join} from "node:path";
@@ -395,9 +395,18 @@ const only = process.argv.slice(2).filter(arg => !arg.startsWith("--"));
 const work = await mkdtemp(join(tmpdir(), "t80-"));
 const ffmpeg = (...args) => execFileSync("ffmpeg", ["-hide_banner", "-loglevel", "error", "-y", ...args], {stdio: "inherit"});
 const seconds = file => Number(execFileSync("ffprobe", ["-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", file]).toString());
+// 고른 구간들의 평균 음량(dB). graph는 [m]으로 끝나야 한다.
+const spans = list => list.map(([from, to]) => `between(t,${from.toFixed(2)},${to.toFixed(2)})`).join("+");
+function meanVolume(inputs, graph) {
+  const run = spawnSync("ffmpeg", ["-hide_banner", "-nostats", ...inputs.flatMap(file => ["-i", file]), "-filter_complex", graph, "-map", "[m]", "-f", "null", "-"], {encoding: "utf8"});
+  const found = /mean_volume: (-?[\d.]+) dB/.exec(run.stderr ?? "");
+  assert.ok(found, "음량을 재지 못했다: " + (run.stderr ?? "").slice(-400));
+  return Number(found[1]);
+}
 
 // ---------- 내레이션 ----------
-// 장면마다 한 파일을 합성하고 앞뒤 무음을 잘라 -17 LUFS로 맞춘다. 장면보다 길면 녹화 전에 멈춘다.
+// 장면마다 한 파일을 합성하고 앞뒤 무음을 자른 뒤 또렷하게 다듬어 -17 LUFS로 맞춘다. 장면보다 길면 녹화 전에 멈춘다.
+// 다듬기: 90Hz 아래 웅웅거림을 걷고, 말소리가 또렷해지는 3kHz 근처를 3dB 올리고, 가볍게 압축해 음량을 고르게 한다.
 // 합성할 문장은 Microsoft 서버로 가므로 대본 말고는 아무것도 넣지 않는다.
 const voices = [];
 {
@@ -406,14 +415,15 @@ const voices = [];
   console.log("장면 | 구간(초) | 내레이션(초) | 말 길이");
   for (const scene of scenes) {
     const raw = join(work, "say-" + scene.name + ".mp3"), wav = join(work, "say-" + scene.name + ".wav");
-    execFileSync(tts, ["--voice", "ko-KR-InJoonNeural", "--rate=+5%", "--text", scene.say, "--write-media", raw], {stdio: ["ignore", "ignore", "inherit"]});
+    execFileSync(tts, ["--voice", "ko-KR-InJoonNeural", "--rate=+0%", "--text", scene.say, "--write-media", raw], {stdio: ["ignore", "ignore", "inherit"]});
     const trim = "silenceremove=start_periods=1:start_threshold=-45dB:detection=peak";
-    ffmpeg("-i", raw, "-af", `${trim},areverse,${trim},areverse,loudnorm=I=-17:TP=-2:LRA=7,aresample=48000`, "-ac", "1", wav);
+    const clear = "highpass=f=90,equalizer=f=3000:t=q:w=1:g=3,acompressor=threshold=-20dB:ratio=3:attack=5:release=120";
+    ffmpeg("-i", raw, "-af", `${trim},areverse,${trim},areverse,${clear},loudnorm=I=-17:TP=-2:LRA=7,aresample=48000`, "-ac", "1", wav);
     const length = seconds(wav), room = scene.seconds - LEAD * 2;
     const start = offset + LEAD;
     console.log(`${scene.name} | ${offset.toFixed(1)}–${(offset + scene.seconds).toFixed(1)} | ${start.toFixed(1)}–${(start + length).toFixed(1)} | ${length.toFixed(2)} / ${room.toFixed(1)}`);
     if (length > room) late += ` ${scene.name}(${length.toFixed(2)}초 > ${room.toFixed(1)}초)`;
-    voices.push({wav, start});
+    voices.push({wav, start, length});
     offset += scene.seconds;
   }
   assert.ok(!late, "내레이션이 장면보다 길다:" + late);
@@ -506,16 +516,29 @@ try {
     const length = seconds(silent);
     assert.ok(length <= 80, "영상 길이 " + length + "초가 80초를 넘는다");
     // 소리: 내레이션을 장면 시작 0.3초 뒤에 놓고, 배경음악은 앞 1초·끝 2초를 서서히 열고 닫는다.
-    // 말이 나오는 동안에는 내레이션을 기준 신호로 한 sidechaincompress가 음악을 약 10dB 줄인다. 마지막에 -16 LUFS로 맞춘다.
+    // 음악 기본 음량은 0.22(3판의 0.35보다 4dB 낮다). 말이 나오는 동안에는 내레이션을 기준 신호로 한
+    // sidechaincompress가 음악을 약 15dB 더 줄인다. 마지막에 -16 LUFS로 맞춘다.
     const video = join(output, "shipandping-demo.mp4");
-    const mix = [
-      `[1:a]aresample=48000,atrim=0:${length},afade=t=in:d=1,afade=t=out:st=${(length - 2).toFixed(2)}:d=2,volume=0.35[music]`,
+    const music = `[1:a]aresample=48000,atrim=0:${length},afade=t=in:d=1,afade=t=out:st=${(length - 2).toFixed(2)}:d=2,volume=0.22[music]`;
+    const duck = [music,
       ...voices.map(({start}, index) => `[${index + 2}:a]adelay=${Math.round(start * 1000)}:all=1[say${index}]`),
       `${voices.map((_, index) => `[say${index}]`).join("")}amix=inputs=${voices.length}:normalize=0:duration=longest,apad=whole_dur=${length},asplit[voice][key]`,
-      "[music][key]sidechaincompress=threshold=0.05:ratio=6:attack=15:release=450[ducked]",
-      `[ducked][voice]amix=inputs=2:normalize=0:duration=first,loudnorm=I=-16:TP=-1.5:LRA=11,aresample=48000[a]`].join(";");
-    ffmpeg("-i", silent, "-i", bgm, ...voices.flatMap(({wav}) => ["-i", wav]), "-filter_complex", mix, "-map", "0:v", "-map", "[a]",
+      "[music][key]sidechaincompress=threshold=0.015:ratio=8:attack=15:release=450[ducked]"];
+    const mix = [...duck, `[ducked][voice]amix=inputs=2:normalize=0:duration=first,loudnorm=I=-16:TP=-1.5:LRA=11,aresample=48000[a]`].join(";");
+    const sources = [silent, bgm, ...voices.map(({wav}) => wav)];
+    ffmpeg(...sources.flatMap(file => ["-i", file]), "-filter_complex", mix, "-map", "0:v", "-map", "[a]",
       "-c:v", "copy", "-c:a", "aac", "-b:a", "192k", "-ac", "2", "-t", String(length), "-movflags", "+faststart", video);
+    // 음량 확인: 말이 나오는 구간과 음악만 나오는 구간(말 끝 0.6초 뒤부터 다음 말 0.2초 전까지, 앞뒤 페이드 제외)을 따로 잰다.
+    {
+      const said = spans(voices.map(({start, length}) => [start, start + length]));
+      const gaps = voices.map(({start, length: spoken}, index) => [Math.max(1.2, start + spoken + 0.6), Math.min(length - 2.2, (voices[index + 1]?.start ?? length) - 0.2)])
+        .filter(([from, to]) => to - from >= 1);
+      const pick = (label, expr) => `[${label}]aselect='${expr}',volumedetect[m]`;
+      const speech = meanVolume([video], pick("0:a", said)), quiet = meanVolume([video], pick("0:a", spans(gaps)));
+      const plain = meanVolume(sources, [music, pick("music", said)].join(";"));
+      const ducked = meanVolume(sources, [...duck, "[voice]anullsink", pick("ducked", said)].join(";"));
+      console.log(`음량 | 내레이션 구간 ${speech.toFixed(1)}dB | 음악만 구간 ${quiet.toFixed(1)}dB | 차이 +${(speech - quiet).toFixed(1)}dB | 내레이션 구간 음악 줄임 ${(plain - ducked).toFixed(1)}dB`);
+    }
     for (const file of await readdir(output)) if (/^frame-.*\.png$/.test(file)) await rm(join(output, file));
     let offset = 0;
     for (const scene of scenes) {
