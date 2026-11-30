@@ -2,7 +2,7 @@ import { registerHooks } from "node:module";
 import { writeFile } from "node:fs/promises";
 registerHooks({
   resolve(specifier, context, next) {
-    if (["./normalize", "./server-prompt"].includes(specifier) && context.parentURL.endsWith("/domain.ts"))
+    if (specifier.startsWith(".") && context.parentURL?.includes("/web/src/") && !specifier.includes(".", 2))
       return next(specifier + ".ts", context);
     return next(specifier, context);
   },
