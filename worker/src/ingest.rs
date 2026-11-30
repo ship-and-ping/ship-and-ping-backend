@@ -219,6 +219,8 @@ struct Stats {
     server_errors: u32,
     client_errors: u32,
     duration_sum_ms: u64,
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    queue_minutes: BTreeMap<i64, [u64; 3]>,
     queue_ms_sum: u64,
     queue_total_ms: u64,
     queue_count: u32,
@@ -782,6 +784,11 @@ impl Aggregate {
                 row.client_errors += u32::from(client);
                 row.duration_sum_ms += u64::from(duration_ms);
                 if let Some(ms) = queue_ms {
+                    let minute = ts.timestamp().div_euclid(60) * 60;
+                    let sums = row.queue_minutes.entry(minute).or_default();
+                    sums[0] += ms;
+                    sums[1] += u64::from(duration_ms);
+                    sums[2] += 1;
                     row.queue_ms_sum += ms;
                     row.queue_total_ms += u64::from(duration_ms);
                     row.queue_count += 1;

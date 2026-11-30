@@ -61,8 +61,13 @@ export interface IssueInput {
   lastReceived?: string;
   consecutive?: boolean;
   queueMs?: number;
+  avgMs?: number;
+  saturation?: boolean;
+  inFlight?: number;
   queuePct?: number;
   cpuPct?: number;
+  openingCpuPct?: number;
+  openingStealPct?: number;
   stealPct?: number;
   interruptions?: number;
   stall?: import("./monitor-data").StallEvidence;
@@ -241,13 +246,18 @@ export function buildIssuePrompt(input: IssueInput, includeStrong = false) {
   const metrics = [
     input.stall && "응답이 멈췄어요 · 확신 " + (input.stall.confidence === "high" ? "높음" : "낮음"),
     input.stall?.peer_drop && "같은 앱의 다른 기능도 동시 급감했고 서버 기록은 계속 도착했어요",
-    Number.isFinite(input.stall?.completed) && "10초간 완료 " + Number(input.stall?.completed) + "건",
+    Number.isFinite(input.stall?.completed) && (input.stall?.window_seconds ?? 10) + "초간 완료 " + Number(input.stall?.completed) + "건",
     Number.isFinite(input.stall?.in_flight) && "처리 중 요청 " + Number(input.stall?.in_flight) + "개",
     Number.isFinite(input.stall?.oldest_in_flight_ms) && "가장 오래된 요청 " + Number(input.stall?.oldest_in_flight_ms) / 1000 + "초",
     Number.isFinite(input.stall?.cpu_before) && Number.isFinite(input.stall?.cpu_after) &&
       "서버 CPU " + Number(input.stall?.cpu_before) + "%→" + Number(input.stall?.cpu_after) + "%",
     volumeComparison(input.openingRpm, input.currentRpm),
     queue,
+    Number.isFinite(input.avgMs) && "서버 평균 " + input.avgMs + "ms",
+    Number.isFinite(input.openingCpuPct) && "감지 시 CPU " + input.openingCpuPct + "%",
+    Number.isFinite(input.openingStealPct) && "감지 시 CPU steal " + input.openingStealPct + "%",
+    Number.isFinite(input.inFlight) && "처리 중 요청 " + input.inFlight + "개",
+    (queue || Number.isFinite(input.stall?.cpu_pct)) && "서버가 잰 시간은 사용자 체감보다 짧을 수 있음(접속 대기열·CPU steal)",
     checkServerFirst && Number.isFinite(input.cpuPct) && "서버 CPU 최대 " + Number(input.cpuPct) + "%",
     checkServerFirst && Number.isFinite(input.stealPct) && "CPU steal 최대 " + Number(input.stealPct) + "%",
     input.interruptions && "10초간 응답 멈춤 · 끊김 또는 시간 초과 " + Number(input.interruptions) + "건",
@@ -321,6 +331,7 @@ export function buildIssuePrompt(input: IssueInput, includeStrong = false) {
     ...commitRange(input.versions),
     ...(diagnosis.type === "resource" && !input.stall ? loadCheck(input) : []),
     input.stall ? "같은 버전으로 재시작해도 2분 동안 10초마다 완료량이 평소의 절반 이상이고 끊김이 없으면 해결로 확인해요." :
+    input.saturation ? "각 분에 30건 이상 측정하고, 완료된 두 분에서 연속으로 과부하 조건이 풀리면 해결로 확인해요." :
     input.openingRpm != null && input.openingRpm >= 2
       ? "새 버전에서 정상 5회여도 요청량이 개설 때의 20% 미만이면 확인을 보류해요. 50% 이상으로 돌아온 뒤 정상 5회를 다시 확인해요."
       : "배포 후 쉽앤핑이 새 버전에서 정상 5번 확인하면 해결.",

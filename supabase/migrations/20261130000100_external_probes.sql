@@ -271,6 +271,9 @@ $$;
 revoke all on function private.verification_progress(public.incidents) from public,anon,authenticated,service_role;
 revoke all on function private.external_signals_for(uuid), private.signals_for(uuid), private.external_recovered(public.incidents) from public,anon,authenticated,service_role;
 
+-- Built on the 20261129006503 definition: its stall and saturation recovery rules,
+-- including the saturation exemption from the volume-quiet path, stay as they are;
+-- only the external-source branches are added here.
 create or replace function public.evaluate_app(target_app uuid) returns jsonb
 language plpgsql security definer set search_path='' set jit=off set plan_cache_mode=force_custom_plan as $$
 declare
@@ -343,13 +346,15 @@ begin
     recovered := null;
    elsif issue.metric_at_open ? 'stall' then
     recovered := private.flow_recovery_version(issue);
+   elsif issue.metric_at_open->>'slow_rule'='saturation' then
+    recovered := private.saturation_recovery_version(issue);
    else
     select p.version into recovered from private.verification_progress(issue) p where p.consecutive_successes=5;
    end if;
-   if recovered is not null and not (issue.metric_at_open ? 'stall') and opening_rpm>=2 and current_rpm<opening_rpm*0.2 and issue.volume_quiet_since is null then
+   if recovered is not null and not (issue.metric_at_open ? 'stall') and issue.metric_at_open->>'slow_rule' is distinct from 'saturation' and opening_rpm>=2 and current_rpm<opening_rpm*0.2 and issue.volume_quiet_since is null then
     update public.incidents set volume_quiet_since=now(),below_since=null,last_notified_at=now() where id=issue.id;
     change := 'volume_quiet';
-   elsif external_recovered or recovered is not null and (issue.metric_at_open ? 'stall' or issue.volume_quiet_since is null or issue.volume_recovered_at is not null) then
+   elsif external_recovered or recovered is not null and (issue.metric_at_open ? 'stall' or issue.metric_at_open->>'slow_rule'='saturation' or issue.volume_quiet_since is null or issue.volume_recovered_at is not null) then
     update public.incidents set status='resolved',resolved_version=recovered,
      closed_at=case when issue.metric_at_open ? 'stall' then date_trunc('second',now())-interval '90 seconds' else now() end,
      last_notified_at=now()
