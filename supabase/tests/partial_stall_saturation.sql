@@ -21,8 +21,8 @@ insert into private.request_flow_seconds(feature_id,stamp,version,completed,inte
 select f.id,t+n*interval '1 second','v1',80,0 from features f,endpoint,generate_series(1,5) n;
 insert into server_minutes(app_id,bucket,last_received,version,resources,sampled_at,sampled_version)
 select id,date_trunc('minute',t+d),t+d,'v1',jsonb_build_object('system_cpu_pct',100,'steal_pct',74,
- 'oldest_in_flight_ms',61000+1000*extract(epoch from d)),t+d,'v1'
-from apps,endpoint,(values(interval '-60 seconds'),(interval '0 seconds')) samples(d);
+ 'oldest_in_flight_ms',oldest),t+d,'v1'
+from apps,endpoint,(values(interval '-60 seconds',1000),(interval '0 seconds',61000)) samples(d,oldest);
 -- Move the whole event into the still-open lateness window.
 update private.request_flow_seconds set stamp=stamp+interval '60 seconds',version='provisional';
 update ingest_batches set received_at=received_at+interval '60 seconds',received_version='provisional';

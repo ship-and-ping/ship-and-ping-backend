@@ -101,9 +101,8 @@ language sql stable set search_path='' as $$
    -- Compare event times, since the receipt-minute key can cross a minute
    -- boundary. CPU must precede onset; later samples only establish continuity.
    select case when bool_and(oldest is not null) then
-    max(greatest((resources->>'system_cpu_pct')::numeric,
-                       (resources->>'process_cpu_pct')::numeric))
-            filter (where sampled_at < c.onset) end peak_cpu,
+    max(greatest((resources->>'system_cpu_pct')::numeric,(resources->>'process_cpu_pct')::numeric))
+     filter (where sampled_at < c.onset) end peak_cpu,
     bool_or(sampled_at < c.onset)
     and bool_or(sampled_at >= c.onset)
     and not bool_or(coalesce(date_trunc('minute',sampled_at) > date_trunc('minute',prev_at)+interval '1 minute'
@@ -114,6 +113,7 @@ language sql stable set search_path='' as $$
      lag(sampled_at) over samples prev_at,
      lag((resources->>'oldest_in_flight_ms')::bigint) over samples prev_oldest
     from public.server_minutes where c.partial and app_id=target_app and sampled_version=c.version
+     -- The first 20-second window plus a minute on each side.
      and sampled_at>=c.onset-interval '60 seconds' and sampled_at<c.onset+interval '80 seconds'
     window samples as (order by sampled_at,bucket)
    ) pairs
