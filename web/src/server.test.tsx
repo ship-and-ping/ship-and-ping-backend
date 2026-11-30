@@ -3,7 +3,7 @@ import {cleanup,fireEvent,render,screen,within} from "@testing-library/react";
 import {Chart} from "./Chart";
 import {IncidentServerSummary} from "./ServerIncident";
 import {buildConnectPrompt} from "./domain";
-import {extraConnectPrompt,serverInstructions} from "./server-prompt";
+import {checkAddressRule,extraConnectPrompt,profileRules,serverInstructions,serverRecordRules,serverStackNotes} from "./server-prompt";
 
 afterEach(cleanup);
 describe("앱 서버 기록",() => {
@@ -30,7 +30,10 @@ describe("앱 서버 기록",() => {
   });
   it("includes the same contract in both prompts and keeps the additional prompt key-free",() => {
     const key = "sp_srv_" + "a".repeat(64);
-    expect(buildConnectPrompt(key,"https://example.org")).toContain(serverInstructions);
+    // 연결 요청문은 고른 앱 종류의 언어 메모만, 추가 연결 요청문은 모든 언어를 담는다.
+    for (const [stack, notes] of [["unknown", []], ["spring", [serverStackNotes.spring]], ["node", [serverStackNotes.node]]] as const)
+      expect(buildConnectPrompt(key,"https://example.org",stack)).toContain(
+        [profileRules, checkAddressRule, serverRecordRules([...notes])].join("\n"));
     expect(extraConnectPrompt).toContain(serverInstructions);
     expect(serverInstructions).toContain("배치당 최대 4회 재시도하고 그래도 실패하면 버려");
     expect(serverInstructions).toContain("서버 표본은 측정 후 90초가 지났거나 Retry-After가 남은 시간보다 길면 재시도하지 말고 버려");

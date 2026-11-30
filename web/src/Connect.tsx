@@ -2,6 +2,7 @@ import { useContext, useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import type { Gateway, Label, Snapshot } from "./data";
 import { buildConnectPrompt, connectRestriction, keyWarning } from "./domain";
+import { appStacks, stackKind, type AppStack } from "./stack-prompt";
 import { displayText, sanitizeRoute } from "./normalize";
 import { Hero, CurrentAppName } from "./Layout";
 import { useToast } from "./Toast";
@@ -178,6 +179,7 @@ export function Connect({
   const [pub, setPub] = useState(initialKey);
   const [server, setServer] = useState("");
   const [kind, setKind] = useState<"pub" | "srv">("pub");
+  const [stack, setStack] = useState<AppStack>("unknown");
   const appKey = kind === "pub" ? pub : server;
   const keyTitle = kind === "pub" ? "수집 키" : "서버 키";
   const [busy, setBusy] = useState(false);
@@ -384,6 +386,20 @@ export function Connect({
             <section className="panel">
               <h2>연결 요청문</h2>
               <p>휴대폰 앱(플레이스토어·앱스토어)이라면 앱 서버에서 기록을 보내도록 <a href="#server-key"><strong>서버 있음</strong></a>을 골라 주세요. 휴대폰 앱 코드는 바꾸지 않아도 돼요.</p>
+              <label className="stack-pick">
+                내 앱 종류
+                <select value={stack} disabled={busy}
+                  onChange={e => {
+                    const next = e.target.value as AppStack;
+                    setStack(next);
+                    const want = stackKind(next);
+                    if (want) setKind(want);
+                    setCopied(false);
+                  }}>
+                  {appStacks.map(s => <option key={s.id} value={s.id}>{s.label}</option>)}
+                </select>
+              </label>
+              <p className="stack-help">고른 종류에 맞는 설명만 요청문에 넣어요. 모르면 그대로 두세요.</p>
               <div id="server-key" className="actions" role="group" aria-label="기록을 보내는 곳">
                 {(["pub", "srv"] as const).map(option => (
                   <button key={option} className="secondary" disabled={busy} aria-pressed={kind === option}
@@ -395,7 +411,7 @@ export function Connect({
               {appKey ? (
                 <div className="key-instructions" key={kind}>
                   <p className="key-notice">{keyWarning}</p>
-                  <Copy text={buildConnectPrompt(appKey, ingest)} title="연결 요청문 복사(키 포함)"
+                  <Copy text={buildConnectPrompt(appKey, ingest, stack)} title="연결 요청문 복사(키 포함)"
                     previewKey={appKey} onCopy={() => setCopied(true)} />
                   <Copy text={appKey} title={keyTitle + " 복사"} secret />
                 </div>
