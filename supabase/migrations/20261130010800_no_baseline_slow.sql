@@ -45,39 +45,52 @@ language sql stable set search_path='' as $$
 $$;
 revoke all on function private.provisional_baseline(uuid,text) from public,anon,authenticated,service_role;
 
+-- The earlier rules run as their own statement, so their plan is unchanged. Only
+-- a feature they left unbreached, with no baseline and a recent median of at
+-- least half a second, costs one more lookup.
 alter function private.signals_for(uuid) rename to signals_before_provisional;
 create function private.signals_for(target_app uuid) returns table(app_id uuid,feature_id uuid,kind text,
  breached boolean,severity numeric,metric jsonb,version text,latest timestamptz)
-language sql stable set search_path='' as $$
- with measured as materialized (select * from private.signals_before_provisional(target_app)),
- candidates as materialized (
+language plpgsql stable set search_path='' set plan_cache_mode=force_custom_plan as $$
+#variable_conflict use_column
+declare
+ signal record;
+ usual record;
+ recent_p50 numeric;
+begin
+ for signal in select s.* from private.signals_before_provisional(target_app) s loop
   -- Without a baseline the earlier rules report the ten-minute window.
-  select m.feature_id,(m.metric->>'p50')::numeric p50,(m.metric->>'threshold')::int cap,m.metric->>'timing_basis' basis
-  from measured m join public.features f on f.id=m.feature_id and f.method is distinct from '*'
-  where m.kind='slow' and not coalesce(m.breached,false) and m.version is not null
-   and m.metric->>'source'='client' and m.metric->>'baseline_p95' is null
-   and m.metric->>'slow_rule' is distinct from 'saturation'
-   and (m.metric->>'total')::bigint>=5 and (m.metric->>'p50')::numeric>=500
- ), judged as (
-  select c.*,b.n,b.p50 usual,b.p95 upper_ms,
-   case when b.n is not null then c.p50>b.p95 and c.p50>=b.p50+500
-    -- A feature that is simply slow gets one notice. Once its owner dismisses it
-    -- or it goes quiet, wait for a baseline instead of opening it again.
-    else c.p50>=2000 and not exists(select from public.incidents i where i.feature_id=c.feature_id and i.kind='slow'
-     and i.metric_at_open->>'slow_rule'='no_baseline' and i.status in ('dismissed','quiet')) end breached
-  from candidates c left join lateral private.provisional_baseline(c.feature_id,c.basis) b on true
- )
- select m.app_id,m.feature_id,m.kind,coalesce(j.breached,false) or m.breached,
-  case when j.breached then j.p50/nullif(coalesce(j.usual,2000),0) else m.severity end,
-  case when j.breached is not true then m.metric
-   when j.n is not null then m.metric||jsonb_build_object('slow_rule','provisional','baseline',j.usual,
-    'baseline_p50',j.usual,'baseline_p95',j.upper_ms,'baseline_samples',j.n)
-   -- threshold becomes the bound a result must stay under to count as recovered;
-   -- slow still counts successes above the feature's own cap.
-   else m.metric||jsonb_build_object('slow_rule','no_baseline','floor_ms',2000,'threshold',least(j.cap,2000)) end,
-  m.version,m.latest
- from measured m left join judged j on m.kind='slow' and j.feature_id=m.feature_id
-$$;
+  if signal.kind='slow' and not coalesce(signal.breached,false) and signal.version is not null
+   and signal.metric->>'source'='client' and signal.metric->>'baseline_p95' is null
+   and signal.metric->>'slow_rule' is distinct from 'saturation'
+   and (signal.metric->>'total')::bigint>=5 and (signal.metric->>'p50')::numeric>=500
+   and exists(select from public.features f where f.id=signal.feature_id and f.method is distinct from '*') then
+   recent_p50 := (signal.metric->>'p50')::numeric;
+   select b.* into usual from private.provisional_baseline(signal.feature_id,signal.metric->>'timing_basis') b;
+   if found then
+    if recent_p50>usual.p95 and recent_p50>=usual.p50+500 then
+     signal.breached := true;
+     signal.severity := recent_p50/nullif(usual.p50,0);
+     signal.metric := signal.metric||jsonb_build_object('slow_rule','provisional','baseline',usual.p50,
+      'baseline_p50',usual.p50,'baseline_p95',usual.p95,'baseline_samples',usual.n);
+    end if;
+   -- A feature that is simply slow gets one notice. Once its owner dismisses it
+   -- or it goes quiet, wait for a baseline instead of opening it again.
+   elsif recent_p50>=2000 and not exists(select from public.incidents i where i.feature_id=signal.feature_id
+     and i.kind='slow' and i.metric_at_open->>'slow_rule'='no_baseline' and i.status in ('dismissed','quiet')) then
+    signal.breached := true;
+    signal.severity := recent_p50/2000;
+    -- threshold becomes the bound a result must stay under to count as recovered;
+    -- slow still counts successes above the feature's own cap.
+    signal.metric := signal.metric||jsonb_build_object('slow_rule','no_baseline','floor_ms',2000,
+     'threshold',least((signal.metric->>'threshold')::int,2000));
+   end if;
+  end if;
+  app_id := signal.app_id; feature_id := signal.feature_id; kind := signal.kind; breached := signal.breached;
+  severity := signal.severity; metric := signal.metric; version := signal.version; latest := signal.latest;
+  return next;
+ end loop;
+end $$;
 revoke all on function private.signals_for(uuid) from public,anon,authenticated,service_role;
 create or replace view private.evaluation_signals as
  select s.* from public.apps a cross join lateral private.signals_for(a.id) s;
