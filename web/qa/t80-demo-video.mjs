@@ -1,11 +1,14 @@
-// T80 시연 영상 2판(80초 이내). `node qa/t80-demo-video.mjs` (web/에서 npm ci 뒤 실행, ffmpeg 필요)
+// T80 시연 영상 3판(80초 이내, 내레이션·배경음악 포함). web/에서 npm ci 뒤 실행한다(ffmpeg 필요).
+//   node qa/t80-demo-video.mjs --assets=<폴더> --resolved=<파일> --bgm=<파일> --tts=<edge-tts 실행 파일>
+//   node qa/t80-demo-video.mjs narration --tts=<...>   내레이션만 합성해 길이 표를 찍는다(녹화 없음)
 // 실제 웹 앱을 예시 데이터로 띄워 Playwright로 장면별 녹화하고, 자막 띠와 양 캐릭터는 화면 안에 얹은 채 함께 녹화한다.
 // 카드 장면(훅·AI 결과·이점·마무리)은 브랜드 자산(앱 아이콘·워드마크·양 SVG)으로 만든 HTML을 녹화한다.
-// ffmpeg는 장면 자르기·이어 붙이기·H.264 인코딩·대표 프레임 추출에만 쓴다.
-// 숫자는 Trova 300명 시험 값에 맞춘 예시 픽스처다. 운영 DB·실제 키·개인정보를 쓰지 않는다.
+// 휴대폰 장면(03·04·07)은 틀과 글만 녹화한 뒤, ffmpeg가 실제 iPhone 녹화·iOS 시뮬레이터 녹화를 틀 안에 얹는다.
+// 재료(휴대폰·시뮬레이터 녹화, 배경음악)는 용량 때문에 레포에 없다. 인자나 환경 변수(T80_ASSETS 등)로 경로를 준다.
+// 웹 장면의 숫자는 Trova 300명 시험 값에 맞춘 예시 픽스처다. 운영 DB·실제 키·개인정보를 쓰지 않는다.
 import assert from "node:assert/strict";
 import {execFileSync} from "node:child_process";
-import {mkdir, mkdtemp, readFile, rm, stat, writeFile} from "node:fs/promises";
+import {mkdir, mkdtemp, readdir, readFile, rm, stat, writeFile} from "node:fs/promises";
 import {tmpdir} from "node:os";
 import {join} from "node:path";
 import {fileURLToPath} from "node:url";
@@ -24,7 +27,6 @@ const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
 // ---------- 브랜드 자산 ----------
 const asset = path => fileURLToPath(new URL(path, import.meta.url));
 const dataUri = async path => "data:image/png;base64," + (await readFile(asset(path))).toString("base64");
-const iconPng = await dataUri("../public/sheep-512.png");
 const wordmarkPng = await dataUri("../../docs/design/brand/ship-and-ping-wordmark.png");
 const sheepSvg = (await readFile(asset("../../docs/design/brand/sheep.svg"), "utf8")).replace(/<title>[^<]*<\/title>/, "");
 // 양의 움직임은 뿔 가운데 점의 반짝임과 레이더 고리뿐이다. calm은 느린 반짝임, alert는 고리까지.
@@ -168,7 +170,8 @@ async function smoothScroll(page, dy, ms) {
 
 // ---------- 카드 ----------
 // 왼쪽에 글, 오른쪽에 그림(양 또는 조용한 휴대폰). 한 카드에 큰 문장 하나.
-const lockup = size => `<div class="lockup"><img src="${iconPng}" width="${size}" height="${size}" alt=""><img src="${wordmarkPng}" width="${size}" height="${size}" alt=""></div>`;
+// 앱 아이콘은 영문 워드마크 하나다(T82에서 양 아이콘을 대신했다).
+const lockup = size => `<div class="lockup"><img src="${wordmarkPng}" width="${size}" height="${size}" alt=""></div>`;
 const sheep = mood => `<div class="t80-sheep ${mood}">${sheepSvg}</div>`;
 const cardHtml = (text, art) => `<!doctype html><html lang="ko"><head><meta charset="utf-8"><style>
   html, body { margin: 0; height: 100%; background: #261B40; color: #fff; overflow: hidden;
@@ -186,6 +189,7 @@ const cardHtml = (text, art) => `<!doctype html><html lang="ko"><head><meta char
   .url { font-size: 68px; color: #76E7C4; font-weight: 800; margin: 0; letter-spacing: -0.01em; }
   ol { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 44px; }
   li { display: flex; align-items: center; gap: 32px; font-size: 64px; font-weight: 800; letter-spacing: -0.02em; animation: in .45s ease-out both; }
+  ol.tight li { font-size: 54px; white-space: nowrap; }
   li:nth-child(1) { animation-delay: .3s; } li:nth-child(2) { animation-delay: 1.9s; } li:nth-child(3) { animation-delay: 3.5s; }
   li b { flex: none; width: 76px; height: 76px; border-radius: 50%; background: #76E7C4; color: #261B40; font-size: 44px;
     display: grid; place-items: center; }
@@ -197,38 +201,85 @@ const cardHtml = (text, art) => `<!doctype html><html lang="ko"><head><meta char
   ${sheepCss}
 </style></head><body><main>${text}</main><aside>${art}</aside></body></html>`;
 
-// 휴대폰 장면의 바깥 틀: 가운데 기기 틀, 왼쪽에 알리는 양, 오른쪽에 실제 시험 값 두 개.
-const phoneHtml = `<!doctype html><html lang="ko"><head><meta charset="utf-8"><style>
-  html, body { margin: 0; height: 100%; background: #EFEBF6; overflow: hidden; color: #261B40;
+// ---------- 휴대폰 틀 ----------
+// 틀과 글만 HTML로 그리고, 틀 안 화면(398×862)은 ffmpeg가 실제 녹화를 둥근 모서리로 얹는다.
+const PW = 398, PH = 862, PR = 46;
+const bezelCss = (x, y) => `.bezel { position: absolute; left: ${x}px; top: ${y}px; width: ${PW}px; height: ${PH}px; border-radius: ${PR}px;
+    background: #000; box-shadow: 0 0 0 12px #1E1535, 0 30px 60px -20px rgba(38,27,64,.45); }`;
+const stageCss = `html, body { margin: 0; height: 100%; background: #EFEBF6; overflow: hidden; color: #261B40;
     font-family: "Apple SD Gothic Neo", "Noto Sans KR", system-ui, sans-serif; }
-  .phone { position: absolute; left: 50%; top: 36px; transform: translateX(-50%); width: 390px; height: 844px;
-    border-radius: 44px; overflow: hidden; background: #fff; box-shadow: 0 0 0 12px #1E1535, 0 30px 60px -20px rgba(38,27,64,.45); }
-  iframe { border: 0; width: 390px; height: 844px; display: block; }
+  .tag { position: absolute; margin: 0; font-size: 36px; font-weight: 800; color: #fff; background: #261B40; padding: 8px 26px; border-radius: 999px; white-space: nowrap; }`;
+// 휴대폰 한 대: 가운데 기기 틀, 왼쪽에 양, 오른쪽에 실제 시험 값.
+const phoneAt = {x: 761, y: 30};
+const phoneHtml = (mood, facts) => `<!doctype html><html lang="ko"><head><meta charset="utf-8"><style>
+  ${stageCss}
+  ${bezelCss(phoneAt.x, phoneAt.y)}
   .t80-sheep { position: absolute; left: 250px; top: 300px; width: 360px; }
-  .facts { position: absolute; left: 1290px; top: 300px; display: flex; flex-direction: column; gap: 48px; }
+  .facts { position: absolute; left: 1290px; top: 250px; display: flex; flex-direction: column; gap: 44px; }
   .facts p { margin: 0; font-size: 44px; font-weight: 700; color: #5B4E7A; }
   .facts strong { display: block; font-size: 104px; line-height: 1.1; font-weight: 800; color: #261B40; letter-spacing: -0.02em; }
+  .facts .tag { position: static; align-self: flex-start; font-size: 36px; color: #fff; }
   ${sheepCss}
-</style></head><body><div class="t80-sheep alert">${sheepSvg}</div>
-<div class="phone"><iframe src="/apps/demo/issues"></iframe></div>
-<div class="facts"><p>감지까지<strong>2분</strong></p><p>알림까지<strong>2초</strong></p></div></body></html>`;
+</style></head><body><div class="t80-sheep ${mood}">${sheepSvg}</div>
+<div class="bezel"></div>
+<div class="facts"><p class="tag">실제 iPhone 화면</p>${facts}</div></body></html>`;
+// 웹과 앱 나란히: 왼쪽에 실제 웹 앱(PC 크기 1440×900을 0.8배로), 오른쪽에 기기 틀.
+const pairAt = {x: 1400, y: 30};
+const pairHtml = `<!doctype html><html lang="ko"><head><meta charset="utf-8"><style>
+  ${stageCss}
+  ${bezelCss(pairAt.x, pairAt.y)}
+  .web { position: absolute; left: 70px; top: 130px; width: 1152px; height: 720px; border-radius: 18px; overflow: hidden; background: #fff;
+    box-shadow: 0 0 0 2px #D9D1EA, 0 30px 60px -24px rgba(38,27,64,.4); }
+  iframe { border: 0; width: 1440px; height: 900px; display: block; transform: scale(.8); transform-origin: 0 0; }
+</style></head><body><p class="tag" style="left:70px;top:44px">PC 웹</p><p class="tag" style="left:1262px;top:44px">앱</p>
+<div class="web"><iframe src="/apps/demo/issues/if0"></iframe></div><div class="bezel"></div></body></html>`;
+
+// ---------- 재료 경로 ----------
+// --이름=값 인자가 먼저, 없으면 환경 변수 T80_이름.
+const flags = Object.fromEntries(process.argv.slice(2).filter(arg => arg.startsWith("--")).map(arg => {
+  const cut = arg.indexOf("=");
+  return [arg.slice(2, cut), arg.slice(cut + 1)];
+}));
+const input = name => {
+  const value = flags[name] ?? process.env["T80_" + name.toUpperCase()];
+  assert.ok(value, "--" + name + "=<경로> 인자나 T80_" + name.toUpperCase() + " 환경 변수가 필요하다");
+  return value;
+};
+const material = file => join(input("assets"), file);
 
 // ---------- 장면 ----------
-// full: 1920×1080 그대로 녹화(카드·휴대폰). 나머지 PC 화면은 1440×810으로 녹화한 뒤 ffmpeg에서 1920×1080으로 키운다
+// full: 1920×1080 그대로 녹화(카드·휴대폰 틀). 나머지 PC 화면은 1440×810으로 녹화한 뒤 ffmpeg에서 1920×1080으로 키운다
 // (녹화는 CSS 픽셀 크기로만 찍혀 배율 설정이 소용없다). 자막 띠와 양은 키운 뒤 크기가 맞도록 줄여서 그린다.
 // pick: 대표 프레임을 고를 위치(장면 길이에 대한 비율).
+// say: 내레이션. 숫자는 음성 합성이 잘못 읽지 않게 한글로 적는다(대본 표기는 docs/presentation/demo/narration.md).
+// phone: 틀 안에 얹을 실제 녹화. parts는 [파일, 시작 초, 길이 초]를 차례로 이어 붙인다(멈춘 구간은 건너뛴다).
 const scenes = [
-  {name: "01-hook", seconds: 7, full: true, pick: 0.7, caption: "새벽에 내 앱이 멈췄다면, 언제 알 수 있을까요?", screen: "카드 · 앱 아이콘+워드마크, 알림 없는 조용한 휴대폰(오전 3:02)", brand: "앱 아이콘, 워드마크"},
-  {name: "02-surge-detected", seconds: 9, pick: 0.6, caption: "사용자가 몰린 순간, 쉽앤핑이 2분 만에 감지", screen: "실제 앱(PC) · 개요 모두 괜찮아요 → 새로고침 → 열린 문제 3개, 숫자 카드 빨간색", brand: "양 배지(감지 순간 레이더 고리)"},
-  {name: "03-phone-alert", seconds: 8, full: true, pick: 0.7, caption: "2초 뒤, 휴대폰에 쉬운 한국어 알림", screen: "실제 앱(휴대폰 틀 390×844) · 장소 목록 보기가 느려졌어요 외 2건, 옆에 감지 2분·알림 2초", brand: "양(뿔 레이더 고리)"},
-  {name: "04-issue-prompt", seconds: 15, pick: 0.8, caption: "‘AI 조사 요청문 복사’ 한 번이면 준비 끝", screen: "실제 앱(PC) · 문제 상세 판단·근거 → AI 조사 요청문 복사 → 보낼 내용 미리 보기", brand: "양 배지"},
-  {name: "05-ai-result", seconds: 8, full: true, pick: 0.7, caption: "코딩 AI에 붙여 넣으면 45초 만에 원인 파악", screen: "카드 · “서버 용량 부족, 코드 문제 아님”", brand: "양"},
-  {name: "06-resolved", seconds: 10, pick: 0.35, caption: "괜찮아지면 ‘해결됐어요’까지 확인해 줘요", screen: "실제 앱(PC) · 문제 목록 해결됨 3건 → 상세 과부하가 풀렸어요", brand: "양 배지"},
-  {name: "07-benefits", seconds: 9, full: true, pick: 0.8, caption: "설정은 요청문 붙여 넣기 한 번 / 쉬운 한국어 알림 / 고쳤는지까지 확인", screen: "카드 · 이점 세 줄이 차례로 등장", brand: "양"},
-  {name: "08-cta", seconds: 8, full: true, pick: 0.7, caption: "출시한 다음은 쉽앤핑이 지켜볼게요 · 무료 베타 · 앱 3개까지 · ship-and-ping.pages.dev", screen: "마무리 카드", brand: "앱 아이콘, 워드마크, 양(레이더 고리)"},
+  {name: "01-hook", seconds: 6, full: true, pick: 0.7, caption: "새벽에 내 앱이 멈췄다면, 언제 알 수 있을까요?",
+    say: "새벽에 내 앱이 멈췄다면, 언제 알 수 있을까요?"},
+  {name: "02-surge-detected", seconds: 8, pick: 0.6, caption: "사용자가 몰린 순간, 쉽앤핑이 2분 만에 감지",
+    say: "사용자가 갑자기 몰려 앱이 느려지자, 쉽앤핑이 이 분 만에 알아챘습니다."},
+  {name: "03-phone-alert", seconds: 8.5, full: true, pick: 0.45, caption: "2초 뒤, 휴대폰에 바로 알림 — 실제 화면",
+    say: "그리고 이 초 뒤, 휴대폰에 알림이 옵니다. 실제 휴대폰 화면이에요.",
+    phone: {...phoneAt, parts: () => [[material("phone-push-s2.mov"), 1.2, 8.5]]}},
+  {name: "04-web-and-app", seconds: 9, full: true, pick: 0.9, caption: "웹에서도, 앱에서도 같은 문제를 바로",
+    say: "웹에서도, 앱에서도 같은 문제를 바로 볼 수 있어요. 홈 화면 아이콘을 누르면 앱처럼 열립니다.",
+    phone: {...pairAt, parts: () => [[material("app-open.mp4"), 2.0, 2.75], [material("app-incident.mp4"), 70.7, 2.5], [material("app-incident.mp4"), 83.6, 3.2]]}},
+  {name: "05-issue-prompt", seconds: 12.5, pick: 0.8, caption: "‘AI 조사 요청문 복사’ 한 번이면 준비 끝",
+    say: "문제 화면에서 AI 조사 요청문 복사를 한 번 누르면, 원인 판단과 근거가 담긴 요청문이 준비됩니다."},
+  {name: "06-ai-result", seconds: 8, full: true, pick: 0.7, caption: "코딩 AI에 붙여 넣으면 45초 만에 원인 파악",
+    say: "코딩 AI에 붙여 넣으니, 사십오 초 만에 원인이 나왔습니다. 서버 용량 부족이었어요."},
+  {name: "07-resolved", seconds: 8, full: true, pick: 0.85, caption: "고치고 나면, 정말 고쳐졌는지도 알려 줘요",
+    say: "고치고 나면, 정말 고쳐졌는지도 알림으로 알려 줍니다.",
+    phone: {...phoneAt, parts: () => [[input("resolved"), 5.0, 8]]}},
+  {name: "08-benefits", seconds: 8, full: true, pick: 0.8, caption: "바이브코딩으로 만든 앱도 · 전문용어 몰라도 연결은 붙여 넣기 한 번 / 알림은 쉬운 한국어로 / 고쳤는지까지 확인",
+    say: "바이브코딩으로 만든 앱도 괜찮아요. 전문용어 몰라도, 붙여 넣기 한 번이면 끝."},
+  {name: "09-cta", seconds: 7.5, full: true, pick: 0.7, caption: "출시한 다음은 쉽앤핑이 지켜볼게요 · 무료 베타 · 앱 3개까지 · ship-and-ping.pages.dev",
+    say: "출시한 다음은, 쉽앤핑이 지켜볼게요. 지금 무료 베타로 써 보세요."},
 ];
 const total = scenes.reduce((sum, scene) => sum + scene.seconds, 0);
 assert.ok(total <= 80, "영상 길이 " + total + "초가 80초를 넘는다");
+// 내레이션은 장면 시작 0.3초 뒤에 시작해 장면 끝 0.3초 전에 끝난다.
+const LEAD = 0.3;
 const captionOf = name => scenes.find(scene => scene.name === name).caption;
 const desktop = {viewport: {width: 1440, height: 810}, zoom: W / 1440};
 const full = {viewport: {width: W, height: H}, zoom: 1};
@@ -240,7 +291,7 @@ const scripts = {
       `<div class="quiet"><span class="time">오전 3:02</span><span class="none">새 알림 없음</span></div>`));
     await page.evaluate(() => document.fonts.ready);
     mark();
-    await wait(7000);
+    await wait(6000);
   },
   async "02-surge-detected"(page, box, mark) {
     box.state = "ok";
@@ -249,98 +300,136 @@ const scripts = {
     await page.evaluate(() => document.fonts.ready);
     await caption(page, captionOf("02-surge-detected"), desktop.zoom, "calm");
     mark();
-    await wait(1500);
+    await wait(1300);
     box.state = "problem";
     await page.getByRole("button", {name: "새로고침"}).click();
     await page.getByText("열린 문제 3개").first().waitFor();
     await setMood(page, "alert");
-    await wait(3000);
+    await wait(2600);
     // 빨간 숫자 카드가 위에 남도록 조금만 내린다.
     await smoothScroll(page, 110, 900);
-    await wait(3200);
+    await wait(3000);
   },
-  async "03-phone-alert"(page, box, mark) {
+  // 틀·양·시험 값만 녹화한다. 틀 안의 실제 iPhone 녹화(알림 배너 → 눌러서 문제 상세)는 ffmpeg가 얹는다.
+  async "03-phone-alert"(page, _box, mark) {
+    await page.setContent(phoneHtml("alert", `<p>감지까지<strong>2분</strong></p><p>알림까지<strong>2초</strong></p>`));
+    await page.evaluate(() => document.fonts.ready);
+    await caption(page, captionOf("03-phone-alert"), 1);
+    mark();
+    await wait(8500);
+  },
+  // 왼쪽은 실제 웹 앱(예시 데이터)의 문제 상세, 오른쪽 틀에는 ffmpeg가 iOS 시뮬레이터 녹화를 얹는다.
+  async "04-web-and-app"(page, box, mark) {
     box.state = "problem";
     // 바깥 틀도 앱과 같은 주소에서 열어야 iframe 안 로그인 저장값이 나뉘지 않는다.
-    await page.route(origin + "/t80-phone", route => route.fulfill({contentType: "text/html; charset=utf-8", body: phoneHtml}));
-    await page.goto(origin + "/t80-phone");
+    await page.route(origin + "/t80-pair", route => route.fulfill({contentType: "text/html; charset=utf-8", body: pairHtml}));
+    await page.goto(origin + "/t80-pair");
     const frame = page.frameLocator("iframe");
     await frame.getByText("장소 목록 보기가 느려졌어요").first().waitFor({timeout: 20000}).catch(async error => {
       const text = await frame.locator("body").innerText().catch(() => "(iframe 본문 없음)");
-      throw Error("03 휴대폰 화면: " + page.frames().map(f => f.url()).join(", ") + " :: " + text.slice(0, 600), {cause: error});
+      throw Error("04 웹 화면: " + page.frames().map(f => f.url()).join(", ") + " :: " + text.slice(0, 600), {cause: error});
     });
     await page.frames()[1].evaluate(() => document.fonts.ready);
-    await caption(page, captionOf("03-phone-alert"), 1);
+    await caption(page, captionOf("04-web-and-app"), 1);
     mark();
-    await wait(8000);
+    await wait(9000);
   },
-  async "04-issue-prompt"(page, box, mark) {
+  async "05-issue-prompt"(page, box, mark) {
     box.state = "problem";
     await page.goto(origin + "/apps/demo/issues/if0");
     await page.locator("[aria-label='문제 종류']").waitFor();
     await page.evaluate(() => document.fonts.ready);
-    await caption(page, captionOf("04-issue-prompt"), desktop.zoom, "calm");
+    await caption(page, captionOf("05-issue-prompt"), desktop.zoom, "calm");
     mark();
-    await wait(1800);
-    await smoothScroll(page, 170, 900);
-    await wait(2200);
+    await wait(1400);
+    await smoothScroll(page, 170, 800);
+    await wait(1700);
     const copy = page.locator(".issue-copy").getByRole("button", {name: /AI 조사 요청문 복사/});
     await copy.hover();
-    await wait(500);
+    await wait(400);
     await copy.click();
-    await wait(1800);
+    await wait(1500);
     const summary = page.getByText("보낼 내용 미리 보기");
     const box1 = await summary.boundingBox();
-    await smoothScroll(page, Math.max(0, box1.y - 260), 1100);
+    await smoothScroll(page, Math.max(0, box1.y - 260), 1000);
     await wait(300);
     await summary.click();
-    await wait(900);
-    await smoothScroll(page, 900, 3600);
-    await wait(2000);
+    await wait(800);
+    await smoothScroll(page, 900, 3000);
+    await wait(1800);
   },
-  async "05-ai-result"(page, _box, mark) {
+  async "06-ai-result"(page, _box, mark) {
     await page.setContent(cardHtml(`<p class="eyebrow">요청문을 코딩 AI에 붙여 넣으면</p><div class="rule"></div>
       <h1>45초 만에 원인 파악</h1><p class="sub">“서버 용량 부족, 코드 문제 아님”</p>`, sheep("calm")));
     await page.evaluate(() => document.fonts.ready);
     mark();
     await wait(8000);
   },
-  async "06-resolved"(page, box, mark) {
-    box.state = "resolved";
-    await page.goto(origin + "/apps/demo/issues");
-    await page.getByText("해결됐어요").first().waitFor();
+  // 틀 안의 실제 iPhone 녹화(해결 알림 배너 → 눌러서 ‘해결됐어요’ 상세)는 ffmpeg가 얹는다.
+  async "07-resolved"(page, _box, mark) {
+    await page.setContent(phoneHtml("calm", `<p>해결 확인까지<strong>2분</strong></p>`));
     await page.evaluate(() => document.fonts.ready);
-    await caption(page, captionOf("06-resolved"), desktop.zoom, "calm");
+    await caption(page, captionOf("07-resolved"), 1);
     mark();
-    await wait(2000);
-    await page.getByRole("button", {name: /해결됨/}).click().catch(() => page.getByText("해결됨").first().click());
-    await wait(2500);
-    await page.getByRole("link", {name: "장소 목록 보기가 느려졌어요"}).first().click();
-    await page.getByText("과부하가 풀렸어요").first().waitFor();
-    // 페이지를 옮기면 얹어 둔 자막과 양이 사라질 수 있어 다시 얹는다(있으면 그대로 둔다).
-    await caption(page, captionOf("06-resolved"), desktop.zoom, "calm");
-    await wait(5200);
+    await wait(8000);
   },
-  async "07-benefits"(page, _box, mark) {
-    await page.setContent(cardHtml(`<p class="eyebrow">쉽앤핑을 쓰면</p><div class="rule"></div>
-      <ol><li><b>1</b>설정은 요청문 붙여 넣기 한 번</li><li><b>2</b>쉬운 한국어 알림</li><li><b>3</b>고쳤는지까지 확인</li></ol>`, sheep("calm")));
+  async "08-benefits"(page, _box, mark) {
+    // 첫 줄이 길어 세 줄 모두 54px로 줄여 한 줄에 넣는다.
+    await page.setContent(cardHtml(`<p class="eyebrow">바이브코딩으로 만든 앱도</p><div class="rule"></div>
+      <ol class="tight"><li><b>1</b>전문용어 몰라도 연결은 붙여 넣기 한 번</li><li><b>2</b>알림은 쉬운 한국어로</li><li><b>3</b>고쳤는지까지 확인</li></ol>`, sheep("calm")));
     await page.evaluate(() => document.fonts.ready);
     mark();
-    await wait(9000);
+    await wait(8000);
   },
-  async "08-cta"(page, _box, mark) {
+  async "09-cta"(page, _box, mark) {
     await page.setContent(cardHtml(`${lockup(132)}
       <h1>출시한 다음은<br>쉽앤핑이 지켜볼게요</h1>
       <p class="pill">무료 베타 · 앱 3개까지</p><p class="url">ship-and-ping.pages.dev</p>`, sheep("alert")));
     await page.evaluate(() => document.fonts.ready);
     mark();
-    await wait(8000);
+    await wait(7500);
   },
 };
 
-const only = process.argv.slice(2);
+const only = process.argv.slice(2).filter(arg => !arg.startsWith("--"));
 const work = await mkdtemp(join(tmpdir(), "t80-"));
 const ffmpeg = (...args) => execFileSync("ffmpeg", ["-hide_banner", "-loglevel", "error", "-y", ...args], {stdio: "inherit"});
+const seconds = file => Number(execFileSync("ffprobe", ["-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", file]).toString());
+
+// ---------- 내레이션 ----------
+// 장면마다 한 파일을 합성하고 앞뒤 무음을 잘라 -17 LUFS로 맞춘다. 장면보다 길면 녹화 전에 멈춘다.
+// 합성할 문장은 Microsoft 서버로 가므로 대본 말고는 아무것도 넣지 않는다.
+const voices = [];
+{
+  const tts = input("tts");
+  let offset = 0, late = "";
+  console.log("장면 | 구간(초) | 내레이션(초) | 말 길이");
+  for (const scene of scenes) {
+    const raw = join(work, "say-" + scene.name + ".mp3"), wav = join(work, "say-" + scene.name + ".wav");
+    execFileSync(tts, ["--voice", "ko-KR-InJoonNeural", "--rate=+5%", "--text", scene.say, "--write-media", raw], {stdio: ["ignore", "ignore", "inherit"]});
+    const trim = "silenceremove=start_periods=1:start_threshold=-45dB:detection=peak";
+    ffmpeg("-i", raw, "-af", `${trim},areverse,${trim},areverse,loudnorm=I=-17:TP=-2:LRA=7,aresample=48000`, "-ac", "1", wav);
+    const length = seconds(wav), room = scene.seconds - LEAD * 2;
+    const start = offset + LEAD;
+    console.log(`${scene.name} | ${offset.toFixed(1)}–${(offset + scene.seconds).toFixed(1)} | ${start.toFixed(1)}–${(start + length).toFixed(1)} | ${length.toFixed(2)} / ${room.toFixed(1)}`);
+    if (length > room) late += ` ${scene.name}(${length.toFixed(2)}초 > ${room.toFixed(1)}초)`;
+    voices.push({wav, start});
+    offset += scene.seconds;
+  }
+  assert.ok(!late, "내레이션이 장면보다 길다:" + late);
+}
+if (only.includes("narration")) {
+  await rm(work, {recursive: true, force: true});
+  process.exit(0);
+}
+// 재료가 없으면 녹화 전에 멈춘다.
+const bgm = input("bgm");
+for (const file of [bgm, ...scenes.flatMap(scene => scene.phone?.parts().map(part => part[0]) ?? [])]) await stat(file);
+// 틀 안 화면의 둥근 모서리(흰 곳만 보인다).
+const mask = join(work, "mask.png");
+ffmpeg("-f", "lavfi", "-i", `color=black:s=${PW}x${PH},format=gray,geq=lum='255*clip(${PR}.5-hypot(max(abs(X-${PW / 2 - 0.5})-${PW / 2 - PR},0),max(abs(Y-${PH / 2 - 0.5})-${PH / 2 - PR},0)),0,1)'`,
+  "-frames:v", "1", mask);
+
 const server = await createServer({server: {host: "127.0.0.1", port: 4180, strictPort: true, hmr: false},
   define: {"import.meta.env.VITE_SUPABASE_URL": JSON.stringify("https://example.supabase.co"),
     "import.meta.env.VITE_INGEST_URL": JSON.stringify("https://ingest.ship-and-ping.invalid"),
@@ -388,28 +477,54 @@ try {
     // 준비 신호부터 장면 길이만큼 자른다. 녹화 시작 지연을 감안해 0.15초 여유를 두고,
     // 그래도 모자라면 마지막 프레임을 늘려 장면 길이를 정확히 맞춘다.
     const start = Math.max(0, (ready - started) / 1000 + 0.15);
-    ffmpeg("-ss", start.toFixed(2), "-i", raw, "-vf",
-      `fps=${FPS},scale=${W}:${H}:flags=lanczos,tpad=stop_mode=clone:stop_duration=3,format=yuv420p`, "-t", String(scene.seconds), "-c:v", "libx264", "-preset", "slow", "-crf", "16", "-an", clip);
-    const length = Number(execFileSync("ffprobe", ["-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", clip]).toString());
+    const base = `fps=${FPS},scale=${W}:${H}:flags=lanczos,tpad=stop_mode=clone:stop_duration=3`;
+    const encode = ["-t", String(scene.seconds), "-c:v", "libx264", "-preset", "slow", "-crf", "16", "-an", clip];
+    if (scene.phone) {
+      // 실제 녹화는 프레임 간격이 고르지 않아, 먼저 30fps로 고르게 편 뒤 필요한 구간만 자른다.
+      const parts = scene.phone.parts();
+      const graph = [`[0:v]${base}[base]`,
+        ...parts.map(([, from, length], index) => `[${index + 1}:v]fps=${FPS},trim=start=${from}:duration=${length},setpts=PTS-STARTPTS,` +
+          `scale=${PW}:${PH}:force_original_aspect_ratio=increase:flags=lanczos:out_range=tv,crop=${PW}:${PH},setsar=1[p${index}]`),
+        `${parts.map((_, index) => `[p${index}]`).join("")}concat=n=${parts.length}:v=1:a=0,format=yuva420p[screen]`,
+        `[${parts.length + 1}:v]format=gray[mask]`, "[screen][mask]alphamerge[round]",
+        `[base][round]overlay=${scene.phone.x}:${scene.phone.y}:eof_action=repeat,format=yuv420p[v]`].join(";");
+      ffmpeg("-ss", start.toFixed(2), "-i", raw, ...parts.flatMap(([file]) => ["-an", "-i", file]), "-loop", "1", "-i", mask,
+        "-filter_complex", graph, "-map", "[v]", ...encode);
+    } else {
+      ffmpeg("-ss", start.toFixed(2), "-i", raw, "-vf", base + ",format=yuv420p", ...encode);
+    }
+    const length = seconds(clip);
     assert.ok(Math.abs(length - scene.seconds) < 0.2, scene.name + " 길이 " + length + "초");
     console.log(scene.name, "녹화", length.toFixed(2) + "초");
   }
   if (!only.length) {
     const list = join(work, "list.txt");
     await writeFile(list, clips.map(clip => "file '" + clip + "'").join("\n") + "\n");
-    const video = join(output, "shipandping-demo.mp4");
+    const silent = join(work, "silent.mp4");
     ffmpeg("-f", "concat", "-safe", "0", "-i", list, "-c:v", "libx264", "-preset", "slow", "-crf", "20", "-r", String(FPS),
-      "-pix_fmt", "yuv420p", "-movflags", "+faststart", "-an", video);
+      "-pix_fmt", "yuv420p", "-an", silent);
+    const length = seconds(silent);
+    assert.ok(length <= 80, "영상 길이 " + length + "초가 80초를 넘는다");
+    // 소리: 내레이션을 장면 시작 0.3초 뒤에 놓고, 배경음악은 앞 1초·끝 2초를 서서히 열고 닫는다.
+    // 말이 나오는 동안에는 내레이션을 기준 신호로 한 sidechaincompress가 음악을 약 10dB 줄인다. 마지막에 -16 LUFS로 맞춘다.
+    const video = join(output, "shipandping-demo.mp4");
+    const mix = [
+      `[1:a]aresample=48000,atrim=0:${length},afade=t=in:d=1,afade=t=out:st=${(length - 2).toFixed(2)}:d=2,volume=0.35[music]`,
+      ...voices.map(({start}, index) => `[${index + 2}:a]adelay=${Math.round(start * 1000)}:all=1[say${index}]`),
+      `${voices.map((_, index) => `[say${index}]`).join("")}amix=inputs=${voices.length}:normalize=0:duration=longest,apad=whole_dur=${length},asplit[voice][key]`,
+      "[music][key]sidechaincompress=threshold=0.05:ratio=6:attack=15:release=450[ducked]",
+      `[ducked][voice]amix=inputs=2:normalize=0:duration=first,loudnorm=I=-16:TP=-1.5:LRA=11,aresample=48000[a]`].join(";");
+    ffmpeg("-i", silent, "-i", bgm, ...voices.flatMap(({wav}) => ["-i", wav]), "-filter_complex", mix, "-map", "0:v", "-map", "[a]",
+      "-c:v", "copy", "-c:a", "aac", "-b:a", "192k", "-ac", "2", "-t", String(length), "-movflags", "+faststart", video);
+    for (const file of await readdir(output)) if (/^frame-.*\.png$/.test(file)) await rm(join(output, file));
     let offset = 0;
     for (const scene of scenes) {
-      // 장면마다 동작이 끝난 뒤의 모습을 대표 프레임으로 고른다(06은 상세로 넘어가기 전, 해결된 3건이 보이는 목록).
+      // 장면마다 동작이 끝난 뒤의 모습을 대표 프레임으로 고른다(03은 알림 배너가 떠 있는 순간).
       ffmpeg("-ss", (offset + scene.seconds * scene.pick).toFixed(2), "-i", video, "-frames:v", "1", join(output, "frame-" + scene.name + ".png"));
       offset += scene.seconds;
     }
-    const length = Number(execFileSync("ffprobe", ["-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", video]).toString());
-    assert.ok(length <= 80, "영상 길이 " + length + "초가 80초를 넘는다");
     const {size} = await stat(video);
-    console.log("영상", video, length.toFixed(2) + "초", (size / 1048576).toFixed(1) + "MB");
+    console.log("영상", video, seconds(video).toFixed(2) + "초", (size / 1048576).toFixed(1) + "MB");
   } else {
     console.log("장면 클립 폴더", work);
   }
