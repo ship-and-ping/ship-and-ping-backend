@@ -27,11 +27,16 @@ language sql stable set search_path='' as $$
   -- Successful responses are only counted per five-minute bucket
   -- (queue_success_5m: measured, not failed, not a client error). Minute samples
   -- also hold failed and interrupted requests, so attribute to the two minutes
-  -- only the successes the bucket's other minutes cannot account for.
+  -- only the successes the bucket's other minutes cannot account for. A
+  -- request sent without queue_minutes (older agent format) has no minute at
+  -- all: the bucket's measured count beyond its minute samples may all be such
+  -- successes, so they are deducted too. A bucket without that count is unused.
   select q.version,least(coalesce(sum(q.samples) filter (where q.minute_at>=b.lo and q.minute_at<b.hi),0),
-   max(s.n)-coalesce(sum(q.samples) filter (where q.minute_at<b.lo or q.minute_at>=b.hi),0)) n
+   max(s.n)-coalesce(sum(q.samples) filter (where q.minute_at<b.lo or q.minute_at>=b.hi),0)
+    -greatest(max(t.queue_count)-sum(q.samples),0)) n
   from private.queue_minutes q cross join bounds b
   join private.queue_success_5m s on s.feature_id=q.feature_id and s.bucket=q.bucket and s.version=q.version
+  join public.feature_timing_5m t on t.app_id=q.app_id and t.feature_id=q.feature_id and t.bucket=q.bucket and t.version=q.version
   where q.app_id=issue.app_id and q.feature_id=issue.feature_id
    and q.bucket>=date_bin('5 minutes',b.lo,timestamptz 'epoch') and q.bucket<b.hi
   group by q.version,q.bucket
