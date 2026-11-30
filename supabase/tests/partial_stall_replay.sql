@@ -1,7 +1,7 @@
-﻿begin;
+begin;
 create extension if not exists pgtap with schema extensions;
 set search_path=public,extensions;
-select plan(21);
+select plan(22);
 insert into auth.users(id) values ('00000000-0000-0000-0000-000000000067');
 insert into apps(id,owner_id,name) select id,id,'Trova' from auth.users;
 select private.auto_feature(id,'GET','/places') from apps;
@@ -74,13 +74,20 @@ from apps,replay_clock,(values
  (timestamptz '2026-11-29 14:33:41+00',572110),
  (timestamptz '2026-11-29 14:34:01+00',592110)
 ) samples(stamp,oldest);
+savepoint sparse_mutation;
+do $ begin execute replace(pg_get_functiondef('private.flow_stalls_for(uuid,boolean)'::regprocedure), 'where t.stamp<b.hi', 'where t.stamp<b.hi and (h.stamp is not null or a.stamp is not null)'); end $;
 select is((select count(*) from stalls),1::bigint,'continuous measured samples support the later event after empty seconds');
+rollback to sparse_mutation;
+do $ begin execute replace(pg_get_functiondef('private.flow_stalls_for(uuid,boolean)'::regprocedure), '(last_break is null or sampled_at>last_break)', 'true'); end $;
 savepoint late_sample;
 update server_minutes set resources=resources||'{"oldest_in_flight_ms":1000}' where resources->>'oldest_in_flight_ms'='592110';
 select is((select count(*) from stalls),0::bigint,'a reset beyond the onset window invalidates the CPU evidence');
 rollback to late_sample;
 update server_minutes set resources=resources-'oldest_in_flight_ms' where resources->>'oldest_in_flight_ms'='592110';
 select is((select count(*) from stalls),0::bigint,'unknown oldest at the decision invalidates the CPU evidence');
+rollback to late_sample;
+delete from server_minutes where resources->>'oldest_in_flight_ms'='572110';
+select is((select count(*) from stalls),0::bigint,'missing sample minute before the decision invalidates the CPU evidence');
 rollback to replay;
 update server_minutes set resources=resources||'{"oldest_in_flight_ms":1000}' where resources->>'in_flight'='1';
 select is((select count(*) from stalls),0::bigint,'same hash restart resets oldest request after prior CPU saturation');

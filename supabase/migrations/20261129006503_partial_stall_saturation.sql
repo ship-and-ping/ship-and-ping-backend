@@ -43,14 +43,14 @@ language sql stable set search_path='' as $$
  ), releases as (
   select feature_id,version,min(stamp) first_at from history group by 1,2 having sum(completed)>=90
  ), timeline as (
-  -- Add endpoints even when a feature has no flow row at the batch arrival.
-  select feature_id,version,stamp,max(completed) completed,max(interrupted) interrupted,bool_or(endpoint) endpoint
-  from (
-   select h.*,false endpoint from history h
-   union all
-   select r.feature_id,r.version,a.stamp,0,0,true from arrivals a join releases r
-    on r.version=a.received_version and a.stamp>=r.first_at+interval '20 seconds'
-  ) points group by 1,2,3
+  -- A silent second contributes zero to the windows, but cannot trigger an event.
+  select r.feature_id,r.version,t.stamp,coalesce(h.completed,0) completed,coalesce(h.interrupted,0) interrupted,
+   a.stamp is not null and t.stamp>=r.first_at+interval '20 seconds' endpoint
+  from releases r cross join bounds b
+  cross join lateral generate_series(r.first_at,date_trunc('second',b.hi),interval '1 second') t(stamp)
+  left join history h on h.feature_id=r.feature_id and h.version=r.version and h.stamp=t.stamp
+  left join arrivals a on a.received_version=r.version and a.stamp=t.stamp
+  where t.stamp<b.hi
  ), rolling as (
   select *,sum(completed) over partial_window partial_done,max(completed) over partial_window partial_peak,
    sum(interrupted) over partial_window interruptions,
@@ -78,6 +78,17 @@ language sql stable set search_path='' as $$
   from runs r where low_window or legacy
  ), candidates as materialized (
   select a.* from anchored a cross join bounds b where a.stamp>=b.lo and (a.legacy or a.partial)
+ ), sample_pairs as materialized (
+  select s.sampled_version,s.sampled_at,s.resources,(s.resources->>'oldest_in_flight_ms')::bigint oldest,
+   lag(s.sampled_at) over samples prev_at,lag((s.resources->>'oldest_in_flight_ms')::bigint) over samples prev_oldest
+  from public.server_minutes s cross join bounds b where s.app_id=target_app
+   -- Include the predecessor of the earliest possible pre-decline CPU sample.
+   and s.sampled_at>=b.lo-interval '7 minutes' and s.sampled_at<b.hi+interval '80 seconds'
+  window samples as (partition by s.sampled_version order by s.sampled_at,s.bucket)
+ ), continuity as (
+  select p.*,date_trunc('minute',sampled_at)>date_trunc('minute',prev_at)+interval '1 minute'
+   or oldest+10000<prev_oldest+1000*extract(epoch from sampled_at-prev_at) as broken_pair
+  from sample_pairs p
  ), evidence as (
   select c.*,current_sample.resources sample,prior.resources previous,cpu.peak_cpu,cpu.continuous,
    (current_sample.resources->>'in_flight')::int>(prior.resources->>'in_flight')::int growing,
@@ -98,25 +109,21 @@ language sql stable set search_path='' as $$
    and sampled_at<current_sample.sampled_at and sampled_at>=current_sample.sampled_at-interval '3 minutes'
    and resources ? 'in_flight' order by sampled_at desc limit 1
   ) prior on true left join lateral (
-   -- Compare event times, since the receipt-minute key can cross a minute
-   -- boundary. CPU must precede onset; later samples only establish continuity.
-   select case when bool_and(oldest is not null) then
-    max(greatest((resources->>'system_cpu_pct')::numeric,(resources->>'process_cpu_pct')::numeric))
-     filter (where sampled_at < c.onset) end peak_cpu,
-    bool_or(sampled_at < c.onset)
-    and bool_or(sampled_at >= c.onset)
-    and not bool_or(coalesce(date_trunc('minute',sampled_at) > date_trunc('minute',prev_at)+interval '1 minute'
-      -- Allow 10s of measurement jitter when tracking the same oldest request.
-      or oldest + 10000 < prev_oldest + 1000*extract(epoch from sampled_at-prev_at),false)) continuous
+   -- Preserve the original onset-window continuity check for non-CPU evidence.
+   -- For CPU also follow every sample through the candidate's event second.
+   select max(greatest((resources->>'system_cpu_pct')::numeric,(resources->>'process_cpu_pct')::numeric))
+    filter (where sampled_at<c.onset and (last_break is null or sampled_at>last_break)
+     and decision_sample>=c.onset and date_trunc('minute',decision_sample)>=date_trunc('minute',c.stamp)-interval '1 minute') peak_cpu,
+    bool_or(sampled_at<c.onset) and bool_or(sampled_at>=c.onset and in_onset_window)
+    and not coalesce(bool_or(broken_pair) filter (where in_onset_window and prev_at>=c.onset-interval '60 seconds'),false) continuous
    from (
-    select resources,sampled_at,(resources->>'oldest_in_flight_ms')::bigint oldest,
-     lag(sampled_at) over samples prev_at,
-     lag((resources->>'oldest_in_flight_ms')::bigint) over samples prev_oldest
-    from public.server_minutes where c.partial and app_id=target_app and sampled_version=c.version
-     -- The first 20-second window plus a minute on each side.
-     and sampled_at>=c.onset-interval '60 seconds' and sampled_at<c.onset+interval '80 seconds'
-    window samples as (order by sampled_at,bucket)
-   ) pairs
+    select p.*,sampled_at<c.onset+interval '80 seconds' in_onset_window,
+     max(sampled_at) filter (where sampled_at<c.stamp+interval '1 second') over () decision_sample,
+     max(sampled_at) filter (where sampled_at<c.stamp+interval '1 second'
+      and (oldest is null or (prev_at is not null and prev_oldest is null) or broken_pair)) over () last_break
+    from continuity p where c.partial and sampled_version=c.version and sampled_at>=c.onset-interval '60 seconds'
+     and sampled_at<greatest(c.stamp+interval '1 second',c.onset+interval '80 seconds')
+   ) chain
   ) cpu on true
  )
  select distinct on (e.feature_id) e.feature_id,e.stamp,e.version,jsonb_strip_nulls(jsonb_build_object(
