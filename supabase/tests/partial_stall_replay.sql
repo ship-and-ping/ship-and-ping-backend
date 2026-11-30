@@ -1,7 +1,7 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 set search_path=public,extensions;
-select plan(12);
+select plan(14);
 insert into auth.users(id) values ('00000000-0000-0000-0000-000000000067');
 insert into apps(id,owner_id,name) select id,id,'Trova' from auth.users;
 select private.auto_feature(id,'GET','/places') from apps;
@@ -32,6 +32,23 @@ from apps,replay_clock,(values
 ) samples(stamp,cpu,pending,oldest,delay);
 create temporary view stalls as select s.* from apps,lateral private.flow_stalls_for(apps.id) s;
 savepoint replay;
+update server_minutes set resources=resources-'oldest_in_flight_ms' where resources->>'in_flight'='1';
+select is((select count(*) from stalls),0::bigint,'unknown oldest after measured decline suppresses CPU evidence');
+rollback to replay;
+update private.request_flow_seconds set completed=80,interrupted=0;
+update private.request_flow_seconds set completed=12 from replay_clock
+ where stamp>=timestamptz '2026-11-29 14:32:40+00'+shift;
+delete from server_minutes;
+insert into server_minutes(app_id,bucket,last_received,version,resources,sampled_at,sampled_version)
+select id,date_trunc('minute',stamp+shift),stamp+shift,'63de9fb',
+ jsonb_build_object('system_cpu_pct',cpu,'oldest_in_flight_ms',oldest),stamp+shift,'63de9fb'
+from apps,replay_clock,(values
+ (timestamptz '2026-11-29 14:31:41+00',40,471110),
+ (timestamptz '2026-11-29 14:32:41+00',100,1000),
+ (timestamptz '2026-11-29 14:33:41+00',40,61000)
+) samples(stamp,cpu,oldest);
+select is((select count(*) from stalls),0::bigint,'sustained decline never reuses startup CPU as preceding saturation');
+rollback to replay;
 update server_minutes set resources=resources||'{"oldest_in_flight_ms":1000}' where resources->>'in_flight'='1';
 select is((select count(*) from stalls),0::bigint,'same hash restart resets oldest request after prior CPU saturation');
 rollback to replay;
