@@ -77,6 +77,12 @@ function verticalTicks(peak: number, duration: boolean, divisions = 5) {
   return Array.from({length:count + 1}, (_, index) => index * step);
 }
 
+const compactCount = new Intl.NumberFormat("ko-KR", {notation:"compact", maximumFractionDigits:1});
+/** 축 눈금 글자. 만 건부터는 "5000만건"처럼 줄여 좁은 축 칸을 넘지 않게 한다. 정확한 값은 툴팁과 표에 있다. */
+export function axisCount(level: number) {
+  return (level >= 10000 ? compactCount.format(level) : level.toLocaleString("ko-KR")) + "건";
+}
+
 function DurationMarks({ points, max, baseline, p95, active }: { points: Bucket[]; max: number; baseline: number | null; p95: number | null; active:number | null }) {
   const clip = useId();
   const top = p95 === null ? null : y(plotTime(p95), max);
@@ -258,7 +264,7 @@ function Plot({ points, labels, duration = false, baseline, p95 = null, samples 
     </>}</div>}
     <div className="flow-coordinates">
       <div className="flow-y">{levels.map(level => <span key={level} style={{top:percent(y(level,max))}}>
-        {duration ? (level / 1000).toLocaleString("ko-KR",{maximumFractionDigits:3}) + "초" : level.toLocaleString("ko-KR") + "건"}
+        {duration ? (level / 1000).toLocaleString("ko-KR",{maximumFractionDigits:3}) + "초" : axisCount(level)}
       </span>)}</div>
       <div className="flow-plot">
         <svg className="flow-marks" aria-hidden="true">
@@ -388,7 +394,7 @@ export function Chart({ rows, days, now, baseline, p95 = null, samples, learnsRa
     {show !== "server" && <>
     {occupied <= 3 && <p className="flow-note">{occupied ? "아직 사용 기록이 적어요. 쌓이면 흐름이 보여요." : "이 기간에는 표시할 사용 기록이 없어요."}</p>}
     <div className="flow-plots"><Plot points={points} labels={labels} baseline={null} p95={p95} selection={selection}
-      summary={worst.failures ? worst.label + " 구간에 실패 " + worst.failures + "건이 있었어요." : undefined} />
+      summary={worst.failures ? worst.label + " 구간에 실패 " + worst.failures.toLocaleString("ko-KR") + "건이 있었어요." : undefined} />
     <Plot points={points} labels={labels} duration baseline={baseline} p95={p95} samples={samples} learnsRange={learnsRange} selection={selection} aggregate={aggregate}
       summary={period.median === null ? "선택한 기간에 걸린 시간 측정값이 없어요." : "선택한 기간 보통 " + approximateDuration(period.median)} /></div>
     <details><summary>표로 보기</summary>

@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { MemoryRouter, useLocation } from "react-router-dom";
 import { App } from "./App";
+import { axisCount } from "./Chart";
 import type { Gateway } from "./data";
 import type { Monitor } from "./monitor-data";
 
@@ -227,6 +228,17 @@ describe("페이지 내용", () => {
     expect(card.id).toBe("verification");
     expect(card.contains(meter)).toBe(true);
     expect(within(card).getByText("3 / 5건")).toBeTruthy();
+  });
+});
+
+describe("최악 사례", () => {
+  it("큰 숫자의 축 글자는 줄여 쓰고 작은 숫자는 그대로 쓴다", () => {
+    expect([0, 4, 9999, 10000, 15000, 50000000].map(axisCount)).toEqual(["0건", "4건", "9,999건", "1만건", "1.5만건", "5000만건"]);
+  });
+  it("닫힌 '자세히' 카드는 무엇이 들어 있는지 한 줄로 알려 준다", async () => {
+    open("/apps/a/issues/i");
+    const summary = (await screen.findByText("자세히")).closest("summary")!;
+    expect(summary.textContent).toBe("자세히기능 주소, 오류 예시 없음");
   });
 });
 

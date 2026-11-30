@@ -370,7 +370,7 @@ function Home({ app, data, base, days, toolbar, loadPrompt, stale, banner }: Pag
           <Card title="다른 시간대 기록">
             {events.length ? events.map(row => <div className="hour-row" key={row.at}>
               <time dateTime={new Date(row.at).toISOString()}>{new Date(row.at).toLocaleTimeString("ko-KR",{hour:"2-digit",minute:"2-digit",hour12:false,timeZone:"Asia/Seoul"})}</time>
-              <div><strong>{displayText(visible.get(row.feature)?.name ?? "기능")} · {row.failures ? "실패 " + row.failures + "건" : "사용 " + row.total + "건"}</strong>
+              <div><strong>{displayText(visible.get(row.feature)?.name ?? "기능")} · {row.failures ? "실패 " + count(row.failures) : "사용 " + count(row.total)}</strong>
               <p>{row.median === null ? "시간 측정값이 없어요." : "보통 " + approximateDuration(row.median)}</p></div></div>) : <p className="sp-muted">사용 기록이 도착하면 여기에 보여요.</p>}
           </Card>
         </div>
@@ -588,7 +588,8 @@ function FeaturePage({
         </form>
       </div>
       <details className="sp-card sp-details">
-        <summary>자세히</summary>
+        <summary>자세히<span className="sp-details-hint">{["기능 주소", stepName(data.step) && "실패한 단계", "오류 종류 " + kinds.size + "가지",
+          "최근 오류 예시 " + data.samples.length + "개"].filter(Boolean).join(", ")}</span></summary>
         <p className="sp-mono">{route(f)}</p>
         <h3>오류 종류별 기록</h3>
         {stepName(data.step) && <p>실패한 단계 · {stepName(data.step)}</p>}
@@ -818,7 +819,8 @@ function Issue({
               .map(event => ({ ...event, date: when(event.at) }))} />
           </Card>
           <details className="sp-card sp-details">
-            <summary>자세히</summary>
+            <summary>자세히<span className="sp-details-hint">{[route(f) && "기능 주소", stepName(data.step) && "실패한 단계",
+              data.samples.length ? "최근 오류 예시 " + Math.min(5, data.samples.length) + "개" : "오류 예시 없음"].filter(Boolean).join(", ")}</span></summary>
             <p className="sp-mono">{route(f)}</p>
             {stepName(data.step) && <p>실패한 단계 · {stepName(data.step)}</p>}
             <Samples data={data} />

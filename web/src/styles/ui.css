@@ -118,7 +118,7 @@
   display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-space-1) var(--sp-space-3); margin: 0; max-width: none;
   padding: var(--sp-space-3) var(--sp-space-4); border-radius: var(--sp-radius-md); background: var(--sp-surface-2); color: var(--sp-ink);
 }
-.sp-shell .sp-note, .sp-shell .sp-note p { font-size: var(--sp-type-sub); }
+.sp-shell .sp-note, .sp-shell .sp-note p { font-size: var(--sp-type-sub); max-width: none; }
 .sp-note p { margin: 0; }
 .sp-note.is-bad { background: var(--sp-bad-soft); color: var(--sp-bad-ink); }
 .sp-shell .install-banner { border-radius: var(--sp-radius-md); padding: var(--sp-space-2) var(--sp-space-4); }
@@ -372,6 +372,17 @@ body { padding-inline: env(safe-area-inset-left, 0px) env(safe-area-inset-right,
   .sp-grid-21, .sp-grid-side { grid-template-columns: minmax(0, 1fr); }
 }
 .sp-card:has(> .sp-table) { overflow-x: auto; }
+/* 그리드·플렉스 자식의 기본 최소 폭(내용 폭)이 카드를 화면 밖으로 밀어내지 않게 한다. 긴 기능 이름이 든 선택 상자가 대표적이다. */
+.sp-main > *, .sp-page > *, .sp-stack > *, .sp-grid > *, .sp-card > *, .sp-shell .panel > *, .sp-card-head > *, .sp-head > * { min-width: 0; }
+.sp-shell select { min-width: 0; max-width: 100%; text-overflow: ellipsis; }
+.sp-shell .board-heading { flex-wrap: wrap; }
+.sp-shell .board-heading select { flex: 0 1 auto; max-width: min(100%, 22rem); }
+.sp-shell .flow-plots, .sp-shell .flow-plots .flow-figure, .sp-shell .flow-coordinates { min-width: 0; max-width: 100%; }
+/* 축 글자는 칸 안에 들어오는 길이로 줄여 쓰고(예: 5000만건) 칸 폭을 고정한다 */
+.sp-shell .flow-plots .flow-coordinates { grid-template-columns: 4.5em minmax(0, 1fr); }
+.sp-details-hint { display: block; font-weight: var(--sp-weight-regular); color: var(--sp-ink-2); }
+.sp-shell .sp-details-hint { font-size: var(--sp-type-caption); }
+.sp-details[open] .sp-details-hint { display: none; }
 .sp-crumb li { min-width: 0; overflow-wrap: anywhere; }
 .sp-switch-text strong, .sp-phead-app span { min-width: 0; }
 

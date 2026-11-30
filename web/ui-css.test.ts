@@ -13,6 +13,11 @@ it("회원 화면 스타일은 정해 둔 글자 단계만 쓴다", () => {
   // font 줄임 속성으로 크기를 몰래 정하지 않는다.
   expect(css).not.toMatch(/[\s;{]font:\s/);
 });
+it("긴 선택 상자와 그래프가 카드를 화면 밖으로 밀어내지 못하게 한다", () => {
+  expect(css).toMatch(/\.sp-card > \*[^{]*{ min-width: 0; }/);
+  expect(css).toMatch(/\.sp-shell select { min-width: 0; max-width: 100%;/);
+  expect(css).toMatch(/\.flow-coordinates { min-width: 0; max-width: 100%; }/);
+});
 it("숫자 열은 오른쪽 정렬과 같은 자릿수 폭을 쓴다", () => {
   expect(css).toMatch(/\.sp-num\s*{[^}]*font-variant-numeric:\s*tabular-nums/);
   expect(css).toMatch(/\.sp-r\s*{[^}]*text-align:\s*end/);
