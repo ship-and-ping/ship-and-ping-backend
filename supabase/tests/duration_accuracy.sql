@@ -36,7 +36,10 @@ select pg_temp.record('/short',array(select 3000+round(i*600.0/29)::int from gen
 select pg_temp.record('/field',array[6000,6000,6000,6100]||array_fill(6300,array[13])||array_fill(6500,array[13]));
 select pg_temp.record('/edge',array[5000,5000,5000,5001,5001,5001]);
 select pg_temp.record('/below',array[5000,5000,5000,5000,5001,5001]);
-create temp view speeds as select f.route,s.metric,s.breached from private.evaluation_signals s
+-- These fixtures have no earlier records. Their assertions cover the cap and the
+-- learned baseline; the two-second floor is covered in no_baseline_slow.sql.
+create temp view speeds as select f.route,s.metric,
+ s.breached and s.metric->>'slow_rule' is distinct from 'no_baseline' breached from private.evaluation_signals s
  join features f on f.id=s.feature_id where s.kind='slow';
 select results_eq('select route,(metric->>''p50'')::numeric,breached from speeds order by route',
  $$values ('/below',5000,false),('/edge',5000.5,true),('/field',6300,true),('/long',6250,true),('/short',3300,false)$$,

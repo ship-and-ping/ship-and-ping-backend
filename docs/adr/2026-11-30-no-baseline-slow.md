@@ -29,7 +29,7 @@
 | `relative` | 정식 기준선 대비 (기존) | `baseline_p50`, `baseline_p95` |
 | `absolute` | 기능별 한도 초과가 절반 (기존) | `threshold`, `slow` |
 | `provisional` | 이전 기록 20~29건으로 만든 임시 기준선 대비 | `baseline_p50`, `baseline_p95`, `baseline_samples` |
-| `no_baseline` | 평소 기록이 없어 2초 하한 적용 | `floor_ms`(2000), `threshold`(2000 또는 더 낮은 기능별 한도) |
+| `no_baseline` | 평소 기록이 없어 2초 하한 적용 | `floor_ms`(2000), `threshold`(2000 또는 더 낮은 기능별 한도). `slow`는 기능별 한도(기본 5초)를 넘은 건수 그대로다. |
 
 해결 판정은 바꾸지 않았다. 기존 판정이 `threshold`와 `baseline_*`를 읽어 정상 범위를 정하므로, `provisional`은 임시 기준선 범위 안, `no_baseline`은 2초 이하 결과가 새 버전에서 5번 이어지면 닫힌다. 웹 화면의 "다시 느려짐" 표시도 같은 값을 읽는다.
 

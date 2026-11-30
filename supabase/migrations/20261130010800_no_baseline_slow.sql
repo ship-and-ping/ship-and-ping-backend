@@ -72,8 +72,9 @@ language sql stable set search_path='' as $$
   case when j.breached is not true then m.metric
    when j.n is not null then m.metric||jsonb_build_object('slow_rule','provisional','baseline',j.usual,
     'baseline_p50',j.usual,'baseline_p95',j.upper_ms,'baseline_samples',j.n)
-   -- threshold is the bound a result must stay under to count as recovered.
-   else (m.metric-'slow')||jsonb_build_object('slow_rule','no_baseline','floor_ms',2000,'threshold',least(j.cap,2000)) end,
+   -- threshold becomes the bound a result must stay under to count as recovered;
+   -- slow still counts successes above the feature's own cap.
+   else m.metric||jsonb_build_object('slow_rule','no_baseline','floor_ms',2000,'threshold',least(j.cap,2000)) end,
   m.version,m.latest
  from measured m left join judged j on m.kind='slow' and j.feature_id=m.feature_id
 $$;
