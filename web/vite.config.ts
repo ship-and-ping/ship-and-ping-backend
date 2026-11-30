@@ -26,5 +26,6 @@ export default defineConfig(({ mode }) => ({
     ...(mode === "pages" ? [pagesHeaders()] : []),
   ],
   build: { rollupOptions: { output: { manualChunks: { supabase: ["@supabase/supabase-js"] } } } },
-  test: { environment: "jsdom", css: { include: [/\/styles\/chart\.css$/] } },
+  // ?raw는 CSS 순서·특이도 테스트(MonitorToolbar.test.tsx)가 글자로만 읽는다. 일반 import는 계속 비운다.
+  test: { environment: "jsdom", css: { include: [/\/styles\/chart\.css$/, /\/styles\/[\w-]+\.css\?raw$/] } },
 }));

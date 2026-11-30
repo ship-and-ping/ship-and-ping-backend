@@ -1,6 +1,7 @@
 use crate::ingest::mask;
 use serde::Deserialize;
 use serde_json::{Value, json};
+mod josa;
 mod push;
 
 #[cfg(target_arch = "wasm32")]
@@ -238,7 +239,8 @@ impl Mail {
 #[cfg(target_arch = "wasm32")]
 pub(crate) fn login_code_mail(code: u32) -> Mail {
     let text = format!(
-        "홈 화면의 쉽앤핑에서 {code:06}을 입력해 주세요. 코드는 10분 동안 유효하고 다섯 번 틀리면 새 코드가 필요해요."
+        "홈 화면의 쉽앤핑에서 {} 입력해 주세요. 코드는 10분 동안 유효하고 다섯 번 틀리면 새 코드가 필요해요.",
+        josa::josa(&format!("{code:06}"), josa::Pair::EulReul)
     );
     Mail {
         subject: "쉽앤핑 홈 화면 앱 로그인 코드".into(),
@@ -422,6 +424,21 @@ mod tests {
             body,
             json!({"title":"[쉽앤핑] 트루바 · 장소 목록 보기가 느려졌어요","body":"평소 약 0.2초 → 지금 약 1.4초","url":format!("/apps/{APP}/issues/{ISSUE}")})
         );
+    }
+
+    #[test]
+    fn push_title_particle_follows_the_name_ending() {
+        for (feature, title) in [
+            ("결제 API", "[쉽앤핑] 트루바 · 결제 API가 느려졌어요"),
+            ("단계 3", "[쉽앤핑] 트루바 · 단계 3이 느려졌어요"),
+            ("목록 (새)", "[쉽앤핑] 트루바 · 목록 (새)가 느려졌어요"),
+            ("home", "[쉽앤핑] 트루바 · home이(가) 느려졌어요"),
+        ] {
+            let mut n = notice("open", "slow");
+            n.feature = Some(feature.into());
+            let body: Value = serde_json::from_str(&push::payload(&n)).unwrap();
+            assert_eq!(body["title"], title);
+        }
     }
 
     #[test]
