@@ -1,7 +1,7 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 set search_path=public,extensions;
-select plan(14);
+select plan(16);
 insert into auth.users(id) values ('00000000-0000-0000-0000-000000000067');
 insert into apps(id,owner_id,name) select id,id,'Trova' from auth.users;
 select private.auto_feature(id,'GET','/places') from apps;
@@ -34,6 +34,11 @@ create temporary view stalls as select s.* from apps,lateral private.flow_stalls
 savepoint replay;
 update server_minutes set resources=resources-'oldest_in_flight_ms' where resources->>'in_flight'='1';
 select is((select count(*) from stalls),0::bigint,'unknown oldest after measured decline suppresses CPU evidence');
+do $$ begin
+ execute replace(pg_get_functiondef('private.flow_stalls_for(uuid,boolean)'::regprocedure),
+  'bool_and(oldest is not null)','true');
+end $$;
+select is((select count(*) from stalls),1::bigint,'mutation accepting missing oldest reopens the measured decline');
 rollback to replay;
 update private.request_flow_seconds set completed=80,interrupted=0;
 update private.request_flow_seconds set completed=12 from replay_clock
@@ -48,6 +53,11 @@ from apps,replay_clock,(values
  (timestamptz '2026-11-29 14:33:41+00',40,61000)
 ) samples(stamp,cpu,oldest);
 select is((select count(*) from stalls),0::bigint,'sustained decline never reuses startup CPU as preceding saturation');
+do $$ begin
+ execute replace(pg_get_functiondef('private.flow_stalls_for(uuid,boolean)'::regprocedure),
+  'c.onset','(c.stamp-interval ''19 seconds'')');
+end $$;
+select is((select count(*) from stalls),1::bigint,'mutation sliding onset reopens the sustained decline');
 rollback to replay;
 update server_minutes set resources=resources||'{"oldest_in_flight_ms":1000}' where resources->>'in_flight'='1';
 select is((select count(*) from stalls),0::bigint,'same hash restart resets oldest request after prior CPU saturation');

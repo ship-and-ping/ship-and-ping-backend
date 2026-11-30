@@ -62,11 +62,22 @@ language sql stable set search_path='' as $$
   from timeline window series as (partition by feature_id,version order by stamp),
    partial_window as (series range between interval '19 seconds' preceding and current row),
    recent as (series range between interval '9 seconds' preceding and current row)
+ ), classified as (
+  select r.*,endpoint and m1>=30 and m2>=30 and m3>=30 and peak*3600<m1+m2+m3 as legacy,
+   coalesce(baseline_total>=180 and partial_peak*720<baseline_total,false) as low_window
+  from rolling r
+ ), runs as (
+  -- Retain the last break even if it predates the evaluation horizon.
+  select c.*,count(*) filter (where not low_window) over
+   (partition by feature_id,version order by stamp rows unbounded preceding) as run_id
+  from classified c
+ ), anchored as (
+  select r.*,low_window and (completed>0 or interrupted>0) as partial,
+   min(stamp) filter (where low_window) over (partition by feature_id,version,run_id)
+    -interval '19 seconds' as onset
+  from runs r where low_window or legacy
  ), candidates as materialized (
-  select r.*,rules.* from rolling r cross join bounds b cross join lateral (
-   select endpoint and m1>=30 and m2>=30 and m3>=30 and peak*3600<m1+m2+m3 as legacy,
-    (completed>0 or interrupted>0) and baseline_total>=180 and partial_peak*720<baseline_total as partial
-  ) rules where r.stamp>=b.lo and (rules.legacy or rules.partial)
+  select a.* from anchored a cross join bounds b where a.stamp>=b.lo and (a.legacy or a.partial)
  ), evidence as (
   select c.*,current_sample.resources sample,prior.resources previous,cpu.peak_cpu,cpu.continuous,
    (current_sample.resources->>'in_flight')::int>(prior.resources->>'in_flight')::int growing,
@@ -89,11 +100,12 @@ language sql stable set search_path='' as $$
   ) prior on true left join lateral (
    -- Compare event times, since the receipt-minute key can cross a minute
    -- boundary. CPU must precede onset; later samples only establish continuity.
-   select max(greatest((resources->>'system_cpu_pct')::numeric,
+   select case when bool_and(oldest is not null) then
+    max(greatest((resources->>'system_cpu_pct')::numeric,
                        (resources->>'process_cpu_pct')::numeric))
-            filter (where sampled_at < c.stamp-interval '19 seconds') peak_cpu,
-    bool_or(sampled_at < c.stamp-interval '19 seconds')
-    and bool_or(sampled_at >= c.stamp-interval '19 seconds')
+            filter (where sampled_at < c.onset) end peak_cpu,
+    bool_or(sampled_at < c.onset)
+    and bool_or(sampled_at >= c.onset)
     and not bool_or(coalesce(date_trunc('minute',sampled_at) > date_trunc('minute',prev_at)+interval '1 minute'
       -- Allow 10s of measurement jitter when tracking the same oldest request.
       or oldest + 10000 < prev_oldest + 1000*extract(epoch from sampled_at-prev_at),false)) continuous
@@ -102,7 +114,7 @@ language sql stable set search_path='' as $$
      lag(sampled_at) over samples prev_at,
      lag((resources->>'oldest_in_flight_ms')::bigint) over samples prev_oldest
     from public.server_minutes where c.partial and app_id=target_app and sampled_version=c.version
-     and sampled_at>=c.stamp-interval '79 seconds' and sampled_at<c.stamp+interval '61 seconds'
+     and sampled_at>=c.onset-interval '60 seconds' and sampled_at<c.onset+interval '80 seconds'
     window samples as (order by sampled_at,bucket)
    ) pairs
   ) cpu on true
