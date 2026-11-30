@@ -23,22 +23,29 @@ language sql stable set search_path='' as $$
    and s.sampled_at>=b.lo and s.sampled_at<b.hi and date_trunc('minute',s.sampled_at)>=b.lo
   group by 1,2
   having max(greatest((s.resources->>'system_cpu_pct')::numeric,(s.resources->>'process_cpu_pct')::numeric))<85
+ ), succeeded as (
+  -- Successful responses are only counted per five-minute bucket
+  -- (queue_success_5m: measured, not failed, not a client error). Minute samples
+  -- also hold failed and interrupted requests, so attribute to the two minutes
+  -- only the successes the bucket's other minutes cannot account for.
+  select q.version,least(coalesce(sum(q.samples) filter (where q.minute_at>=b.lo and q.minute_at<b.hi),0),
+   max(s.n)-coalesce(sum(q.samples) filter (where q.minute_at<b.lo or q.minute_at>=b.hi),0)) n
+  from private.queue_minutes q cross join bounds b
+  join private.queue_success_5m s on s.feature_id=q.feature_id and s.bucket=q.bucket and s.version=q.version
+  where q.app_id=issue.app_id and q.feature_id=issue.feature_id
+   and q.bucket>=date_bin('5 minutes',b.lo,timestamptz 'epoch') and q.bucket<b.hi
+  group by q.version,q.bucket
  ), low_traffic as (
-  select c.version,sum(coalesce(q.samples,0)+coalesce(f.completed,0)) done
+  select c.version,z.done
   from calm c left join private.queue_minutes q on q.app_id=issue.app_id and q.feature_id=issue.feature_id
    and q.version=c.version and q.minute_at=c.minute_at
-  left join lateral (
-   select sum(r.completed) completed from private.request_flow_seconds r
-   where r.feature_id=issue.feature_id and r.version=c.version
-    and r.stamp>=c.minute_at and r.stamp<c.minute_at+interval '1 minute'
-  ) f on true
+  join (select version,sum(n) done from succeeded where n>0 group by version) z on z.version=c.version
   where not exists(select from recent where saturated)
-  group by c.version
+  group by c.version,z.done
   -- Two calm minutes, neither mostly spent waiting, and at least one request
-  -- completed on this release: silence alone is not recovery.
+  -- answered successfully on this release: silence or failures are not recovery.
   having count(*)=2 and bool_and(q.wait_ms is null or q.wait_ms*2<q.total_ms or q.total_ms=0)
-   and sum(coalesce(q.samples,0)+coalesce(f.completed,0))>0
-  order by done desc,c.version limit 1
+  order by z.done desc,c.version limit 1
  )
  select coalesce((select version from measured),(select version from low_traffic))
 $$;
