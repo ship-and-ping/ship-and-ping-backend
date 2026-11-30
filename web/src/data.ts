@@ -42,7 +42,15 @@ export interface Snapshot {
   app: AppRow;
   labels: Label[];
 }
+export interface ExternalProbe {
+  id: string; feature_id: string; url: string; verified: boolean; disabled: boolean; token: string;
+}
 export interface Gateway {
+  probes?: {
+    list(app: string): Promise<ExternalProbe[]>;
+    add(app: string, feature: string, url: string): Promise<void>;
+    remove(app: string, id: string): Promise<void>;
+  };
   profiles?: ReturnType<typeof profileAccess>;
   aiKeys?: ReturnType<typeof aiKeys>;
   account(): Promise<{ email: string; joined: string; method: string; hasPassword?: boolean }>;
@@ -276,6 +284,18 @@ export function gateway(client: SupabaseClient, origin?: string): Gateway {
   }
   return {
     requests,
+    probes: {
+      async list(app) {
+        return value(await client.from("external_probes").select("id,feature_id,url,verified,disabled,token").eq("app_id",app).order("url"));
+      },
+      async add(app,feature,url) {
+        value(await client.rpc("register_external_probe",{target_app:app,target_feature:feature,address:url}));
+      },
+      async remove(app,id) {
+        const {error} = await client.from("external_probes").delete().eq("app_id",app).eq("id",id);
+        if (error) throw error;
+      },
+    },
     aiKeys: origin ? aiKeys(client, origin) : undefined,
     withPushRegistration(action) {
       return withPushLock(async () => {

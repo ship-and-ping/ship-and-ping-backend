@@ -1,0 +1,11 @@
+name = "ship-and-ping-probe"
+main = "src/external-probe.mjs"
+compatibility_date = "2026-11-24"
+workers_dev = false
+preview_urls = false
+
+[triggers]
+crons = ["* * * * *"]
+
+[secrets]
+required = ["SUPABASE_URL", "SUPABASE_SECRET_KEY"]

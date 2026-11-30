@@ -42,6 +42,7 @@ export interface StallEvidence {
   cpu_after?: number;
 }
 interface Metric {
+  external_probe?: { total: number; timeouts: number; outside_ms: number; server_ms: number | null };
   avg_ms?: number;
   cpu_pct?: number;
   steal_pct?: number;
@@ -68,7 +69,7 @@ export interface Incident {
   feature_id: string | null;
   kind: "slow" | "failure" | "unconfirmed" | "silent";
   status: "open" | "resolved" | "quiet" | "dismissed";
-  opened_version: string;
+  opened_version: string | null;
   resolved_version: string | null;
   opened_at: string;
   closed_at: string | null;
