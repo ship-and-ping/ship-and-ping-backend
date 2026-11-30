@@ -68,6 +68,7 @@ date: 2026-11-24
 | failures | int | 5xx·예외 |
 | server_errors | int null | HTTP 5xx. 과거 집계에 실패가 있지만 HTTP 상태가 없으면 NULL |
 | client_errors | int | 4xx |
+| excluded_client_errors | int null | client_errors 중 401·403·429(로그인·권한·요청 제한). 4xx 급증 판정이 정확히 뺀다. 이 값을 세지 않던 수집기가 4xx를 보낸 묶음은 NULL(급증 판정 보류) |
 | duration_sum_ms | bigint | |
 | hist | int[] | 기존 16칸, 3~7.5초 사이를 최대 300ms로 나눈 30칸, 또는 두 형식을 합산한 32칸. |
 - 인덱스: (app_id, feature_id, bucket desc).
