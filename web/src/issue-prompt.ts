@@ -136,7 +136,18 @@ function kst(at: string, seconds = false) {
   return stamp.slice(5,10).replace("-", "/") + " " + stamp.slice(11, seconds ? 19 : 16) + " KST";
 }
 
-function traffic(context: PromptContext) {
+/** The cron fixes the numbers until the detection minute leaves the 12-minute flow. */
+const snapshotWindowMs = 12 * 60_000;
+
+function unfixedNote(context: PromptContext, opened?: string, now?: number) {
+  if (context.rpm_fixed !== false) return "";
+  const age = (now ?? Date.now()) - Date.parse(opened ?? "");
+  return Number.isFinite(age) && age <= snapshotWindowMs
+    ? " · 감지 직후 값이라 몇 분 뒤 다시 보면 바뀔 수 있음"
+    : " · 감지 시점 값이 저장되지 않아 이미 바뀐 뒤의 값일 수 있음";
+}
+
+function traffic(context: PromptContext, opened?: string, now?: number) {
   const {usual_rpm: usual, incident_rpm: current} = context;
   const rate = (n: number) => n.toLocaleString("ko-KR", { maximumFractionDigits: 2 });
   // Below one request per ten minutes a ratio is too sensitive to a few arrivals.
@@ -150,7 +161,7 @@ function traffic(context: PromptContext) {
     return "사건 중 요청이 가장 많았던 " + (average ? "5분" : "1분") + " (" + kst(context.rpm_bucket) + " 시작)" +
       (average ? "의 분당 평균" : "") + " · 쉽앤핑 수집 기록" +
       (floor ? " · 일부만 집계돼 실제는 더 많을 수 있음" : average ? " · 순간 최대는 더 높을 수 있음" : "") +
-      (context.rpm_fixed === false ? " · 감지 직후 값이라 몇 분 뒤 다시 보면 바뀔 수 있음" : "") + "\n" +
+      unfixedNote(context, opened, now) + "\n" +
       "앱 전체 분당 요청: " + typical + "(직전 7일 장애 구간 제외) → 이 구간 " + least + rate(current) + "건" + multiple +
       " · 이 기능 분당 " + least + rate(context.feature_rpm) + "건";
   }
@@ -342,7 +353,7 @@ export function buildIssuePrompt(input: IssueInput, includeStrong = false) {
       ")",
     ...(stepName(input.step) ? ["실패한 단계: " + stepName(input.step)] : []),
     ...(guide ? ["서버 지표 보는 법(앱 프로필): " + guide] : []),
-    ...(ctx ? [traffic(ctx), ...flowTable(ctx.flow_minutes)] : []),
+    ...(ctx ? [traffic(ctx, input.opened, input.now), ...flowTable(ctx.flow_minutes)] : []),
     ...(input.related?.length ? ["동시 장애 (시작 ±10분, 다른 기능):", ...input.related.slice(0,5).map(relatedLine)] : []),
     ...(ctx ? [
       "이 기능 " + serverCount(ctx.server_errors, ctx.server_partial) + (input.related?.length
@@ -385,7 +396,11 @@ export function buildIssuePrompt(input: IssueInput, includeStrong = false) {
       "출처 분포는 수집하지 않음 — 앱 로그에서 상위 출처 비중 확인. 한두 출처에 몰리면 부하 시험·봇일 수 있어.",
     ] : input.stall ? ["판단 순서: 스레드 덤프(jstack <PID>, py-spy dump --pid <PID>, 기존 pprof goroutine 프로필) → DB 커넥션 풀 → 잠금 → 외부 호출 대기. 대기 중인 스택과 풀 사용량, 잠금 대기, 호출 시간 기록을 순서대로 대조해."] :
       [diagnosis.title + " · 확신: " + diagnosis.confidence, "근거: " + diagnosis.reasons.join(" "), "판단 순서: " + investigation[diagnosis.type]]),
-    ...(aborted ? ["aborted는 클라이언트 연결 끊김과 서버 종료 때 남은 요청 마감이 같은 값으로 기록돼 구분할 수 없어. 사건 시각에 재시작·배포가 없었다면 클라이언트 끊김 쪽이야."] : []),
+    ...(!aborted ? [] : ctx?.server_connected === true
+      ? ["서버 계측의 aborted는 클라이언트 연결 끊김 또는 서버 종료 때 남은 요청 마감이야. 둘은 같은 값으로 기록돼 구분할 수 없어. 사건 시각에 재시작·배포가 없었다면 클라이언트 끊김 쪽이야."]
+      : ctx?.server_connected === false
+        ? ["브라우저 계측의 aborted는 브라우저 쪽 중단(페이지 이동·요청 취소)이야. 사용자가 기다리다 떠났는지 응답 시간과 함께 봐."]
+        : ["aborted는 클라이언트 연결 끊김과 서버 종료 때 남은 요청 마감이 같은 값으로 기록돼 구분할 수 없어. 사건 시각에 재시작·배포가 없었다면 클라이언트 끊김 쪽이야."]),
     overload ? "사건 시각에 수집된 서버 표본으로 확인하고 추가로 필요한 자료는 사람에게 요청해." :
     "추측하기 전에 서버에서 직접 확인해: " + (guide ? "데이터에 나온 앱 프로필의 서버 지표 위치를 우선 확인해. " : "") +
       "top -b -n1, vmstat 1 5, free -m, 클라우드 콘솔 CPU 그래프(무료 서버는 steal 확인). 사건 시각의 CPU·메모리·steal·DB 연결·스레드와 클라이언트 시간 초과를 비교해.",

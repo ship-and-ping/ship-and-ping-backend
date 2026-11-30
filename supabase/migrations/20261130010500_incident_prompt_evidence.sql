@@ -117,24 +117,51 @@ $$;
 revoke all on function private.incident_rpm_peak(public.incidents),private.incident_flow_minutes(public.incidents)
   from public,anon,authenticated,service_role;
 
--- Fixed once the detection window and its late arrivals have landed, and before
--- the earliest table minute leaves the 12-minute flow.
-create function private.snapshot_incident_rpm() returns void
-language sql set search_path='' as $$
-  update public.incidents i set metric_at_open=coalesce(i.metric_at_open,'{}'::jsonb) ||
-    jsonb_build_object('rpm_snapshot',jsonb_strip_nulls(jsonb_build_object(
-      'taken_at',now(),'peak',private.incident_rpm_peak(i),'flow_minutes',private.incident_flow_minutes(i))))
-  where i.kind in ('slow','failure','unconfirmed')
-    and i.opened_at>=now()-interval '15 minutes'
-    and date_trunc('minute',i.opened_at)+interval '270 seconds'<=now()
-    and date_trunc('minute',i.opened_at)-interval '5 minutes'>=now()-interval '12 minutes'
-    and not coalesce(i.metric_at_open ? 'rpm_snapshot',false);
+-- False while a value would come from a five-minute bucket that is still filling
+-- (its minutes or late arrivals have not all landed by `as_of`).
+create function private.incident_rpm_settled(peak jsonb,flow_minutes jsonb,as_of timestamptz) returns boolean
+language sql stable set search_path='' as $$
+  select not (coalesce(peak->>'rpm_span','')='5' and (peak->>'rpm_bucket')::timestamptz+interval '390 seconds'>as_of)
+    and not exists(select from jsonb_array_elements(coalesce(flow_minutes,'[]'::jsonb)) r
+      where r->>'basis'='avg5' and date_bin('5 minutes',(r->>'minute_at')::timestamptz,'epoch')+interval '390 seconds'>as_of)
 $$;
-revoke all on function private.snapshot_incident_rpm() from public,anon,authenticated,service_role;
+
+-- Fixed once the detection window and its late arrivals have landed. Until the detection
+-- minute leaves the 12-minute flow, every run retries an incident that is not fixed yet;
+-- a fixed snapshot is never overwritten.
+create function private.snapshot_incident_rpm() returns void
+language plpgsql set search_path='' as $$
+declare
+  issue public.incidents;
+  peak jsonb;
+  minutes jsonb;
+begin
+  for issue in select * from public.incidents i
+    where i.kind in ('slow','failure','unconfirmed')
+      and i.opened_at>=now()-interval '12 minutes'
+      and date_trunc('minute',i.opened_at)+interval '270 seconds'<=now()
+      and not coalesce(i.metric_at_open ? 'rpm_snapshot',false)
+  loop
+    peak := private.incident_rpm_peak(issue);
+    minutes := private.incident_flow_minutes(issue);
+    continue when not private.incident_rpm_settled(peak,minutes,now());
+    update public.incidents i set metric_at_open=coalesce(i.metric_at_open,'{}'::jsonb) ||
+      jsonb_build_object('rpm_snapshot',jsonb_strip_nulls(jsonb_build_object(
+        'taken_at',now(),'peak',peak,'flow_minutes',minutes)))
+    where i.id=issue.id and not coalesce(i.metric_at_open ? 'rpm_snapshot',false);
+  end loop;
+end $$;
+revoke all on function private.incident_rpm_settled(jsonb,jsonb,timestamptz),private.snapshot_incident_rpm()
+  from public,anon,authenticated,service_role;
 
 create or replace function public.evaluate_silence() returns void language plpgsql security definer set search_path='' as $$
 begin
- perform private.snapshot_incident_rpm();
+ -- A snapshot failure must not stop the flow expiry or the silence check; the next run retries it.
+ begin
+  perform private.snapshot_incident_rpm();
+ exception when others then
+  raise warning 'snapshot_incident_rpm failed: %',sqlerrm;
+ end;
  delete from private.request_flow_seconds where stamp<now()-interval '12 minutes';
  perform private.evaluate_app_silence();
 end $$;
@@ -152,7 +179,9 @@ begin
   if issue.kind='silent' then return context; end if;
   snapshot := issue.metric_at_open->'rpm_snapshot';
   context := context || jsonb_build_object('flow_minutes',
-    coalesce(snapshot->'flow_minutes',private.incident_flow_minutes(issue)),'rpm_fixed',snapshot is not null);
+    coalesce(snapshot->'flow_minutes',private.incident_flow_minutes(issue)),'rpm_fixed',snapshot is not null,
+    -- A server key means server instrumentation; otherwise only the browser records requests.
+    'server_connected',exists(select from public.app_keys k where k.app_id=issue.app_id and k.kind='srv'));
   if issue.metric_at_open->>'slow_rule' is distinct from 'saturation' then return context; end if;
   peak := case when snapshot is not null then snapshot->'peak' else private.incident_rpm_peak(issue) end;
   return context || coalesce(peak,'{}'::jsonb);
