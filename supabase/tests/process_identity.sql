@@ -1,7 +1,7 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 set search_path=public,extensions;
-select plan(13);
+select plan(19);
 insert into auth.users(id) values ('00000000-0000-0000-0000-000000000070');
 insert into apps(id,owner_id,name) select id,id,'Trova' from auth.users;
 select private.auto_feature(id,'GET','/places') from apps;
@@ -12,6 +12,13 @@ select is(private.clean_resources('{"process_started_at":1796000000,"in_flight":
 select is(private.clean_resources(bad),'{}'::jsonb,'rejects '||bad::text) from (values
  ('{"process_started_at":1796000000.5}'::jsonb),('{"process_started_at":999999999}'),
  ('{"process_started_at":4102444801}'),('{"process_started_at":"1796000000"}')) v(bad);
+-- A service-role caller can send whole numbers written with a fraction part.
+-- They are stored in integer form, so later integer casts cannot fail.
+select is(private.clean_resources('{"process_started_at":1796000000.0}')::text,
+ '{"process_started_at": 1796000000}','a whole start time with a fraction part is stored as an integer');
+select is(private.clean_resources('{"oldest_in_flight_ms":61000.0}')::text,
+ '{"oldest_in_flight_ms": 61000}','a whole oldest value with a fraction part is stored as an integer');
+select is(private.clean_resources('{"in_flight":2.0}')::text,'{"in_flight": 2}','a whole count is stored as an integer');
 
 -- Twenty seconds at 12/s after 80/s, as in partial_stall_saturation.
 create temporary view endpoint as select date_trunc('second',now())-interval '120 seconds' t;
@@ -22,7 +29,7 @@ insert into ingest_batches(app_id,batch_id,received_at,request_received,server_r
 select id,gen_random_uuid(),t+interval '6 seconds',true,true,'v1' from apps,endpoint;
 
 -- Two CPU-saturated samples: one minute before the decline and at its end.
-create function pg_temp.sample(before_ms int,after_ms int,before_start bigint,after_start bigint) returns void
+create function pg_temp.sample(before_ms numeric,after_ms numeric,before_start numeric,after_start numeric) returns void
 language sql as $$
  delete from public.server_minutes;
  insert into public.server_minutes(app_id,bucket,last_received,version,resources,sampled_at,sampled_version)
@@ -58,5 +65,13 @@ select is(pg_temp.stalls(),0::bigint,'changed identity: a restart excludes CPU e
 -- Only one sample of the pair has an identity: use the estimate.
 select pg_temp.sample(30000,200,null,1796000000);
 select is(pg_temp.stalls(),0::bigint,'partial identity falls back to the oldest estimate');
+
+-- Rows stored before the normalization may still hold the fraction form.
+select pg_temp.sample(30000,200,1796000000.0,1796000000.0);
+select is(pg_temp.stalls(),1::bigint,'stored 1796000000.0: evaluation still reads the identity');
+select pg_temp.sample(30000,200,1796000000.0,1796000000);
+select is(pg_temp.stalls(),1::bigint,'stored 1796000000.0 equals 1796000000');
+select pg_temp.sample(1000.0,61000.0,null,null);
+select is(pg_temp.stalls(),1::bigint,'stored oldest 61000.0: the estimate still works');
 select * from finish();
 rollback;
