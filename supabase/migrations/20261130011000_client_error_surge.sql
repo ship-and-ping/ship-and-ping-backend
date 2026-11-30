@@ -10,8 +10,25 @@
 --                if the feature has answered successfully at least once in seven days
 --                (a route that never worked, such as a scanner probe, never opens).
 -- Both need five 4xx responses in the thirty-minute window. 401, 403 and 429 are
--- left out (sign-in, permission and rate limit). Their share is read from the
--- error samples, which record every 401/403 and other 4xx with details.
+-- left out (sign-in, permission and rate limit), when opening and when resolving.
+
+-- 4xx kept after leaving out 401/403/429. The collector samples every 401/403/429
+-- but other 4xx only with an error name or kind, so a sampled share would also
+-- count a bare 404 as excluded. Take out the sampled ones by count, and use their
+-- share only when other 4xx were sampled too, or when the twenty kept samples per
+-- feature and version may have dropped some.
+create function private.kept_client_errors(target_app uuid,target_feature uuid,raw_errors bigint,since timestamptz,target_version text)
+returns table(errors bigint,status integer)
+language sql stable set search_path='' as $$
+ select raw_errors-least(raw_errors,case when x.known-x.excluded>0 or x.known>=20
+   then ceil(raw_errors*x.excluded::numeric/x.known)::bigint else x.excluded end),x.status
+ from (select count(*) known,count(*) filter(where e.http_status in (401,403,429)) excluded,
+   mode() within group(order by e.http_status) filter(where e.http_status not in (401,403,429)) status
+  from public.error_samples e where e.app_id=target_app and e.feature_id=target_feature
+   and e.http_status between 400 and 499 and e.at>=since and e.at<=now()
+   and (target_version is null or e.version=target_version)) x
+$$;
+revoke all on function private.kept_client_errors(uuid,uuid,bigint,timestamptz,text) from public,anon,authenticated,service_role;
 
 create function private.client_error_surges(target_app uuid)
 returns table(feature_id uuid,severity numeric,metric jsonb,version text,latest timestamptz)
@@ -36,16 +53,9 @@ language sql stable set search_path='' as $$
   group by f.id
   having sum(s.client_errors)>=5 and sum(s.client_errors)*2>=sum(s.total)
  ), counted as (
-  -- Excluded responses: at least the sampled ones, or their sampled share of all 4xx.
-  select r.*,r.raw_errors-least(r.raw_errors,greatest(x.excluded,
-    case when x.known>0 then ceil(r.raw_errors*x.excluded::numeric/x.known)::bigint else 0 end)) errors,x.status
-  from recent r cross join bounds b cross join lateral (
-   select count(*) known,count(*) filter(where e.http_status in (401,403,429)) excluded,
-    mode() within group(order by e.http_status) filter(where e.http_status not in (401,403,429)) status
-   from public.error_samples e where e.feature_id=r.feature_id and e.app_id=target_app
-    and e.http_status between 400 and 499 and e.at>=b.window_start and e.at<=now()
-    and (r.closed_at is null or e.at>r.closed_at)
-  ) x
+  select r.*,x.errors,x.status
+  from recent r cross join bounds b cross join lateral private.kept_client_errors(target_app,r.feature_id,r.raw_errors,
+   greatest(b.window_start,r.closed_at+interval '1 microsecond'),null) x
  ), usual as (
   -- The usual share keeps 401/403/429 in: it can only make the rule stricter.
   select c.*,u.total usual_total,u.errors usual_errors,u.succeeded
@@ -104,16 +114,22 @@ create or replace view private.evaluation_signals as
 
 -- Recovery stays five successes in a row on a new version. Successes never
 -- include 4xx, so a version that still answers 4xx to half its requests (or to
--- the opening share, when the feature had a usual share) is not a fix yet.
+-- the opening share, when the feature had a usual share) is not a fix yet. The
+-- count leaves 401/403/429 out as when opening, so a sign-out still answering 401
+-- to signed-out users can close.
 alter function private.verification_progress(public.incidents) rename to verification_before_client_errors;
 create function private.verification_progress(issue public.incidents)
 returns table(version text,consecutive_successes integer,latest_duration_ms integer,latest_success boolean)
 language sql stable set search_path='' as $$
  select p.version,
   case when issue.metric_at_open->>'failure_rule'='client_error_surge' and exists(
-    select from public.stats_5m s where s.app_id=issue.app_id and s.feature_id=issue.feature_id and s.version=p.version
-     and s.bucket>=date_bin('5 minutes',issue.opened_at,timestamptz 'epoch')
-    having sum(s.client_errors)>=5 and sum(s.client_errors)>=sum(s.total)*
+    select from (
+     select sum(s.client_errors)::bigint raw_errors,sum(s.total) total from public.stats_5m s
+     where s.app_id=issue.app_id and s.feature_id=issue.feature_id and s.version=p.version
+      and s.bucket>=date_bin('5 minutes',issue.opened_at,timestamptz 'epoch')
+    ) t cross join lateral private.kept_client_errors(issue.app_id,issue.feature_id,t.raw_errors,
+     date_bin('5 minutes',issue.opened_at,timestamptz 'epoch'),p.version) k
+    where k.errors>=5 and k.errors>=t.total*
      case when issue.metric_at_open->>'client_error_basis'='usual'
       then coalesce((issue.metric_at_open->>'client_error_threshold')::numeric,0.5) else 0.5 end)
    then 0 else p.consecutive_successes end,

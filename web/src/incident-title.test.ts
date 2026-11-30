@@ -18,3 +18,15 @@ it.each([
 it("이름이 없으면 '기능이'로 쓴다", () => {
   expect(title(undefined, slow)).toBe("기능이 느려졌어요");
 });
+
+const surge = (metric: Record<string, unknown>) =>
+  ({ kind: "failure", metric_at_open: { failure_rule: "client_error_surge", ...metric } }) as unknown as Incident;
+
+it.each([
+  [{ client_error_basis: "usual", http_status: 404 }, "할 일 목록에서 평소보다 404가 크게 늘었어요"],
+  [{ client_error_basis: "usual", http_status: null }, "할 일 목록에서 평소보다 4xx가 크게 늘었어요"],
+  [{ client_error_basis: "no_baseline", http_status: 404 }, "할 일 목록에서 404가 쏟아지고 있어요"],
+  [{ client_error_basis: "no_baseline" }, "할 일 목록에서 4xx가 쏟아지고 있어요"],
+])("4xx 급증 제목은 평소 기록 여부에 맞춘다: %o", (metric, expected) => {
+  expect(title(feature("할 일 목록"), surge(metric))).toBe(expected);
+});

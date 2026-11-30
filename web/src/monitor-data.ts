@@ -64,6 +64,8 @@ interface Metric {
   consecutive?: boolean;
   /** client_error_surge: 4xx share far above the feature's usual share (failures = counted 4xx). */
   failure_rule?: "client_error_surge";
+  /** usual: compared with the feature's usual 4xx share; no_baseline: no usual record. */
+  client_error_basis?: "usual" | "no_baseline";
   /** Most common sampled 4xx status other than 401/403/429. */
   http_status?: number | null;
   total?: number;

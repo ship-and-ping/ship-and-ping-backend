@@ -10,7 +10,7 @@ insert into app_versions(app_id,version) select id,'v1' from surge_app;
 insert into features(app_id,kind,name,route,method)
  select a.id,'auto',r,r,case when r='*' then '*' else 'GET' end from surge_app a cross join unnest(array[
   '/todo','/lookup','/lookup-55','/auth','/limited','/mixed','/broken','/both','/never-worked',
-  '/worked-first','/sparse-normal','/thin-usual','/outage-usual','*']) r;
+  '/worked-first','/sparse-normal','/thin-usual','/outage-usual','/bare-404','/bare-429','/auth-flood','/signout','*']) r;
 
 -- One bucket a day ago is the usual record; the current bucket is the recent window.
 with traffic(route,age,total,failures,client_errors) as (values
@@ -23,6 +23,14 @@ with traffic(route,age,total,failures,client_errors) as (values
  ('/auth',interval '1 day',40,0,0),('/auth',interval '0',12,0,10),
  ('/limited',interval '1 day',40,0,0),('/limited',interval '0',12,0,10),
  ('/mixed',interval '1 day',40,0,0),('/mixed',interval '0',12,0,10),
+ -- 404 without an error name leaves no sample; one sampled 401 beside it.
+ ('/bare-404',interval '1 day',40,0,0),('/bare-404',interval '0',12,0,11),
+ -- 429 without details is still sampled by the collector.
+ ('/bare-429',interval '1 day',40,0,0),('/bare-429',interval '0',12,0,10),
+ -- A 401 flood past the twenty kept samples.
+ ('/auth-flood',interval '1 day',40,0,0),('/auth-flood',interval '0',100,0,90),
+ -- Sign-out usually answers 401 often; the fixed version keeps answering it.
+ ('/signout',interval '1 day',40,0,0),('/signout',interval '0',10,0,6),
  -- (라) 5xx failures keep their rule, also when 4xx surges at the same time.
  ('/broken',interval '1 day',40,0,0),('/broken',interval '0',10,5,0),
  ('/both',interval '1 day',40,0,0),('/both',interval '0',20,5,12),
@@ -40,9 +48,11 @@ insert into stats_5m(app_id,feature_id,version,bucket,total,failures,client_erro
   array[0,0,t.total]||array_fill(0,array[13])
  from traffic t join features f on f.route=t.route and f.app_id=(select id from surge_app);
 insert into error_samples(app_id,feature_id,version,at,error_kind,message,http_status)
- select f.app_id,f.id,'v1',now()-interval '1 minute',null,'NotFound',s.status
- from (values ('/todo',404,6),('/auth',401,5),('/auth',403,5),('/limited',429,10),('/mixed',401,2),('/mixed',404,8))
-  s(route,status,n) join features f on f.route=s.route and f.app_id=(select id from surge_app)
+ select f.app_id,f.id,'v1',now()-interval '1 minute',null,s.message,s.status
+ from (values ('/todo',404,6,'NotFound'),('/auth',401,5,'NotFound'),('/auth',403,5,'NotFound'),('/limited',429,10,'NotFound'),
+  ('/mixed',401,2,'NotFound'),('/mixed',404,8,'NotFound'),('/bare-404',401,1,null),('/bare-429',429,10,null),
+  ('/auth-flood',401,20,null),('/signout',404,6,'NotFound'))
+  s(route,status,n,message) join features f on f.route=s.route and f.app_id=(select id from surge_app)
  cross join generate_series(1,s.n);
 insert into incidents(app_id,feature_id,kind,status,opened_at,closed_at,opened_version,resolved_version,metric_at_open,metric_worst)
  select app_id,id,'failure','resolved',now()-interval '1 day 1 hour',now()-interval '23 hours','v1','v1',
@@ -76,6 +86,11 @@ select is((select count(*) from failure_issues where route in ('/auth','/limited
 select results_eq($$select (metric_at_open->>'client_errors')::int,(metric_at_open->>'excluded_client_errors')::int,
  (metric_at_open->>'http_status')::int from failure_issues where route='/mixed'$$,
  $$values (8,2,404)$$,'sampled 401s are taken out of the count and the rest opens');
+select results_eq($$select (metric_at_open->>'client_errors')::int,(metric_at_open->>'excluded_client_errors')::int,
+ metric_at_open->>'http_status' from failure_issues where route='/bare-404'$$,
+ $$values (10,1,null::text)$$,'a 404 without an error name and one sampled 401: only the 401 is taken out, and it opens');
+select is((select count(*) from failure_issues where route in ('/bare-429','/auth-flood')),0::bigint,
+ 'a 429 flood without details and a 401 flood past the kept samples do not open');
 
 -- (라) The 5xx rule decides first and keeps its own metrics.
 select results_eq($$select route,metric_at_open->>'failure_rule',(metric_at_open->>'failures')::int
@@ -93,28 +108,32 @@ select results_eq($$select (metric_at_open->>'usual_total')::int,(metric_at_open
  from failure_issues where route='/outage-usual'$$,$$values (40,0::numeric)$$,
  'requests during an earlier failure incident stay out of the usual share');
 
-select is((select count(*) from failure_issues),6::bigint,'exactly six failure incidents open');
+select is((select count(*) from failure_issues),8::bigint,'exactly eight failure incidents open');
 select evaluate_all();
-select is((select count(*) from failure_issues),6::bigint,'a second evaluation opens nothing new');
+select is((select count(*) from failure_issues),8::bigint,'a second evaluation opens nothing new');
 select is((select count(*) from notifications n join failure_issues i on i.id=n.incident_id where n.event<>'open'),
  0::bigint,'a steady surge sends no further notification');
 
 -- (마) Five successes on a new version close it, unless that version still answers 4xx.
 update incidents set opened_at=now()-interval '20 minutes'
- where id in (select id from failure_issues where route in ('/todo','/worked-first'));
+ where id in (select id from failure_issues where route in ('/todo','/worked-first','/signout'));
 insert into app_versions(app_id,version) select id,'v2' from surge_app;
 insert into stats_5m(app_id,feature_id,version,bucket,total,failures,client_errors,duration_sum_ms,hist)
  select f.app_id,f.id,'v2',date_bin('5 minutes',now(),'epoch'),t.total,0,t.errors,t.total*100,array[0,0,t.total]||array_fill(0,array[13])
- from (values ('/todo',11,6),('/worked-first',6,1)) t(route,total,errors)
+ from (values ('/todo',11,6),('/worked-first',6,1),('/signout',11,6)) t(route,total,errors)
  join features f on f.route=t.route and f.app_id=(select id from surge_app);
+-- The fixed sign-out answers 401 to users already signed out; all six are sampled.
+insert into error_samples(app_id,feature_id,version,at,error_kind,message,http_status)
+ select f.app_id,f.id,'v2',now()-interval '30 seconds',null,null,401
+ from features f cross join generate_series(1,6) where f.route='/signout' and f.app_id=(select id from surge_app);
 insert into private.latest_results(app_id,feature_id,version,received_at,position,ms,success)
  select f.app_id,f.id,'v2',now()-interval '1 minute',n,100,true from features f cross join generate_series(1,5) n
- where f.route in ('/todo','/worked-first') and f.app_id=(select id from surge_app);
+ where f.route in ('/todo','/worked-first','/signout') and f.app_id=(select id from surge_app);
 select evaluate_all();
 select results_eq($$select route,status,resolved_version from incidents i join features f on f.id=i.feature_id
- where f.route in ('/todo','/worked-first') and i.kind='failure' order by route$$,
- $$values ('/todo','open',null::text),('/worked-first','resolved','v2')$$,
- 'five successes resolve on a fixed version; a version still answering 55% 404 does not');
+ where f.route in ('/todo','/worked-first','/signout') and i.kind='failure' order by route$$,
+ $$values ('/signout','resolved','v2'),('/todo','open',null::text),('/worked-first','resolved','v2')$$,
+ 'five successes resolve on a fixed version, also one still answering 401; a version still answering 55% 404 does not');
 select is((select consecutive_successes from private.verification_progress(
  (select i from incidents i join features f on f.id=i.feature_id where f.route='/todo' and i.kind='failure'))),0,
  'the progress shown for a version still in the surge stays at zero');

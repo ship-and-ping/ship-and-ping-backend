@@ -24,12 +24,17 @@ export const time = (ms: number | string | null) =>
 export function observedAt(v: Monitor["versions"][number], i?: Incident) {
   return i && Date.parse(v.first_seen_at) <= Date.parse(i.opened_at) ? v.last_seen_at : v.first_seen_at;
 }
+// 404·4xx는 모두 모음으로 끝나 읽히므로("사백사", "사엑스엑스") 조사는 늘 "가"다.
+const surgeTitle = (m: NonNullable<Incident["metric_at_open"]>) => {
+  const status = (m.http_status ?? "4xx") + "가";
+  return m.client_error_basis === "usual" ? "에서 평소보다 " + status + " 크게 늘었어요" : "에서 " + status + " 쏟아지고 있어요";
+};
 export const title = (f: Feature | undefined, i: Incident) => {
   const name = displayText(f?.name ?? "기능");
   // 이름은 사용자가 정하므로 받침이 갈리는 조사는 josa로 고른다("장소 목록 보기가", "로그인이").
   if (i.kind === "slow") return josa(name, "이/가") + " 느려졌어요";
   return name + {
-    failure: i.metric_at_open?.stall || i.metric_at_open?.interruptions ? "의 응답이 잠시 멈췄어요" : i.metric_at_open?.consecutive ? "에서 3건 연속 실패했어요" : i.metric_at_open?.failure_rule === "client_error_surge" ? "에서 평소 드물던 " + (i.metric_at_open.http_status ?? "4xx") + " 응답이 갑자기 늘었어요" : "에서 실패가 늘었어요",
+    failure: i.metric_at_open?.stall || i.metric_at_open?.interruptions ? "의 응답이 잠시 멈췄어요" : i.metric_at_open?.consecutive ? "에서 3건 연속 실패했어요" : i.metric_at_open?.failure_rule === "client_error_surge" ? surgeTitle(i.metric_at_open) : "에서 실패가 늘었어요",
     unconfirmed: "의 기록 전송이 끊겼을 수 있어요",
     silent: "의 살아 있음 신호가 끊겼어요",
   }[i.kind];
