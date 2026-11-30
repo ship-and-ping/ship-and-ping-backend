@@ -18,6 +18,26 @@ import { gateway } from "./data";
 import vectors from "../../docs/specs/sanitize-vectors.json";
 
 afterEach(cleanup);
+it.each([true,false])("과부하 감지 뒤 첫 온전한 5분 버킷이 끝났는지 확인한다 (%s)", async complete => {
+  const hour = Math.floor(Date.now()/3600000)*3600000 - 7200000;
+  const stamp = (minute:number) => new Date(hour + minute*60000).toISOString();
+  const {requests} = setup("/apps/a/issues/i", [], rows => {
+    Object.assign((rows.incidents as object[])[0], {kind:"slow",opened_at:stamp(54),closed_at:stamp(complete ? 62 : 58),
+      metric_at_open:{slow_rule:"saturation"}});
+    rows.incident_prompt_context = {usual_rpm:25,incident_rpm:812.7,feature_rpm:400};
+    rows.stats_5m = ["f","peer"].map((feature_id,index) => ({feature_id,version:"v1",bucket:stamp(55),
+      total:index ? 13000 : 19500,failures:0,hist:[]}));
+  });
+  const prompt = (await screen.findByText("보낼 내용 미리 보기")).parentElement!.querySelector("pre")!.textContent!;
+  expect(prompt).not.toContain("812.7건");
+  expect(prompt).toContain(complete ? "이 기능 분당 3,900건" : "완료된 5분 집계 없음");
+  if (complete) {
+    expect(prompt).toContain("6,500건");
+    expect(requests.some(url => url.searchParams.get("bucket") === "eq."+stamp(55) &&
+      !url.searchParams.has("feature_id") && url.searchParams.get("app_id") === "eq.a")).toBe(true);
+  }
+  expect(screen.getAllByText(/같은 버전.*CPU 85% 미만.*완료 1건 이상/).length).toBeGreaterThan(0);
+});
 it.each(["/apps/a", "/apps/a/issues/i"])("%s에서 과부하 감지 지표를 읽는다", async path => {
   setup(path, [], rows => Object.assign((rows.incidents as object[])[0], {
     kind:"slow", metric_at_open:{slow_rule:"saturation",avg_ms:189,queue_pct:54,cpu_pct:99.9,p50:60},

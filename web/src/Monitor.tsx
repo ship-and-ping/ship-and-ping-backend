@@ -12,7 +12,7 @@ import { MonitorToolbar, periodName } from "./MonitorToolbar";
 import { SpeedInsights } from "./SpeedInsights";
 import "./styles/dashboard.css";
 import { displayText, sanitizeRoute } from "./normalize";
-import { buildIssuePrompt, displayVersion, externalRecoveryRule, heartbeatResolution, noErrorSamples, queueDescription, volumeComparison, volumeQuietMessage, volumeRecoveringMessage, volumeUnverifiedMessage } from "./issue-prompt";
+import { buildIssuePrompt, displayVersion, saturationRecoveryRule, externalRecoveryRule, heartbeatResolution, noErrorSamples, queueDescription, volumeComparison, volumeQuietMessage, volumeRecoveringMessage, volumeUnverifiedMessage } from "./issue-prompt";
 import {
   summarize,
   formatDuration,
@@ -621,7 +621,7 @@ function Issue({
   const { proof, version, fresh, after, streak, duration, slow, again, metric, input } = issueContext(data, f, i);
   function verificationMessage() {
     if (input.externalIncident) return externalRecoveryRule + (i.status === "resolved" ? "으로 해결을 확인했어요." : "인지 확인하고 있어요.");
-    if (input.saturation) return i.status === "resolved" ? "과부하가 풀린 두 분의 측정값으로 해결을 확인했어요." : "분당 30건 이상 측정된 두 분에서 연속으로 과부하가 풀리는지 확인하고 있어요.";
+    if (input.saturation) return (i.status === "resolved" ? "과부하가 풀린 것을 확인했어요. " : "") + saturationRecoveryRule;
     if (proof?.volume_quiet) return volumeQuietMessage;
     if (proof?.volume_recovering) return volumeRecoveringMessage;
     if (proof?.volume_unverified) return volumeUnverifiedMessage;
@@ -669,6 +669,7 @@ function Issue({
     if (proof?.volume_quiet) return "조용해짐 — 같은 부하에서 확인 필요";
     if (proof?.volume_unverified) return "해결 여부 확인 못 함";
     if (proof?.volume_recovering) return "요청량 회복 · 새 버전 확인 중";
+    if (input.saturation && i.status === "resolved") return "과부하가 풀렸어요";
     if (i.status === "resolved") return verificationMessage();
     if (input.stall || input.interruptions) return displayText(f.name) + "의 응답이 잠시 멈췄어요";
     if (hasFailureCounts && !i.metric_at_open?.consecutive) {

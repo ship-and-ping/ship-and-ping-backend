@@ -242,19 +242,21 @@ it("장소 목록 과부하를 DB 지연보다 먼저 판단한다", () => {
     { ...issue, feature_id: "b" }, { ...issue, feature_id: "late", opened_at: "2026-11-30T01:56:06Z" },
     { ...issue, feature_id: "relative", metric_at_open: { slow_rule: "relative" } },
   ];
-  const { text } = buildIssuePrompt({ feature: "장소 목록", route: "/places", method: "GET", kind: "slow",
+  const { text } = buildIssuePrompt({ feature: "장소 목록", route: "/api/places", method: "GET", kind: "slow",
     versions: ["63de9fb", "ab12345"], opened: "2026-11-30T01:54:05Z", versionFirstSeen: "2026-11-29T14:54:05Z",
     errors: [{ at: "2026-11-30T01:54:01Z", http_status: 0, error_kind: "aborted", message: null }],
-    context: { usual_rpm: 25, incident_rpm: 3650, slow_start: null, server_errors: 0, client_errors: 0, db_slow: true },
+    context: { usual_rpm: 20.13, incident_rpm: 6500, feature_rpm: 3900, rpm_bucket: "2026-11-30T01:55:00Z", slow_start: null, server_errors: 0, client_errors: 0, db_slow: true },
     saturation: metric.slow_rule === "saturation", openingCpuPct: metric.cpu_pct, openingStealPct: metric.steal_pct,
     queuePct: metric.queue_pct, queueMs: metric.queue_ms, avgMs: metric.avg_ms, baseline: metric.baseline_p50,
     p50: metric.p50, worst: metric.p50, total: metric.total, window: metric.window, inFlight: metric.in_flight,
     openingRpm: metric.requests_per_minute, currentRpm: 100, sameCauseCount: saturationGroupSize(issue, [issue, ...peers]), noRecentDeployment: true });
   expect(text.split("\n")[1]).toBe("요청량 급증/서버 CPU 부족에 따른 과부하 · 확신: 높음");
-  for (const term of ["146배", "100%", "76%", "54%", "평소 중앙값 55ms, 지금 대기 포함 평균 189ms", "2차 증상", "최근 버전 변경 기록 없음",
+  for (const term of ["322.9배", "100%", "76%", "54%", "중앙값: 평소 55ms → 감지 60ms", "감지 시 대기 포함 평균 189ms", "2차 증상", "최근 버전 변경 기록 없음",
     "클라이언트 시간 초과·연결 끊김", "유료", "요청 제한", "응답 캐시", "503/429", "부하 시험·봇",
-    "사건이 진행 중이면", "수집된 서버 표본", "함께 열린 3건은 같은 원인이라 기능별로 따로 고칠 필요 없음"]) expect(text).toContain(term);
+    "코드 수정이 필요 없을 수", "사람이 결정", "비교해 보고", "코드 구현 후보", "수집된 값이 없으면", "in_flight", "앱 전체", "이 기능 분당 3,900건", "10:55", "11:00", "CPU 85% 미만", "완료 1건 이상", "함께 열린 3건은 같은 원인이라 기능별로 따로 고칠 필요 없음"]) expect(text).toContain(term);
   expect(text).not.toMatch(/3\.4배|DB 지연으로 보여요|EXPLAIN|git diff|개설 때 분당 12.8|0\.06초.*0\.06초/);
+  expect(text.split("===== 데이터 끝 =====")[0]).not.toContain("k6 설정");
+  expect(text).not.toMatch(/하나를 골라|스레드 풀의 사용량|평소 중앙값 55ms, 지금 대기 포함 평균/);
   expect(text.length).toBeLessThanOrEqual(6000);
   expect(text).toMatchSnapshot();
 });
