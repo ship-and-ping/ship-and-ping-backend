@@ -146,6 +146,9 @@ pub fn filter_resources(data: &mut Value) -> Result<Vec<String>, ApiError> {
             }
             "gc_pause_ms" | "event_loop_lag_ms" => range(value, 0.0, 60_000.0),
             "oldest_in_flight_ms" => value.as_u64().is_some_and(|n| n <= 86_400_000),
+            "process_started_at" => value
+                .as_u64()
+                .is_some_and(|n| (1_000_000_000..=4_102_444_800).contains(&n)),
             "in_flight" | "busy_threads" | "db_pool_in_use" | "db_pool_max" => {
                 value.as_u64().is_some_and(|n| n <= 1_000_000)
             }
@@ -325,7 +328,11 @@ mod tests {
 
     #[test]
     fn resources_accept_partial_numbers_and_enforce_bounds() {
-        for mut good in [json!({}), json!({"process_cpu_pct":100,"gc_pause_ms":0})] {
+        for mut good in [
+            json!({}),
+            json!({"process_cpu_pct":100,"gc_pause_ms":0}),
+            json!({"process_started_at":1_796_000_000}),
+        ] {
             assert!(filter_resources(&mut good).unwrap().is_empty());
         }
         for mut bad in [
@@ -333,6 +340,10 @@ mod tests {
             json!({"mem_used_pct":-1}),
             json!({"gc_pause_ms":60001}),
             json!({"busy_threads":1.2}),
+            json!({"process_started_at":1_796_000_000.5}),
+            json!({"process_started_at":999_999_999}),
+            json!({"process_started_at":4_102_444_801u64}),
+            json!({"process_started_at":"1796000000"}),
             json!({"db_pool_in_use":3,"db_pool_max":2}),
             json!({"system_cpu_pct":"2"}),
             json!({"hostname":"server"}),

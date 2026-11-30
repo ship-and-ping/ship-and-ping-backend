@@ -37,6 +37,9 @@ describe("앱 서버 기록",() => {
     expect(serverInstructions).toContain("메모리에는 서버 표본 60개, 기록 100배치까지만 보관해. 각 상한을 넘으면 오래된 것부터 버려");
     expect(serverInstructions).toContain("폐기할 때마다 버린 배치 수와 기록 건수만 집계해");
     expect(serverInstructions).toContain("SSE(응답 Content-Type이 text/event-stream), WebSocket Upgrade 요청, 롱폴링으로 표시한 라우트는 이 표에서만 빼고 요청 완료 기록은 계속 보내");
+    expect(serverInstructions).toContain("모든 표본의 resources에 같은 값을 process_started_at으로 넣어");
+    for (const start of ["Math.floor(Date.now()/1000 - process.uptime())","ManagementFactory.getRuntimeMXBean().getStartTime()/1000",
+      "int(time.time())","time.Now().Unix()"]) expect(serverInstructions).toContain(start);
     expect(extraConnectPrompt).not.toMatch(/sp_(pub|srv)_|https?:\/\//);
     expect(extraConnectPrompt).toMatchSnapshot();
   });
