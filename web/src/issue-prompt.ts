@@ -2,7 +2,7 @@ import { approximateDuration, formatDuration, slowBasis, slowErrorCandidate, usu
 import { errorName, errorKind, stepName, displayText, normalizePromptInput, sanitizeRoute } from "./normalize";
 
 import { isCommitVersion, maskedVersion, versionLabel } from "../../worker/src/version.js";
-import { classifyIncident, codeCause, type IncidentType } from "./incident-diagnosis";
+import { classifyIncident, codeCause, isReleaseVersion, type IncidentType } from "./incident-diagnosis";
 export { versionLabel as displayVersion };
 function line(value: string) {
   return displayText(
@@ -160,9 +160,9 @@ function traffic(context: PromptContext, opened?: string, now?: number) {
   const floor = context.rpm_floor === true;
   const ratio = usual != null && usual >= 0.1 && current != null ? current / usual : null;
   const multiple = ratio != null ? " (" + rate(ratio) + "배" + (floor ? " 이상" : "") + ")" : "";
-  // A quiet app must not read as a drop in requests causing the problem.
+  // State the fact only: a quiet hour and requests cut off by this very problem look the same here.
   const quiet = ratio != null && ratio < 0.5 && !floor
-    ? "\n↳ 앱 전체 요청이 평소보다 적은 때였다는 뜻이에요(시험 요청만 있거나 한산한 시간). 요청이 줄어서 생긴 문제가 아니에요. 요청이 적은데도 이 기능에 문제가 났어요." : "";
+    ? "\n↳ 앱 전체 요청이 평소보다 적어요. 시험 요청만 있거나 한산한 시간일 수 있고, 이 문제로 요청이 끊긴 것일 수도 있어요." : "";
   if (context.rpm_bucket && current != null && context.feature_rpm != null) {
     // Both rates count the same span, so the feature share stays comparable.
     const average = context.rpm_span === 5;
@@ -179,7 +179,7 @@ function traffic(context: PromptContext, opened?: string, now?: number) {
       current == null ? "기록 부족" : rate(current) + "건") + multiple + quiet;
 }
 
-interface Deploy { minute: number; label: string; timeout: boolean }
+interface Deploy { minute: number; label: string; timeout: boolean; release: boolean }
 
 // Minute rows around detection. Every cell is a number from the RPC, never app text.
 function flowTable(rows: PromptContext["flow_minutes"], deploy?: Deploy) {
@@ -200,7 +200,8 @@ function flowTable(rows: PromptContext["flow_minutes"], deploy?: Deploy) {
     const spike = steal != null && steal >= 10 && others.length > 0 &&
       steal >= 2 * (others.reduce((sum, n) => sum + n, 0) / others.length);
     const signs = [deploy.timeout && "timeout", spike && "steal 급등"].filter(Boolean).join("·");
-    return " ← 새 버전 " + deploy.label + " 배포" + (signs ? " · 이 분의 " + signs + "은 배포 직후 재시작일 수 있음" : "");
+    // A timestamp version may change on a plain restart, so only a commit or release number reads as a deploy.
+    return " ← 새 버전 " + deploy.label + (deploy.release ? " 배포" : " 첫 기록 · 재시작만 했을 수 있음") + (signs ?" · 이 분의 " + signs + "은 배포 직후 재시작일 수 있음" : "");
   };
   return [
     "분 단위 흐름 (KST, 앱 전체 요청 · CPU는 그 분의 서버 표본 · 대기는 응답 시간 중 처리 전 대기 비율):",
@@ -360,10 +361,11 @@ export function buildIssuePrompt(input: IssueInput, includeStrong = false) {
     (overload || checkServerFirst) && Number.isFinite(input.stealPct) && "사건 구간 CPU steal 최대 " + Math.round(input.stealPct!) + "%",
     input.interruptions && "10초간 응답 멈춤 · 끊김 또는 시간 초과 " + Number(input.interruptions) + "건",
     !input.saturation && Number.isFinite(input.total) && "감지 때 이 기능 " + (input.kind === "unconfirmed" ? "최근 1시간 " : input.kind === "slow" && input.window === 10 ? "최근 10분 " : "최근 30분 ") + Number(input.total) + "건",
+    // "그중" must follow the total it counts from, not the unconfirmed count.
+    Number.isFinite(input.failures) && (!input.saturation && Number.isFinite(input.total) ? "그중 실패 " : "실패 ") + Number(input.failures) + "건",
     input.externalProbe && `바깥 확인: 최근 ${Number(input.externalProbe.total)}회 중 시간 초과 ${Number(input.externalProbe.timeouts)}회, 바깥 p50 ${Number(input.externalProbe.outside_ms)}ms / 서버 측 p50 ${input.externalProbe.server_ms == null ? "표본 없음" : Number(input.externalProbe.server_ms)+"ms"}`,
     input.consecutive && "문제 감지 때 3건 연속 실패",
     Number.isFinite(input.unconfirmed) && "결과 미확인 " + Number(input.unconfirmed) + "건",
-    Number.isFinite(input.failures) && (!input.saturation && Number.isFinite(input.total) ? "그중 실패 " : "실패 ") + Number(input.failures) + "건",
     !overload && Number.isFinite(input.p50) && "보통 " + approximateDuration(Number(input.p50)),
     !overload && Number.isFinite(input.baseline) &&
       usualDuration(Number(input.baseline), input.baselineP95),
@@ -394,7 +396,8 @@ export function buildIssuePrompt(input: IssueInput, includeStrong = false) {
     ...(stepName(input.step) ? ["실패한 단계: " + stepName(input.step)] : []),
     ...(guide ? ["서버 지표 보는 법(앱 프로필): " + guide] : []),
     ...(ctx ? [traffic(ctx, input.opened, input.now), ...flowTable(ctx.flow_minutes, deployed
-      ? { minute: deployMinute, label: deployLabel, timeout: records.some(duringRestart) } : undefined)] : []),
+      ? { minute: deployMinute, label: deployLabel, timeout: records.some(duringRestart),
+        release: isReleaseVersion(input.openedVersion ?? input.versions[0] ?? "") } : undefined)] : []),
     ...(input.related?.length ? ["동시 장애 (시작 ±10분, 다른 기능):", ...input.related.slice(0,5).map(relatedLine)] : []),
     ...(ctx ? [
       "이 기능 " + serverCount(ctx.server_errors, ctx.server_partial) +
@@ -445,8 +448,8 @@ export function buildIssuePrompt(input: IssueInput, includeStrong = false) {
         ? ["브라우저 계측의 aborted는 브라우저 쪽 중단(페이지 이동·요청 취소)이야. 사용자가 기다리다 떠났는지 응답 시간과 함께 봐."]
         : ["aborted는 클라이언트 연결 끊김과 서버 종료 때 남은 요청 마감이 같은 값으로 기록돼 구분할 수 없어. 사건 시각에 재시작·배포가 없었다면 클라이언트 끊김 쪽이야."]),
     overload ? "사건 시각에 수집된 서버 표본으로 확인하고 추가로 필요한 자료는 사람에게 요청해." :
-    // A worker without server access cannot run top or vmstat, and a code cause does not need them.
-    codeCause(diagnosis.type) && !input.stall ? "서버에 접속해서 확인할 필요는 없어. " + (deployment.length ? "바뀐 코드 범위에서 " : "최근에 바뀐 코드에서 ") +
+    // A worker without server access cannot run top or vmstat, and a code cause on an idle server does not need them.
+    codeCause(diagnosis.type) && !diagnosis.busy && !input.stall ? "서버에 접속해서 확인할 필요는 없어. " + (deployment.length ? "바뀐 코드 범위에서 " : "최근에 바뀐 코드에서 ") +
       (plainRoute(input.route) ? "이 기능 경로(" + plainRoute(input.route) + ")를" : "위 데이터의 기능 경로를") + " 처리하는 코드부터 봐." :
     "추측하기 전에 서버에서 직접 확인해: " + (guide ? "데이터에 나온 앱 프로필의 서버 지표 위치를 우선 확인해. " : "") +
       "top -b -n1, vmstat 1 5, free -m, 클라우드 콘솔 CPU 그래프(무료 서버는 steal 확인). 사건 시각의 CPU·메모리·steal·DB 연결·스레드와 클라이언트 시간 초과를 비교해.",

@@ -67,6 +67,16 @@ it.each(["2026-11-27T14:20:00Z", "1764120000123", "2026.11.26.1530"])("시각형
 it.each([["v1.2.3", "release"], ["1.2.3-rc.1+build.5", "release"], ["build-123", "unknown"], ["b123", "unknown"], ["arbitrary", "unknown"]])("버전 형식에 맞는 배포 판정 %s", (version, expected) => {
   expect(classifyIncident({ ...base, versions: [version], versionFirstSeen: recent, context }).type).toBe(expected);
 });
+it.each<[string, Partial<IssueInput>, Partial<PromptContext>]>([
+  ["CPU 85% 이상 두 번", {}, { cpu_high: true }],
+  ["처리 전 대기 60%", { kind: "unconfirmed", queueMs: 1200, queuePct: 60 }, {}],
+  ["흐름 표 프로세스 CPU 92%", {}, { flow_minutes: [{ minute_at: opened, requests: 2, basis: "exact", process_cpu_pct: 92 }] }],
+])("새 버전 30분 안이어도 서버가 바빴으면 배포 원인으로 올리지 않는다 · %s", (_, input, signals) => {
+  const { text, diagnosis } = buildIssuePrompt({ ...base, versionFirstSeen: recent, ...input, context: { ...context, ...signals } });
+  expect(diagnosis.type).not.toBe("release");
+  expect(diagnosis.busy).toBe(true);
+  expect(text).toContain("top -b -n1, vmstat 1 5, free -m");
+});
 it("복구 확인용 새 버전이 있어도 사건 시작 버전의 형식으로 판정한다", () => {
   expect(classifyIncident({ ...base, versions: ["ab12345", recent], openedVersion: recent, versionFirstSeen: recent, context }).title).toContain("재시작 후");
 });

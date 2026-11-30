@@ -76,7 +76,7 @@ it("S2 집계가 다른 수마다 무엇을 셌는지 붙이고 요청 감소를
   expect(text).toContain("이 기능만 센 분당 요청(10분 평균): 감지 때 0.3건 → 지금 1.5건");
   expect(text).toContain("감지 때 이 기능 최근 30분 6건");
   expect(text).toContain("앱 전체 분당 요청(모든 기능 합계 · 평소는 직전 7일의 장애 구간 제외): 평소 19.07건 → 사건 중 2.34건 (0.12배)");
-  expect(text).toContain("요청이 줄어서 생긴 문제가 아니");
+  expect(text).toContain("↳ 앱 전체 요청이 평소보다 적어요.");
 });
 
 it("S1 사건 중 0건(0배)을 쓰지 않고 5xx와 실패 건수의 집계 구간을 밝힌다", () => {
@@ -130,6 +130,64 @@ it("과부하·용량 판단에는 서버 확인 지시를 남긴다", () => {
   const { text, diagnosis } = buildIssuePrompt({ ...s2, queueMs: 1800, queuePct: 60 });
   expect(diagnosis.type).toBe("resource");
   expect(text).toContain("top -b -n1, vmstat 1 5, free -m");
+});
+
+it.each([
+  ["처리 전 대기 80%", { queueMs: 2000, queuePct: 80 }, {}],
+  ["CPU 85% 이상 두 번", {}, { cpu_high: true }],
+  ["감지 분 CPU 90%", { openingCpuPct: 90 }, {}],
+] as [string, Partial<IssueInput>, Partial<NonNullable<IssueInput["context"]>>][])("반복 서버 오류여도 서버가 바빴으면 서버 확인 지시를 남긴다 · %s", (_, input, signals) => {
+  const { text, diagnosis } = buildIssuePrompt({ ...s1, ...input, context: { ...s1.context!, ...signals } });
+  expect(diagnosis.type).toBe("code");
+  expect(diagnosis.busy).toBe(true);
+  expect(text).toContain("top -b -n1, vmstat 1 5, free -m");
+  expect(text).not.toContain("서버에 접속해서 확인할 필요는 없어");
+  expect(text).toContain("과부하로 생긴 오류일 수 있어요");
+});
+
+it.each([
+  ["시스템·프로세스 CPU 모두 90%", { system_cpu_pct: 90, process_cpu_pct: 90 }],
+  ["프로세스 CPU만 90%", { system_cpu_pct: undefined, process_cpu_pct: 90 }],
+  ["시스템 CPU만 90%", { system_cpu_pct: 90, process_cpu_pct: undefined }],
+])("흐름 표 한 분의 CPU가 85% 이상이면 배포 직후 판단을 올리지 않는다 · %s", (_, cpu) => {
+  const flow_minutes = s2.context!.flow_minutes!.map(row => row.minute_at.startsWith("2026-11-30T08:26") ? { ...row, ...cpu } : row);
+  const { text, diagnosis } = buildIssuePrompt({ ...s2, context: { ...s2.context!, flow_minutes } });
+  expect(diagnosis.type).not.toBe("release");
+  expect(text).not.toContain("새 버전 배포 직후 시작");
+  expect(text).toContain("top -b -n1, vmstat 1 5, free -m");
+});
+
+it("버전 첫 기록 시각이 없으면 흐름 표 배포 표시도 배포 직후 판단도 없다", () => {
+  const { text, diagnosis } = buildIssuePrompt({ ...s2, versionFirstSeen: undefined });
+  expect(diagnosis.type).not.toBe("release");
+  expect(text).not.toContain("← 새 버전");
+  expect(text).not.toContain("새 버전 배포 직후 시작");
+  expect(text).not.toContain("배포 직후 재시작일 수 있음");
+});
+
+it("시각형 버전이 처음 기록된 분은 배포라고 단정하지 않는다", () => {
+  const version = "2026-11-30T08:24:00Z";
+  const { text } = buildIssuePrompt({ ...s2, versions: [version, "2026-11-29T01:00:00Z"], openedVersion: version });
+  expect(text).toMatch(/17:24 \| 12 [^\n]*← 새 버전 [^\n]*첫 기록 · 재시작만 했을 수 있음/);
+  expect(text).not.toMatch(/← 새 버전 [^\n·]* 배포/);
+});
+
+it("앱 전체 요청이 평소의 절반 이상이면 요청이 적다는 줄을 붙이지 않는다", () => {
+  const { text } = buildIssuePrompt({ ...s2, context: { ...s2.context!, incident_rpm: 9.6 } });
+  expect(text).not.toContain("↳ 앱 전체 요청이 평소보다 적어요");
+});
+
+it("요청이 적은 이유를 단정하지 않고 사실만 적는다", () => {
+  const { text } = buildIssuePrompt(s2);
+  expect(text).toContain("↳ 앱 전체 요청이 평소보다 적어요. 시험 요청만 있거나 한산한 시간일 수 있고, 이 문제로 요청이 끊긴 것일 수도 있어요.");
+  expect(text).not.toContain("요청이 줄어서 생긴 문제가 아니");
+});
+
+it("결과 미확인 사건은 '그중 실패'를 전체 건수 바로 뒤에 붙인다", () => {
+  const { text } = buildIssuePrompt({ ...s1, kind: "unconfirmed", total: 10, unconfirmed: 4, failures: 1, consecutive: true });
+  expect(text).toContain("감지 때 이 기능 최근 1시간 10건, 그중 실패 1건");
+  expect(text).not.toMatch(/결과 미확인 4건, 그중/);
+  expect(text).toContain("결과 미확인 4건");
 });
 
 it("평소 기록이 없어 2초 임시 기준으로 잡은 느려짐은 그 기준을 요청문에 밝힌다", () => {
