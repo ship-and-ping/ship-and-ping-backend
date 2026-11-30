@@ -63,7 +63,7 @@ export function buildConnectPrompt(key: string, endpoint: string, stack: AppStac
 [공통 규칙]
 - 보낼 것: ${guide.who} 주소 형태(route, 실제 값은 :id), method, status, duration_ms(정수 ms).
 - 보내지 말 것: 이름·전화·이메일 같은 입력값, 사용자 계정 ID, 요청·응답 본문, 쿠키·토큰·쿼리 문자열. 오류에서도 개인정보를 지우고, 쉽앤핑 주소로 가는 요청은 기록하지 마.
-- 전송: 30초마다 또는 50건이 모이면 POST "${base}/v1/ingest" 로 비동기 전송해(Content-Type: application/json, Authorization: Bearer 키). 전송 오류가 앱 동작을 막지 않게 해.
+- 전송: 30초마다 또는 50건이 모이면 POST "${base}/v1/ingest" 로 비동기 전송해(Content-Type: application/json, Authorization: Bearer 키). 쉽앤핑으로 보내는 요청에는 User-Agent를 ship-and-ping-<언어>/<버전>처럼 직접 넣어(기본 라이브러리 User-Agent는 차단될 수 있어). 전송 오류가 앱 동작을 막지 않게 해.
 - 묶음: 최종 JSON의 UTF-8 크기 65536바이트·100건 이하로 나누고 묶음마다 batch_id는 새 UUID, sent_at은 현재 ISO 시각이야. platform은 ${guide.platform}야.
 {"spec":"sp-1","batch_id":"<UUID>","app_version":"<빌드 버전>","platform":"${example}","sent_at":"<ISO 시각>","records":[{"type":"request","route":"/meetings/:id","method":"GET","status":200,"duration_ms":80,"ts":"<ISO 시각>"}]}
 - error_kind: 실패한 요청에만 넣어(성공 응답에 넣으면 실패로 세). 영문·숫자·_.- 80자 이내, 숫자 4자리 연속 금지. aborted는 응답 전 연결 끊김, timeout은 응답 기한 초과(늦은 200 포함)이고, 그 밖에는 network, http_500, validation, db 같은 짧은 코드를 써.
@@ -71,7 +71,7 @@ export function buildConnectPrompt(key: string, endpoint: string, stack: AppStac
 - 시간: duration_ms는 요청을 받은 때(못 재면 핸들러 진입)부터 응답 완료까지. queue_ms는 잴 수 있을 때만 보내고 못 재면 빼도 돼.
 - 버전: ${versionRule} ${guide.version} ${guide.commitNote}
 - 기능 이름: 앱 코드를 읽고 주소별 한국어 기능 이름을 만들어 같은 키로 POST "${base}/v1/feature-map" 에 보내. 형식은 [{"route":"/meetings/:id","method":"GET","name":"모임 보기"}], 최대 200개야. 바뀔 때만 보내기 어려우면 시작할 때마다 보내도 돼 — 같은 주소는 덮어쓰고, 내가 화면에서 고친 기능 이름은 바뀌지 않아.
-- 확인: 배포 후 앱을 한 번 써 보고 기록 전송 응답이 202인지 확인하는 방법을 알려 줘. 첫 전송의 응답 상태 코드만 로그에 한 줄 남겨도 돼(키·본문은 출력하지 마).
+- 확인: 배포 후 앱을 한 번 써 보고 기록 전송 응답이 202인지 확인하는 방법을 알려 줘. 첫 전송의 응답 상태 코드만 로그에 한 줄 남겨도 돼(키·본문은 출력하지 마). 403이고 본문이 error code: 1010이면 User-Agent 문제야.
 
 [${stackLabel(stack)}에 맞춘 방법]
 ${guide.how}

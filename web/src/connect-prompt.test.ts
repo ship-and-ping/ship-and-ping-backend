@@ -40,6 +40,8 @@ describe("앱 종류별 연결 요청문", () => {
       "queue_ms는 잴 수 있을 때만",
       "커밋한 뒤 빌드",
       "시작할 때마다 보내도 돼",
+      "User-Agent를 ship-and-ping-<언어>/<버전>",
+      "403이고 본문이 error code: 1010이면 User-Agent 문제",
       "화면에서 고친 기능 이름은 바뀌지 않아",
       "SHIP_AND_PING_KEY",
       ".gitignore",
