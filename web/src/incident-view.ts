@@ -1,4 +1,4 @@
-// 문제를 화면 글과 요청문 입력으로 바꾸는 계산. Monitor.tsx에서 그대로 옮겼고 문구와 판단은 바꾸지 않았다.
+// 문제를 화면 글과 요청문 입력으로 바꾸는 계산. Monitor.tsx에서 옮겨 왔고, T79에서 기능 이름 뒤 조사를 josa()로 받침에 맞추게 바꿨다.
 import { displayText, sanitizeRoute } from "./normalize";
 import { josa } from "./josa";
 import {

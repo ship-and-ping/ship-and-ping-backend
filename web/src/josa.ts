@@ -34,11 +34,12 @@ function finalSound(word: string): Final {
   if (/^\d/.test(token)) return numberFinal(token);
   // 대문자로 끝나는 약어(API, HTML)는 글자를 읽는다.
   if (/[A-Z]$/.test(token) && token === token.toUpperCase()) return letterFinal(token.at(-1)!);
-  // 소문자 단어는 끝소리가 분명한 경우만 고른다: -n·-m 받침, -l은 ㄹ, 모음으로 끝나면 받침 없음.
-  const last = token.at(-1)!.toLowerCase();
-  if (last === "n" || last === "m") return "other";
-  if (last === "l") return "rieul";
-  if ("aeiouy".includes(last)) return "none";
+  // 소문자 단어는 끝소리가 분명한 경우만 고른다: -ng·-n·-m 받침, -l은 ㄹ, a·i·o·u·y로 끝나면 받침 없음.
+  // e는 묵음(home·phone·google)인지 소리 나는지 끝 글자로 알 수 없어 둘 다 적는다. 서버 worker/src/notify/josa.rs와 같은 규칙.
+  const lower = token.toLowerCase();
+  if (/(ng|n|m)$/.test(lower)) return "other";
+  if (lower.endsWith("l")) return "rieul";
+  if (/[aiouy]$/.test(lower)) return "none";
   return "unknown";
 }
 

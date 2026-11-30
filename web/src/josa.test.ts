@@ -30,9 +30,18 @@ describe("josa", () => {
 
   it("영문 소문자 끝은 확실한 경우만 고르고 나머지는 둘 다 적는다", () => {
     expect(josa("login", "이/가")).toBe("login이");
-    expect(josa("signup page", "이/가")).toBe("signup page가");
+    expect(josa("setting", "이/가")).toBe("setting이");
+    expect(josa("signup menu", "이/가")).toBe("signup menu가");
     expect(josa("checkout", "이/가")).toBe("checkout이(가)");
   });
+
+  it.each(["home", "time", "type", "phone", "online", "iPhone", "profile", "mobile", "google", "signup page"])(
+    "e로 끝나는 영문 단어는 묵음인지 알 수 없어 둘 다 적는다: %s",
+    (word) => {
+      expect(josa(word, "이/가")).toBe(word + "이(가)");
+      expect(josa(word, "으로/로")).toBe(word + "(으)로");
+    },
+  );
 
   it("숫자 끝은 한국어로 읽는 소리를 따른다", () => {
     expect(josa("단계 2", "이/가")).toBe("단계 2가");

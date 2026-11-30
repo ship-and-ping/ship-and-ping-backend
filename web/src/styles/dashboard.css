@@ -33,38 +33,46 @@
   background:var(--sp-surface); color:var(--sp-ink); min-height:var(--sp-touch); padding:0 var(--sp-space-3);
   border:1px solid var(--sp-line-strong); border-radius:var(--sp-radius-sm); font:inherit; font-size:var(--sp-text-sm);
 }
-/* 도구 줄: 테두리 상자를 없앤다. 기간은 고른 탭만 채운 알약, 새로고침·갱신 시각·자동 갱신은 한 묶음의 조용한 글자. */
-.monitor-toolbar {
-  --tool-h:calc(var(--sp-touch) - var(--sp-space-2));
+/* 도구 줄: 테두리 상자를 없앤다. 기간은 고른 탭만 채운 알약, 새로고침·갱신 시각·자동 갱신은 한 묶음의 조용한 글자.
+   app.css가 이 파일보다 뒤에 붙으므로(main.tsx import 순서) `.workspace select`(0,1,1)·`.monitor button[aria-pressed=false]`(0,2,1)·
+   `button:disabled`를 이기도록 모든 규칙을 `.monitor .monitor-toolbar`로 시작하고, 기간 탭은 한 단계 더 좁힌다(0,3,1 이상).
+   누르는 곳은 44px·사이 8px이 기본이고, 마우스 같은 정밀 포인터(pointer:fine)에서만 36px·사이 4px로 줄인다(design-system.md 7장). */
+.monitor .monitor-toolbar {
+  --tool-h:var(--sp-touch);
   display:flex; align-items:center; justify-content:flex-end; flex-wrap:wrap;
   gap:var(--sp-space-2) var(--sp-space-4); font-variant-numeric:tabular-nums;
 }
-.monitor-toolbar button, .monitor-toolbar select {
+.monitor .monitor-toolbar button, .monitor .monitor-toolbar select {
   min-height:var(--tool-h); padding:0 var(--sp-space-3); border:0; border-radius:var(--sp-radius-pill);
   background:transparent; color:var(--sp-ink-2); font:inherit; font-size:var(--sp-text-sm); font-weight:var(--sp-weight-medium);
   cursor:pointer;
 }
-.monitor-toolbar button:disabled { background:transparent; color:var(--sp-ink-2); cursor:progress; }
-.range-control { display:flex; gap:2px; }
-.range-control button[aria-pressed=true], .range-control button[aria-pressed=true]:disabled {
-  background:var(--sp-btn); color:var(--sp-on-btn);
+.monitor .monitor-toolbar .range-control { display:flex; gap:var(--sp-space-2); }
+.monitor .monitor-toolbar .range-control button { background:transparent; color:var(--sp-ink-2); }
+.monitor .monitor-toolbar button:disabled { background:transparent; color:var(--sp-ink-2); cursor:progress; }
+.monitor .monitor-toolbar .range-control button[aria-pressed=true] { background:var(--sp-btn); color:var(--sp-on-btn); }
+.monitor .monitor-toolbar .refresh-status {
+  display:flex; align-items:center; gap:var(--sp-space-2); color:var(--sp-ink-2); font-size:var(--sp-text-sm);
 }
-.refresh-status { display:flex; align-items:center; gap:var(--sp-space-1); color:var(--sp-ink-2); font-size:var(--sp-text-sm); }
-.monitor-toolbar .refresh-button { display:inline-grid; place-items:center; width:var(--tool-h); padding:0; }
-.refresh-age { white-space:nowrap; padding-inline:0 var(--sp-space-2); }
-.monitor-toolbar .auto-control { padding-inline:var(--sp-space-2) var(--sp-space-1); }
-@media (hover:hover) {
-  .range-control button[aria-pressed=false]:enabled:hover, .refresh-button:enabled:hover, .auto-control:hover {
+.monitor .monitor-toolbar .refresh-button { display:inline-grid; place-items:center; width:var(--tool-h); padding:0; }
+.monitor .monitor-toolbar .refresh-age { white-space:nowrap; padding-inline:0 var(--sp-space-2); }
+.monitor .monitor-toolbar .auto-control { padding-inline:var(--sp-space-2) var(--sp-space-1); }
+@media (pointer:fine) {
+  .monitor .monitor-toolbar { --tool-h:calc(var(--sp-touch) - var(--sp-space-2)); }
+  .monitor .monitor-toolbar .range-control, .monitor .monitor-toolbar .refresh-status { gap:var(--sp-space-1); }
+}
+@media (hover:hover) and (pointer:fine) {
+  .monitor .monitor-toolbar .range-control button[aria-pressed=false]:enabled:hover,
+  .monitor .monitor-toolbar .refresh-button:enabled:hover, .monitor .monitor-toolbar .auto-control:hover {
     background:var(--sp-surface-2); color:var(--sp-ink);
   }
 }
 @media (prefers-reduced-motion:no-preference) {
-  .monitor-toolbar button, .monitor-toolbar select {
+  .monitor .monitor-toolbar button, .monitor .monitor-toolbar select {
     transition:background-color var(--sp-dur-press) var(--sp-ease-out), color var(--sp-dur-press) var(--sp-ease-out),
       transform var(--sp-dur-press) var(--sp-ease-out);
   }
 }
-@media (pointer:coarse) { .monitor-toolbar { --tool-h:var(--sp-touch); } }
 .refresh-button[aria-busy=true] svg { animation:refresh-turn var(--sp-dur-ring) linear infinite; }
 @keyframes refresh-turn { to { transform:rotate(1turn); } }
 .monitor .usage-panel.metrics-board { --sp-chart-time:var(--sp-ok-ink); }
@@ -120,10 +128,9 @@
 .metrics-board .speed-insights { padding:var(--sp-space-3) var(--sp-space-4); margin-top:var(--sp-space-2); }
 .metrics-board > details > summary { padding:var(--sp-space-2) 0; color:var(--sp-ink-2); }
 @media (max-width:760px) {
-  /* 휴대폰: 1줄 기간 탭, 2줄 새로고침 묶음. 둘 다 제목과 같은 왼쪽 선에서 시작한다. */
-  .monitor-toolbar { justify-content:flex-start; gap:var(--sp-space-1); }
-  .range-control { flex:1 1 100%; margin-inline-start:calc(-1 * var(--sp-space-3)); }
-  .refresh-status { margin-inline-start:calc(-1 * var(--sp-space-3)); }
+  /* 휴대폰: 1줄 기간 탭, 2줄 새로고침 묶음. 고른 탭의 채운 바탕이 제목 왼쪽 선 밖으로 나가지 않게 음수 여백 없이 선에 맞춘다. */
+  .monitor .monitor-toolbar { justify-content:flex-start; gap:var(--sp-space-2); }
+  .monitor .monitor-toolbar .range-control { flex:1 1 100%; }
   .metrics-board .stat-grid { grid-auto-flow:row; grid-template-columns:repeat(2,minmax(0,1fr)); }
   .metrics-board .stat-grid { position:relative; }
   .stat-grid .stat-panel { position:static; }

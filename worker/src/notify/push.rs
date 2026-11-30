@@ -1,3 +1,4 @@
+use super::josa::{Pair, josa};
 use super::{Notice, app_name, event_title, feature_name, metric_summary, notice_link};
 use aes_gcm::aead::{Aead, KeyInit};
 use aes_gcm::{Aes128Gcm, Nonce};
@@ -116,20 +117,12 @@ pub(super) fn payload(n: &Notice) -> String {
             .chars()
             .take(60)
             .collect();
-        let suffix = if n.event == "open" && n.kind.as_deref() == Some("slow") {
-            let last = feature.chars().last().unwrap_or(' ');
-            let particle = if ('가'..='힣').contains(&last)
-                && (last as u32 - '가' as u32).is_multiple_of(28)
-            {
-                "가"
-            } else {
-                "이"
-            };
-            format!("{particle} 느려졌어요")
+        let head = if n.event == "open" && n.kind.as_deref() == Some("slow") {
+            format!("{} 느려졌어요", josa(&feature, Pair::IGa))
         } else {
-            format!(" · {}", event_title(n))
+            format!("{feature} · {}", event_title(n))
         };
-        format!("[쉽앤핑] {app} · {feature}{suffix}")
+        format!("[쉽앤핑] {app} · {head}")
     };
     let body = match (
         n.kind.as_deref(),
