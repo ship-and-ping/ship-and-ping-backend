@@ -108,6 +108,16 @@ describe("앱 종류별 연결 요청문", () => {
     for (const absent of ["resources", "process_started_at", "/.well-known", "sp_srv_"]) expect(text).not.toContain(absent);
   });
 
+  it("서버 기록은 수집 서버가 실제로 받는 조건을 알려 준다", () => {
+    // worker prepare_ingest와 DB ingest_batch는 서버 키·platform server·객체 resources가 아니면 묶음 전체를 400으로 거절한다.
+    for (const stack of ["unknown", "spring", "python"] as const)
+      expect(prompt(stack)).toContain('resources는 서버 키로 platform: "server"인 묶음에서만 받아. 공개 키로 보내거나 platform이 다르거나 resources가 객체가 아니면 묶음 전체가 400 invalid batch로 거절돼');
+    expect(prompt("python")).toContain("수집 서버는 모르는 필드를 거절하지 않고 빼고, 응답의 dropped_resource_fields에 그 이름을 알려");
+    const withPublic = buildConnectPrompt(pub, base, "unknown");
+    expect(withPublic).toContain("지금 키는 공개 키라서 서버 기록은 보내지 마");
+    expect(prompt("unknown")).not.toContain("지금 키는 공개 키라서");
+  });
+
   it("DB 확인용 주소는 선택 사항이라고 분명히 한다", () => {
     for (const stack of ["nextjs", "spring", "unknown"] as const)
       expect(prompt(stack)).toContain("확인용 주소(선택)");

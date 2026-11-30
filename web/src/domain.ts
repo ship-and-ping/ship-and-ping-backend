@@ -49,6 +49,9 @@ ${keyInstructions(key)}
 ${connectRestriction}`;
 }
 
+// 수집 서버는 공개 키 묶음의 resources를 400으로 거절한다(worker prepare_ingest, DB ingest_batch).
+const publicKeyServerNote = "지금 키는 공개 키라서 서버 기록은 보내지 마(보내면 400). 앱에 서버가 있으면 쉽앤핑 연결 화면에서 '서버 있음'을 골라 서버 키로 다시 받은 요청문을 쓰라고 나에게 알려 줘.";
+
 export function buildConnectPrompt(key: string, endpoint: string, stack: AppStack = "unknown") {
   const base = httpsOrigin(endpoint);
   const keyLine = keyInstructions(key);
@@ -77,7 +80,7 @@ export function buildConnectPrompt(key: string, endpoint: string, stack: AppStac
 ${guide.how}
 
 [앱 프로필${server ? "·서버 기록" : ""}]
-${profileRules}${server ? `\n${checkAddressRule}\n${serverRecordRules(guide.notes ?? [])}` : ""}
+${profileRules}${server ? `\n${checkAddressRule}\n${serverRecordRules(guide.notes ?? [])}` : ""}${server && key.startsWith("sp_pub_") ? `\n${publicKeyServerNote}` : ""}
 
 쉽앤핑 MCP를 연결하면 문제 조사 때 직접 조회할 수 있어요. 앱 설정의 ‘AI 연결’에서 AI 조회 키를 발급하고 사용자 환경 변수에 저장한 뒤, 사용하는 코딩 AI의 설정 예시대로 연결하세요.
 

@@ -45,8 +45,8 @@ export function serverRecordRules(notes: StackNotes[]) {
   const pick = (part: keyof StackNotes) => notes.map(note => note[part]);
   return [
     "서버 기록(지속 실행하는 서버만, 서버리스면 생략):",
-    "- 매분 서버 키로 records: []와 새 batch_id를 가진 독립 배치에 최상위 resources 객체와 resources_sampled_at(측정한 순간, RFC 3339, 재시도해도 유지)을 넣어 보내. 요청이 없는 분에도 보내고, 요청 기록 큐와는 분리해. platform: \"server\"와 버전 규칙은 같아.",
-    "- resources는 숫자만: process_cpu_pct·system_cpu_pct·steal_pct·mem_used_pct는 0~100(CPU 측정값이 -1이면 생략), gc_pause_ms는 지난 1분 정지 시간 합계, event_loop_lag_ms는 지연(ms), busy_threads와 db_pool_in_use/db_pool_max는 실제 개수야. 측정할 수 없는 필드는 빼고 값이 없으면 {}로 살아 있음만 알려. 응답의 dropped_resource_fields는 누락된 필드 이름이야.",
+    "- 매분 서버 키로 records: []와 새 batch_id를 가진 독립 배치에 최상위 resources 객체와 resources_sampled_at(측정한 순간, RFC 3339, 재시도해도 유지)을 넣어 보내. 요청이 없는 분에도 보내고, 요청 기록 큐와는 분리해. resources는 서버 키로 platform: \"server\"인 묶음에서만 받아. 공개 키로 보내거나 platform이 다르거나 resources가 객체가 아니면 묶음 전체가 400 invalid batch로 거절돼.",
+    "- resources는 숫자만: process_cpu_pct·system_cpu_pct·steal_pct·mem_used_pct는 0~100(CPU 측정값이 -1이면 생략), gc_pause_ms는 지난 1분 정지 시간 합계, event_loop_lag_ms는 지연(ms), busy_threads와 db_pool_in_use/db_pool_max는 실제 개수야. 측정할 수 없는 필드는 빼고 값이 없으면 {}로 살아 있음만 알려. 수집 서버는 모르는 필드를 거절하지 않고 빼고, 응답의 dropped_resource_fields에 그 이름을 알려.",
     "- 요청의 DB·외부 호출 시간을 잴 수 있으면 request에 db_ms와 external_ms를 누적 ms 정수(0~600000)로 넣어. 대상 이름·주소·쿼리·본문은 보내지 마.",
     line([
       "- queue_ms(수신~핸들러 시작)는 duration_ms에 더하지 마. 신뢰하는 프록시가 외부 입력을 덮어쓴 X-Request-Start(nginx t=초.밀리초, Heroku는 Unix 밀리초)를 우선하고, 없거나 미래·10분 초과면 프레임워크의 요청별 수신 시각을 써. 헤더 원문은 보내지 마.",
