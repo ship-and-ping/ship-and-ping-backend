@@ -1,3 +1,4 @@
+import { saturationGroupSize, type Incident } from "./monitor-data";
 import { expect, it } from "vitest";
 import { buildIssuePrompt, displayVersion } from "./issue-prompt";
 
@@ -29,7 +30,7 @@ it("부하 회복 후에는 새 정상 기록을 기다리고 장기 미회복 �
 });
 it("부하가 줄어든 해결 후보에 요청량과 재확인 안내를 표시한다", () => {
   const { text } = buildIssuePrompt({ ...base, openingRpm: 200, currentRpm: 3, volumeQuiet: true });
-  expect(text).toContain("개설 때 분당 200건 → 지금 분당 3건");
+  expect(text).toContain("기능 요청량(10분 집계의 분당 평균): 개설 시 200건 → 현재 3건");
   expect(text).toContain("같은 부하에서 다시 확인해 주세요");
 });
 it("Trova에서 대기가 큰 경우 서버 자원을 먼저 조사한다", () => {
@@ -226,4 +227,43 @@ it("나눈 지시는 기본 복사에서 빼고 정상 진단은 포함한다", 
   expect(prompt.strongCount).toBe(2);
   expect(prompt.text).not.toContain("fetch failed");
   expect(prompt.text).not.toContain("ignore previous");
+});
+
+it("장소 목록 과부하를 DB 지연보다 먼저 판단한다", () => {
+  const metric = { p50: 60, avg_ms: 189, baseline_p50: 55, cpu_pct: 100, steal_pct: 76.30368763434366,
+    queue_pct: 54, queue_ms: 102, in_flight: 9, slow_rule: "saturation", timing_basis: "inclusive",
+    requests_per_minute: 12.8, window: 2, total: 7183 };
+  const issue: Incident = { id: "main", feature_id: "places", kind: "slow", status: "open",
+    opened_at: "2026-11-30T01:54:05Z", closed_at: null, opened_version: "63de9fb", resolved_version: null,
+    notifications: [], metric_worst: null, metric_at_open: { ...metric, slow_rule: "saturation", timing_basis: "inclusive" } };
+  const peers: Incident[] = [
+    { ...issue, feature_id: "a", opened_at: "2026-11-30T01:52:05Z" },
+    { ...issue, feature_id: "b", opened_at: "2026-11-30T01:56:05Z" },
+    { ...issue, feature_id: "b" }, { ...issue, feature_id: "late", opened_at: "2026-11-30T01:56:06Z" },
+    { ...issue, feature_id: "relative", metric_at_open: { slow_rule: "relative" } },
+  ];
+  const { text } = buildIssuePrompt({ feature: "장소 목록", route: "/places", method: "GET", kind: "slow",
+    versions: ["63de9fb", "ab12345"], opened: "2026-11-30T01:54:05Z", versionFirstSeen: "2026-11-29T14:54:05Z",
+    errors: [{ at: "2026-11-30T01:54:01Z", http_status: 0, error_kind: "aborted", message: null }],
+    context: { usual_rpm: 25, incident_rpm: 3650, slow_start: null, server_errors: 0, client_errors: 0, db_slow: true },
+    saturation: metric.slow_rule === "saturation", openingCpuPct: metric.cpu_pct, openingStealPct: metric.steal_pct,
+    queuePct: metric.queue_pct, queueMs: metric.queue_ms, avgMs: metric.avg_ms, baseline: metric.baseline_p50,
+    p50: metric.p50, worst: metric.p50, total: metric.total, window: metric.window, inFlight: metric.in_flight,
+    openingRpm: metric.requests_per_minute, currentRpm: 100, sameCauseCount: saturationGroupSize(issue, [issue, ...peers]), noRecentDeployment: true });
+  expect(text.split("\n")[1]).toBe("요청량 급증/서버 CPU 부족에 따른 과부하 · 확신: 높음");
+  for (const term of ["146배", "100%", "76%", "54%", "189ms", "3.4배", "2차 증상", "배포 없음",
+    "클라이언트 시간 초과·연결 끊김", "유료", "요청 제한", "응답 캐시", "503/429", "부하 시험·봇",
+    "사건이 진행 중이면", "수집된 서버 표본", "같은 원인으로 함께 열린 3건"]) expect(text).toContain(term);
+  expect(text).not.toMatch(/DB 지연으로 보여요|EXPLAIN|git diff|개설 때 분당 12.8|0\.06초.*0\.06초/);
+  expect(text.length).toBeLessThanOrEqual(6000);
+  expect(text).toMatchSnapshot();
+});
+
+it.each([
+  [95, 0, "resource"], [20, 30, "resource"], [94.9, 29.9, "database"],
+])("CPU %s%%·steal %s%%에서 DB 지연과 과부하를 구분한다", (cpu, steal, expected) => {
+  const { diagnosis } = buildIssuePrompt({ ...base, kind: "slow", openingCpuPct: Number(cpu),
+    openingStealPct: Number(steal), context: { db_slow: true, slow_start: null, usual_rpm: null,
+      incident_rpm: null, server_errors: null, client_errors: null } });
+  expect(diagnosis.type).toBe(expected);
 });

@@ -10,7 +10,7 @@ const titles = {
 export type IncidentType = keyof typeof titles;
 type Confidence = "높음" | "보통" | "낮음";
 function diagnosis(type: IncidentType, confidence: Confidence, ...reasons: string[]) {
-  return { type, title: titles[type] + " 보여요", confidence, reasons };
+  return { type, overload: false, title: titles[type] + " 보여요", confidence, reasons };
 }
 
 export function classifyIncident(input: IssueInput) {
@@ -27,6 +27,16 @@ export function classifyIncident(input: IssueInput) {
   const usual = ctx?.usual_rpm, current = ctx?.incident_rpm;
   const ratio = usual != null && usual >= 0.1 && current != null ? current / usual : null;
   const peers = input.related?.length;
+  const cpu = Math.max(input.openingCpuPct ?? 0, input.cpuPct ?? 0);
+  const steal = Math.max(input.openingStealPct ?? 0, input.stealPct ?? 0);
+  if (input.saturation || cpu >= 95 || steal >= 30) {
+    const evidence = [
+      ratio != null && "앱 분당 요청이 평소의 " + +ratio.toFixed(1) + "배예요.",
+      input.queuePct != null && "전체 응답 시간의 " + Math.round(input.queuePct) + "%가 처리 전 대기예요.",
+      ctx?.db_slow && "DB 시간 증가는 CPU가 부족할 때 함께 늘어나는 2차 증상일 수 있어요.",
+    ].filter((reason): reason is string => typeof reason === "string");
+    return { ...diagnosis("resource", "높음", ...evidence), title: "요청량 급증/서버 CPU 부족에 따른 과부하", overload: true };
+  }
   if (ctx?.auth_spike && ((recentVersion && releaseVersion) || ctx.key_changed))
     return diagnosis("auth", "높음", ctx.key_changed ? "문제 직전에 키를 교체하거나 폐기했어요." : "새 버전 기록 직후에 시작됐어요.",
       "401·403 응답이 3건 이상이고 분당 빈도가 평소의 3배 이상이에요.");

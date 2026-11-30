@@ -30,7 +30,7 @@ export const volumeRecoveringMessage = "요청량이 돌아왔어요. 회복 후
 export const volumeUnverifiedMessage = "24시간 동안 요청량이 돌아오지 않아 해결 여부를 확인하지 못했어요.";
 export function volumeComparison(opening?: number, current?: number) {
   return Number.isFinite(opening) && Number.isFinite(current)
-    ? `개설 때 분당 ${opening}건 → 지금 분당 ${current}건` : undefined;
+    ? `기능 요청량(10분 집계의 분당 평균): 개설 시 ${opening}건 → 현재 ${current}건` : undefined;
 }
 
 export interface IssueInput {
@@ -63,6 +63,8 @@ export interface IssueInput {
   queueMs?: number;
   avgMs?: number;
   saturation?: boolean;
+  noRecentDeployment?: boolean;
+  sameCauseCount?: number;
   inFlight?: number;
   queuePct?: number;
   cpuPct?: number;
@@ -153,6 +155,8 @@ function featureName(value: string) {
 function relatedLine(peer: NonNullable<IssueInput["related"]>[number]) {
   const {kind, opening, worst} = peer;
   const name = featureName(peer.name);
+  if (kind === "slow" && opening?.slow_rule === "saturation") return "- " + name + " · 과부하" +
+    (opening.avg_ms != null ? " · 대기 포함 평균 " + opening.avg_ms + "ms" : "");
   if (kind === "slow") return "- " + name + " · 느림 · 평소 " + formatDuration(opening?.baseline_p50 ?? opening?.baseline ?? null)
     + " → 감지 " + formatDuration(opening?.p50 ?? null) + " · 최악 " + formatDuration(worst?.p50 ?? null);
   const key = kind === "failure" ? "failures" : "unconfirmed";
@@ -163,11 +167,13 @@ function relatedLine(peer: NonNullable<IssueInput["related"]>[number]) {
 export function queueDescription(ms?: number, pct?: number) {
   if (ms == null || pct == null || !Number.isFinite(ms) || !Number.isFinite(pct)) return "";
   const seconds = (ms / 1000).toLocaleString("ko-KR", {maximumFractionDigits: 1});
-  return "처리 전 대기 평균 " + (ms > 0 && ms < 50 ? ms + "ms" : seconds + "초") + "(전체의 " + pct + "%)";
+  return "처리 전 대기 평균 " + (ms > 0 && ms < 50 ? ms + "ms" : seconds + "초") + "(전체의 " + Math.round(pct) + "%)";
 }
 
 export function buildIssuePrompt(input: IssueInput, includeStrong = false) {
   const diagnosis = classifyIncident(input);
+  const deployment = input.noRecentDeployment
+    ? ["관측된 버전 기준 사건 전후 배포 없음 → 코드 변경이 원인일 가능성 낮음."] : commitRange(input.versions);
   if (input.kind === "silent") {
     const last = Date.parse(input.lastReceived ?? "");
     const opened = Date.parse(input.opened ?? "");
@@ -179,7 +185,7 @@ export function buildIssuePrompt(input: IssueInput, includeStrong = false) {
       "마지막 수신 시각: " + (Number.isFinite(last) ? kst(input.lastReceived!, true) : "미확인"),
       "감지 당시 기록이 끊긴 시간: " + (gap >= 0 ? gap + "분" : "미확인"),
       "요청: 서버 프로세스가 계속 실행됐는지, 최근 배포에서 수집 설정이 바뀌었는지, 네트워크를 통해 기록이 전송되는지 점검해 줘. 수정 후 쉽앤핑에서 서버 기록 수신이 재개됐는지 확인해 줘.",
-      ...commitRange(input.versions),
+      ...deployment,
       "서버에서 top -b -n1, vmstat 1 5, free -m으로 상태를 확인해.",
       heartbeatResolution + ".",
     ].join("\n");
@@ -243,6 +249,8 @@ export function buildIssuePrompt(input: IssueInput, includeStrong = false) {
   const since = Date.parse(input.opened ?? "");
   const queue = queueDescription(input.queueMs, input.queuePct);
   const checkServerFirst = diagnosis.type === "resource" && Boolean(queue) && Number(input.queuePct) >= 50;
+  const overload = diagnosis.overload;
+  const clientGaveUp = records.some(r => /^(aborted|timeout)$/i.test(typeof r === "string" ? r : r.error_kind ?? ""));
   const metrics = [
     input.stall && "응답이 멈췄어요 · 확신 " + (input.stall.confidence === "high" ? "높음" : "낮음"),
     input.stall?.peer_drop && "같은 앱의 다른 기능도 동시 급감했고 서버 기록은 계속 도착했어요",
@@ -250,34 +258,37 @@ export function buildIssuePrompt(input: IssueInput, includeStrong = false) {
     Number.isFinite(input.stall?.in_flight) && "처리 중 요청 " + Number(input.stall?.in_flight) + "개",
     Number.isFinite(input.stall?.oldest_in_flight_ms) && "가장 오래된 요청 " + Number(input.stall?.oldest_in_flight_ms) / 1000 + "초",
     Number.isFinite(input.stall?.cpu_before) && Number.isFinite(input.stall?.cpu_after) &&
-      "서버 CPU " + Number(input.stall?.cpu_before) + "%→" + Number(input.stall?.cpu_after) + "%",
-    volumeComparison(input.openingRpm, input.currentRpm),
+      "서버 CPU " + Math.round(input.stall!.cpu_before!) + "%→" + Math.round(input.stall!.cpu_after!) + "%",
+    !overload && volumeComparison(input.openingRpm, input.currentRpm),
     queue,
-    Number.isFinite(input.avgMs) && "서버 평균 " + input.avgMs + "ms",
-    Number.isFinite(input.openingCpuPct) && "감지 시 CPU " + input.openingCpuPct + "%",
-    Number.isFinite(input.openingStealPct) && "감지 시 CPU steal " + input.openingStealPct + "%",
+    Number.isFinite(input.avgMs) && (overload ? "대기 포함 평균 " : "서버 평균 ") + input.avgMs + "ms" +
+      (overload && input.baseline && input.baseline > 0 ? " (평소 중앙값 " + input.baseline + "ms의 " +
+        +(input.avgMs! / input.baseline).toFixed(1) + "배)" : ""),
+    Number.isFinite(input.openingCpuPct) && "감지 시 CPU " + Math.round(input.openingCpuPct!) + "%",
+    Number.isFinite(input.openingStealPct) && "감지 시 CPU steal " + Math.round(input.openingStealPct!) + "%",
     Number.isFinite(input.inFlight) && "처리 중 요청 " + input.inFlight + "개",
     (queue || Number.isFinite(input.stall?.cpu_pct)) && "서버가 잰 시간은 사용자 체감보다 짧을 수 있음(접속 대기열·CPU steal)",
-    checkServerFirst && Number.isFinite(input.cpuPct) && "서버 CPU 최대 " + Number(input.cpuPct) + "%",
-    checkServerFirst && Number.isFinite(input.stealPct) && "CPU steal 최대 " + Number(input.stealPct) + "%",
+    (overload || checkServerFirst) && Number.isFinite(input.cpuPct) && "서버 CPU 최대 " + Math.round(input.cpuPct!) + "%",
+    (overload || checkServerFirst) && Number.isFinite(input.stealPct) && "CPU steal 최대 " + Math.round(input.stealPct!) + "%",
     input.interruptions && "10초간 응답 멈춤 · 끊김 또는 시간 초과 " + Number(input.interruptions) + "건",
-    Number.isFinite(input.total) && (input.kind === "unconfirmed" ? "최근 1시간 " : input.kind === "slow" && input.window === 10 ? "최근 10분 " : "최근 30분 ") + Number(input.total) + "건",
+    !input.saturation && Number.isFinite(input.total) && (input.kind === "unconfirmed" ? "최근 1시간 " : input.kind === "slow" && input.window === 10 ? "최근 10분 " : "최근 30분 ") + Number(input.total) + "건",
     input.externalProbe && `바깥 확인: 최근 ${Number(input.externalProbe.total)}회 중 시간 초과 ${Number(input.externalProbe.timeouts)}회, 바깥 p50 ${Number(input.externalProbe.outside_ms)}ms / 서버 측 p50 ${input.externalProbe.server_ms == null ? "표본 없음" : Number(input.externalProbe.server_ms)+"ms"}`,
     input.consecutive && "문제 감지 때 3건 연속 실패",
     Number.isFinite(input.unconfirmed) && "결과 미확인 " + Number(input.unconfirmed) + "건",
     Number.isFinite(input.failures) && "실패 " + Number(input.failures) + "건",
-    Number.isFinite(input.p50) && "보통 " + approximateDuration(Number(input.p50)),
-    Number.isFinite(input.baseline) &&
+    !overload && Number.isFinite(input.p50) && "보통 " + approximateDuration(Number(input.p50)),
+    !overload && Number.isFinite(input.baseline) &&
       usualDuration(Number(input.baseline), input.baselineP95),
   ]
     .filter(Boolean)
     .join(", ");
   const text = [
     "[쉽앤핑 문제 보고]",
+    ...(overload ? [diagnosis.title + " · 확신: " + diagnosis.confidence] : []),
     "상태: " +
       status +
-      (metrics ? " · " + metrics : "") + (Number.isFinite(input.worst) ? " · 최악 " + approximateDuration(input.worst!) : ""),
-    ...(Number.isFinite(since) ? [(input.kind === "slow" ? "첫 느린 5분 구간 시작 " +
+      (metrics ? " · " + metrics : "") + (!overload && Number.isFinite(input.worst) ? " · 최악 " + approximateDuration(input.worst!) : ""),
+    ...(Number.isFinite(since) ? [(input.kind === "slow" && !overload ? "첫 느린 5분 구간 시작 " +
       (ctx?.slow_start ? kst(ctx.slow_start) : "기록 부족") + " · " :
       "사건 시작 " + (ctx?.incident_start ? kst(ctx.incident_start) : "기록 부족") + " · ") + "쉽앤핑 감지 " + kst(input.opened!, true)] : []),
     versionLine,
@@ -293,10 +304,11 @@ export function buildIssuePrompt(input: IssueInput, includeStrong = false) {
       ")",
     ...(stepName(input.step) ? ["실패한 단계: " + stepName(input.step)] : []),
     ...(guide ? ["서버 지표 보는 법(앱 프로필): " + guide] : []),
-    ...(diagnosis.type === "resource" && input.method === "GET" ? ["k6 설정 JSON: " + JSON.stringify({
+    ...(diagnosis.type === "resource" && input.method === "GET" && Number(ctx?.feature_rpm) > 0 ? ["k6 설정 JSON: " + JSON.stringify({
       path: line(sanitizeRoute(input.route)) || "/:시험경로",
     })] : []),
     ...(ctx ? [traffic(ctx)] : []),
+    ...(input.saturation && Number(input.sameCauseCount) > 1 ? ["같은 원인으로 함께 열린 " + input.sameCauseCount + "건 — 하나만 고치면 됨"] : []),
     ...(input.related?.length ? ["동시 장애 (시작 ±10분, 다른 기능):", ...input.related.slice(0,5).map(relatedLine)] : []),
     ...(ctx ? [
       "이 기능 " + serverCount(ctx.server_errors, ctx.server_partial) + (input.related?.length
@@ -314,6 +326,7 @@ export function buildIssuePrompt(input: IssueInput, includeStrong = false) {
       : []),
     "===== 데이터 끝 =====",
     "",
+    overload && !checkServerFirst ? "요청: 사건 당시 서버 CPU와 steal, 처리 전 대기와 요청 증가 시각을 대조해 줘." :
     input.stall ? "사건 시각에 남은 자료를 읽기 전용으로 확인해 줘. CPU가 떨어졌다면 작업이 대기 중이었는지 확인해." :
     checkServerFirst ? "요청: 사건 구간 서버 기록을 확인하고 CPU·스레드 풀·인스턴스 크기부터 조사해 줘. CPU 사용률과 steal, 사용 중인 스레드 수를 처리 전 대기 비중과 대조해 줘." :
       input.kind === "unconfirmed" ? "요청: 실제 저장 뒤 결과 기록 전송이 끊기는지 조사해 원인을 설명하고 고쳐 줘." : "요청: 위 기능이 왜 느려지거나 실패하는지 코드를 조사해 원인을 설명하고 고쳐 줘.",
@@ -324,11 +337,17 @@ export function buildIssuePrompt(input: IssueInput, includeStrong = false) {
             ") 뒤에도 문제가 이어져. 이전 수정과 다른 원인도 조사해 줘.",
         ]
       : []),
-    ...(input.stall ? ["판단 순서: 스레드 덤프(jstack <PID>, py-spy dump --pid <PID>, 기존 pprof goroutine 프로필) → DB 커넥션 풀 → 잠금 → 외부 호출 대기. 대기 중인 스택과 풀 사용량, 잠금 대기, 호출 시간 기록을 순서대로 대조해."] :
+    ...(overload ? [
+      ...(diagnosis.reasons.length ? ["근거: " + diagnosis.reasons.join(" ")] : []),
+      ...(clientGaveUp ? ["aborted·timeout이 클라이언트 포기라면 클라이언트 시간 초과·연결 끊김은 대기 과다의 결과일 수 있어."] : []),
+      "대응 선택지: 서버 CPU 늘리기(유료·다른 사양), 요청 제한 켜기/유지, 응답 캐시·요청당 CPU 줄이기, 과부하 때 빠른 거절(503/429) 중 하나를 골라 같은 부하에서 확인해.",
+      "요청이 한두 출처에 몰리면 부하 시험·봇일 수 있으니 확인해.",
+    ] : input.stall ? ["판단 순서: 스레드 덤프(jstack <PID>, py-spy dump --pid <PID>, 기존 pprof goroutine 프로필) → DB 커넥션 풀 → 잠금 → 외부 호출 대기. 대기 중인 스택과 풀 사용량, 잠금 대기, 호출 시간 기록을 순서대로 대조해."] :
       [diagnosis.title + " · 확신: " + diagnosis.confidence, "근거: " + diagnosis.reasons.join(" "), "판단 순서: " + investigation[diagnosis.type]]),
+    overload ? "사건이 진행 중이면 top -b -n1, vmstat 1 5로 확인해. 끝났으면 사건 시각에 수집된 서버 표본(CPU·steal·처리 중 요청)을 확인해." :
     "추측하기 전에 서버에서 직접 확인해: " + (guide ? "데이터에 나온 앱 프로필의 서버 지표 위치를 우선 확인해. " : "") +
       "top -b -n1, vmstat 1 5, free -m, 클라우드 콘솔 CPU 그래프(무료 서버는 steal 확인). 사건 시각의 CPU·메모리·steal·DB 연결·스레드와 클라이언트 시간 초과를 비교해.",
-    ...commitRange(input.versions),
+    ...deployment,
     ...(diagnosis.type === "resource" && !input.stall ? loadCheck(input) : []),
     input.stall ? "같은 버전으로 재시작해도 2분 동안 10초마다 완료량이 평소의 절반 이상이고 끊김이 없으면 해결로 확인해요." :
     input.saturation ? "각 분에 30건 이상 측정하고, 완료된 두 분에서 연속으로 과부하 조건이 풀리면 해결로 확인해요." :
