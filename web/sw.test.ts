@@ -81,7 +81,7 @@ async function checkLockedPush(script: string) {
   const json = vi.fn(() => privatePayload);
   await restarted.dispatch("push",{data:{json}});
   expect(restarted.showNotification).toHaveBeenCalledExactlyOnceWith(
-    "쉽앤핑 알림이 있어요 — 로그인해서 확인하세요",{icon:"/sheep-192.png"});
+    "쉽앤핑 알림이 있어요 — 로그인해서 확인하세요",{icon:"/icon-wordmark-192.png"});
   expect(json).not.toHaveBeenCalled();
   expect(restarted.unsubscribe).toHaveBeenCalledOnce();
 }
