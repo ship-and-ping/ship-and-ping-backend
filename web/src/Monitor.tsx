@@ -19,6 +19,7 @@ import {
   approximateDuration,
   usualDuration,
   concurrentIssues,
+  saturationGroupSize,
   type Monitor,
   type Feature,
   type Incident,
@@ -538,7 +539,8 @@ function issueContext(data: Monitor, f: Feature, i: Incident) {
           .map((v) => v.version),
       ];
   const openedVersion = data.versions.find(v => v.version === i.opened_version);
-  const onset = Date.parse(data.promptContext?.incident_start ?? data.promptContext?.slow_start ?? i.opened_at);
+  const onset = Math.min(...[i.opened_at, i.metric_at_open?.stall_at, data.promptContext?.slow_start,
+    data.promptContext?.incident_start].map(at => Date.parse(at ?? "")).filter(Number.isFinite));
   const input = {
     openingRpm: proof?.opening_rpm,
     currentRpm: proof?.current_rpm,
@@ -556,8 +558,8 @@ function issueContext(data: Monitor, f: Feature, i: Incident) {
     unconfirmed: opening?.unconfirmed,
     interruptions: metric?.interruptions ?? i.metric_at_open?.interruptions,
     stall: metric?.stall ?? i.metric_at_open?.stall,
-    queueMs: metric?.queue_ms,
-    queuePct: metric?.queue_pct,
+    queueMs: opening?.queue_ms ?? metric?.queue_ms,
+    queuePct: opening?.queue_pct ?? metric?.queue_pct,
     cpuPct: data.serverContext?.peaks?.system_cpu_pct,
     stealPct: data.serverContext?.peaks?.steal_pct,
     openingCpuPct: i.metric_at_open?.cpu_pct ?? i.metric_at_open?.stall?.cpu_pct,
@@ -568,6 +570,9 @@ function issueContext(data: Monitor, f: Feature, i: Incident) {
     opened: i.opened_at,
     closed: i.closed_at,
     versionFirstSeen: openedVersion?.first_seen_at,
+    noRecentDeployment: Boolean(openedVersion && Date.parse(openedVersion.first_seen_at) < onset - 3_600_000 &&
+      !data.versions.some(v => Math.abs(Date.parse(v.first_seen_at) - onset) <= 3_600_000)),
+    sameCauseCount: saturationGroupSize(i, data.incidents),
     openedVersion: i.opened_version ?? undefined,
     hadPreviousVersion: openedVersion && data.versions.some(v => Date.parse(v.first_seen_at) < Date.parse(openedVersion.first_seen_at)),
     otherRecentVersion: data.versions.some(v => v.version !== i.opened_version &&
@@ -724,7 +729,7 @@ function Issue({
           {(i.status === "open" || i.status === "resolved" || proof?.volume_unverified) && <section id="verification" className="panel">
             <h2>{i.kind === "silent" ? "신호 복구 확인" : "업데이트 후 확인"}</h2>
             {version != null && <p>{i.status === "resolved" ? "해결 버전" : "확인 버전"} · {displayVersion(version)}</p>}
-            {input.openingRpm != null && <p>{volumeComparison(input.openingRpm, input.currentRpm)}</p>}
+            {!input.saturation && input.openingRpm != null && <p>{volumeComparison(input.openingRpm, input.currentRpm)}</p>}
             <p>{i.status === "resolved" && i.kind !== "silent" && !input.saturation ? "업데이트 후 최근 5건의 사용 기록으로 해결을 확인했어요." : verificationMessage()}</p>
             {i.status === "resolved" && <div className="resolved-fill" aria-hidden="true" />}
           </section>}

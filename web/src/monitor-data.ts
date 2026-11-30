@@ -48,6 +48,7 @@ interface Metric {
   steal_pct?: number;
   in_flight?: number;
   stall?: StallEvidence;
+  stall_at?: string;
   timing_basis?: "handler" | "inclusive" | "mixed" | "deep";
   slow_rule?: "relative" | "absolute" | "saturation";
   queue_ms?: number;
@@ -100,6 +101,14 @@ export interface PromptContext {
   db_slow?: boolean;
   memory_rising?: boolean;
   metrics_guide?: string | null;
+}
+
+export function saturationGroupSize(issue: Incident, incidents: Incident[]) {
+  if (issue.metric_at_open?.slow_rule !== "saturation") return undefined;
+  const features = new Set(incidents.filter(peer => peer.kind === "slow" && peer.feature_id &&
+    peer.feature_id !== issue.feature_id && peer.metric_at_open?.slow_rule === "saturation" &&
+    Math.abs(Date.parse(peer.opened_at) - Date.parse(issue.opened_at)) <= 120_000).map(peer => peer.feature_id));
+  return features.size + 1;
 }
 
 export function concurrentIssues(issue: Incident, start: string, incidents: Incident[], features: Pick<Feature, "id" | "name">[]) {
