@@ -4,6 +4,7 @@ import { CurrentAppName } from "./Layout";
 import { Copy } from "./Connect";
 import { PageHead } from "./ui";
 import { AiConnection } from "./AiConnection";
+import { OriginLockPanel } from "./OriginLock";
 import { useToast } from "./Toast";
 import { displayText, sanitizeRoute } from "./normalize";
 import { cleanFeatureField } from "./deep";
@@ -155,6 +156,7 @@ function Settings({ api, id }: { api: Gateway; id: string }) {
               앱 정보 저장
             </button>
           </section>
+          {api.originLock && <OriginLockPanel app={id} api={api.originLock} />}
           <section className="panel">
             <h2>기능 이름표</h2>
             <p>AI가 붙인 이름이에요. 고칠 것만 고치세요.</p>

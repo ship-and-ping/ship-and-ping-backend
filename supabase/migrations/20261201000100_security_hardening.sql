@@ -109,12 +109,33 @@ end $$;
 
 drop aggregate private.sum_hist(integer[]);
 
--- 3. 공개 키(sp_pub_) 남용 완화: 수집 Worker가 키의 앱과 함께 그 앱의 웹 주소를 받는다.
--- 주소는 공개 키일 때만 돌려준다. Worker는 주소가 있으면 요청 Origin이 그 주소의 출처와 같을 때만 받는다.
--- lookup_key_app은 배포 순서(DB 먼저, Worker 나중) 동안 옛 Worker가 쓰므로 남긴다.
+-- 3. 공개 키(sp_pub_) 남용 완화: 앱 설정의 '이 웹 주소에서 온 기록만 받기'(기본 꺼짐).
+-- 앱 주소(url)는 랜딩·스토어 링크도 적는 선택 칸이라 수집 필터로 쓰지 않는다. 대신 회원이 따로 켜고
+-- 허용 출처를 적는다. 출처는 https://host[:port] 꼴(소문자, 기본 포트 443 생략, 경로 없음), 최대 5개, 중복 없음.
+-- www와 apex는 다른 출처라 각각 적는다. 비-https 출처(capacitor://, file:// 등)는 적을 수 없다.
+alter table public.apps
+ add column origin_lock boolean not null default false,
+ add column allowed_origins text[] not null default '{}',
+ add constraint apps_allowed_origins check (
+  cardinality(allowed_origins) <= 5
+  and array_position(allowed_origins, null) is null
+  and (cardinality(allowed_origins) = 0 or (
+   (array_to_string(allowed_origins, ' ') || ' ')
+    ~ '^(https://[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?(\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)*(:[1-9][0-9]{0,4})? )+$'
+   and (array_to_string(allowed_origins, ' ') || ' ') !~ ':443 '
+   -- 같은 출처를 두 번 적지 않는다(앞뒤 공백으로 감싼 목록에서 같은 낱말이 다시 나오면 중복).
+   and (' ' || array_to_string(allowed_origins, ' ') || ' ') !~ ' ([^ ]+) (.* )?\1 '
+  ))
+ );
+grant update(origin_lock, allowed_origins) on public.apps to authenticated;
+
+-- 수집 Worker는 키의 앱과 함께, 공개 키 앱이 설정을 켜고 출처를 하나 이상 적었을 때만 허용 출처 목록을 받는다.
+-- Worker는 그 목록이 있을 때만 /v1/ingest 요청의 Origin을 검사한다(기능 이름·프로필은 검사하지 않음).
+-- lookup_key_app은 옛 Worker가 쓰고, 새 Worker도 이 함수가 아직 없으면(404) 그쪽으로 되돌아가므로 남긴다.
 create function public.lookup_key_access(app_key_hash text) returns jsonb
 language sql stable security definer set search_path = '' as $$
- select jsonb_build_object('app',k.app_id,'url',case when k.kind='pub' then a.url end)
+ select jsonb_build_object('app',k.app_id,'origins',
+  case when k.kind='pub' and a.origin_lock and cardinality(a.allowed_origins)>0 then to_jsonb(a.allowed_origins) end)
  from public.app_keys k join public.apps a on a.id=k.app_id
  where k.key_hash = app_key_hash and k.revoked_at is null
   and (k.expires_at is null or k.expires_at > now())

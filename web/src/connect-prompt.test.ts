@@ -172,9 +172,12 @@ describe("앱 종류별 연결 요청문", () => {
   });
 
   it("공개 키 요청문만 웹 주소 출처 제한을 알려 준다", () => {
-    const origin = "앱 주소를 등록했으면 그 주소에서 보낸 기록만 받아";
+    const origin = "앱 설정에서 ‘이 웹 주소에서 온 기록만 받기’를 켜면";
     expect(prompt("browser")).toContain(origin);
     expect(buildConnectPrompt(pub, base, "unknown")).toContain(origin);
+    // 출처 검사는 기록 전송에만 걸린다. 앱 주소 칸은 필터가 아니다.
+    expect(prompt("browser")).toContain("기능 이름·프로필 전송은 상관없어");
+    expect(prompt("browser")).not.toContain("앱 주소를 등록했으면");
     for (const stack of ["unknown", "nextjs", "node", "spring", "python", "other"] as const) expect(prompt(stack), stack).not.toContain(origin);
   });
 

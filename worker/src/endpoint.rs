@@ -1,7 +1,7 @@
 use crate::ingest::{
     ApiError, Counts, MAX_BYTES, credential, key_hash, prepare_ingest, prepare_map,
 };
-use crate::limits::{KeyAccess, Limits, app_origin, origin_allowed};
+use crate::limits::{KeyAccess, Limits, allowed_origins, origin_allowed};
 use futures_util::StreamExt;
 use serde_json::json;
 use std::cell::RefCell;
@@ -31,6 +31,9 @@ impl From<worker::Error> for SinkError {
 struct RpcFailure {
     code: String,
 }
+
+/// PostgREST가 404 PGRST202(함수 없음)를 돌려줄 때의 메시지. 키 조회는 이때 옛 함수로 되돌아간다.
+const MISSING_FUNCTION: &str = "storage function missing";
 
 pub(crate) struct Supabase {
     url: String,
@@ -114,7 +117,7 @@ impl Supabase {
             .map_err(|_| SinkError(503, "storage unavailable"))?;
         let status = response.status_code();
         if !(200..300).contains(&status) {
-            let code = if matches!(status, 400 | 401) {
+            let code = if matches!(status, 400 | 401 | 404) {
                 response.json::<RpcFailure>().await.ok().map(|e| e.code)
             } else {
                 None
@@ -122,6 +125,8 @@ impl Supabase {
             return Err(match (status, code.as_deref()) {
                 (401, Some("PT401")) => SinkError(401, "invalid or expired key"),
                 (400, Some("22023")) => SinkError(400, "invalid batch"),
+                // 호출한 함수가 DB에 아직 없다(마이그레이션 전). 바깥에는 여전히 503으로 보인다.
+                (404, Some("PGRST202")) => SinkError(503, MISSING_FUNCTION),
                 _ => SinkError(503, "storage unavailable"),
             });
         }
@@ -140,24 +145,34 @@ impl Supabase {
             hash,
             missing: false,
         };
-        // 공개 키 앱에 웹 주소가 있으면 url도 온다(서버 키는 늘 null).
+        // 공개 키 앱이 '이 웹 주소에서 온 기록만 받기'를 켰으면 허용 출처 목록도 온다(서버 키는 늘 null).
         #[derive(serde::Deserialize)]
         struct Lookup {
             app: uuid::Uuid,
-            url: Option<String>,
+            #[serde(default)]
+            origins: Option<Vec<String>>,
         }
         let body = json!({"app_key_hash": hash}).to_string().into_bytes();
-        let found = self
-            .rpc("lookup_key_access", body)
-            .await?
-            .json::<Option<Lookup>>()
-            .await
-            .map_err(|_| SinkError(503, "invalid lookup response"))?;
+        let found = match self.rpc("lookup_key_access", body.clone()).await {
+            Ok(mut response) => response
+                .json::<Option<Lookup>>()
+                .await
+                .map_err(|_| SinkError(503, "invalid lookup response"))?,
+            // DB 마이그레이션 전이면 옛 함수로 앱만 찾는다(출처 검사 없음). 배포 순서와 무관하게 수집이 멈추지 않는다.
+            Err(SinkError(503, MISSING_FUNCTION)) => self
+                .rpc("lookup_key_app", body)
+                .await?
+                .json::<Option<uuid::Uuid>>()
+                .await
+                .map_err(|_| SinkError(503, "invalid lookup response"))?
+                .map(|app| Lookup { app, origins: None }),
+            Err(error) => return Err(error),
+        };
         pending.missing = found.is_none();
         let found = found.ok_or(SinkError(401, "unknown key"))?;
         let access = KeyAccess {
             app: found.app.to_string(),
-            origin: app_origin(found.url.as_deref()),
+            origins: allowed_origins(found.origins),
         };
         let now = Date::now().as_millis() / 1000;
         LIMITS.with_borrow_mut(|state| state.remember(hash, access.clone(), now));
@@ -256,12 +271,15 @@ async fn ingest(mut req: Request, env: Env) -> Result<Response> {
         },
         None => KeyAccess {
             app: hash.clone(),
-            origin: None,
+            origins: None,
         },
     };
-    // 웹 주소를 등록한 앱의 공개 키는 그 주소에서 온 브라우저 요청만 받는다.
+    // '이 웹 주소에서 온 기록만 받기'를 켠 앱의 공개 키는 허용 출처에서 온 기록 전송만 받는다.
+    // 기능 이름·프로필은 코딩 AI가 터미널에서 보낼 수 있고 문제·알림을 만들지 않아 보지 않는다.
     // 앱별 한도를 쓰기 전에 거절해 다른 사이트가 이 앱의 한도를 소진하지 못하게 한다.
-    if !origin_allowed(access.origin.as_deref(), request_origin.as_deref()) {
+    if path == "/v1/ingest"
+        && !origin_allowed(access.origins.as_deref(), request_origin.as_deref())
+    {
         return error(403, "origin denied");
     }
     let app = access.app;

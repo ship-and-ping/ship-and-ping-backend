@@ -24,7 +24,7 @@ exports[`앱 종류별 연결 요청문 > browser 요청문 스냅샷 1`] = `
 - 계측: fetch를 감싸거나 supabase-js 호출 결과마다 기록해. route는 테이블·함수 이름 형태(예: /rest/v1/todos, /rpc/save_todo)로 쓰고 필터·쿼리 값은 빼. 시간은 요청 시작부터 응답 본문 완료까지야. queue_ms와 서버 지표는 보내지 마.
 - 페이지를 떠날 때(pagehide·visibilitychange hidden) fetch의 keepalive로 인증 헤더를 유지해 남은 기록을 보내.
 - 프로필은 아는 값(language·framework·hosting·database)만 보내.
-- 출처: 쉽앤핑에 앱 주소를 등록했으면 그 주소에서 보낸 기록만 받아(다른 주소·localhost에서 보내면 403 origin denied). 로컬에서 시험하려면 앱 주소를 잠시 비워 두라고 나에게 알려 줘.
+- 출처: 내가 쉽앤핑 앱 설정에서 ‘이 웹 주소에서 온 기록만 받기’를 켜면 거기 적은 https 웹 주소에서 보낸 기록 전송만 받아(그 밖의 주소·localhost에서 보내면 /v1/ingest가 403 origin denied). 기능 이름·프로필 전송은 상관없어. 로컬에서 기록을 시험하다 403이 나면 그 설정을 잠시 끄라고 나에게 알려 줘.
 
 [앱 프로필]
 앱 프로필: 앱 코드를 보고 같은 쉽앤핑 수집 주소의 POST /v1/profile에 같은 키의 인증 헤더로 JSON을 보내. 보낼 때마다 전체를 덮어써. 값이 바뀔 때만 보내기 어려우면 시작할 때마다 보내도 돼(같은 값이면 쉽앤핑이 기록을 바꾸지 않아). 모르는 값(로컬에서만 실행하면 hosting)은 빼.

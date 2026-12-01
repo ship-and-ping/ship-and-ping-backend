@@ -20,7 +20,9 @@ date: 2026-11-24
 | id | uuid PK | |
 | owner_id | uuid → auth.users | 소유 회원 |
 | name | text (1~40) | |
-| url | text null | |
+| url | text null | 표시용 앱 주소(랜딩·스토어 링크 가능). 수집 필터로 쓰지 않는다 |
+| origin_lock | boolean (기본 false) | ‘이 웹 주소에서 온 기록만 받기’. 켜져 있고 `allowed_origins`가 비어 있지 않을 때만 Worker가 공개 키 기록 전송의 `Origin`을 검사한다(T92) |
+| allowed_origins | text[] (기본 `{}`) | 허용 출처. 최대 5개, `https://host[:port]` 꼴(소문자, 기본 포트 생략, 경로 없음), 중복·null 없음(제약 `apps_allowed_origins`). 회원은 자기 앱에서 이 두 열을 고칠 수 있다 |
 | first_record_at | timestamptz null | 첫 기록 시각(연결 확인) |
 | created_at | timestamptz | |
 
