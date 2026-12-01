@@ -40,6 +40,15 @@ select throws_ok($$update apps set allowed_origins='{https://a.test,https://b.te
  where name='mine'$$,'23514',null,'six origins rejected');
 select lives_ok($$update apps set allowed_origins='{https://a.test,https://b.test:8443,https://c.test,https://xn--bj0bj06e.test,https://e.test}'
  where name='mine'$$,'five origins with port and punycode accepted');
+-- T93: 포트는 1~65535만. 65536 이상이면 Worker가 그 출처를 버려 검사가 꺼질 수 있으니 저장 단계에서 막는다.
+select lives_ok($$update apps set allowed_origins='{https://a.test:65535,https://b.test:1,https://c.test:9999,https://d.test:59999,https://e.test:65529}'
+ where name='mine'$$,'ports up to 65535 accepted');
+select throws_ok($$update apps set allowed_origins='{https://a.test:65536}' where name='mine'$$,'23514',null,'port 65536 rejected');
+select throws_ok($$update apps set allowed_origins='{https://a.test:65540}' where name='mine'$$,'23514',null,'port 65540 rejected');
+select throws_ok($$update apps set allowed_origins='{https://a.test:66000}' where name='mine'$$,'23514',null,'port 66000 rejected');
+select throws_ok($$update apps set allowed_origins='{https://a.test:99999}' where name='mine'$$,'23514',null,'port 99999 rejected');
+select throws_ok($$update apps set allowed_origins='{https://a.test:0}' where name='mine'$$,'23514',null,'port 0 rejected');
+select throws_ok($$update apps set allowed_origins='{https://a.test:08443}' where name='mine'$$,'23514',null,'leading zero port rejected');
 select lives_ok($$update apps set allowed_origins='{https://example.com,https://www.example.com}' where name='mine'$$,'restore list');
 reset role;
 select is((select (origin_lock,allowed_origins) from apps where name='theirs'),(false,'{}'::text[]),'victim app unchanged');

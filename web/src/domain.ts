@@ -35,7 +35,7 @@ export const originLockCopy = {
 };
 
 // DB 제약 apps_allowed_origins와 같은 꼴: https://host[:port], 소문자·punycode, 기본 포트 생략.
-const allowedOriginPattern = /^https:\/\/[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)*(?::[1-9][0-9]{0,4})?$/;
+const allowedOriginPattern = /^https:\/\/[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)*(?::(?:[1-9][0-9]{0,3}|[1-5][0-9]{4}|6[0-4][0-9]{3}|65[0-4][0-9]{2}|655[0-2][0-9]|6553[0-5]))?$/;
 
 /** 한 줄(또는 쉼표)에 하나씩 적은 주소를 출처 목록으로 바꾼다. 경로·쿼리는 버리고 www와 apex는 따로 둔다. */
 export function parseAllowedOrigins(text: string): { origins: string[]; error?: string } {

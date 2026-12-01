@@ -29,6 +29,11 @@ describe("허용 출처 목록 읽기", () => {
     expect(parseAllowedOrigins("https://ok.test\ncapacitor://localhost").error).toMatch(/2번째 주소.*https/);
   });
 
+  it("포트는 1~65535만 받는다(DB 제약과 같다)", () => {
+    expect(parseAllowedOrigins("https://a.test:65535").origins).toEqual(["https://a.test:65535"]);
+    expect(parseAllowedOrigins("https://a.test:65536").error).toMatch(/1번째 주소/);
+  });
+
   it("6개 이상은 거절한다", () => {
     const six = ["a", "b", "c", "d", "e", "f"].map(h => `https://${h}.test`).join("\n");
     expect(parseAllowedOrigins(six).error).toMatch(/5개/);
@@ -92,6 +97,29 @@ describe("앱 설정의 '이 웹 주소에서 온 기록만 받기'", () => {
     fireEvent.click(box());
     save();
     await waitFor(() => expect(api.save).toHaveBeenCalledWith("a", { enabled: false, origins: ["https://example.com"] }));
+  });
+
+  it("끌 때는 목록에 잘못된 줄이 있어도 막지 않고, 목록은 저장된 것을 그대로 둔다", async () => {
+    const api = panel({ enabled: true, origins: ["https://example.com"] });
+    await waitFor(() => expect(box().checked).toBe(true));
+    fireEvent.change(list(), { target: { value: "https://example.com\ncapacitor://localhost" } });
+    fireEvent.click(box());
+    save();
+    await waitFor(() => expect(api.save).toHaveBeenCalledWith("a", { enabled: false, origins: ["https://example.com"] }));
+    // 고치던 내용은 지우지 않고, 목록은 바꾸지 않았다고 알려 준다.
+    expect(list().value).toBe("https://example.com\ncapacitor://localhost");
+    expect((await screen.findByRole("status")).textContent).toMatch(/2번째 주소.*목록은 바꾸지 않았어요/);
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("다시 켜면 형식 검사로 저장을 막는다", async () => {
+    const api = panel({ enabled: false, origins: [] });
+    await screen.findByRole("checkbox", { name: "이 웹 주소에서 온 기록만 받기" });
+    fireEvent.change(list(), { target: { value: "https://a.test:65536" } });
+    fireEvent.click(box());
+    save();
+    expect((await screen.findByRole("alert")).textContent).toMatch(/1번째 주소/);
+    expect(api.save).not.toHaveBeenCalled();
   });
 
   it("불러오지 못하면 설정을 숨기고 알린다", async () => {
