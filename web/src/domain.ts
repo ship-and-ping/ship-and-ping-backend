@@ -134,7 +134,7 @@ export function buildConnectPrompt(key: string, endpoint: string, stack: AppStac
 ${how}
 
 [앱 프로필${server ? "·서버 기록" : ""}]
-${profileRules}${server ? `\n${checkAddressRule}\n${serverRecordRules(guide.notes ?? [])}` : ""}${server && publicKey ?`\n${publicKeyServerNote}` : ""}
+${profileRules}${server ? `\n${checkAddressRule}\n${serverRecordRules(guide.notes ?? [], { queueMs: guide.queueMs !== false })}` : ""}${server && publicKey ?`\n${publicKeyServerNote}` : ""}
 
 쉽앤핑 MCP를 연결하면 문제 조사 때 직접 조회할 수 있어요. 앱 설정의 ‘AI 연결’에서 AI 조회 키를 발급하고 사용자 환경 변수에 저장한 뒤, 사용하는 코딩 AI의 설정 예시대로 연결하세요.
 

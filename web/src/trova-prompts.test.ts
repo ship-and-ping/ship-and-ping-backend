@@ -66,9 +66,11 @@ it("S2 코드 원인으로 보이면 서버 직접 확인 대신 기능 경로�
 
 it("S2 흐름 표에 배포 시각과 배포 직후 재시작 현상을 표시한다", () => {
   const { text } = buildIssuePrompt(s2);
-  expect(text).toContain("17:24 | 12 | 4.6% | 6.2% | 19.6% | 1 | 1% ← 새 버전 bb7a086 배포 · 이 분의 timeout·steal 급등은 배포 직후 재시작일 수 있음");
+  expect(text).toContain("17:24 | 12 | 4.6% | 6.2% | 19.6% | 1 | 1% | - ← 새 버전 bb7a086 배포 · 이 분의 timeout·steal 급등은 배포 직후 재시작일 수 있음");
   expect(text).toContain("- 17:24 KST timeout (배포 직후 재시작일 수 있음)");
   expect(text.match(/← 새 버전/g)).toHaveLength(1);
+  // 버전이 바뀐 분은 배포이지 같은 버전의 앱 재시작이 아니다.
+  expect(text).not.toContain("← 앱 재시작");
 });
 
 it("S2 집계가 다른 수마다 무엇을 셌는지 붙이고 요청 감소를 원인으로 읽지 않게 한다", () => {

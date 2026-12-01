@@ -24,16 +24,89 @@ describe("분 단위 흐름 요약", () => {
     const data = text.slice(text.indexOf("===== 데이터 시작"), text.indexOf("===== 데이터 끝"));
     const table = data.slice(data.indexOf("분 단위 흐름"), data.indexOf("이 기능 5xx")).trim().split("\n");
     expect(table).toEqual([
-      "분 단위 흐름 (KST, 앱 전체 요청 · CPU는 그 분의 서버 표본 · 대기는 응답 시간 중 처리 전 대기 비율):",
-      "시각 | 요청 | 시스템 CPU | 프로세스 CPU | steal | in_flight | 대기",
-      "10:49 | 약 20.2 (5분 평균) | - | - | - | - | -",
-      "10:51 | 6,100 | 97% | 99% | 4% | 31 | 48%",
-      "10:52 | 최소 5,600 | 99% | 100% | - | 40 | 54%",
-      "10:53 | - | 98% | - | - | - | -",
+      "분 단위 흐름 (KST, 앱 전체 요청 · CPU는 그 분의 서버 표본 · 대기는 응답 시간 중 처리 전 대기 비율 · 앱 메모리는 앱 프로세스 상주 메모리):",
+      "시각 | 요청 | 시스템 CPU | 프로세스 CPU | steal | in_flight | 대기 | 앱 메모리",
+      "10:49 | 약 20.2 (5분 평균) | - | - | - | - | - | -",
+      "10:51 | 6,100 | 97% | 99% | 4% | 31 | 48% | -",
+      "10:52 | 최소 5,600 | 99% | 100% | - | 40 | 54% | -",
+      "10:53 | - | 98% | - | - | - | - | -",
     ]);
   });
   it("분 단위 기록이 없으면 없다고 쓴다", () => {
     expect(build({}, { flow_minutes: [] }).text).toContain("분 단위 흐름: 분 단위 기록 없음");
+  });
+});
+
+// T94: 앱 메모리(process_mem_mb)는 문제를 열지 않고, 열린 문제의 요청문에 흐름과 누수 의심만 보탠다.
+describe("앱 메모리 흐름", () => {
+  const started = Date.parse("2026-11-30T01:30:00Z") / 1000;
+  const rows = (mems: (number | undefined)[], extra: (i: number) => object = () => ({})) =>
+    mems.map((mem, i) => minute("01:" + (49 + i), { system_cpu_pct: 40, version: "63de9fb", process_started_at: started,
+      ...(mem == null ? {} : { process_mem_mb: mem }), ...extra(i) }));
+  const table = (text: string) => text.slice(text.indexOf("시각 | 요청"), text.indexOf("이 기능 5xx")).trim().split("\n");
+  const leak = "판단 후보: 메모리 누수 의심";
+
+  it("앱 메모리를 MB로 흐름 표 마지막 열에 쓴다", () => {
+    const text = build({}, { flow_minutes: rows([512.5, undefined]) }).text;
+    expect(table(text)).toEqual([
+      "시각 | 요청 | 시스템 CPU | 프로세스 CPU | steal | in_flight | 대기 | 앱 메모리",
+      "10:49 | - | 40% | - | - | - | - | 512.5 MB",
+      "10:50 | - | 40% | - | - | - | - | -",
+    ]);
+  });
+  it("같은 프로세스에서 네 번 이상 줄지 않고 10%·20MB 이상 늘면 근거와 누수 의심을 쓴다", () => {
+    const text = build({}, { flow_minutes: rows([300, 340, 380, 420, 460]) }).text;
+    expect(text).toContain("앱 메모리가 10:49 300 MB → 10:53 460 MB로 늘었어요.");
+    expect(text).toMatch(/^근거: .*앱 메모리가 10:49 300 MB → 10:53 460 MB로 늘었어요\./m);
+    expect(text).toContain(leak);
+  });
+  it("2% 이내 흔들림은 꾸준한 증가로 본다", () => {
+    expect(build({}, { flow_minutes: rows([300, 330, 325, 360, 400]) }).text).toContain("앱 메모리가 10:49 300 MB → 10:53 400 MB로 늘었어요.");
+  });
+  it("느려짐·실패 요청문 모두 근거 줄에 넣는다", () => {
+    const flow = rows([300, 340, 380, 420, 460]);
+    for (const kind of ["slow", "failure"] as const) {
+      const text = build({ kind, saturation: false, openingCpuPct: 30, cpuPct: 30 }, { flow_minutes: flow }).text;
+      expect(text).toMatch(/^근거: .*앱 메모리가 10:49 300 MB → 10:53 460 MB로 늘었어요\./m);
+      expect(text).toContain(leak);
+    }
+  });
+  it("GC로 크게 줄었다 다시 오르는 톱니 모양, 작은 증가, 세 번 이하 측정은 누수로 보지 않는다", () => {
+    for (const mems of [[300, 380, 310, 400, 460], [300, 302, 304, 306, 308], [100, 104, 108, 112, 116], [300, 400, 460],
+      [300, undefined, 380, undefined, 460]]) {
+      const text = build({}, { flow_minutes: rows(mems) }).text;
+      expect(text).not.toContain("앱 메모리가 ");
+      expect(text).not.toContain(leak);
+    }
+  });
+  it("앱 메모리 값이 없으면 열은 -이고 문장은 없다", () => {
+    const text = build({}, { flow_minutes: rows([undefined, undefined, undefined, undefined]) }).text;
+    expect(table(text).slice(1).every(row => row.endsWith("| -"))).toBe(true);
+    expect(text).not.toContain("앱 메모리가 ");
+    expect(text).not.toContain(leak);
+  });
+  it("같은 버전에서 프로세스 시작 시각이 바뀐 분을 앱 재시작으로 표시하고 재시작 전후를 이어 보지 않는다", () => {
+    // 이어 보면 300 → 345로 꾸준히 늘지만, 재시작 전은 15MB뿐이고 재시작 뒤는 데우기 구간이다.
+    const flow = rows([300, 305, 310, 315, 316, 330, 345], i => i >= 4 ? { process_started_at: started + 1380 } : {});
+    const text = build({}, { flow_minutes: flow }).text;
+    const lines = table(text);
+    expect(lines[5]).toBe("10:53 | - | 40% | - | - | - | - | 316 MB ← 앱 재시작");
+    expect(lines.filter(row => row.includes("← 앱 재시작"))).toHaveLength(1);
+    expect(text).not.toContain("앱 메모리가 ");
+    expect(text).not.toContain(leak);
+  });
+  it("새 버전으로 바뀌며 시작 시각이 바뀐 분은 재시작으로 표시하지 않는다", () => {
+    const flow = rows([300, 340, 380, 420], i => i >= 2 ? { version: "bb7a086", process_started_at: started + 1200 } : {});
+    expect(build({}, { flow_minutes: flow }).text).not.toContain("← 앱 재시작");
+  });
+  it("여러 프로세스가 번갈아 보낸 이전 시작 시각은 재시작이 아니다", () => {
+    const flow = rows([300, 300, 300, 300], i => i % 2 ? { process_started_at: started - 600 } : {});
+    expect(build({}, { flow_minutes: flow }).text).not.toContain("← 앱 재시작");
+  });
+  it("시작 뒤 5분 안의 데우기 구간은 누수 판단에서 뺀다", () => {
+    const fresh = Date.parse("2026-11-30T01:48:00Z") / 1000;
+    const flow = rows([100, 160, 220, 280, 340], () => ({ process_started_at: fresh }));
+    expect(build({}, { flow_minutes: flow }).text).not.toContain(leak);
   });
 });
 

@@ -105,7 +105,28 @@ describe("앱 종류별 연결 요청문", () => {
     expect(text).toContain("쓰기 전용 키");
     expect(text).toContain("keepalive");
     expect(text).toContain('platform은 "browser"');
-    for (const absent of ["resources", "process_started_at", "/.well-known", "sp_srv_"]) expect(text).not.toContain(absent);
+    for (const absent of ["resources", "process_started_at", "process_mem_mb", "mem_used_pct", "/.well-known", "sp_srv_"])
+      expect(text).not.toContain(absent);
+  });
+
+  // T94: 실제 Python 앱 연결 시험에서 메모리를 아예 보내지 않았다. 두 메모리 값을 꼭 보내라고 하고 언어별 측정법을 준다.
+  it("서버가 있는 종류에는 앱 메모리와 서버 메모리를 꼭 보내라고 하고 그 언어의 측정법을 한 줄로 준다", () => {
+    const measure = {
+      nextjs: "process.memoryUsage().rss", node: "process.memoryUsage().rss",
+      spring: "/proc/self/status의 VmRSS", python: "/proc/self/statm", other: "/proc/self/statm",
+    } as const;
+    for (const [stack, how] of Object.entries(measure) as [keyof typeof measure, string][]) {
+      const text = prompt(stack);
+      expect(text, stack).toContain("메모리: process_mem_mb(앱 프로세스의 지금 RSS, MB)와 mem_used_pct(서버 전체 %)는 누수 조사에 쓰니 매 표본에 꼭 넣어");
+      expect(text, stack).toContain("process_mem_mb는 0 이상 MB");
+      expect(text, stack).toContain(how);
+    }
+    // Next.js 방법은 queue_ms를 빼라고 하므로 queue_ms 측정 규칙과 부딪히지 않게 넣지 않는다.
+    expect(prompt("nextjs")).not.toContain("X-Request-Start");
+    for (const stack of ["unknown", "node", "spring", "python", "other"] as const) expect(prompt(stack), stack).toContain("X-Request-Start");
+    // 최대 사용량(ru_maxrss)은 줄지 않아서 현재 값이 아니다.
+    expect(prompt("python")).toContain("ru_maxrss는 최대값이라 쓰지 마");
+    expect(prompt("unknown")).toContain("메모리: process_mem_mb");
   });
 
   it("서버 기록은 수집 서버가 실제로 받는 조건을 알려 준다", () => {

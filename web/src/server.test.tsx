@@ -9,7 +9,7 @@ afterEach(cleanup);
 describe("앱 서버 기록",() => {
   const base = {rows:[], days:1, now:Date.UTC(2026,10,28), baseline:null};
   it("keeps missing minutes empty and shares the selected slot",() => {
-    render(<Chart {...base} resources={[{slot:1,peaks:{process_cpu_pct:0,mem_used_pct:64,gc_pause_ms:8}}]}/>);
+    render(<Chart {...base} resources={[{slot:1,peaks:{process_cpu_pct:0,mem_used_pct:64,process_mem_mb:512.5,gc_pause_ms:8}}]}/>);
     const panel = screen.getByRole("region",{name:"서버 상태"});
     const cpu = within(panel).getByRole("slider",{name:"프로세스 CPU"});
     fireEvent.focus(cpu);
@@ -17,6 +17,7 @@ describe("앱 서버 기록",() => {
     fireEvent.keyDown(cpu,{key:"ArrowRight"});
     expect(cpu.getAttribute("aria-valuetext")).toContain("0%");
     expect(within(panel).getByRole("slider",{name:"메모리 사용률"}).getAttribute("aria-valuetext")).toContain("64%");
+    expect(within(panel).getByRole("slider",{name:"앱 메모리"}).getAttribute("aria-valuetext")).toContain("512.5MB");
     expect(screen.getByRole("slider",{name:"사용 건수"}).getAttribute("aria-valuenow")).toBe("2");
   });
   it("explains how to connect when the chart has no samples",() => {

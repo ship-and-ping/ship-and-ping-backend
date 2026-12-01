@@ -315,6 +315,9 @@ function Home({ app, data, base, days, toolbar, loadPrompt, stale, banner }: Pag
     .find(slot => slot.peaks.system_cpu_pct != null || slot.peaks.process_cpu_pct != null);
   const cpu = server?.peaks.system_cpu_pct ?? server?.peaks.process_cpu_pct;
   const memory = server?.peaks.mem_used_pct;
+  const appMemory = server?.peaks.process_mem_mb;
+  const memoryNote = [memory != null && "메모리 " + formatMetric(memory, "%"),
+    appMemory != null && "앱 메모리 " + formatMetric(appMemory, "MB")].filter(Boolean).join(" · ");
   return (
     <>
       <PageHead title={displayText(data.name)} app={app} tools={toolbar} />
@@ -333,7 +336,7 @@ function Home({ app, data, base, days, toolbar, loadPrompt, stale, banner }: Pag
             tone={open.some(i => i.kind === "slow") ? "bad" : undefined} note="성공한 사용의 가운데 값" to={base + "/features"} />
           <StatCard label={server && server.peaks.system_cpu_pct == null ? "프로세스 CPU" : "서버 CPU"} icon="server"
             value={cpu == null ? "기록 없음" : formatMetric(cpu, "%")} tone={cpu != null && cpu >= 90 ? "bad" : undefined}
-            note={cpu == null ? "서버 기록을 연결하면 볼 수 있어요" : memory == null ? "가장 최근 기록" : "메모리 " + formatMetric(memory, "%")} to={base + "/server"} />
+            note={cpu == null ? "서버 기록을 연결하면 볼 수 있어요" : memoryNote || "가장 최근 기록"} to={base + "/server"} />
         </StatRow>
         {first ? <div className="sp-tickets">
           <h2>{"열린 문제 " + open.length + "개"}</h2>

@@ -34,6 +34,8 @@ type StackGuide = {
   version: string;
   how?: string;
   notes?: StackNotes[];
+  /** False when the stack's own method already says not to send queue_ms. */
+  queueMs?: boolean;
 };
 
 const node = serverStackNotes.node;
@@ -61,6 +63,8 @@ const guides: Record<AppStack, StackGuide> = {
 - 시작 시 1회: instrumentation.ts의 register()에서 process.env.NEXT_RUNTIME === "nodejs"일 때만 전송 타이머·feature-map·profile·서버 기록을 등록하고, 개발 모드 중복 등록은 globalThis 플래그로 막아.
 - 종료: next start가 SIGTERM을 직접 처리해서 아래 정상 종료 규칙을 다 지킬 수 없어. process.once("SIGTERM")에서 남은 기록을 2초 안에 보내는 정도만 하고, 잃는 양을 줄이려면 전송 주기를 10초로 줄여. Vercel 같은 서버리스면 타이머가 멈추니 next/server의 after()로 응답 뒤에 쌓인 기록을 보내고 서버 기록은 생략해.`,
     notes: [{ inFlight: node.inFlight, startedAt: node.startedAt, sampler: node.sampler }],
+    // 계측 방법에서 "queue_ms는 빼"라고 하므로 queue_ms 측정 규칙은 넣지 않는다.
+    queueMs: false,
   },
   node: {
     who: "서버의 API 요청마다",
