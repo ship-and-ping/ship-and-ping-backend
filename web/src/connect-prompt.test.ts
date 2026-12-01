@@ -163,6 +163,24 @@ describe("앱 종류별 연결 요청문", () => {
     expect(text).toContain("빌드 도구가 없는 앱이면 공개 키를 설정 파일에 둬도 돼");
   });
 
+  it("잘 모르겠어요 + 서버 키 요청문은 브라우저 전용 앱이면 멈추고 공개 키를 다시 받으라고 한다", () => {
+    const stop = "브라우저 코드에서만 도는 앱이라고 판단되면 이 서버 키를 쓰지 말고 멈춰서 나에게 공개 키를 다시 받으라고 말해";
+    expect(prompt("unknown")).toContain(stop);
+    expect(buildConnectPrompt(pub, base, "unknown")).not.toContain(stop);
+    for (const stack of ["nextjs", "node", "spring", "python", "other"] as const) expect(prompt(stack), stack).not.toContain(stop);
+    expect(prompt("browser")).not.toContain(stop);
+  });
+
+  it("공개 키 요청문만 웹 주소 출처 제한을 알려 준다", () => {
+    const origin = "앱 설정에서 ‘이 웹 주소에서 온 기록만 받기’를 켜면";
+    expect(prompt("browser")).toContain(origin);
+    expect(buildConnectPrompt(pub, base, "unknown")).toContain(origin);
+    // 출처 검사는 기록 전송에만 걸린다. 앱 주소 칸은 필터가 아니다.
+    expect(prompt("browser")).toContain("기능 이름·프로필 전송은 상관없어");
+    expect(prompt("browser")).not.toContain("앱 주소를 등록했으면");
+    for (const stack of ["unknown", "nextjs", "node", "spring", "python", "other"] as const) expect(prompt(stack), stack).not.toContain(origin);
+  });
+
   it("판단표는 Next.js Pages Router와 src/app 구조를 다룬다", () => {
     const text = prompt("unknown");
     for (const sign of ["src/app", "pages/api"]) expect(text).toContain(sign);

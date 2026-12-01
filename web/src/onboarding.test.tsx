@@ -12,7 +12,7 @@ import { Link, MemoryRouter, useLocation } from "react-router-dom";
 import { axe } from "vitest-axe";
 import { App } from "./App";
 import { LoginWaiting } from "./LoginApproval";
-import { buildConnectPrompt, validateApp } from "./domain";
+import { buildConnectPrompt, publicKeyOriginNotice, validateApp } from "./domain";
 import type { Gateway, Snapshot } from "./data";
 
 afterEach(() => {
@@ -724,8 +724,10 @@ it("서버 키 복사는 현재 앱에 한정되고 요청문은 다시 복사�
   fireEvent.click(copy);
   expect(writeText.mock.calls[0][0]).toBe(writeText.mock.calls[1][0]);
   expect(writeText.mock.calls[0][0]).toBe(buildConnectPrompt(pub, base));
+  expect(screen.getByText(publicKeyOriginNotice)).toBeTruthy();
   fireEvent.click(screen.getByRole("button", { name: "서버 있음" }));
   fireEvent.click(await screen.findByRole("button", { name: "서버 키 재발급" }));
+  expect(screen.queryByText(publicKeyOriginNotice)).toBeNull();
   fireEvent.click(await screen.findByRole("button", { name: "서버 키 복사" }));
   expect(writeText).toHaveBeenLastCalledWith(secret);
   expect(new XMLSerializer().serializeToString(document.body)).not.toContain(

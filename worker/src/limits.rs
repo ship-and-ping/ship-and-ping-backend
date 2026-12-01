@@ -1,10 +1,52 @@
 use std::collections::HashMap;
 
+/// 키 조회 결과. origins는 공개 키 앱이 '이 웹 주소에서 온 기록만 받기'를 켜고
+/// 허용 출처를 하나 이상 적었을 때만 있다(정규화한 출처 목록).
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct KeyAccess {
+    pub(crate) app: String,
+    pub(crate) origins: Option<Vec<String>>,
+}
+
+/// 출처를 scheme://host[:port]로 정규화한다(소문자·punycode·기본 포트 생략, 경로 무시).
+/// https가 아니거나 읽을 수 없으면 None이다. www와 apex는 서로 다른 출처로 남긴다.
+pub(crate) fn https_origin(value: &str) -> Option<String> {
+    let url = url::Url::parse(value.trim()).ok()?;
+    if url.scheme() != "https" {
+        return None;
+    }
+    let origin = url.origin();
+    origin.is_tuple().then(|| origin.ascii_serialization())
+}
+
+/// DB가 돌려준 허용 출처 목록을 정규화한다. 읽을 수 있는 출처가 하나도 없으면 검사를 끈다(None).
+pub(crate) fn allowed_origins(list: Option<Vec<String>>) -> Option<Vec<String>> {
+    let mut origins: Vec<String> = list?
+        .iter()
+        .filter_map(|o| https_origin(o.as_str()))
+        .collect();
+    origins.sort();
+    origins.dedup();
+    (!origins.is_empty()).then_some(origins)
+}
+
+/// 출처 제한을 켠 공개 키는 브라우저가 붙인 Origin이 허용 출처 중 하나일 때만 받는다.
+/// Origin이 없거나 "null"·비-https(capacitor://, file:// 등)면 거절한다.
+/// curl처럼 브라우저가 아닌 곳은 Origin을 꾸밀 수 있다(ADR 남은 위험).
+pub(crate) fn origin_allowed(allowed: Option<&[String]>, request: Option<&str>) -> bool {
+    match allowed {
+        None => true,
+        Some(allowed) => request
+            .and_then(https_origin)
+            .is_some_and(|origin| allowed.contains(&origin)),
+    }
+}
+
 #[derive(Default)]
 // These beta quotas live in one Worker isolate. A new or parallel isolate has fresh counters.
 pub(crate) struct Limits {
     withdrawals: HashMap<uuid::Uuid, (u64, u8)>,
-    keys: HashMap<String, (String, u64)>,
+    keys: HashMap<String, (KeyAccess, u64)>,
     apps: HashMap<String, Usage>,
     misses: HashMap<String, u64>,
     miss_minute: u64,
@@ -57,15 +99,15 @@ impl Limits {
             self.misses.insert(hash.into(), now + 60);
         }
     }
-    pub(crate) fn cached(&self, hash: &str, now: u64) -> Option<String> {
+    pub(crate) fn cached(&self, hash: &str, now: u64) -> Option<KeyAccess> {
         self.keys
             .get(hash)
             .filter(|(_, expires)| now < *expires)
-            .map(|(app, _)| app.clone())
+            .map(|(access, _)| access.clone())
     }
-    pub(crate) fn remember(&mut self, hash: &str, app: &str, now: u64) {
+    pub(crate) fn remember(&mut self, hash: &str, access: KeyAccess, now: u64) {
         self.keys.retain(|_, (_, expires)| now < *expires);
-        self.keys.insert(hash.into(), (app.into(), now + 300));
+        self.keys.insert(hash.into(), (access, now + 300));
     }
     #[cfg(test)]
     pub(crate) fn reserve(&mut self, app: &str, now: u64) -> Result<(), u64> {
@@ -136,9 +178,69 @@ mod tests {
     #[test]
     fn lookup_expires_at_five_minutes() {
         let mut state = Limits::default();
-        state.remember("hash", "app", 50);
-        assert_eq!(state.cached("hash", 349).as_deref(), Some("app"));
+        let access = KeyAccess {
+            app: "app".into(),
+            origins: Some(vec!["https://shop.test".into()]),
+        };
+        state.remember("hash", access.clone(), 50);
+        assert_eq!(state.cached("hash", 349), Some(access));
         assert_eq!(state.cached("hash", 350), None);
+    }
+    #[test]
+    fn https_origin_normalizes_scheme_host_and_port() {
+        let shop = Some("https://shop.test");
+        let cases = [
+            ("https://Shop.Test/app?x=1#top", shop),
+            ("HTTPS://SHOP.TEST", shop),
+            ("https://shop.test:443/", shop),
+            ("https://shop.test:8443", Some("https://shop.test:8443")),
+            ("https://www.shop.test", Some("https://www.shop.test")),
+            ("https://한글.test/", Some("https://xn--bj0bj06e.test")),
+            // https가 아니거나 읽을 수 없으면 출처로 보지 않는다.
+            ("http://shop.test", None),
+            ("capacitor://localhost", None),
+            ("file:///index.html", None),
+            ("null", None),
+            ("", None),
+            ("not a url", None),
+        ];
+        for (value, origin) in cases {
+            assert_eq!(https_origin(value).as_deref(), origin, "{value}");
+        }
+    }
+    #[test]
+    fn allowed_origins_turns_off_without_a_usable_origin() {
+        assert_eq!(allowed_origins(None), None);
+        assert_eq!(allowed_origins(Some(vec![])), None);
+        assert_eq!(
+            allowed_origins(Some(vec!["capacitor://localhost".into()])),
+            None
+        );
+        let got = allowed_origins(Some(vec![
+            "https://www.Shop.test".into(),
+            "https://shop.test:443".into(),
+            "https://shop.test".into(),
+        ]));
+        assert_eq!(got.unwrap(), ["https://shop.test", "https://www.shop.test"]);
+    }
+    #[test]
+    fn locked_origins_admit_only_listed_origins() {
+        assert!(origin_allowed(None, None));
+        assert!(origin_allowed(None, Some("https://anywhere.test")));
+        let list = ["https://shop.test", "https://www.shop.test"].map(String::from);
+        let locked = Some(list.as_slice());
+        assert!(origin_allowed(locked, Some("https://shop.test")));
+        assert!(origin_allowed(locked, Some("https://SHOP.test")));
+        assert!(origin_allowed(locked, Some("https://shop.test:443")));
+        assert!(origin_allowed(locked, Some("https://www.shop.test")));
+        assert!(!origin_allowed(locked, None));
+        assert!(!origin_allowed(locked, Some("null")));
+        assert!(!origin_allowed(locked, Some("http://shop.test")));
+        assert!(!origin_allowed(locked, Some("https://shop.test:8443")));
+        assert!(!origin_allowed(locked, Some("https://app.shop.test")));
+        assert!(!origin_allowed(locked, Some("https://shop.test.evil.test")));
+        assert!(!origin_allowed(locked, Some("capacitor://localhost")));
+        assert!(!origin_allowed(locked, Some("http://localhost:5173")));
     }
     #[test]
     fn quota_resets_at_utc_boundaries() {

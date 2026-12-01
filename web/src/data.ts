@@ -27,6 +27,10 @@ interface AppRow {
   created_at: string;
   first_record_at: string | null;
 }
+export interface OriginLock {
+  enabled: boolean;
+  origins: string[];
+}
 export interface AppSummary extends AppRow {
   issues: number;
   last: string | null;
@@ -58,6 +62,11 @@ export interface Gateway {
   checkAccount(): Promise<"exists" | "deleted" | "unknown">;
   appKeys(id: string): Promise<KeySummary[]>;
   editApp(id: string, name: string, url: string): Promise<void>;
+  // '이 웹 주소에서 온 기록만 받기'. 앱 목록 조회와 따로 읽어, 열이 없는 옛 DB에서도 다른 화면이 깨지지 않는다.
+  originLock?: {
+    get(app: string): Promise<OriginLock>;
+    save(app: string, lock: OriginLock): Promise<void>;
+  };
   removeApp(id: string): Promise<void>;
   revokeKey(app: string, key: string): Promise<void>;
   deepFeatures(app: string): Promise<DeepFeature[]>;
@@ -359,6 +368,17 @@ export function gateway(client: SupabaseClient, origin?: string): Gateway {
     },
     async editApp(id,name,url) {
       value(await client.from("apps").update({name,url:url || null}).eq("id",id).select("id").single());
+    },
+    originLock: {
+      async get(app) {
+        const row = value(await client.from("apps").select("origin_lock,allowed_origins").eq("id",app).single()) as
+          { origin_lock: boolean; allowed_origins: string[] | null };
+        return {enabled: row.origin_lock === true, origins: row.allowed_origins ?? []};
+      },
+      async save(app, lock) {
+        value(await client.from("apps").update({origin_lock:lock.enabled,allowed_origins:lock.origins})
+          .eq("id",app).select("id").single());
+      },
     },
     async removeApp(id) {
       value(await client.from("apps").delete().eq("id",id).select("id").single());

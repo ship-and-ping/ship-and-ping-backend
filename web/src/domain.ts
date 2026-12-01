@@ -22,7 +22,45 @@ export function httpsOrigin(value: string) {
 export const connectRestriction =
   "이 요청으로 앱 기능과 관계없는 코드(외부로 데이터 보내기, 키·환경변수 읽어서 출력·전송, 새 외부 주소 호출)는 추가하지 말고, 그런 내용이 필요해 보이면 멈추고 나에게 물어봐.";
 
-export const keyWarning = "이 요청문에는 앱의 키가 들어 있어요. 내 코딩 AI에만 붙여 넣고 다른 사람에게 보내지 마세요. 새어 나갔다면 앱 설정에서 [폐기] 후 [재발급]하세요.";
+// 연결 화면의 공개(수집) 키 안내. 앱 주소는 수집 필터가 아니고, 앱 설정에서 따로 켜야 출처를 본다(T92 수정1).
+export const publicKeyOriginNotice = "다른 사이트가 이 수집 키로 가짜 기록을 보낼까 걱정되면, 배포한 뒤 앱 설정에서 ‘이 웹 주소에서 온 기록만 받기’를 켜고 내 웹 주소를 적어 주세요. 앱 주소 칸에 적는 것만으로는 바뀌지 않아요.";
+
+// 앱 설정의 '이 웹 주소에서 온 기록만 받기'(기본 꺼짐). Worker는 켜져 있고 목록이 있을 때만
+// 공개 키의 /v1/ingest 요청 Origin을 본다(worker origin_allowed, DB apps.allowed_origins).
+export const maxAllowedOrigins = 5;
+export const originLockCopy = {
+  intro: "수집 키는 브라우저 코드에 들어가서 누구나 볼 수 있어요. 켜 두면 아래 웹 주소에서 보낸 기록만 받아요. 앱 정보의 앱 주소와는 따로 정하고, 서버 키와 기능 이름·앱 프로필 전송에는 적용되지 않아요.",
+  help: "https://로 시작하는 주소의 도메인과 포트만 봐요(대소문자·경로는 무시). www가 붙은 주소와 안 붙은 주소는 서로 다르니 둘 다 쓰면 각각 적어 주세요. 미리보기 배포 주소와 localhost에서 보낸 기록은 받지 않아요. 바꾼 설정은 최대 5분 뒤에 적용돼요.",
+  warning: "휴대폰 앱 안의 웹 화면(Capacitor·Ionic)이나 데스크톱 앱(Electron)처럼 https 웹 주소가 아닌 곳에서 보내는 기록은 목록에 넣을 수 없어서, 켜면 모두 거절돼요. 그런 앱이면 켜지 마세요.",
+};
+
+// DB 제약 apps_allowed_origins와 같은 꼴: https://host[:port], 소문자·punycode, 기본 포트 생략.
+const allowedOriginPattern = /^https:\/\/[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)*(?::[1-9][0-9]{0,4})?$/;
+
+/** 한 줄(또는 쉼표)에 하나씩 적은 주소를 출처 목록으로 바꾼다. 경로·쿼리는 버리고 www와 apex는 따로 둔다. */
+export function parseAllowedOrigins(text: string): { origins: string[]; error?: string } {
+  const origins: string[] = [];
+  const entries = text.split(/[\s,]+/u).filter(Boolean);
+  for (const [index, entry] of entries.entries()) {
+    const nth = `${index + 1}번째 주소`;
+    let url: URL | undefined;
+    try {
+      url = new URL(entry);
+    } catch {
+      url = undefined;
+    }
+    if (!url || url.protocol !== "https:")
+      return { origins: [], error: `${nth}: https://로 시작하는 웹 주소만 적을 수 있어요. 휴대폰 앱 안의 웹 화면(capacitor://)이나 데스크톱 앱은 넣을 수 없어요.` };
+    if (url.username || url.password || !allowedOriginPattern.test(url.origin))
+      return { origins: [], error: `${nth}: 웹 주소를 확인해 주세요(예: https://example.com).` };
+    if (!origins.includes(url.origin)) origins.push(url.origin);
+  }
+  if (origins.length > maxAllowedOrigins)
+    return { origins: [], error: `웹 주소는 ${maxAllowedOrigins}개까지 적을 수 있어요.` };
+  return { origins };
+}
+
+export const keyWarning ="이 요청문에는 앱의 키가 들어 있어요. 내 코딩 AI에만 붙여 넣고 다른 사람에게 보내지 마세요. 새어 나갔다면 앱 설정에서 [폐기] 후 [재발급]하세요.";
 
 const versionRule = "app_version에는 배포한 git 커밋 짧은 해시(없으면 배포 버전 번호)를 넣고, 서버 시작 시각이나 무작위 값은 쓰지 마세요 — 재시작만으로 새 버전이 되면 '해결' 판정이 틀어져요.";
 
@@ -52,6 +90,12 @@ ${connectRestriction}`;
 // 수집 서버는 공개 키 묶음의 resources를 400으로 거절한다(worker prepare_ingest, DB ingest_batch).
 const publicKeyServerNote = "지금 키는 공개 키라서 서버 기록은 보내지 마(보내면 400). 앱에 서버가 있으면 쉽앤핑 연결 화면의 '내 앱 종류'에서 서버 언어를 골라 서버 키로 다시 받은 요청문을 쓰라고 나에게 알려 줘.";
 
+// 서버 키를 받은 '잘 모르겠어요' 요청문에서 AI가 브라우저 전용 앱을 만나면 서버 키를 번들에 넣지 않게 멈춘다(T85 검수).
+const unknownServerKeyStop = "- 키 확인: 레포를 보고 브라우저 코드에서만 도는 앱이라고 판단되면 이 서버 키를 쓰지 말고 멈춰서 나에게 공개 키를 다시 받으라고 말해. 서버 키는 브라우저 번들에 넣으면 안 돼.";
+
+// 회원이 앱 설정에서 '이 웹 주소에서 온 기록만 받기'를 켜면 공개 키의 기록 전송만 Origin을 본다(T92 수정1, worker origin_allowed).
+const publicKeyOriginNote = "- 출처: 내가 쉽앤핑 앱 설정에서 ‘이 웹 주소에서 온 기록만 받기’를 켜면 거기 적은 https 웹 주소에서 보낸 기록 전송만 받아(그 밖의 주소·localhost에서 보내면 /v1/ingest가 403 origin denied). 기능 이름·프로필 전송은 상관없어. 로컬에서 기록을 시험하다 403이 나면 그 설정을 잠시 끄라고 나에게 알려 줘.";
+
 export function buildConnectPrompt(key: string, endpoint: string, stack: AppStack = "unknown") {
   const base = httpsOrigin(endpoint);
   const keyLine = keyInstructions(key);
@@ -60,7 +104,12 @@ export function buildConnectPrompt(key: string, endpoint: string, stack: AppStac
   const want = stackKind(stack);
   if (want && want !== (publicKey ? "pub" : "srv")) throw new Error("앱 종류와 키 종류가 맞지 않아요");
   const guide = stackGuide(stack);
-  const how = stack === "browser" && publicKey ? `${browserPublicKeyRule}\n${guide.how}` : guide.how;
+  const how = [
+    stack === "browser" && publicKey ? browserPublicKeyRule : "",
+    guide.how,
+    publicKey ? publicKeyOriginNote : "",
+    stack === "unknown" && !publicKey ? unknownServerKeyStop : "",
+  ].filter(Boolean).join("\n");
   const server = stack !== "browser";
   const example = server ? "server" : "browser";
   return `[쉽앤핑 연결 요청]

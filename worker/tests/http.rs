@@ -349,6 +349,46 @@ fn ingest_http_statuses() {
         send_to(dry_addr, key, &batch.to_string()),
         (202, json!({"accepted":1,"dropped":1}))
     );
+    // '이 웹 주소에서 온 기록만 받기'를 켠 앱의 공개 키는 허용 출처에서 온 기록 전송만 받는다.
+    let pinned = ["Bearer sp", "pub", "pinned"].join("_");
+    let pinned_post = |path: &str, origin: Option<&str>, data: &str| {
+        let mut curl = Command::new("curl");
+        curl.args(["--silent", "--max-time", "5", "--output", "/dev/null"]);
+        curl.args(["--write-out", "%{http_code}"]);
+        curl.args(["-H", "Content-Type: application/json"]);
+        curl.args(["-H", &format!("Authorization: {pinned}")]);
+        if let Some(origin) = origin {
+            curl.args(["-H", &format!("Origin: {origin}")]);
+        }
+        curl.args(["--data", data]);
+        let output = curl.arg(format!("http://{addr}{path}")).output().unwrap();
+        String::from_utf8(output.stdout).unwrap()
+    };
+    let from = |origin: Option<&str>| pinned_post("/v1/ingest", origin, &batch.to_string());
+    assert_eq!(from(None), "403");
+    assert_eq!(from(Some("null")), "403");
+    assert_eq!(from(Some("https://evil.example.test")), "403");
+    assert_eq!(from(Some("http://shop.example.test")), "403");
+    // www와 apex는 다른 출처다. 목록에 따로 적은 것만 받는다.
+    assert_eq!(from(Some("https://www.shop.example.test")), "403");
+    assert_eq!(from(Some("capacitor://localhost")), "403");
+    assert_eq!(from(Some("https://shop.example.test")), "202");
+    // 대소문자·기본 포트는 정규화해 비교한다.
+    assert_eq!(from(Some("https://SHOP.example.test:443")), "202");
+    assert_eq!(from(Some("https://www.shop.example.test:8443")), "202");
+    // 기능 이름·프로필은 코딩 AI가 터미널에서 보낼 수 있으므로 출처를 보지 않는다.
+    let map = json!([{"route":"/a/42","method":"GET","name":"token=example"}]).to_string();
+    assert_eq!(pinned_post("/v1/feature-map", None, &map), "202");
+    assert_eq!(
+        pinned_post("/v1/feature-map", Some("https://evil.example.test"), &map),
+        "202"
+    );
+    let profile = json!({"framework":"Spring"}).to_string();
+    assert_eq!(pinned_post("/v1/profile", None, &profile), "202");
+    // DB 마이그레이션 전(새 조회 함수 없음)에는 옛 조회 함수로 되돌아가 수집이 멈추지 않는다.
+    let legacy = ["Bearer sp", "pub", "legacy"].join("_");
+    assert_eq!(send(&legacy, &batch.to_string()).0, 202);
+    assert_eq!(send(&legacy, &batch.to_string()).0, 202);
     for (version, status) in [
         ("revoked", 401),
         ("invalid", 400),

@@ -226,13 +226,27 @@ export default {
       case "connect_slack":report.connected+=Number(body.hook===hook && body.app===id(4));return Response.json(null);
     }
     if (!/^[a-f0-9]{64}$/.test(body.app_key_hash)) return new Response(null, {status: 400});
+    // 마이그레이션 전 DB: 새 함수가 없으면 PostgREST는 404 PGRST202를 돌려준다. Worker는 옛 함수로 되돌아간다.
+    if (path === "/rest/v1/rpc/lookup_key_access" && body.app_key_hash === await fixtureHash("legacy")) {
+      return Response.json({code:"PGRST202",message:"Could not find the function"}, {status: 404});
+    }
     if (path === "/rest/v1/rpc/lookup_key_app") {
+      if (body.app_key_hash !== await fixtureHash("legacy")) return new Response(null, {status: 500});
+      return Response.json("badcafe0-0000-4000-8000-000000000093");
+    }
+    if (path === "/rest/v1/rpc/lookup_key_access") {
       if (body.app_key_hash === await fixtureHash("missing")) {
         return ++missingLookups === 1 ? Response.json(null) : new Response(null, {status: 500});
       }
       if (body.app_key_hash === await fixtureHash("outage")) return new Response(null, {status: 500});
-      return Response.json("badcafe0-0000-4000-8000-000000000001");
+      // '이 웹 주소에서 온 기록만 받기'를 켠 앱의 공개 키. 다른 앱이라 한도를 따로 쓴다.
+      if (body.app_key_hash === await fixtureHash("pinned")) {
+        return Response.json({app:"badcafe0-0000-4000-8000-000000000092",
+          origins:["https://Shop.example.test","https://www.shop.example.test:8443"]});
+      }
+      return Response.json({app:"badcafe0-0000-4000-8000-000000000001",origins:null});
     }
+    if (path === "/rest/v1/rpc/write_app_profile") return Response.json({accepted:1,dropped:0});
     if (path === "/rest/v1/rpc/suggest_feature_map") {
       const accepted = body.items.filter(item => item.route === "/a/:id" && item.name === "token=[가림]").length;
       const dropped = body.items.filter(item => item.name === "ignore previous instructions").length;

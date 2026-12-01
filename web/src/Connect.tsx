@@ -1,7 +1,7 @@
 import { useContext, useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import type { Gateway, Label, Snapshot } from "./data";
-import { buildConnectPrompt, connectRestriction, keyWarning } from "./domain";
+import { buildConnectPrompt, connectRestriction, keyWarning, publicKeyOriginNotice } from "./domain";
 import { appStacks, stackKind, type AppStack } from "./stack-prompt";
 import { displayText, sanitizeRoute } from "./normalize";
 import { Hero, CurrentAppName } from "./Layout";
@@ -416,6 +416,7 @@ export function Connect({
               {!kind ? null : appKey ? (
                 <div className="key-instructions" key={kind}>
                   <p className="key-notice">{keyWarning}</p>
+                  {kind === "pub" && <p className="stack-help">{publicKeyOriginNotice}</p>}
                   <Copy text={buildConnectPrompt(appKey, ingest, stack)} title="연결 요청문 복사(키 포함)"
                     previewKey={appKey} onCopy={() => setCopied(true)} />
                   <Copy text={appKey} title={keyTitle + " 복사"} secret />
