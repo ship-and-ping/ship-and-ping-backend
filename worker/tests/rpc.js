@@ -230,8 +230,8 @@ export default {
     if (path === "/rest/v1/rpc/lookup_key_access" && body.app_key_hash === await fixtureHash("legacy")) {
       return Response.json({code:"PGRST202",message:"Could not find the function"}, {status: 404});
     }
+    // 옛 조회 함수는 어느 키에나 정상 앱을 돌려준다. 404 PGRST202가 아닌 오류에서 잘못 되돌아가면 202가 나와 테스트가 깨진다.
     if (path === "/rest/v1/rpc/lookup_key_app") {
-      if (body.app_key_hash !== await fixtureHash("legacy")) return new Response(null, {status: 500});
       return Response.json("badcafe0-0000-4000-8000-000000000093");
     }
     if (path === "/rest/v1/rpc/lookup_key_access") {
@@ -239,6 +239,14 @@ export default {
         return ++missingLookups === 1 ? Response.json(null) : new Response(null, {status: 500});
       }
       if (body.app_key_hash === await fixtureHash("outage")) return new Response(null, {status: 500});
+      // 함수 없음(PGRST202)이 아닌 404, 권한 오류는 되돌아가지 않고 503으로 끝나야 한다.
+      if (body.app_key_hash === await fixtureHash("notfound")) {
+        return Response.json({code:"PGRST205",message:"Could not find the table"}, {status: 404});
+      }
+      if (body.app_key_hash === await fixtureHash("bare404")) return new Response(null, {status: 404});
+      if (body.app_key_hash === await fixtureHash("denied")) {
+        return Response.json({code:"42501",message:"permission denied for function lookup_key_access"}, {status: 403});
+      }
       // '이 웹 주소에서 온 기록만 받기'를 켠 앱의 공개 키. 다른 앱이라 한도를 따로 쓴다.
       if (body.app_key_hash === await fixtureHash("pinned")) {
         return Response.json({app:"badcafe0-0000-4000-8000-000000000092",

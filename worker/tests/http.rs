@@ -339,6 +339,11 @@ fn ingest_http_statuses() {
         ("missing", 401),
         ("outage", 503),
         ("outage", 503),
+        // 새 조회 함수가 없다는 뜻(404 PGRST202)이 아니면 옛 함수로 되돌아가지 않는다.
+        // 옛 함수는 이 키들에도 정상 앱을 돌려주므로, 잘못 되돌아가면 202가 된다.
+        ("notfound", 503),
+        ("bare404", 503),
+        ("denied", 503),
     ] {
         assert_eq!(
             send(&["Bearer sp", "pub", suffix].join("_"), &batch.to_string()).0,

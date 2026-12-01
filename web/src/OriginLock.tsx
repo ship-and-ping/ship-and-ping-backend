@@ -11,6 +11,8 @@ export function OriginLockPanel({ app, api }: { app: string; api: NonNullable<Ga
   const [enabled, setEnabled] = useState(false);
   const [text, setText] = useState("");
   const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
+  const [savedOrigins, setSavedOrigins] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
   useEffect(() => {
     let active = true;
@@ -19,6 +21,7 @@ export function OriginLockPanel({ app, api }: { app: string; api: NonNullable<Ga
         if (!active) return;
         setEnabled(lock.enabled);
         setText(lock.origins.join("\n"));
+        setSavedOrigins(lock.origins);
         setLoaded(true);
       })
       .catch(() => {
@@ -30,14 +33,19 @@ export function OriginLockPanel({ app, api }: { app: string; api: NonNullable<Ga
   }, [api, app]);
   async function save() {
     const parsed = parseAllowedOrigins(text);
-    if (parsed.error) return setError(parsed.error);
+    // 켤 때만 형식이 막는다. 끌 때는 목록을 쓰지 않으므로 끄기는 저장하고, 잘못된 목록 대신 저장된 목록을 그대로 둔다.
+    if (parsed.error && enabled) return setError(parsed.error);
     if (enabled && !parsed.origins.length) return setError("받을 웹 주소를 하나 이상 적어 주세요.");
-    const lock: OriginLock = { enabled, origins: parsed.origins };
+    const keepSaved = Boolean(parsed.error);
+    const lock: OriginLock = { enabled, origins: keepSaved ? savedOrigins : parsed.origins };
     setBusy(true);
     setError("");
+    setNotice("");
     try {
       await api.save(app, lock);
-      setText(lock.origins.join("\n"));
+      setSavedOrigins(lock.origins);
+      if (keepSaved) setNotice(`설정을 껐어요. ${parsed.error} 목록은 바꾸지 않았어요.`);
+      else setText(lock.origins.join("\n"));
       showToast({ kind: "success", title: "기록 받는 웹 주소 설정을 저장했어요." });
     } catch {
       setError("저장하지 못했어요. 다시 시도해 주세요.");
@@ -72,6 +80,7 @@ export function OriginLockPanel({ app, api }: { app: string; api: NonNullable<Ga
           <small id="origin-lock-help">{originLockCopy.help}</small>
           <p className="key-notice">{originLockCopy.warning}</p>
           {error && <p role="alert">{error}</p>}
+          {notice && <p role="status">{notice}</p>}
           <button disabled={busy} onClick={() => void save()}>
             웹 주소 설정 저장
           </button>
