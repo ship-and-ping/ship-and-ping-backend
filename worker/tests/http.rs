@@ -349,6 +349,25 @@ fn ingest_http_statuses() {
         send_to(dry_addr, key, &batch.to_string()),
         (202, json!({"accepted":1,"dropped":1}))
     );
+    // 웹 주소를 등록한 앱의 공개 키는 그 주소의 Origin에서 온 요청만 받는다.
+    let pinned = ["Bearer sp", "pub", "pinned"].join("_");
+    let from = |origin: Option<&str>| {
+        let mut curl = Command::new("curl");
+        curl.args(["--silent", "--max-time", "5", "--output", "/dev/null"]);
+        curl.args(["--write-out", "%{http_code}"]);
+        curl.args(["-H", "Content-Type: application/json"]);
+        curl.args(["-H", &format!("Authorization: {pinned}")]);
+        if let Some(origin) = origin {
+            curl.args(["-H", &format!("Origin: {origin}")]);
+        }
+        curl.args(["--data", &batch.to_string()]);
+        let output = curl.arg(format!("http://{addr}/v1/ingest")).output().unwrap();
+        String::from_utf8(output.stdout).unwrap()
+    };
+    assert_eq!(from(None), "403");
+    assert_eq!(from(Some("https://evil.example.test")), "403");
+    assert_eq!(from(Some("http://shop.example.test")), "403");
+    assert_eq!(from(Some("https://shop.example.test")), "202");
     for (version, status) in [
         ("revoked", 401),
         ("invalid", 400),

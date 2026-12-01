@@ -1,7 +1,7 @@
 use crate::ingest::{
     ApiError, Counts, MAX_BYTES, credential, key_hash, prepare_ingest, prepare_map,
 };
-use crate::limits::Limits;
+use crate::limits::{KeyAccess, Limits, app_origin, origin_allowed};
 use futures_util::StreamExt;
 use serde_json::json;
 use std::cell::RefCell;
@@ -127,9 +127,9 @@ impl Supabase {
         }
         Ok(response)
     }
-    async fn app(&self, hash: &str, now: u64) -> std::result::Result<String, SinkError> {
-        if let Some(app) = LIMITS.with_borrow(|state| state.cached(hash, now)) {
-            return Ok(app);
+    async fn app(&self, hash: &str, now: u64) -> std::result::Result<KeyAccess, SinkError> {
+        if let Some(access) = LIMITS.with_borrow(|state| state.cached(hash, now)) {
+            return Ok(access);
         }
         match LIMITS.with_borrow_mut(|state| state.begin_lookup(hash, now)) {
             Err(()) => return Err(SinkError(429, "key lookup quota exceeded")),
@@ -140,18 +140,28 @@ impl Supabase {
             hash,
             missing: false,
         };
+        // 공개 키 앱에 웹 주소가 있으면 url도 온다(서버 키는 늘 null).
+        #[derive(serde::Deserialize)]
+        struct Lookup {
+            app: uuid::Uuid,
+            url: Option<String>,
+        }
         let body = json!({"app_key_hash": hash}).to_string().into_bytes();
-        let app = self
-            .rpc("lookup_key_app", body)
+        let found = self
+            .rpc("lookup_key_access", body)
             .await?
-            .json::<Option<uuid::Uuid>>()
+            .json::<Option<Lookup>>()
             .await
             .map_err(|_| SinkError(503, "invalid lookup response"))?;
-        pending.missing = app.is_none();
-        let app = app.ok_or(SinkError(401, "unknown key"))?.to_string();
+        pending.missing = found.is_none();
+        let found = found.ok_or(SinkError(401, "unknown key"))?;
+        let access = KeyAccess {
+            app: found.app.to_string(),
+            origin: app_origin(found.url.as_deref()),
+        };
         let now = Date::now().as_millis() / 1000;
-        LIMITS.with_borrow_mut(|state| state.remember(hash, &app, now));
-        Ok(app)
+        LIMITS.with_borrow_mut(|state| state.remember(hash, access.clone(), now));
+        Ok(access)
     }
 }
 fn error(status: u16, message: &str) -> Result<Response> {
@@ -172,6 +182,7 @@ async fn ingest(mut req: Request, env: Env) -> Result<Response> {
         return error(400, "POST required");
     }
     let headers = req.headers();
+    let request_origin = headers.get("Origin")?;
     let auth = headers.get("Authorization")?;
     let content_type = headers.get("Content-Type")?.unwrap_or_default();
     let mime = content_type.split(';').next().unwrap_or("").trim();
@@ -231,9 +242,9 @@ async fn ingest(mut req: Request, env: Env) -> Result<Response> {
         Ok(db) => db,
         Err(SinkError(status, msg)) => return error(status, msg),
     };
-    let app = match &db {
+    let access = match &db {
         Some(db) => match db.app(&hash, seconds).await {
-            Ok(app) => app,
+            Ok(access) => access,
             Err(SinkError(429, msg)) => {
                 let mut response = error(429, msg)?;
                 response
@@ -243,8 +254,17 @@ async fn ingest(mut req: Request, env: Env) -> Result<Response> {
             }
             Err(SinkError(status, msg)) => return error(status, msg),
         },
-        None => hash.clone(),
+        None => KeyAccess {
+            app: hash.clone(),
+            origin: None,
+        },
     };
+    // 웹 주소를 등록한 앱의 공개 키는 그 주소에서 온 브라우저 요청만 받는다.
+    // 앱별 한도를 쓰기 전에 거절해 다른 사이트가 이 앱의 한도를 소진하지 못하게 한다.
+    if !origin_allowed(access.origin.as_deref(), request_origin.as_deref()) {
+        return error(403, "origin denied");
+    }
+    let app = access.app;
     let (name, prepared) = match path.as_str() {
         "/v1/feature-map" => ("suggest_feature_map", prepare_map(&hash, &body)),
         "/v1/profile" => (

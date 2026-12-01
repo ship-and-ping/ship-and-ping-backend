@@ -25,7 +25,8 @@ select throws_ok($$select register_push(current_setting('test.second')::uuid,'ht
  'B'||repeat('A',86),repeat('A',22),'iPhone')$$,'42501',null,'both device keys cannot transfer a subscription');
 select throws_ok($$select register_push(null,'https://web.push.apple.com/removed','B'||repeat('A',86),repeat('A',22),'PC')$$,
  '42501',null,'login cannot register without explicit app opt-in');
-select unregister_browser_push('https://web.push.apple.com/shared','B'||repeat('A',86),repeat('Z',22));
+select is(cleanup_push_target('00000000-0000-0000-0000-000000000049','https://web.push.apple.com/shared',repeat('0',64),true),'other',
+ 'wrong browser proof cannot revoke another member device');
 select is_empty('select id from push_subscriptions','second member sees no first-member devices');
 reset role;
 select is((select vapid_fingerprint from push_subscriptions),repeat('1',64),'failed transfer and wrong revocation proof leave the original row intact');
@@ -36,12 +37,16 @@ select is((select count(*) from mismatched),1::bigint,'mismatched job claimed fo
 select is((select push_target from mismatched),null::jsonb,'mismatched job has no delivery target');
 select is_empty('select id from push_subscriptions','mismatched subscription deleted at dispatch');
 select register_push(current_setting('test.second')::uuid,'https://web.push.apple.com/new','B'||repeat('A',86),repeat('Z',22),'PC');
+select set_config('test.new_proof',encode(extensions.digest(endpoint || chr(10) || p256dh || chr(10) || auth,'sha256'),'hex'),true)
+ from push_subscriptions where endpoint='https://web.push.apple.com/new';
 select set_config('request.jwt.claims',current_setting('test.first_claims'),true);
 set local role authenticated;
-select unregister_browser_push('https://web.push.apple.com/new','B'||repeat('A',86),repeat('Z',22));
+select is(cleanup_push_target('00000000-0000-0000-0000-000000000048','https://web.push.apple.com/new',
+ current_setting('test.new_proof'),true),'owned','switch can revoke the exact old subscription');
 reset role;
-select is_empty('select id from push_subscriptions','switch can revoke the exact old subscription');
-select ok(not has_function_privilege('anon','unregister_browser_push(text,text,text)','execute'),'anonymous revocation denied');
+select is_empty('select id from push_subscriptions','old subscription removed');
+select ok(not has_function_privilege('anon','unregister_browser_push(text,text,text)','execute')
+ and not has_function_privilege('authenticated','unregister_browser_push(text,text,text)','execute'),'unused key revocation RPC not callable');
 
 select set_config('request.jwt.claims',current_setting('test.first_claims'),true);
 select register_push(current_setting('test.app')::uuid,'https://web.push.apple.com/device'||n,
@@ -75,7 +80,6 @@ select set_config('test.proof',encode(extensions.digest(endpoint || chr(10) || p
  from push_subscriptions where endpoint='https://web.push.apple.com/revoke';
 select set_config('request.jwt.claims',current_setting('test.second_claims'),true);
 set local role authenticated;
-select revoke_push_by_proof(repeat('0',64));
 select is(cleanup_push_target('00000000-0000-0000-0000-000000000048','https://web.push.apple.com/revoke',
  current_setting('test.proof'),true),'other','matching proof cannot delete a different owner');
 select is(cleanup_push_target('00000000-0000-0000-0000-000000000049','https://web.push.apple.com/revoke',
@@ -87,10 +91,12 @@ select is(cleanup_push_target('00000000-0000-0000-0000-000000000049','https://we
 reset role;
 select ok(exists(select from push_subscriptions where endpoint='https://web.push.apple.com/revoke'),'incorrect proof preserves device');
 set local role authenticated;
-select revoke_push_by_proof(current_setting('test.proof'));
+select is(cleanup_push_target('00000000-0000-0000-0000-000000000049','https://web.push.apple.com/revoke',
+ current_setting('test.proof'),true),'owned','next account can replay exact revocation');
 reset role;
-select is_empty($$select from push_subscriptions where endpoint='https://web.push.apple.com/revoke'$$,'next account can replay exact revocation');
-select ok(not has_function_privilege('anon','revoke_push_by_proof(text)','execute'),'anonymous revocation denied');
+select is_empty($$select from push_subscriptions where endpoint='https://web.push.apple.com/revoke'$$,'replayed revocation removed the device');
+select ok(not has_function_privilege('anon','revoke_push_by_proof(text)','execute')
+ and not has_function_privilege('authenticated','revoke_push_by_proof(text)','execute'),'unused proof revocation RPC not callable');
 select register_push(current_setting('test.second')::uuid,'https://web.push.apple.com/revoke','B'||repeat('A',86),repeat('Z',22),'PC');
 set local role authenticated;
 select is(cleanup_push_target('00000000-0000-0000-0000-000000000049','https://web.push.apple.com/revoke',

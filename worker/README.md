@@ -42,7 +42,7 @@ cargo test --locked --test http -- --ignored
 
 POST /v1/feature-map은 route, method, name을 가진 배열을 받는다. 최대 200개이며 배열 전체를 검증하고 이름과 주소를 정제한 뒤 suggest_feature_map에 제안만 저장한다. 성공은 202와 accepted·dropped 건수, 개별 항목 오류는 400이다.
 
-Worker는 키의 SHA-256 해시로 `lookup_key_app`을 호출한다. `service_role`만 실행할 수 있고, 유효한 키의 앱 UUID 또는 null을 반환한다. isolate는 성공을 5분, 실패를 60초간 보관한다. UTC 분마다 실패한 인증 100회까지 허용하며 이후 새 조회 요청에 429를 반환한다. DB 장애는 503을 반환한다. 저장 RPC는 `lock_key`로 폐기·만료를 다시 검사한다.
+Worker는 키의 SHA-256 해시로 `lookup_key_access`를 호출한다. `service_role`만 실행할 수 있고, 유효한 키면 `{app, url}`(url은 공개 키 앱에 웹 주소가 있을 때만), 아니면 null을 반환한다. 웹 주소가 있는 앱의 공개 키 요청은 `Origin`이 그 주소의 출처(`https://host[:port]`)와 같을 때만 받고, 아니면 앱별 한도를 쓰기 전에 403 `origin denied`를 반환한다([ADR](../docs/adr/2026-12-01-public-key-origin.md)). isolate는 성공(출처 포함)을 5분, 실패를 60초간 보관한다. UTC 분마다 실패한 인증 100회까지 허용하며 이후 새 조회 요청에 429를 반환한다. DB 장애는 503을 반환한다. 저장 RPC는 `lock_key`로 폐기·만료를 다시 검사한다.
 
 두 경로는 앱별로 UTC 분당 20묶음, UTC 하루 2,000묶음의 한도를 공유한다. 검증된 묶음은 저장 직전에 한도를 사용한다. 초과하면 429와 다음 창까지의 초를 Retry-After에 담는다. isolate 재시작과 병렬 isolate 때문에 이 값은 근사치다.
 

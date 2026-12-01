@@ -1,10 +1,33 @@
 use std::collections::HashMap;
 
+/// 키 조회 결과. origin은 공개 키 앱에 웹 주소가 등록돼 있을 때만 있다.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct KeyAccess {
+    pub(crate) app: String,
+    pub(crate) origin: Option<String>,
+}
+
+/// 앱에 등록한 웹 주소의 출처(scheme://host[:port], 기본 포트 생략·소문자·punycode).
+/// 주소가 없거나 읽을 수 없으면 None이고, 그때는 지금처럼 출처를 보지 않는다.
+pub(crate) fn app_origin(url: Option<&str>) -> Option<String> {
+    let origin = url::Url::parse(url?.trim()).ok()?.origin();
+    origin.is_tuple().then(|| origin.ascii_serialization())
+}
+
+/// 출처가 정해진 공개 키는 브라우저가 붙인 Origin이 그 출처와 같을 때만 받는다.
+/// Origin이 없거나 "null"이면 거절한다. curl처럼 브라우저가 아닌 곳은 Origin을 꾸밀 수 있다(ADR 남은 위험).
+pub(crate) fn origin_allowed(expected: Option<&str>, request: Option<&str>) -> bool {
+    match expected {
+        None => true,
+        Some(expected) => request.is_some_and(|origin| origin.eq_ignore_ascii_case(expected)),
+    }
+}
+
 #[derive(Default)]
 // These beta quotas live in one Worker isolate. A new or parallel isolate has fresh counters.
 pub(crate) struct Limits {
     withdrawals: HashMap<uuid::Uuid, (u64, u8)>,
-    keys: HashMap<String, (String, u64)>,
+    keys: HashMap<String, (KeyAccess, u64)>,
     apps: HashMap<String, Usage>,
     misses: HashMap<String, u64>,
     miss_minute: u64,
@@ -57,15 +80,15 @@ impl Limits {
             self.misses.insert(hash.into(), now + 60);
         }
     }
-    pub(crate) fn cached(&self, hash: &str, now: u64) -> Option<String> {
+    pub(crate) fn cached(&self, hash: &str, now: u64) -> Option<KeyAccess> {
         self.keys
             .get(hash)
             .filter(|(_, expires)| now < *expires)
-            .map(|(app, _)| app.clone())
+            .map(|(access, _)| access.clone())
     }
-    pub(crate) fn remember(&mut self, hash: &str, app: &str, now: u64) {
+    pub(crate) fn remember(&mut self, hash: &str, access: KeyAccess, now: u64) {
         self.keys.retain(|_, (_, expires)| now < *expires);
-        self.keys.insert(hash.into(), (app.into(), now + 300));
+        self.keys.insert(hash.into(), (access, now + 300));
     }
     #[cfg(test)]
     pub(crate) fn reserve(&mut self, app: &str, now: u64) -> Result<(), u64> {
@@ -136,9 +159,44 @@ mod tests {
     #[test]
     fn lookup_expires_at_five_minutes() {
         let mut state = Limits::default();
-        state.remember("hash", "app", 50);
-        assert_eq!(state.cached("hash", 349).as_deref(), Some("app"));
+        let access = KeyAccess {
+            app: "app".into(),
+            origin: Some("https://shop.test".into()),
+        };
+        state.remember("hash", access.clone(), 50);
+        assert_eq!(state.cached("hash", 349), Some(access));
         assert_eq!(state.cached("hash", 350), None);
+    }
+    #[test]
+    fn app_origin_reads_the_registered_web_address() {
+        let shop = Some("https://shop.test");
+        let cases = [
+            ("https://Shop.Test/app?x=1#top", shop),
+            ("https://shop.test:443/", shop),
+            ("https://shop.test:8443", Some("https://shop.test:8443")),
+            ("https://한글.test/", Some("https://xn--bj0bj06e.test")),
+            // 읽을 수 없는 주소는 지금처럼 출처를 보지 않는다.
+            ("", None),
+            ("not a url", None),
+        ];
+        for (url, origin) in cases {
+            assert_eq!(app_origin(Some(url)).as_deref(), origin, "{url}");
+        }
+        assert_eq!(app_origin(None), None);
+    }
+    #[test]
+    fn pinned_origin_admits_only_that_origin() {
+        assert!(origin_allowed(None, None));
+        assert!(origin_allowed(None, Some("https://anywhere.test")));
+        let pinned = Some("https://shop.test");
+        assert!(origin_allowed(pinned, Some("https://shop.test")));
+        assert!(origin_allowed(pinned, Some("https://SHOP.test")));
+        assert!(!origin_allowed(pinned, None));
+        assert!(!origin_allowed(pinned, Some("null")));
+        assert!(!origin_allowed(pinned, Some("http://shop.test")));
+        assert!(!origin_allowed(pinned, Some("https://shop.test.evil.test")));
+        assert!(!origin_allowed(pinned, Some("https://evil.test")));
+        assert!(!origin_allowed(pinned, Some("http://localhost:5173")));
     }
     #[test]
     fn quota_resets_at_utc_boundaries() {

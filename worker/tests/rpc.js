@@ -226,12 +226,16 @@ export default {
       case "connect_slack":report.connected+=Number(body.hook===hook && body.app===id(4));return Response.json(null);
     }
     if (!/^[a-f0-9]{64}$/.test(body.app_key_hash)) return new Response(null, {status: 400});
-    if (path === "/rest/v1/rpc/lookup_key_app") {
+    if (path === "/rest/v1/rpc/lookup_key_access") {
       if (body.app_key_hash === await fixtureHash("missing")) {
         return ++missingLookups === 1 ? Response.json(null) : new Response(null, {status: 500});
       }
       if (body.app_key_hash === await fixtureHash("outage")) return new Response(null, {status: 500});
-      return Response.json("badcafe0-0000-4000-8000-000000000001");
+      // 웹 주소를 등록한 앱의 공개 키. 다른 앱이라 한도를 따로 쓴다.
+      if (body.app_key_hash === await fixtureHash("pinned")) {
+        return Response.json({app:"badcafe0-0000-4000-8000-000000000092",url:"https://Shop.example.test/app?x=1"});
+      }
+      return Response.json({app:"badcafe0-0000-4000-8000-000000000001",url:null});
     }
     if (path === "/rest/v1/rpc/suggest_feature_map") {
       const accepted = body.items.filter(item => item.route === "/a/:id" && item.name === "token=[가림]").length;
