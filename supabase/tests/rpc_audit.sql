@@ -27,7 +27,9 @@ grant select on their_bucket to authenticated;
 insert into incidents(app_id,feature_id,kind,status,opened_at,opened_version)
  values (current_setting('test.theirs')::uuid,current_setting('test.feature')::uuid,'slow','open',now(),'v1');
 select set_config('test.incident',id::text,true) from incidents where app_id=current_setting('test.theirs')::uuid;
-insert into alert_channels(app_id,owner_id,email_enabled) values (current_setting('test.theirs')::uuid,'00000000-0000-0000-0000-000000000092',true);
+-- 앱을 만들면 알림 설정 행이 함께 생긴다(없으면 만든다).
+insert into alert_channels(app_id,owner_id,email_enabled) values (current_setting('test.theirs')::uuid,'00000000-0000-0000-0000-000000000092',true)
+ on conflict(app_id) do update set email_enabled=true;
 insert into app_keys(app_id,kind,prefix,key_hash) values (current_setting('test.theirs')::uuid,'pub','sp_pub_a',repeat('9',64));
 select set_config('test.app_key',id::text,true) from app_keys where app_id=current_setting('test.theirs')::uuid;
 insert into private.ai_keys(app_id,key_hash) values (current_setting('test.theirs')::uuid,repeat('8',64));
