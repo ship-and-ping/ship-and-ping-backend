@@ -18,6 +18,7 @@ select set_config('test.mine',id::text,true) from apps where name='mine';
 select set_config('test.theirs',id::text,true) from apps where name='theirs';
 insert into features(app_id,kind,method,route,name) values (current_setting('test.theirs')::uuid,'auto','GET','/a','A');
 select set_config('test.feature',id::text,true) from features where app_id=current_setting('test.theirs')::uuid;
+insert into app_versions(app_id,version) values (current_setting('test.theirs')::uuid,'v1');
 insert into stats_5m(app_id,feature_id,version,bucket,total,failures,client_errors,duration_sum_ms,hist)
  values (current_setting('test.theirs')::uuid,current_setting('test.feature')::uuid,'v1',date_bin('5 minutes',now(),'epoch'),
   1,0,0,100,array[1]||array_fill(0,array[15]));

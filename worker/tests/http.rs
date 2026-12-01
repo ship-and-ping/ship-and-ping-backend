@@ -361,7 +361,10 @@ fn ingest_http_statuses() {
             curl.args(["-H", &format!("Origin: {origin}")]);
         }
         curl.args(["--data", &batch.to_string()]);
-        let output = curl.arg(format!("http://{addr}/v1/ingest")).output().unwrap();
+        let output = curl
+            .arg(format!("http://{addr}/v1/ingest"))
+            .output()
+            .unwrap();
         String::from_utf8(output.stdout).unwrap()
     };
     assert_eq!(from(None), "403");
