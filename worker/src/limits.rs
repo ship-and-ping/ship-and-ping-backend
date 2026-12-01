@@ -212,7 +212,10 @@ mod tests {
     fn allowed_origins_turns_off_without_a_usable_origin() {
         assert_eq!(allowed_origins(None), None);
         assert_eq!(allowed_origins(Some(vec![])), None);
-        assert_eq!(allowed_origins(Some(vec!["capacitor://localhost".into()])), None);
+        assert_eq!(
+            allowed_origins(Some(vec!["capacitor://localhost".into()])),
+            None
+        );
         let got = allowed_origins(Some(vec![
             "https://www.Shop.test".into(),
             "https://shop.test:443".into(),

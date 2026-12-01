@@ -277,8 +277,7 @@ async fn ingest(mut req: Request, env: Env) -> Result<Response> {
     // '이 웹 주소에서 온 기록만 받기'를 켠 앱의 공개 키는 허용 출처에서 온 기록 전송만 받는다.
     // 기능 이름·프로필은 코딩 AI가 터미널에서 보낼 수 있고 문제·알림을 만들지 않아 보지 않는다.
     // 앱별 한도를 쓰기 전에 거절해 다른 사이트가 이 앱의 한도를 소진하지 못하게 한다.
-    if path == "/v1/ingest"
-        && !origin_allowed(access.origins.as_deref(), request_origin.as_deref())
+    if path == "/v1/ingest" && !origin_allowed(access.origins.as_deref(), request_origin.as_deref())
     {
         return error(403, "origin denied");
     }
