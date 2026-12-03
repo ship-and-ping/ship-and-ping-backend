@@ -186,17 +186,17 @@ const num = (n: unknown) => typeof n === "number" && Number.isFinite(n) ? n : un
 const shownRows = (rows: FlowRow[]) => rows.slice(0, 8).filter(row => Number.isFinite(Date.parse(row.minute_at)));
 const sameVersion = (a: FlowRow, b: FlowRow) => typeof a.version === "string" && a.version === b.version;
 
-/** Minutes whose sample came from a newer process of the same version than every earlier minute. */
+/** Minutes whose sample came from a process of the same version that started after the previous sampled minute. */
 function restartMinutes(rows: FlowRow[]) {
   const restarts = new Set<FlowRow>();
   let previous: FlowRow | undefined;
-  let newest = -Infinity;
   for (const row of rows) {
     const started = num(row.process_started_at);
     if (started == null) continue;
-    // Several processes may take turns sending samples; only a start time newer than all seen is a restart.
-    if (previous && sameVersion(previous, row) && started !== previous.process_started_at && started > newest) restarts.add(row);
-    newest = Math.max(newest, started);
+    // Sibling workers (gunicorn, cluster) start seconds apart and take turns sending samples;
+    // only a process that came up after the previous minute began is a restart.
+    if (previous && sameVersion(previous, row) && started !== previous.process_started_at &&
+      started * 1000 > Date.parse(previous.minute_at)) restarts.add(row);
     previous = row;
   }
   return restarts;
@@ -208,14 +208,31 @@ const memoryJitter = 0.02;
 const memoryWarmupMs = 5 * 60_000;
 
 /**
+ * More work in flight holds more buffers: a 1.5x rise (and at least 2 more) of requests or
+ * in_flight within the memory span explains the memory rise as well as a leak would.
+ */
+function busierDuring(rows: FlowRow[], from: string, to: string) {
+  const [start, end] = [Date.parse(from), Date.parse(to)];
+  const span = rows.filter(row => Date.parse(row.minute_at) >= start && Date.parse(row.minute_at) <= end);
+  const grew = (values: (number | undefined)[]) => {
+    const seen = values.filter(n => n != null);
+    if (seen.length < 2) return false;
+    const peak = Math.max(...seen.slice(1));
+    return peak >= seen[0] * 1.5 && peak - seen[0] >= 2;
+  };
+  return grew(span.map(row => row.basis ? num(row.requests) : undefined)) || grew(span.map(row => num(row.in_flight)));
+}
+
+/**
  * A steady rise of one process's memory: at least four minutes after its warm-up, never
  * falling more than the jitter between two of them (a GC sawtooth falls further), and
- * ending at least 10% and 20 MB above the first.
+ * ending at least 10% and 20 MB above the first. `busier` marks a rise that traffic may explain.
  */
 export function memoryGrowth(rows: PromptContext["flow_minutes"]) {
   if (!Array.isArray(rows)) return null;
+  const shown = shownRows(rows);
   const processes = new Map<string, { at: string; mb: number }[]>();
-  for (const row of shownRows(rows)) {
+  for (const row of shown) {
     const mb = num(row.process_mem_mb);
     const started = num(row.process_started_at);
     if (mb == null || (started != null && Date.parse(row.minute_at) < started * 1000 + memoryWarmupMs)) continue;
@@ -233,7 +250,11 @@ export function memoryGrowth(rows: PromptContext["flow_minutes"]) {
   if (!best) return null;
   const at = (point: { at: string; mb: number }) => kst(point.at).slice(6, 11) + " " +
     point.mb.toLocaleString("ko-KR", { maximumFractionDigits: 1 }) + " MB";
-  return "앱 메모리가 " + at(best.from) + " → " + at(best.to) + "로 늘었어요.";
+  const busier = busierDuring(shown, best.from.at, best.to.at);
+  return {
+    line: "앱 메모리가 " + at(best.from) + " → " + at(best.to) + "로 늘었어요" + (busier ? "(같은 구간에 요청도 늘어서일 수 있음)" : "") + ".",
+    busier,
+  };
 }
 
 export const memoryLeakCandidate = "판단 후보: 메모리 누수 의심 — 같은 프로세스에서 앱 메모리가 줄지 않고 계속 늘었어. " +
@@ -400,8 +421,9 @@ export function buildIssuePrompt(input: IssueInput, includeStrong = false) {
   const aborted = records.some(r => /^aborted$/i.test(typeof r === "string" ? r : r.error_kind ?? ""));
   // App memory never opens an incident; a steady rise only adds a reason and a candidate to an open one.
   const memory = memoryGrowth(ctx?.flow_minutes);
-  const reasons = [...diagnosis.reasons, ...(memory ? [memory] : [])];
-  const memoryLines = memory ? [memoryLeakCandidate] : [];
+  const reasons = [...diagnosis.reasons, ...(memory ? [memory.line] : [])];
+  // A rise that came with more traffic is no leak candidate; overload already explains it.
+  const memoryLines = memory && !memory.busier ? [memoryLeakCandidate] : [];
   const metrics = [
     input.stall && "응답이 멈췄어요 · 확신 " + (input.stall.confidence === "high" ? "높음" : "낮음"),
     input.stall?.peer_drop && "같은 앱의 다른 기능도 동시 급감했고 서버 기록은 계속 도착했어요",

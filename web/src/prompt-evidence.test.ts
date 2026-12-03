@@ -108,6 +108,56 @@ describe("앱 메모리 흐름", () => {
     const flow = rows([100, 160, 220, 280, 340], () => ({ process_started_at: fresh }));
     expect(build({}, { flow_minutes: flow }).text).not.toContain(leak);
   });
+
+  // 수정1: 과부하·트래픽 급증 때는 요청이 늘어 메모리가 오르는 것이 정상이라 누수 후보를 내지 않는다.
+  it("같은 구간에 요청 수나 처리 중 요청이 크게 늘었으면 누수 후보 대신 요청이 늘어서일 수 있다고 쓴다", () => {
+    const mems = [300, 340, 380, 420, 460];
+    for (const extra of [
+      (i: number) => ({ requests: 100 + 50 * i, basis: "exact" }),
+      (i: number) => ({ in_flight: 4 + 3 * i }),
+    ]) {
+      const text = build({}, { flow_minutes: rows(mems, extra) }).text;
+      expect(text).toMatch(/^근거: .*앱 메모리가 10:49 300 MB → 10:53 460 MB로 늘었어요\(같은 구간에 요청도 늘어서일 수 있음\)\./m);
+      expect(text).not.toContain(leak);
+    }
+  });
+  it("요청 수·처리 중 요청이 비슷하면 그대로 누수 후보를 낸다", () => {
+    const flow = rows([300, 340, 380, 420, 460], i => ({ requests: 100 + 5 * i, basis: "exact", in_flight: 3 + (i % 2) }));
+    const text = build({}, { flow_minutes: flow }).text;
+    expect(text).toContain("앱 메모리가 10:49 300 MB → 10:53 460 MB로 늘었어요.");
+    expect(text).toContain(leak);
+  });
+
+  // 수정2: gunicorn·cluster 형제 워커는 시작 시각이 몇 초씩 달라 표본이 번갈아 오면 시작 시각이 바뀐다.
+  it("시작 시각이 조금씩 다른 형제 워커가 번갈아 보낸 표본은 재시작이 아니다", () => {
+    const flow = rows([300, 310, 300, 310, 300, 310], i => ({ process_started_at: started + (i % 2 ? 7 : 0) }));
+    expect(build({}, { flow_minutes: flow }).text).not.toContain("← 앱 재시작");
+  });
+  it("직전 분보다 뒤에 켜진 프로세스만 재시작으로 표시한다", () => {
+    // 01:52 이후(01:52:30)에 켜진 프로세스가 01:53 표본을 보냈다. 형제 워커(+7초)는 그 뒤에도 재시작이 아니다.
+    const restarted = Date.parse("2026-11-30T01:52:30Z") / 1000;
+    const flow = rows([300, 310, 300, 310, 200, 310], i => ({ process_started_at: i === 4 ? restarted : started + (i % 2 ? 7 : 0) }));
+    const lines = table(build({}, { flow_minutes: flow }).text);
+    expect(lines.filter(row => row.includes("← 앱 재시작"))).toEqual(["10:53 | - | 40% | - | - | - | - | 200 MB ← 앱 재시작"]);
+  });
+
+  // 수정5: 기준 경계.
+  it("데우기가 끝난 측정이 정확히 4번이면 누수로 본다", () => {
+    expect(build({}, { flow_minutes: rows([300, 340, 380, 420]) }).text).toContain(leak);
+  });
+  it("20MB 이상 늘어도 10% 미만이면 누수로 보지 않는다", () => {
+    const text = build({}, { flow_minutes: rows([1000, 1010, 1025, 1040, 1050]) }).text;
+    expect(text).not.toContain("앱 메모리가 ");
+    expect(text).not.toContain(leak);
+  });
+  it("시작 뒤 정확히 5분인 분부터 누수 판단에 넣는다", () => {
+    // 01:45 시작 → 01:49(4분)는 빼고 01:50(5분)부터 4번 측정.
+    const fresh = Date.parse("2026-11-30T01:45:00Z") / 1000;
+    const flow = rows([100, 300, 340, 380, 420], () => ({ process_started_at: fresh }));
+    const text = build({}, { flow_minutes: flow }).text;
+    expect(text).toContain("앱 메모리가 10:50 300 MB → 10:53 420 MB로 늘었어요.");
+    expect(text).toContain(leak);
+  });
 });
 
 describe("CPU 값 이름", () => {

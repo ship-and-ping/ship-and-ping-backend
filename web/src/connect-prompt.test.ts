@@ -117,7 +117,7 @@ describe("앱 종류별 연결 요청문", () => {
     } as const;
     for (const [stack, how] of Object.entries(measure) as [keyof typeof measure, string][]) {
       const text = prompt(stack);
-      expect(text, stack).toContain("메모리: process_mem_mb(앱 프로세스의 지금 RSS, MB)와 mem_used_pct(서버 전체 %)는 누수 조사에 쓰니 매 표본에 꼭 넣어");
+      expect(text, stack).toContain("메모리: process_mem_mb(앱 프로세스의 지금 RSS, MB)는 누수 조사에 쓰니 매 표본에 꼭 넣고, mem_used_pct(서버 전체 %)는 잴 수 없으면 빼도 돼");
       expect(text, stack).toContain("process_mem_mb는 0 이상 MB");
       expect(text, stack).toContain(how);
     }
@@ -127,6 +127,20 @@ describe("앱 종류별 연결 요청문", () => {
     // 최대 사용량(ru_maxrss)은 줄지 않아서 현재 값이 아니다.
     expect(prompt("python")).toContain("ru_maxrss는 최대값이라 쓰지 마");
     expect(prompt("unknown")).toContain("메모리: process_mem_mb");
+  });
+
+  // 수정3: /proc는 리눅스에만 있다. Mac·Windows 개발 서버에서도 표준 라이브러리만으로 RSS를 잴 수 있게 한다.
+  it("리눅스가 아닐 때 표준 라이브러리만 쓰는 RSS 측정 대안을 언어마다 준다", () => {
+    const fallback = {
+      python: "리눅스가 아니면 subprocess로 ps -o rss= -p <pid>",
+      spring: "리눅스가 아니면 ProcessBuilder로 ps -o rss= -p <pid>",
+      other: "리눅스가 아니면 os/exec로 ps -o rss= -p <pid>",
+    } as const;
+    for (const [stack, how] of Object.entries(fallback) as [keyof typeof fallback, string][]) {
+      const text = prompt(stack);
+      expect(text, stack).toContain(how);
+      expect(text, stack).toContain('Windows는 tasklist /fi "PID eq <pid>"');
+    }
   });
 
   it("서버 기록은 수집 서버가 실제로 받는 조건을 알려 준다", () => {
