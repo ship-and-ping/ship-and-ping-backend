@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="appName">쉽앤핑</string>
+    <!-- 웹 대시보드. 로그인 전이면 웹이 /login으로 보낸다. -->
+    <string name="launchUrl">https://ship-and-ping.pages.dev/apps</string>
+    <string name="webManifestUrl">https://ship-and-ping.pages.dev/manifest.webmanifest</string>
+    <string name="providerAuthority">com.shipandping.app.fileprovider</string>
+    <!-- 앱 → 사이트 방향의 자산 링크. 사이트 → 앱 방향은 web/public/.well-known/assetlinks.json. -->
+    <string name="assetStatements" translatable="false">[{ \"relation\": [\"delegate_permission/common.handle_all_urls\"], \"target\": { \"namespace\": \"web\", \"site\": \"https://ship-and-ping.pages.dev\" } }]</string>
+</resources>

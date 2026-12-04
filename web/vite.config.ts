@@ -3,6 +3,7 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { loadEnv, type Plugin } from "vite";
 import { defineConfig } from "vitest/config";
+import { checkAssetLinks } from "./assetlinks";
 import { renderPagesHeaders } from "./pages-headers";
 
 function pagesHeaders(): Plugin {
@@ -16,6 +17,8 @@ function pagesHeaders(): Plugin {
       }
       const path = resolve(dir!, "_headers");
       writeFileSync(path, renderPagesHeaders(readFileSync(path, "utf8"), env));
+      // 지문을 하나만 채운 assetlinks.json은 배포하지 않는다(web/assetlinks.ts).
+      checkAssetLinks(readFileSync(resolve(dir!, ".well-known/assetlinks.json"), "utf8"));
     },
   };
 }
