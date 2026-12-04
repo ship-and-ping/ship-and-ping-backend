@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- web/public/manifest.webmanifest의 theme_color·background_color와 같게 둔다(web/assetlinks.test.ts가 확인). -->
+    <color name="colorPrimary">#261b40</color>
+    <color name="backgroundColor">#FAF9FC</color>
+</resources>
