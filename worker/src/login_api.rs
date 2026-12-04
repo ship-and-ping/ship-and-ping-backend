@@ -67,6 +67,10 @@ async fn handle(mut req: Request, env: &Env) -> Result<Response> {
         if !email.contains('@') || email.len() > 254 {
             return error(400, "invalid email");
         }
+        // T99: 비밀번호 없는 메일 링크 로그인(/auth/v1/otp)은 뺐다. 가입 확인 메일만 보낸다.
+        let Some(password) = body["password"].as_str() else {
+            return error(400, "invalid request");
+        };
         let browser = crate::login::browser(&req.headers().get("User-Agent")?.unwrap_or_default());
         let place = req
             .headers()
@@ -84,15 +88,9 @@ async fn handle(mut req: Request, env: &Env) -> Result<Response> {
                 "{}/login/approve?req={id}&proof={proof}",
                 env.var("WEB_ORIGIN")?
             );
-            let (path, payload) = match body.get("password") {
-                None => ("otp", json!({"email":email,"create_user":true})),
-                Some(Value::String(password)) => (
-                    "signup",
-                    json!({"email":email,"password":password,"data":{"ship_ping_password_set":true}}),
-                ),
-                _ => return error(400, "invalid request"),
-            };
-            let mut url = Url::parse(&format!("{}/auth/v1/{path}", db.url.trim_end_matches('/')))?;
+            let payload =
+                json!({"email":email,"password":password,"data":{"ship_ping_password_set":true}});
+            let mut url = Url::parse(&format!("{}/auth/v1/signup", db.url.trim_end_matches('/')))?;
             url.query_pairs_mut().append_pair("redirect_to", &redirect);
             let headers = Headers::new();
             headers.set("apikey", &env.var("SUPABASE_PUBLISHABLE_KEY")?.to_string())?;

@@ -26,7 +26,7 @@ export function AuthForm({ api, mode, saved, expired, issuePath }: { api: Gatewa
   const codeField = useRef<HTMLInputElement>(null);
   const [message, setMessage] = useState("");
   const [error, setError] = useState(() => mode === "login" && /error(_code)?=/.test(location.search + location.hash)
-    ? "로그인 링크를 확인할 수 없어요. 새 링크를 받아 주세요." : "");
+    ? "메일 로그인 링크는 더 이상 쓰지 않아요. 비밀번호로 로그인해 주세요." : "");
   const [invalidField, setInvalidField] = useState("");
   const errorId = useId();
   const hintId = useId();
@@ -67,7 +67,7 @@ export function AuthForm({ api, mode, saved, expired, issuePath }: { api: Gatewa
       invalid("email", "이메일 주소를 확인해 주세요.");
       return;
     }
-    if (action !== "link" && action !== "google" && mode === "login" && !password) {
+    if (action !== "google" && mode === "login" && !password) {
       invalid("password", "비밀번호를 적어 주세요.");
       return;
     }
@@ -95,10 +95,6 @@ export function AuthForm({ api, mode, saved, expired, issuePath }: { api: Gatewa
     try {
       if (action === "google") {
         await api.login();
-      } else if (action === "link") {
-        const pending = await api.login(email.trim());
-        if (pending) { remember(pending, issuePath); setRequest(pending); }
-        else setMessage("이 메일 링크는 링크를 연 기기에서 로그인돼요.");
       } else if (mode === "login") {
         await api.passwordLogin(email.trim(), password);
       } else if (mode === "signup") {
@@ -146,7 +142,7 @@ export function AuthForm({ api, mode, saved, expired, issuePath }: { api: Gatewa
       if (status === 429) setError("요청이 너무 많아요. 잠시 후 다시 시도해 주세요.");
       else if (offline) setError("인터넷 연결을 확인하고 다시 시도해 주세요.");
       else if (action === "google") setError("Google 로그인을 시작하지 못했어요. 잠시 후 다시 시도해 주세요.");
-      else if (mode === "login" && action !== "link") invalid("password", "이메일이나 비밀번호가 맞지 않아요");
+      else if (mode === "login") invalid("password", "이메일이나 비밀번호가 맞지 않아요");
       else setError(mode === "reset" ? "비밀번호를 저장하지 못했어요. 새 링크를 받아 다시 시도해 주세요."
         : newPassword ? "저장하지 못했어요. 다른 비밀번호로 다시 시도해 주세요."
         : "메일을 보내지 못했어요. 잠시 후 다시 시도해 주세요.");
@@ -193,11 +189,9 @@ export function AuthForm({ api, mode, saved, expired, issuePath }: { api: Gatewa
     </>}
     <button disabled={busy}>{busy ? "처리하는 중" : titles[mode]}</button>
     {needsCode && <button value="resend" className="secondary" disabled={busy}>번호 다시 받기</button>}
-    {mode === "login" && <>
+    {mode === "login" && import.meta.env.VITE_GOOGLE_LOGIN_ENABLED === "true" && <>
       <div className="auth-divider" role="separator" aria-label="또는">또는</div>
-      <button className="secondary" value="link" formNoValidate disabled={busy}>비밀번호 없이 메일 링크로 받기</button>
-      {import.meta.env.VITE_GOOGLE_LOGIN_ENABLED === "true" &&
-        <button className="secondary" value="google" formNoValidate disabled={busy}>Google로 로그인</button>}
+      <button className="secondary" value="google" formNoValidate disabled={busy}>Google로 로그인</button>
     </>}
     <p role="status">{message}</p>
     {!invalidField && error && <p role="alert">{error}</p>}

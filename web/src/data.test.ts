@@ -6,19 +6,23 @@ const {webcrypto,hash} = await vi.importActual<{
   webcrypto: Crypto; hash(algorithm: string, input: string): string;
 }>("node:crypto");
 
-it.each([429, 503])("승인 요청 생성이 %s여도 일반 메일 로그인과 가입을 계속한다", async status => {
+it.each([429, 503])("승인 요청 생성이 %s여도 가입을 계속하고 메일 링크 로그인은 보내지 않는다", async status => {
   const auth = {
     signInWithOtp: vi.fn().mockResolvedValue({error:null}),
+    signInWithOAuth: vi.fn().mockResolvedValue({error:null}),
     signUp: vi.fn().mockResolvedValue({error:null}),
   };
-  vi.stubGlobal("fetch", vi.fn(async () => new Response(null, {status})));
+  const send = vi.fn(async () => new Response(null, {status}));
+  vi.stubGlobal("fetch", send);
   try {
     const api = gateway({auth} as unknown as SupabaseClient, "https://worker.invalid");
     const email = "member@example.invalid";
-    await expect(api.login(email)).resolves.toBeUndefined();
     await expect(api.signup(email, "example phrase")).resolves.toBeUndefined();
+    await expect(api.login()).resolves.toBeUndefined();
     const emailRedirectTo = location.origin + "/login";
-    expect(auth.signInWithOtp).toHaveBeenCalledWith({email, options:{emailRedirectTo}});
+    expect(auth.signInWithOtp).not.toHaveBeenCalled();
+    expect(send).toHaveBeenCalledTimes(1);
+    expect(auth.signInWithOAuth).toHaveBeenCalledWith({provider:"google", options:{redirectTo:emailRedirectTo}});
     expect(auth.signUp).toHaveBeenCalledWith(expect.objectContaining({email, options:expect.objectContaining({emailRedirectTo})}));
   } finally { vi.unstubAllGlobals(); }
 });
@@ -197,7 +201,7 @@ it.each([false, true])("비밀번호 표식에 따라 로그인 방법을 표시
   const user = { email: "member@example.invalid", app_metadata: {}, user_metadata: set ? {ship_ping_password_set:true} : {} };
   const auth = { getUser: async () => ({data:{user}}), updateUser: vi.fn().mockResolvedValue({error:null}) };
   const api = gateway({auth} as unknown as SupabaseClient);
-  expect(await api.account()).toMatchObject({hasPassword:set, method:set ? "이메일과 비밀번호, 메일 링크" : "메일 링크"});
+  expect(await api.account()).toMatchObject({hasPassword:set, method:set ? "이메일과 비밀번호" : "이메일 인증"});
   await api.updatePassword("example phrase");
   expect(auth.updateUser).toHaveBeenCalledWith({password:"example phrase", data:{ship_ping_password_set:true}});
 });

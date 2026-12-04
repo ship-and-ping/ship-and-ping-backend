@@ -84,10 +84,24 @@ fn ingest_http_statuses() {
         let output = curl.arg(format!("http://{addr}{path}")).output().unwrap();
         serde_json::from_slice::<Value>(&output.stdout).unwrap()
     };
-    for body in [
-        json!({"email":"phone@example.invalid"}),
-        json!({"email":"phone@example.invalid","password":"fixture-password"}),
-    ] {
+    // T99: 비밀번호 없는 메일 링크 로그인 요청은 메일을 보내지 않고 거절한다.
+    let linkless = Command::new("curl")
+        .args([
+            "-s",
+            "-o",
+            "/dev/null",
+            "-w",
+            "%{http_code}",
+            "-H",
+            "Origin: https://web.test",
+            "--json",
+            &json!({"email":"phone@example.invalid"}).to_string(),
+            &format!("http://{addr}/v1/login-requests"),
+        ])
+        .output()
+        .unwrap();
+    assert_eq!(String::from_utf8(linkless.stdout).unwrap(), "400");
+    for body in [json!({"email":"phone@example.invalid","password":"fixture-password"})] {
         let created = Command::new("curl")
             .args([
                 "-s",

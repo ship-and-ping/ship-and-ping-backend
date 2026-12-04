@@ -172,8 +172,12 @@ async function checkApprovalTabs(browser) {
       json: { request_id:"qa-request", poll_secret:"fixture-only", match_code:"07", expires_at:new Date(Date.now()+600000).toISOString() },
     }));
     await request.goto(origin + issue);
+    // T99: 메일 링크 로그인은 뺐다. 승인 탭 흐름은 가입 확인 메일에서 시작한다.
+    await request.getByRole("navigation", {name:"시작 메뉴"}).getByRole("link", {name:"회원 가입"}).click();
     await request.getByLabel("이메일 주소").fill("member@example.invalid");
-    await request.getByRole("button", {name:/메일 링크로 받기/}).click();
+    await request.getByLabel("새 비밀번호").fill("example-only-password");
+    await request.getByLabel("비밀번호 확인").fill("example-only-password");
+    await request.getByRole("button", {name:"회원 가입"}).click();
     await request.getByRole("heading", {name:"메일을 확인해 주세요"}).waitFor();
 
     const approval = await desktop.newPage();

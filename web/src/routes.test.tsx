@@ -37,7 +37,7 @@ function fake(data: Monitor | Promise<Monitor> = monitor()) {
     snapshot: vi.fn(async () => ({ app, labels: [] })), appKeys: vi.fn(async () => []),
     settings: vi.fn(async () => ({ email: true, channel: null, connected: false, broken: false })),
     devices: vi.fn(async () => []), deepFeatures: vi.fn(async () => []),
-    account: vi.fn(async () => ({ email: "me@example.invalid", joined: at(900), method: "이메일 링크" })),
+    account: vi.fn(async () => ({ email: "me@example.invalid", joined: at(900), method: "이메일과 비밀번호" })),
     probes: { list: vi.fn(async () => []), add: vi.fn(), remove: vi.fn() },
   };
   return api as unknown as Gateway;
