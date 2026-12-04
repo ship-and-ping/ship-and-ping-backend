@@ -180,19 +180,105 @@ function traffic(context: PromptContext, opened?: string, now?: number) {
 }
 
 interface Deploy { minute: number; label: string; timeout: boolean; release: boolean }
+type FlowRow = NonNullable<PromptContext["flow_minutes"]>[number];
+
+const num = (n: unknown) => typeof n === "number" && Number.isFinite(n) ? n : undefined;
+const shownRows = (rows: FlowRow[]) => rows.slice(0, 8).filter(row => Number.isFinite(Date.parse(row.minute_at)));
+const sameVersion = (a: FlowRow, b: FlowRow) => typeof a.version === "string" && a.version === b.version;
+
+/** Minutes whose sample came from a process of the same version that started after the previous sampled minute. */
+function restartMinutes(rows: FlowRow[]) {
+  const restarts = new Set<FlowRow>();
+  let previous: FlowRow | undefined;
+  for (const row of rows) {
+    const started = num(row.process_started_at);
+    if (started == null) continue;
+    // Sibling workers (gunicorn, cluster) start seconds apart and take turns sending samples;
+    // only a process that came up after the previous minute began is a restart.
+    if (previous && sameVersion(previous, row) && started !== previous.process_started_at &&
+      started * 1000 > Date.parse(previous.minute_at)) restarts.add(row);
+    previous = row;
+  }
+  return restarts;
+}
+
+/** Allocator and GC noise stays within this share between two minutes. */
+const memoryJitter = 0.02;
+/** A fresh process fills caches and JIT code for a few minutes; that rise is not a leak. */
+const memoryWarmupMs = 5 * 60_000;
+
+/** A request rise below this many per minute is low-traffic noise, not load that holds buffers. */
+const busierMinRpm = 10;
+
+/**
+ * More requests hold more buffers, so a sustained rise of requests within the memory span may
+ * explain the memory rise too. The mean of the last two measured minutes must stay 1.5x and at
+ * least 10 per minute above the first two; a one-minute spike or a 2→4 wobble does not count.
+ * in_flight is left out: it rises when a leak slows the app, so it cannot argue against a leak.
+ */
+function busierDuring(rows: FlowRow[], from: string, to: string) {
+  const [start, end] = [Date.parse(from), Date.parse(to)];
+  const seen = rows.filter(row => row.basis && Date.parse(row.minute_at) >= start && Date.parse(row.minute_at) <= end)
+    .map(row => num(row.requests)).filter(n => n != null);
+  const k = Math.min(2, Math.floor(seen.length / 2));
+  if (!k) return false;
+  const mean = (values: number[]) => values.reduce((sum, n) => sum + n, 0) / values.length;
+  const head = mean(seen.slice(0, k)), tail = mean(seen.slice(-k));
+  return tail >= head * 1.5 && tail - head >= busierMinRpm;
+}
+
+/**
+ * A steady rise of one process's memory: at least four minutes after its warm-up, never
+ * falling more than the jitter between two of them (a GC sawtooth falls further), and
+ * ending at least 10% and 20 MB above the first. `busier` marks a rise that traffic may also
+ * explain; it only adds a warning, since missing a leak costs more than a doubtful candidate.
+ */
+export function memoryGrowth(rows: PromptContext["flow_minutes"]) {
+  if (!Array.isArray(rows)) return null;
+  const shown = shownRows(rows);
+  const processes = new Map<string, { at: string; mb: number }[]>();
+  for (const row of shown) {
+    const mb = num(row.process_mem_mb);
+    const started = num(row.process_started_at);
+    if (mb == null || (started != null && Date.parse(row.minute_at) < started * 1000 + memoryWarmupMs)) continue;
+    const key = JSON.stringify([row.version ?? null, started ?? null]);
+    processes.set(key, [...(processes.get(key) ?? []), { at: row.minute_at, mb }]);
+  }
+  let best: { from: { at: string; mb: number }; to: { at: string; mb: number } } | null = null;
+  for (const points of processes.values()) {
+    const first = points[0], last = points[points.length - 1];
+    if (points.length < 4 || points.some((point, i) => i > 0 && point.mb < points[i - 1].mb * (1 - memoryJitter))) continue;
+    const growth = last.mb - first.mb;
+    if (growth < Math.max(20, first.mb * 0.1)) continue;
+    if (!best || growth > best.to.mb - best.from.mb) best = { from: first, to: last };
+  }
+  if (!best) return null;
+  const at = (point: { at: string; mb: number }) => kst(point.at).slice(6, 11) + " " +
+    point.mb.toLocaleString("ko-KR", { maximumFractionDigits: 1 }) + " MB";
+  const busier = busierDuring(shown, best.from.at, best.to.at);
+  return {
+    line: "앱 메모리가 " + at(best.from) + " → " + at(best.to) + "로 늘었어요" + (busier ? "(같은 구간에 요청도 늘어서일 수 있음)" : "") + ".",
+    busier,
+  };
+}
+
+export const memoryLeakCandidate = "판단 후보: 메모리 누수 의심 — 같은 프로세스에서 앱 메모리가 줄지 않고 계속 늘었어. " +
+  "요청마다 쌓이는 캐시·전역 컬렉션, 닫지 않은 연결·스트림, 해제하지 않은 이벤트 리스너·타이머부터 봐.";
 
 // Minute rows around detection. Every cell is a number from the RPC, never app text.
 function flowTable(rows: PromptContext["flow_minutes"], deploy?: Deploy) {
   if (!Array.isArray(rows)) return [];
   if (!rows.length) return ["분 단위 흐름: 분 단위 기록 없음"];
-  const num = (n: unknown) => typeof n === "number" && Number.isFinite(n) ? n : undefined;
   const cell = (n: unknown, unit = "") => num(n) == null ? "-" : num(n)!.toLocaleString("ko-KR", { maximumFractionDigits: 1 }) + unit;
-  const requests = (row: NonNullable<PromptContext["flow_minutes"]>[number]) =>
+  const requests = (row: FlowRow) =>
     num(row.requests) == null || !row.basis ? "-" :
     row.basis === "avg5" ? "약 " + cell(row.requests) + " (5분 평균)" :
     (row.basis === "floor" ? "최소 " : "") + cell(row.requests);
-  const shown = rows.slice(0, 8).filter(row => Number.isFinite(Date.parse(row.minute_at)));
-  const mark = (row: (typeof shown)[number]) => {
+  const shown = shownRows(rows);
+  const restarts = restartMinutes(shown);
+  // One recycled worker (gunicorn max_requests) looks the same, so the mark does not claim the whole app restarted.
+  const mark = (row: FlowRow) => (restarts.has(row) ? " ← 앱(프로세스) 다시 시작" : "") + deployMark(row);
+  const deployMark = (row: FlowRow) => {
     if (!deploy || Math.floor(Date.parse(row.minute_at) / 60_000) !== deploy.minute) return "";
     // A restart briefly steals CPU; compare with the other minutes of the same table.
     const others = shown.filter(other => other !== row).map(other => num(other.steal_pct)).filter(n => n != null);
@@ -204,11 +290,11 @@ function flowTable(rows: PromptContext["flow_minutes"], deploy?: Deploy) {
     return " ← 새 버전 " + deploy.label + (deploy.release ? " 배포" : " 첫 기록 · 재시작만 했을 수 있음") + (signs ?" · 이 분의 " + signs + "은 배포 직후 재시작일 수 있음" : "");
   };
   return [
-    "분 단위 흐름 (KST, 앱 전체 요청 · CPU는 그 분의 서버 표본 · 대기는 응답 시간 중 처리 전 대기 비율):",
-    "시각 | 요청 | 시스템 CPU | 프로세스 CPU | steal | in_flight | 대기",
+    "분 단위 흐름 (KST, 앱 전체 요청 · CPU는 그 분의 서버 표본 · 대기는 응답 시간 중 처리 전 대기 비율 · 앱 메모리는 앱 프로세스 상주 메모리):",
+    "시각 | 요청 | 시스템 CPU | 프로세스 CPU | steal | in_flight | 대기 | 앱 메모리",
     ...shown.map(row => [
       kst(row.minute_at).slice(6, 11), requests(row), cell(row.system_cpu_pct, "%"), cell(row.process_cpu_pct, "%"),
-      cell(row.steal_pct, "%"), cell(row.in_flight), cell(row.queue_pct, "%"),
+      cell(row.steal_pct, "%"), cell(row.in_flight), cell(row.queue_pct, "%"), cell(row.process_mem_mb, " MB"),
     ].join(" | ") + mark(row)),
   ];
 }
@@ -339,6 +425,11 @@ export function buildIssuePrompt(input: IssueInput, includeStrong = false) {
   const clientGaveUp = records.some(r => /^(aborted|timeout)$/i.test(typeof r === "string" ? r : r.error_kind ?? ""));
   // The SDK records both a client disconnect and a request cut off at shutdown as aborted.
   const aborted = records.some(r => /^aborted$/i.test(typeof r === "string" ? r : r.error_kind ?? ""));
+  // App memory never opens an incident; a steady rise only adds a reason and a candidate to an open one.
+  const memory = memoryGrowth(ctx?.flow_minutes);
+  const reasons = [...diagnosis.reasons, ...(memory ? [memory.line] : [])];
+  // A rise that came with more traffic keeps the candidate; the reason line already carries the warning.
+  const memoryLines = memory ? [memoryLeakCandidate] : [];
   const metrics = [
     input.stall && "응답이 멈췄어요 · 확신 " + (input.stall.confidence === "high" ? "높음" : "낮음"),
     input.stall?.peer_drop && "같은 앱의 다른 기능도 동시 급감했고 서버 기록은 계속 도착했어요",
@@ -432,7 +523,8 @@ export function buildIssuePrompt(input: IssueInput, includeStrong = false) {
       : []),
     ...(overload ? [
       ...(input.saturation && Number(input.sameCauseCount) > 1 ? ["함께 열린 " + input.sameCauseCount + "건은 같은 원인이라 기능별로 따로 고칠 필요 없음."] : []),
-      ...(diagnosis.reasons.length ? ["근거: " + diagnosis.reasons.join(" ")] : []),
+      ...(reasons.length ? ["근거: " + reasons.join(" ")] : []),
+      ...memoryLines,
       ...(clientGaveUp ? ["aborted·timeout이 클라이언트 포기라면 클라이언트 시간 초과·연결 끊김은 대기 과다의 결과일 수 있어."] : []),
       "서버 용량이 원인이면 코드 수정이 필요 없을 수 있어. 근거와 선택지만 보고해도 돼.",
       diagnosis.trafficSurge || input.noRecentDeployment ? "사람이 결정할 선택지: 서버 CPU 늘리기(유료 사양)와 요청 제한 정책(누구에게 어떤 한도를 적용할지)은 비용·영향을 비교해 보고만 해.\n코드 구현 후보: 사람이 정한 한도를 넘은 요청의 빠른 거절(503/429), 응답 캐시, 요청당 CPU 줄이기. 빠른 거절 처리 구현 전에 사람에게 한도 값을 확인해." :
@@ -440,8 +532,9 @@ export function buildIssuePrompt(input: IssueInput, includeStrong = false) {
       ...(!diagnosis.trafficSurge && input.noRecentDeployment ? ["사건 시각의 CPU steal과 백그라운드 작업이 사용한 CPU를 확인해."] : []),
       // Monitoring never collects IP addresses or user IDs.
       "출처 분포는 수집하지 않음 — 앱 로그에서 상위 출처 비중 확인. 한두 출처에 몰리면 부하 시험·봇일 수 있어.",
-    ] : input.stall ? ["판단 순서: 스레드 덤프(jstack <PID>, py-spy dump --pid <PID>, 기존 pprof goroutine 프로필) → DB 커넥션 풀 → 잠금 → 외부 호출 대기. 대기 중인 스택과 풀 사용량, 잠금 대기, 호출 시간 기록을 순서대로 대조해."] :
-      [diagnosis.title + " · 확신: " + diagnosis.confidence, "근거: " + diagnosis.reasons.join(" "), "판단 순서: " + investigation[diagnosis.type]]),
+    ] : input.stall ? [...(memory ? ["근거: " + memory.line, ...memoryLines] : []),
+      "판단 순서: 스레드 덤프(jstack <PID>, py-spy dump --pid <PID>, 기존 pprof goroutine 프로필) → DB 커넥션 풀 → 잠금 → 외부 호출 대기. 대기 중인 스택과 풀 사용량, 잠금 대기, 호출 시간 기록을 순서대로 대조해."] :
+      [diagnosis.title + " · 확신: " + diagnosis.confidence, "근거: " + reasons.join(" "), ...memoryLines, "판단 순서: " + investigation[diagnosis.type]]),
     ...(!aborted ? [] : ctx?.server_connected === true
       ? ["서버 계측의 aborted는 클라이언트 연결 끊김 또는 서버 종료 때 남은 요청 마감이야. 둘은 같은 값으로 기록돼 구분할 수 없어. 사건 시각에 재시작·배포가 없었다면 클라이언트 끊김 쪽이야."]
       : ctx?.server_connected === false

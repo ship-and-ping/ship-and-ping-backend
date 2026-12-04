@@ -198,7 +198,7 @@ function SparkReadout({plot,x,text}:{plot:RefObject<HTMLDivElement|null>; x:numb
 }
 
 function StatPanel({title,help,value,series,unit,serverMetric=false,selection,points,p95}:{title:string; help:string; value:string; series:(number|null)[];
-  unit:"건"|"초"|"%"|"ms"|"개"; serverMetric?:boolean; selection:Selection; points:Bucket[]; p95:number|null}) {
+  unit:"건"|"초"|"%"|"ms"|"개"|"MB"; serverMetric?:boolean; selection:Selection; points:Bucket[]; p95:number|null}) {
   const active = selection.active?.index;
   const plot = useRef<HTMLDivElement>(null);
   const peak = Math.max(0,...series.map(n => plotTime(n ?? 0)));

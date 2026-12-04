@@ -170,9 +170,20 @@ describe("페이지 내용", () => {
     expect(summary.getByRole("link", { name: /^열린 문제 수 / }).getAttribute("href")).toBe("/apps/a/issues");
     expect(summary.getByRole("link", { name: /^서버 CPU / }).getAttribute("href")).toBe("/apps/a/server");
     expect(summary.getByText("서버 CPU").nextElementSibling?.textContent).toBe("71%");
+    expect(summary.getByText("메모리 62%")).toBeTruthy();
     expect(summary.getByText("사용").nextElementSibling?.textContent).toBe("1,234건");
     // 1,234건 중 2건 실패(0.16%)를 0%로 반올림하지 않는다.
     expect(summary.getByText("실패율").nextElementSibling?.textContent).toBe("0.2%");
+  });
+  it("서버 CPU 카드는 같은 표본의 앱 메모리를 숫자로 함께 보여 준다", async () => {
+    open("/apps/a", fake(monitor(data => {
+      data.serverSeries = { 1: [{ slot: 23, peaks: { system_cpu_pct: 71, mem_used_pct: 62, process_mem_mb: 512.5 } }] };
+    })));
+    const summary = within(await screen.findByRole("region", { name: "앱 상태 요약" }));
+    expect(summary.getByText("메모리 62% · 앱 메모리 512.5MB")).toBeTruthy();
+    cleanup();
+    open("/apps/a", fake(monitor(data => { data.serverSeries = { 1: [{ slot: 23, peaks: { system_cpu_pct: 71, process_mem_mb: 300 } }] }; })));
+    expect(within(await screen.findByRole("region", { name: "앱 상태 요약" })).getByText("앱 메모리 300MB")).toBeTruthy();
   });
   it("문제 목록은 상태별로 거른다", async () => {
     open("/apps/a/issues");

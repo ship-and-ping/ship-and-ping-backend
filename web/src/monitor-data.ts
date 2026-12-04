@@ -101,6 +101,12 @@ export interface FlowMinute {
   in_flight?: number;
   /** Share of response time spent waiting before processing. */
   queue_pct?: number;
+  /** Resident memory (RSS) of the app process in MB, from the same server sample as the CPU. */
+  process_mem_mb?: number;
+  /** Epoch seconds when the sampled process started; a new value on the same version is a restart. */
+  process_started_at?: number;
+  /** App version of the sample. Compared only, never printed. */
+  version?: string;
 }
 export interface PromptContext {
   slow_start: string | null;

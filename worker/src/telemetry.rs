@@ -145,6 +145,8 @@ pub fn filter_resources(data: &mut Value) -> Result<Vec<String>, ApiError> {
                 range(value, 0.0, 100.0)
             }
             "gc_pause_ms" | "event_loop_lag_ms" => range(value, 0.0, 60_000.0),
+            // Resident memory (RSS) of the app process in MB; 1 TB is far above any server.
+            "process_mem_mb" => range(value, 0.0, 1_048_576.0),
             "oldest_in_flight_ms" => value.as_u64().is_some_and(|n| n <= 86_400_000),
             "process_started_at" => value
                 .as_u64()
@@ -332,12 +334,18 @@ mod tests {
             json!({}),
             json!({"process_cpu_pct":100,"gc_pause_ms":0}),
             json!({"process_started_at":1_796_000_000}),
+            json!({"process_mem_mb":0}),
+            json!({"process_mem_mb":512.5,"mem_used_pct":62}),
+            json!({"process_mem_mb":1_048_576}),
         ] {
             assert!(filter_resources(&mut good).unwrap().is_empty());
         }
         for mut bad in [
             json!({"steal_pct":100.1}),
             json!({"mem_used_pct":-1}),
+            json!({"process_mem_mb":-1}),
+            json!({"process_mem_mb":1_048_576.5}),
+            json!({"process_mem_mb":"512"}),
             json!({"gc_pause_ms":60001}),
             json!({"busy_threads":1.2}),
             json!({"process_started_at":1_796_000_000.5}),

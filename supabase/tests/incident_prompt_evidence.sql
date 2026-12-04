@@ -66,8 +66,8 @@ select is(jsonb_array_length(ctx->'flow_minutes'),8,'five minutes before the det
 select is(ctx->'flow_minutes'->0,jsonb_build_object('minute_at',m-interval '10 minutes','requests',0.2,'basis','avg5'),
   'without minute counts the five-minute average is labelled as such') from report,anchor where name='fixed';
 select is(ctx->'flow_minutes'->3,jsonb_build_object('minute_at',m-interval '7 minutes','requests',600,'basis','exact',
-    'system_cpu_pct',99,'process_cpu_pct',100,'steal_pct',3,'in_flight',40,'queue_pct',50),
-  'minute row names requests, both CPU readings, steal, in_flight and waiting share')
+    'system_cpu_pct',99,'process_cpu_pct',100,'steal_pct',3,'in_flight',40,'queue_pct',50,'version','v1'),
+  'minute row names requests, both CPU readings, steal, in_flight, waiting share and the sample version')
   from report,anchor where name='fixed';
 
 -- Connection kind decides how an aborted request is explained.

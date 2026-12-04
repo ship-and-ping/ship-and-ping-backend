@@ -1,31 +1,36 @@
 // 앱 프로필·서버 기록 계약. 언어와 관계없는 규칙과 언어별 메모를 나눠 두고,
 // 추가 연결 요청문에는 모든 언어를, 연결 요청문에는 고른 앱 종류의 메모만 넣는다.
 
-export type StackNotes = { timing?: string; inFlight?: string; startedAt?: string; sampler?: string };
+export type StackNotes = { timing?: string; inFlight?: string; startedAt?: string; memory?: string; sampler?: string };
 
 export const serverStackNotes = {
   node: {
     timing: "Node는 첫 request 이벤트의 단조 시각을 저장하고 핸들러 진입 때 차이를 재. res.finish는 완료, writableFinished 전 close는 aborted야.",
     inFlight: "Node는 request마다 Map에 performance.now()를 넣고 finish/close에서 지워.",
     startedAt: "Node는 Math.floor(Date.now()/1000 - process.uptime())이고 cluster는 primary가 아니라 각 worker 안에서 계산해.",
-    sampler: 'Node — import {totalmem, freemem} from "node:os"; setInterval(() => sendResources({mem_used_pct: 100 * (1 - freemem()/totalmem())}), 60000)',
+    // The sampler below already measures both memory values.
+    memory: "",
+    sampler: 'Node — import os from "node:os"; setInterval(() => sendResources({process_mem_mb: process.memoryUsage().rss/2**20, mem_used_pct: 100*(1-os.freemem()/os.totalmem())}), 60000)',
   },
   spring: {
     timing: "Tomcat Valve는 request.getCoyoteRequest().getStartTime()을 사용하고 비동기 요청은 완료·오류·타임아웃 리스너에서 끝내.",
     inFlight: "Spring은 Valve에서 ConcurrentHashMap에 System.nanoTime()을 넣고 동기 finally나 비동기 종료 리스너에서 지워.",
     startedAt: "Spring은 ManagementFactory.getRuntimeMXBean().getStartTime()/1000이야.",
+    memory: "JVM은 리눅스면 process_mem_mb = /proc/self/status의 VmRSS(kB)/1024(힙 사용량은 RSS가 아님), mem_used_pct = 100*(1 - os.getFreeMemorySize()/os.getTotalMemorySize())(아래 예시의 os)야. 리눅스가 아니면 ProcessBuilder로 ps -o rss= -p <pid>(Windows는 tasklist /fi \"PID eq <pid>\" /fo csv /nh)의 kB/1024야.",
     sampler: "Java/Spring — @Scheduled(fixedRate=60000) void sample() { var os = ManagementFactory.getPlatformMXBean(com.sun.management.OperatingSystemMXBean.class); double cpu = os.getProcessCpuLoad(); sendResources(cpu >= 0 ? Map.of(\"process_cpu_pct\", 100*cpu) : Map.of()); } (스케줄링 활성화 여부 확인)",
   },
   python: {
     timing: "Python ASGI는 마지막 응답 본문 전송과 http.disconnect 메시지를 확인해.",
     inFlight: "Python ASGI는 요청 태스크별 dict에 time.monotonic()을 넣고 finally에서 지워.",
     startedAt: "Python은 워커 안에서 int(time.time())이고 gunicorn --preload는 post_fork 훅에서 정해.",
+    memory: "Python은 표준 라이브러리로 리눅스면 process_mem_mb = int(open(\"/proc/self/statm\").read().split()[1]) * os.sysconf(\"SC_PAGE_SIZE\") / 2**20(ru_maxrss는 최대값이라 쓰지 마), mem_used_pct = /proc/meminfo의 100*(1 - MemAvailable/MemTotal)이야. 리눅스가 아니면 subprocess로 ps -o rss= -p <pid>(Windows는 tasklist /fi \"PID eq <pid>\" /fo csv /nh)의 kB/1024야.",
     sampler: 'Python — 백그라운드 루프에서 cpu, wall = time.process_time(), time.monotonic(); time.sleep(60); send_resources({"process_cpu_pct": min(100, 100*(time.process_time()-cpu)/(time.monotonic()-wall)/(os.cpu_count() or 1))})',
   },
   go: {
     timing: "Go는 응답 쓰기 오류와 요청 컨텍스트 취소를 확인해.",
     inFlight: "Go는 핸들러 진입 때 mutex로 보호한 map에 time.Now()를 넣고 defer에서 지워.",
     startedAt: "Go는 패키지 변수 var startedAt = time.Now().Unix()야.",
+    memory: "Go는 리눅스면 process_mem_mb = /proc/self/statm 두 번째 값 * os.Getpagesize() / 2**20(runtime.MemStats는 RSS가 아님), mem_used_pct = /proc/meminfo의 100*(1 - MemAvailable/MemTotal)이야. 리눅스가 아니면 os/exec로 ps -o rss= -p <pid>(Windows는 tasklist /fi \"PID eq <pid>\" /fo csv /nh)의 kB/1024야.",
     sampler: 'Go — var m runtime.MemStats; runtime.ReadMemStats(&m); prev := m.PauseTotalNs; ticker := time.NewTicker(time.Minute); defer ticker.Stop(); for range ticker.C { runtime.ReadMemStats(&m); sendResources(map[string]float64{"gc_pause_ms": float64(m.PauseTotalNs-prev)/1e6}); prev = m.PauseTotalNs }',
   },
 } satisfies Record<string, Required<StackNotes>>;
@@ -41,14 +46,19 @@ function line(parts: (string | undefined)[]) {
 }
 
 // notes가 비어 있으면 언어와 관계없는 규칙만 남는다.
-export function serverRecordRules(notes: StackNotes[]) {
+// queueMs가 false면(Next.js처럼 queue_ms를 빼라고 한 종류) queue_ms 측정 규칙을 넣지 않는다.
+export function serverRecordRules(notes: StackNotes[], { queueMs = true } = {}) {
   const pick = (part: keyof StackNotes) => notes.map(note => note[part]);
   return [
     "서버 기록(지속 실행하는 서버만, 서버리스면 생략):",
     "- 매분 서버 키로 records: []와 새 batch_id를 가진 독립 배치에 최상위 resources 객체와 resources_sampled_at(측정한 순간, RFC 3339, 재시도해도 유지)을 넣어 보내. 요청이 없는 분에도 보내고, 요청 기록 큐와는 분리해. resources는 서버 키로 platform: \"server\"인 묶음에서만 받아. 공개 키로 보내거나 platform이 다르거나 resources가 객체가 아니면 묶음 전체가 400 invalid batch로 거절돼.",
-    "- resources는 숫자만: process_cpu_pct·system_cpu_pct·steal_pct·mem_used_pct는 0~100(CPU 측정값이 -1이면 생략), gc_pause_ms는 지난 1분 정지 시간 합계, event_loop_lag_ms는 지연(ms), busy_threads와 db_pool_in_use/db_pool_max는 실제 개수야. 측정할 수 없는 필드는 빼고 값이 없으면 {}로 살아 있음만 알려. 수집 서버는 모르는 필드를 거절하지 않고 빼고, 응답의 dropped_resource_fields에 그 이름을 알려.",
-    "- 요청의 DB·외부 호출 시간을 잴 수 있으면 request에 db_ms와 external_ms를 누적 ms 정수(0~600000)로 넣어. 대상 이름·주소·쿼리·본문은 보내지 마.",
+    "- resources는 숫자만: process_cpu_pct·system_cpu_pct·steal_pct·mem_used_pct는 0~100(CPU 측정값이 -1이면 생략), process_mem_mb는 0 이상 MB, gc_pause_ms는 지난 1분 정지 시간 합계, event_loop_lag_ms는 지연(ms), busy_threads와 db_pool_in_use/db_pool_max는 실제 개수야. 측정할 수 없는 필드는 빼고 값이 없으면 {}로 살아 있음만 알려. 수집 서버는 모르는 필드를 거절하지 않고 빼고, 응답의 dropped_resource_fields에 그 이름을 알려.",
     line([
+      "- 메모리: process_mem_mb(앱 프로세스의 지금 RSS, MB)는 누수 조사에 쓰니 매 표본에 꼭 넣고, mem_used_pct(서버 전체 %)는 잴 수 없으면 빼도 돼.",
+      ...pick("memory"),
+    ]),
+    "- 요청의 DB·외부 호출 시간을 잴 수 있으면 request에 db_ms와 external_ms를 누적 ms 정수(0~600000)로 넣어. 대상 이름·주소·쿼리·본문은 보내지 마.",
+    queueMs && line([
       "- queue_ms(수신~핸들러 시작)는 duration_ms에 더하지 마. 신뢰하는 프록시가 외부 입력을 덮어쓴 X-Request-Start(nginx t=초.밀리초, Heroku는 Unix 밀리초)를 우선하고, 없거나 미래·10분 초과면 프레임워크의 요청별 수신 시각을 써. 헤더 원문은 보내지 마.",
       ...pick("timing"),
     ]),
