@@ -90,18 +90,18 @@ describe("앱 메모리 흐름", () => {
     const flow = rows([300, 305, 310, 315, 316, 330, 345], i => i >= 4 ? { process_started_at: started + 1380 } : {});
     const text = build({}, { flow_minutes: flow }).text;
     const lines = table(text);
-    expect(lines[5]).toBe("10:53 | - | 40% | - | - | - | - | 316 MB ← 앱 재시작");
-    expect(lines.filter(row => row.includes("← 앱 재시작"))).toHaveLength(1);
+    expect(lines[5]).toBe("10:53 | - | 40% | - | - | - | - | 316 MB ← 앱(프로세스) 다시 시작");
+    expect(lines.filter(row => row.includes("← 앱(프로세스) 다시 시작"))).toHaveLength(1);
     expect(text).not.toContain("앱 메모리가 ");
     expect(text).not.toContain(leak);
   });
   it("새 버전으로 바뀌며 시작 시각이 바뀐 분은 재시작으로 표시하지 않는다", () => {
     const flow = rows([300, 340, 380, 420], i => i >= 2 ? { version: "bb7a086", process_started_at: started + 1200 } : {});
-    expect(build({}, { flow_minutes: flow }).text).not.toContain("← 앱 재시작");
+    expect(build({}, { flow_minutes: flow }).text).not.toContain("← 앱(프로세스) 다시 시작");
   });
   it("여러 프로세스가 번갈아 보낸 이전 시작 시각은 재시작이 아니다", () => {
     const flow = rows([300, 300, 300, 300], i => i % 2 ? { process_started_at: started - 600 } : {});
-    expect(build({}, { flow_minutes: flow }).text).not.toContain("← 앱 재시작");
+    expect(build({}, { flow_minutes: flow }).text).not.toContain("← 앱(프로세스) 다시 시작");
   });
   it("시작 뒤 5분 안의 데우기 구간은 누수 판단에서 뺀다", () => {
     const fresh = Date.parse("2026-11-30T01:48:00Z") / 1000;
@@ -110,16 +110,33 @@ describe("앱 메모리 흐름", () => {
   });
 
   // 수정1: 과부하·트래픽 급증 때는 요청이 늘어 메모리가 오르는 것이 정상이라 누수 후보를 내지 않는다.
-  it("같은 구간에 요청 수나 처리 중 요청이 크게 늘었으면 누수 후보 대신 요청이 늘어서일 수 있다고 쓴다", () => {
-    const mems = [300, 340, 380, 420, 460];
-    for (const extra of [
-      (i: number) => ({ requests: 100 + 50 * i, basis: "exact" }),
-      (i: number) => ({ in_flight: 4 + 3 * i }),
-    ]) {
-      const text = build({}, { flow_minutes: rows(mems, extra) }).text;
-      expect(text).toMatch(/^근거: .*앱 메모리가 10:49 300 MB → 10:53 460 MB로 늘었어요\(같은 구간에 요청도 늘어서일 수 있음\)\./m);
-      expect(text).not.toContain(leak);
-    }
+  // 수정2(재검수): 빼는 근거는 요청 수만 쓰고, 끝 구간까지 이어진 큰 증가에서도 후보는 남기고 경고만 붙인다.
+  it("같은 구간에 요청 수가 끝까지 크게 늘었으면 누수 후보를 남기고 요청이 늘어서일 수 있다고 붙인다", () => {
+    const text = build({}, { flow_minutes: rows([300, 340, 380, 420, 460], i => ({ requests: 100 + 50 * i, basis: "exact" })) }).text;
+    expect(text).toMatch(/^근거: .*앱 메모리가 10:49 300 MB → 10:53 460 MB로 늘었어요\(같은 구간에 요청도 늘어서일 수 있음\)\./m);
+    expect(text).toContain(leak);
+  });
+  it("처리 중 요청(in_flight)만 늘면 누수로 느려진 결과일 수 있어 경고를 붙이지 않는다", () => {
+    const flow = rows([300, 340, 380, 420, 460], i => ({ requests: 100, basis: "exact", in_flight: 4 + 3 * i }));
+    const text = build({}, { flow_minutes: flow }).text;
+    expect(text).toContain("앱 메모리가 10:49 300 MB → 10:53 460 MB로 늘었어요.");
+    expect(text).not.toContain("요청도 늘어서일 수 있음");
+    expect(text).toContain(leak);
+  });
+  it("요청이 적은 앱의 작은 흔들림(분당 2→4건)은 요청 증가로 보지 않는다", () => {
+    const flow = rows([300, 340, 380, 420, 460], i => ({ requests: [2, 4, 2, 4, 3][i], basis: "exact", in_flight: [0, 2, 0, 2, 1][i] }));
+    const text = build({}, { flow_minutes: flow }).text;
+    expect(text).not.toContain("요청도 늘어서일 수 있음");
+    expect(text).toContain(leak);
+  });
+  it("한 분만 튄 요청은 지속된 증가가 아니다", () => {
+    const flow = rows([300, 340, 380, 420, 460], i => ({ requests: [100, 100, 400, 100, 100][i], basis: "exact" }));
+    expect(build({}, { flow_minutes: flow }).text).not.toContain("요청도 늘어서일 수 있음");
+  });
+  it("응답 멈춤 요청문에도 근거 문장을 그대로 쓴다", () => {
+    const text = build({ saturation: false, stall: { confidence: "high" } }, { flow_minutes: rows([300, 340, 380, 420, 460]) }).text;
+    expect(text).toMatch(/^근거: 앱 메모리가 10:49 300 MB → 10:53 460 MB로 늘었어요\.$/m);
+    expect(text).not.toContain("[object Object]");
   });
   it("요청 수·처리 중 요청이 비슷하면 그대로 누수 후보를 낸다", () => {
     const flow = rows([300, 340, 380, 420, 460], i => ({ requests: 100 + 5 * i, basis: "exact", in_flight: 3 + (i % 2) }));
@@ -131,14 +148,14 @@ describe("앱 메모리 흐름", () => {
   // 수정2: gunicorn·cluster 형제 워커는 시작 시각이 몇 초씩 달라 표본이 번갈아 오면 시작 시각이 바뀐다.
   it("시작 시각이 조금씩 다른 형제 워커가 번갈아 보낸 표본은 재시작이 아니다", () => {
     const flow = rows([300, 310, 300, 310, 300, 310], i => ({ process_started_at: started + (i % 2 ? 7 : 0) }));
-    expect(build({}, { flow_minutes: flow }).text).not.toContain("← 앱 재시작");
+    expect(build({}, { flow_minutes: flow }).text).not.toContain("← 앱(프로세스) 다시 시작");
   });
   it("직전 분보다 뒤에 켜진 프로세스만 재시작으로 표시한다", () => {
     // 01:52 이후(01:52:30)에 켜진 프로세스가 01:53 표본을 보냈다. 형제 워커(+7초)는 그 뒤에도 재시작이 아니다.
     const restarted = Date.parse("2026-11-30T01:52:30Z") / 1000;
     const flow = rows([300, 310, 300, 310, 200, 310], i => ({ process_started_at: i === 4 ? restarted : started + (i % 2 ? 7 : 0) }));
     const lines = table(build({}, { flow_minutes: flow }).text);
-    expect(lines.filter(row => row.includes("← 앱 재시작"))).toEqual(["10:53 | - | 40% | - | - | - | - | 200 MB ← 앱 재시작"]);
+    expect(lines.filter(row => row.includes("← 앱(프로세스) 다시 시작"))).toEqual(["10:53 | - | 40% | - | - | - | - | 200 MB ← 앱(프로세스) 다시 시작"]);
   });
 
   // 수정5: 기준 경계.

@@ -139,7 +139,7 @@ describe("앱 종류별 연결 요청문", () => {
     for (const [stack, how] of Object.entries(fallback) as [keyof typeof fallback, string][]) {
       const text = prompt(stack);
       expect(text, stack).toContain(how);
-      expect(text, stack).toContain('Windows는 tasklist /fi "PID eq <pid>"');
+      expect(text, stack).toContain('Windows는 tasklist /fi "PID eq <pid>" /fo csv /nh');
     }
   });
 

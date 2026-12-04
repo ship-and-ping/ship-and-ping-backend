@@ -207,26 +207,31 @@ const memoryJitter = 0.02;
 /** A fresh process fills caches and JIT code for a few minutes; that rise is not a leak. */
 const memoryWarmupMs = 5 * 60_000;
 
+/** A request rise below this many per minute is low-traffic noise, not load that holds buffers. */
+const busierMinRpm = 10;
+
 /**
- * More work in flight holds more buffers: a 1.5x rise (and at least 2 more) of requests or
- * in_flight within the memory span explains the memory rise as well as a leak would.
+ * More requests hold more buffers, so a sustained rise of requests within the memory span may
+ * explain the memory rise too. The mean of the last two measured minutes must stay 1.5x and at
+ * least 10 per minute above the first two; a one-minute spike or a 2→4 wobble does not count.
+ * in_flight is left out: it rises when a leak slows the app, so it cannot argue against a leak.
  */
 function busierDuring(rows: FlowRow[], from: string, to: string) {
   const [start, end] = [Date.parse(from), Date.parse(to)];
-  const span = rows.filter(row => Date.parse(row.minute_at) >= start && Date.parse(row.minute_at) <= end);
-  const grew = (values: (number | undefined)[]) => {
-    const seen = values.filter(n => n != null);
-    if (seen.length < 2) return false;
-    const peak = Math.max(...seen.slice(1));
-    return peak >= seen[0] * 1.5 && peak - seen[0] >= 2;
-  };
-  return grew(span.map(row => row.basis ? num(row.requests) : undefined)) || grew(span.map(row => num(row.in_flight)));
+  const seen = rows.filter(row => row.basis && Date.parse(row.minute_at) >= start && Date.parse(row.minute_at) <= end)
+    .map(row => num(row.requests)).filter(n => n != null);
+  const k = Math.min(2, Math.floor(seen.length / 2));
+  if (!k) return false;
+  const mean = (values: number[]) => values.reduce((sum, n) => sum + n, 0) / values.length;
+  const head = mean(seen.slice(0, k)), tail = mean(seen.slice(-k));
+  return tail >= head * 1.5 && tail - head >= busierMinRpm;
 }
 
 /**
  * A steady rise of one process's memory: at least four minutes after its warm-up, never
  * falling more than the jitter between two of them (a GC sawtooth falls further), and
- * ending at least 10% and 20 MB above the first. `busier` marks a rise that traffic may explain.
+ * ending at least 10% and 20 MB above the first. `busier` marks a rise that traffic may also
+ * explain; it only adds a warning, since missing a leak costs more than a doubtful candidate.
  */
 export function memoryGrowth(rows: PromptContext["flow_minutes"]) {
   if (!Array.isArray(rows)) return null;
@@ -271,7 +276,8 @@ function flowTable(rows: PromptContext["flow_minutes"], deploy?: Deploy) {
     (row.basis === "floor" ? "최소 " : "") + cell(row.requests);
   const shown = shownRows(rows);
   const restarts = restartMinutes(shown);
-  const mark = (row: FlowRow) => (restarts.has(row) ? " ← 앱 재시작" : "") + deployMark(row);
+  // One recycled worker (gunicorn max_requests) looks the same, so the mark does not claim the whole app restarted.
+  const mark = (row: FlowRow) => (restarts.has(row) ? " ← 앱(프로세스) 다시 시작" : "") + deployMark(row);
   const deployMark = (row: FlowRow) => {
     if (!deploy || Math.floor(Date.parse(row.minute_at) / 60_000) !== deploy.minute) return "";
     // A restart briefly steals CPU; compare with the other minutes of the same table.
@@ -422,8 +428,8 @@ export function buildIssuePrompt(input: IssueInput, includeStrong = false) {
   // App memory never opens an incident; a steady rise only adds a reason and a candidate to an open one.
   const memory = memoryGrowth(ctx?.flow_minutes);
   const reasons = [...diagnosis.reasons, ...(memory ? [memory.line] : [])];
-  // A rise that came with more traffic is no leak candidate; overload already explains it.
-  const memoryLines = memory && !memory.busier ? [memoryLeakCandidate] : [];
+  // A rise that came with more traffic keeps the candidate; the reason line already carries the warning.
+  const memoryLines = memory ? [memoryLeakCandidate] : [];
   const metrics = [
     input.stall && "응답이 멈췄어요 · 확신 " + (input.stall.confidence === "high" ? "높음" : "낮음"),
     input.stall?.peer_drop && "같은 앱의 다른 기능도 동시 급감했고 서버 기록은 계속 도착했어요",
@@ -526,7 +532,7 @@ export function buildIssuePrompt(input: IssueInput, includeStrong = false) {
       ...(!diagnosis.trafficSurge && input.noRecentDeployment ? ["사건 시각의 CPU steal과 백그라운드 작업이 사용한 CPU를 확인해."] : []),
       // Monitoring never collects IP addresses or user IDs.
       "출처 분포는 수집하지 않음 — 앱 로그에서 상위 출처 비중 확인. 한두 출처에 몰리면 부하 시험·봇일 수 있어.",
-    ] : input.stall ? [...(memory ? ["근거: " + memory, ...memoryLines] : []),
+    ] : input.stall ? [...(memory ? ["근거: " + memory.line, ...memoryLines] : []),
       "판단 순서: 스레드 덤프(jstack <PID>, py-spy dump --pid <PID>, 기존 pprof goroutine 프로필) → DB 커넥션 풀 → 잠금 → 외부 호출 대기. 대기 중인 스택과 풀 사용량, 잠금 대기, 호출 시간 기록을 순서대로 대조해."] :
       [diagnosis.title + " · 확신: " + diagnosis.confidence, "근거: " + reasons.join(" "), ...memoryLines, "판단 순서: " + investigation[diagnosis.type]]),
     ...(!aborted ? [] : ctx?.server_connected === true

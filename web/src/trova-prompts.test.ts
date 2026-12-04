@@ -70,7 +70,7 @@ it("S2 흐름 표에 배포 시각과 배포 직후 재시작 현상을 표시�
   expect(text).toContain("- 17:24 KST timeout (배포 직후 재시작일 수 있음)");
   expect(text.match(/← 새 버전/g)).toHaveLength(1);
   // 버전이 바뀐 분은 배포이지 같은 버전의 앱 재시작이 아니다.
-  expect(text).not.toContain("← 앱 재시작");
+  expect(text).not.toContain("← 앱(프로세스) 다시 시작");
 });
 
 it("S2 집계가 다른 수마다 무엇을 셌는지 붙이고 요청 감소를 원인으로 읽지 않게 한다", () => {
