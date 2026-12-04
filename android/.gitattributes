@@ -1,0 +1,4 @@
+# gradle init이 만드는 것과 같은 줄바꿈 규칙. Windows에서 받아도 gradlew.bat은 CRLF, gradlew는 LF로 둔다.
+/gradlew        text eol=lf
+*.bat           text eol=crlf
+*.jar           binary

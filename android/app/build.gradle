@@ -1,0 +1,37 @@
+plugins {
+    id "com.android.application"
+}
+
+android {
+    namespace "com.shipandping.app"
+    compileSdk 36
+
+    defaultConfig {
+        // Play 콘솔에 만든 앱의 패키지. 바꿀 수 없다.
+        applicationId "com.shipandping.app"
+        minSdk 21
+        targetSdk 36
+        // 올릴 때마다 versionCode를 1씩 올린다(docs/android-twa.md "버전 올리기").
+        versionCode 1
+        versionName "0.1.0"
+    }
+
+    // 서명 설정은 두지 않는다. 업로드 키는 레포 밖에 두고 Android Studio의
+    // Build > Generate Signed App Bundle 에서 경로·비밀번호를 직접 입력한다.
+    buildTypes {
+        release {
+            minifyEnabled true
+            proguardFiles getDefaultProguardFile("proguard-android-optimize.txt")
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}
+
+dependencies {
+    // 구글 공식 TWA 라이브러리(Bubblewrap이 만드는 프로젝트도 이것을 쓴다).
+    implementation "com.google.androidbrowserhelper:androidbrowserhelper:2.6.2"
+}

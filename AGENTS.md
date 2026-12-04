@@ -9,6 +9,7 @@
 | `worker/` | Rust로 작성한 Cloudflare Workers. 기록 수집·정제, 키 발급, 주기적 판정 호출, 알림을 담당한다. |
 | `supabase/` | PostgreSQL 마이그레이션, RPC 함수, 행 수준 권한(RLS)과 테스트 |
 | `web/` | React 회원 화면. Cloudflare Pages에 배포하고 Supabase Auth 세션으로 자기 앱을 조회한다. |
+| `android/` | 웹을 그대로 여는 안드로이드 앱(TWA, android-browser-helper). 빌드·서명·assetlinks는 [android-twa.md](docs/android-twa.md) |
 | `examples/` | 연결·검증용 웹앱 두 개(서버 사용 / 브라우저만 사용) |
 | `docs/` | 기능명세서, 조사, 구현 계획, 개인 위임 로그 |
 | `prompts/` | 매니저 요청 버전과 작업별 지시문 원문 |

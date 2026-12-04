@@ -1,10 +1,10 @@
 name: web
 on:
   pull_request:
-    paths: ['web/**', 'worker/src/version.js', 'worker/tests/version-vectors.mjs', 'docs/specs/sanitize-vectors.json', 'supabase/tests/sanitize_vectors.sql', 'examples/*/connect.txt', '.github/workflows/web.yml']
+    paths: ['web/**', 'worker/src/version.js', 'worker/tests/version-vectors.mjs', 'docs/specs/sanitize-vectors.json', 'supabase/tests/sanitize_vectors.sql', 'examples/*/connect.txt', 'android/**', '.github/workflows/web.yml']
   push:
     branches: [main]
-    paths: ['web/**', 'worker/src/version.js', 'worker/tests/version-vectors.mjs', 'docs/specs/sanitize-vectors.json', 'supabase/tests/sanitize_vectors.sql', 'examples/*/connect.txt', '.github/workflows/web.yml']
+    paths: ['web/**', 'worker/src/version.js', 'worker/tests/version-vectors.mjs', 'docs/specs/sanitize-vectors.json', 'supabase/tests/sanitize_vectors.sql', 'examples/*/connect.txt', 'android/**', '.github/workflows/web.yml']
 permissions:
   contents: read
 jobs:
@@ -35,3 +35,6 @@ jobs:
         run: |
           npm run build -- --mode pages
           grep -F "connect-src $VITE_SUPABASE_URL $VITE_INGEST_URL" dist/_headers
+          # 안드로이드 앱(TWA) 검증용 자산 링크가 SPA 대체가 아닌 실제 파일로 배포돼야 한다.
+          cmp public/.well-known/assetlinks.json dist/.well-known/assetlinks.json
+          grep -A1 -F "/.well-known/assetlinks.json" dist/_headers | grep -F "Content-Type: application/json"
