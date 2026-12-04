@@ -121,13 +121,39 @@ it("로그인은 이메일과 비밀번호뿐이고 메일 링크 버튼은 없�
     expect(screen.queryByRole("button", {name:/Google/})).toBeNull();
   } finally { vi.unstubAllEnvs(); }
 });
-it("예전 로그인 링크가 실패해 돌아오면 비밀번호 로그인을 안내한다", async () => {
+const mailLinkFailed = "메일 링크를 확인할 수 없어요. 가입 중이었다면 다시 가입해 확인 메일을 받고, 이미 가입했다면 비밀번호로 로그인해 주세요.";
+it("예전 로그인 링크가 실패해 돌아오면 가입·로그인 둘 다 맞는 길을 안내한다", async () => {
   window.history.replaceState(null, "", "/login#error=access_denied&error_code=otp_expired");
   try {
     open("/login", fake(null));
-    expect(await screen.findByText("메일 로그인 링크는 더 이상 쓰지 않아요. 비밀번호로 로그인해 주세요.")).toBeTruthy();
+    expect(await screen.findByText(mailLinkFailed)).toBeTruthy();
+    expect(screen.queryByText(/더 이상 쓰지 않아요/)).toBeNull();
     expect(screen.getByRole("button", {name:"로그인"})).toBeTruthy();
   } finally { window.history.replaceState(null, "", "/"); }
+});
+it("승인 요청 없이 보낸 가입 확인 링크가 만료돼 돌아와도 다시 가입하는 길을 안내한다", async () => {
+  const api = fake(null);
+  open("/signup", api);
+  fireEvent.change(await screen.findByLabelText("이메일 주소"), {target:{value:"member@example.invalid"}});
+  fireEvent.change(screen.getByLabelText("새 비밀번호"), {target:{value:"example phrase"}});
+  fireEvent.change(screen.getByLabelText("비밀번호 확인"), {target:{value:"example phrase"}});
+  fireEvent.click(screen.getByRole("button", {name:"회원 가입"}));
+  await screen.findByText("이 메일 링크는 링크를 연 기기에서 로그인돼요.");
+  cleanup();
+  // signUp 대체 경로의 emailRedirectTo(/login)로 만료 오류가 query에 붙어 돌아온다.
+  window.history.replaceState(null, "", "/login?error=access_denied&error_code=otp_expired&error_description=Email+link+is+invalid+or+has+expired");
+  try {
+    open("/login", fake(null));
+    expect(await screen.findByText(mailLinkFailed)).toBeTruthy();
+    expect(screen.getAllByRole("link", {name:"회원 가입"}).length).toBeGreaterThan(0);
+  } finally { window.history.replaceState(null, "", "/"); }
+});
+it("가입 확인 승인 요청이 만료되면 다시 가입하거나 비밀번호로 로그인하라고 안내한다", async () => {
+  vi.useFakeTimers();
+  const request = {request_id:"sample", poll_secret:"fixture", match_code:"07", expires_at:new Date(Date.now()-1000).toISOString()};
+  render(<LoginWaiting api={fake(null)} request={request} restart={vi.fn()}/>);
+  await act(async () => { await vi.advanceTimersByTimeAsync(1000); });
+  expect(screen.getByText("요청 시간이 지났어요. 가입 중이었다면 다시 가입해 새 메일을 받고, 이미 가입했다면 비밀번호로 로그인해 주세요.")).toBeTruthy();
 });
 
 const issuePath = "/apps/10000000-0000-0000-0000-000000000001/issues/20000000-0000-0000-0000-000000000002";

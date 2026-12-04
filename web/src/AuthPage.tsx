@@ -26,7 +26,8 @@ export function AuthForm({ api, mode, saved, expired, issuePath }: { api: Gatewa
   const codeField = useRef<HTMLInputElement>(null);
   const [message, setMessage] = useState("");
   const [error, setError] = useState(() => mode === "login" && /error(_code)?=/.test(location.search + location.hash)
-    ? "메일 로그인 링크는 더 이상 쓰지 않아요. 비밀번호로 로그인해 주세요." : "");
+    // 옛 로그인 링크뿐 아니라 signUp 대체 경로의 가입 확인 링크도 만료되면 여기로 돌아온다.
+    ? "메일 링크를 확인할 수 없어요. 가입 중이었다면 다시 가입해 확인 메일을 받고, 이미 가입했다면 비밀번호로 로그인해 주세요." : "");
   const [invalidField, setInvalidField] = useState("");
   const errorId = useId();
   const hintId = useId();
