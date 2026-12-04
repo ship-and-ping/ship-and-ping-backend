@@ -1,15 +1,17 @@
 import { existsSync, readFileSync } from "node:fs";
 import { expect, it } from "vitest";
+import { ASSETLINKS_PACKAGE as PACKAGE, ASSETLINKS_PLACEHOLDERS as PLACEHOLDERS, checkAssetLinks } from "./assetlinks";
 
 // 디지털 자산 링크: 안드로이드 앱(TWA, android/)이 주소창 없이 열리려면 이 파일이 실제 JSON으로 배포돼야 한다.
 // 경로는 web/ 기준이다(sw.test.ts와 같음).
-const PACKAGE = "com.shipandping.app";
 const SITE = "https://ship-and-ping.pages.dev";
-// 지문은 사용자가 Android Studio에서 업로드 키를 만든 뒤, Play 앱 서명 키는 첫 AAB를 올린 뒤 채운다(docs/android-twa.md).
-const PLACEHOLDERS = ["REPLACE_WITH_UPLOAD_KEY_SHA256", "REPLACE_WITH_PLAY_APP_SIGNING_KEY_SHA256"];
-const FINGERPRINT = /^(?:[0-9A-F]{2}:){31}[0-9A-F]{2}$/;
+const UPLOAD = Array(32).fill("AB").join(":");
+const PLAY = Array(32).fill("CD").join(":");
 
-const statements = JSON.parse(readFileSync("public/.well-known/assetlinks.json", "utf8"));
+const source = readFileSync("public/.well-known/assetlinks.json", "utf8");
+const statements = JSON.parse(source);
+const withPrints = (prints: unknown[]) =>
+  JSON.stringify([{ ...statements[0], target: { ...statements[0].target, sha256_cert_fingerprints: prints } }]);
 
 it("assetlinks.json은 안드로이드 앱 하나에 모든 주소 처리를 맡기는 문장 배열이다", () => {
   expect(Array.isArray(statements)).toBe(true);
@@ -20,14 +22,42 @@ it("assetlinks.json은 안드로이드 앱 하나에 모든 주소 처리를 맡
   expect(Object.keys(statements[0].target).sort()).toEqual(["namespace", "package_name", "sha256_cert_fingerprints"]);
 });
 
-it("업로드 키와 Play 앱 서명 키 지문 두 자리가 있고, 채운 값은 대문자 콜론 SHA-256 형식이다", () => {
-  const prints: string[] = statements[0].target.sha256_cert_fingerprints;
-  expect(prints).toHaveLength(2);
-  expect(new Set(prints).size).toBe(2);
-  for (const print of prints) {
-    expect(PLACEHOLDERS.includes(print) || FINGERPRINT.test(print), print).toBe(true);
-  }
+it("레포의 assetlinks.json은 Pages 빌드 검사를 통과한다(자리표시자 둘 또는 실제 지문 둘)", () => {
+  expect(["placeholders", "filled"]).toContain(checkAssetLinks(source));
 });
+
+it("지문 두 자리는 자리표시자 둘이거나 대문자 콜론 SHA-256 둘이어야 한다", () => {
+  expect(checkAssetLinks(withPrints(PLACEHOLDERS))).toBe("placeholders");
+  expect(checkAssetLinks(withPrints([UPLOAD, PLAY]))).toBe("filled");
+});
+
+it("자리표시자와 실제 지문이 섞이면 배포 전에 막는다", () => {
+  expect(() => checkAssetLinks(withPrints([UPLOAD, PLACEHOLDERS[1]]))).toThrow(/mixes placeholders/);
+  expect(() => checkAssetLinks(withPrints([PLACEHOLDERS[0], PLAY]))).toThrow(/mixes placeholders/);
+});
+
+it("지문 형식·개수·중복과 패키지가 틀리면 막는다", () => {
+  expect(() => checkAssetLinks(withPrints([UPLOAD.toLowerCase(), PLAY]))).toThrow();
+  expect(() => checkAssetLinks(withPrints([UPLOAD.replaceAll(":", ""), PLAY]))).toThrow();
+  expect(() => checkAssetLinks(withPrints([UPLOAD]))).toThrow(/two distinct/);
+  expect(() => checkAssetLinks(withPrints([UPLOAD, UPLOAD]))).toThrow(/two distinct/);
+  const other = [{ ...statements[0], target: { ...statements[0].target, package_name: "com.example.app" } }];
+  expect(() => checkAssetLinks(JSON.stringify(other))).toThrow(/one handle_all_urls/);
+});
+
+it("Pages 빌드(vite.config.ts)가 dist의 assetlinks.json을 검사한다", () => {
+  expect(readFileSync("vite.config.ts", "utf8")).toContain('checkAssetLinks(readFileSync(resolve(dir!, ".well-known/assetlinks.json"), "utf8"))');
+});
+
+it.skipIf(!existsSync("../android/app/src/main/AndroidManifest.xml"))(
+  "Android 13 이상 알림 권한 요청 활동과 알림 위임 서비스를 선언한다",
+  () => {
+    const manifest = readFileSync("../android/app/src/main/AndroidManifest.xml", "utf8");
+    expect(manifest).toContain('android:name="com.google.androidbrowserhelper.trusted.NotificationPermissionRequestActivity"');
+    expect(manifest).toContain('android:name="com.google.androidbrowserhelper.trusted.DelegationService"');
+    expect(manifest).toContain('android:name="android.permission.POST_NOTIFICATIONS"');
+  },
+);
 
 // web/만 복사해 도는 검사(scripts/verify-local.sh)에는 android/가 없으므로 레포 전체일 때만 맞춰 본다.
 const gradle = "../android/app/build.gradle";

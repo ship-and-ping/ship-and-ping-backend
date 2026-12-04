@@ -36,9 +36,10 @@
             <meta-data
                 android:name="android.support.customtabs.trusted.NAVIGATION_BAR_COLOR"
                 android:resource="@color/backgroundColor" />
+            <!-- 웹에 어두운 테마가 없어 기기 어두운 모드에서도 화면 아래는 밝은 배경이다. 내비게이션 바도 같은 배경색으로 둔다. -->
             <meta-data
                 android:name="android.support.customtabs.trusted.NAVIGATION_BAR_COLOR_DARK"
-                android:resource="@color/colorPrimary" />
+                android:resource="@color/backgroundColor" />
             <meta-data
                 android:name="android.support.customtabs.trusted.SPLASH_IMAGE_DRAWABLE"
                 android:resource="@drawable/splash" />
@@ -101,5 +102,11 @@
                 <category android:name="android.intent.category.DEFAULT" />
             </intent-filter>
         </service>
+
+        <!-- Android 13 이상에서 웹의 Notification.requestPermission()을 안드로이드 알림 권한 창으로 잇는다.
+             DelegationService가 이 활동을 띄우므로 빠지면 권한 창 없이 거절된다(Bubblewrap 템플릿과 같은 선언). -->
+        <activity
+            android:name="com.google.androidbrowserhelper.trusted.NotificationPermissionRequestActivity"
+            android:exported="false" />
     </application>
 </manifest>
