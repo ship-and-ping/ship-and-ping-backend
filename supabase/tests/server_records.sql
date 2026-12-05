@@ -18,6 +18,9 @@ select is((select history->0->'profile'->>'framework' from app_profiles),'Spring
 
 select throws_ok($test$select write_app_profile(repeat('1',64),'{"metrics":"https://example.org"}')$test$,'22023','invalid profile','reject unsafe direct RPC');
 select throws_ok($test$select write_app_profile(repeat('1',64),'{"services":[{"feature":"ok","name":"ok","kind":"ai","extra":0}]}')$test$,'22023','invalid profile','reject unknown nested fields');
+-- T107: the weather API in the Python trial had no kind to choose.
+select ok(private.valid_profile('{"services":[{"feature":"메모 날씨","name":"Open Meteo","kind":"weather"}]}'),'accept weather service kind');
+select ok(not private.valid_profile('{"services":[{"feature":"메모 날씨","name":"Open Meteo","kind":"forecast"}]}'),'reject unknown service kind');
 create temporary table saved_profile as select profile,history from app_profiles;
 select throws_ok(format('select write_app_profile(repeat(''1'',64),%L::jsonb)',payload),
   '22023','invalid profile','reject profile text: '||label)

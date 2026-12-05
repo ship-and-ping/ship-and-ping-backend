@@ -3,7 +3,8 @@ import {cleanup,fireEvent,render,screen,within} from "@testing-library/react";
 import {Chart} from "./Chart";
 import {IncidentServerSummary} from "./ServerIncident";
 import {buildConnectPrompt} from "./domain";
-import {checkAddressRule,extraConnectPrompt,profileRules,serverInstructions,serverRecordRules,serverStackNotes} from "./server-prompt";
+import {ProfileSettings} from "./ProfileSettings";
+import {anyStackMemory,checkAddressRule,extraConnectPrompt,profileRules,serverInstructions,serverRecordRules,serverStackNotes} from "./server-prompt";
 
 afterEach(cleanup);
 describe("앱 서버 기록",() => {
@@ -32,7 +33,7 @@ describe("앱 서버 기록",() => {
   it("includes the same contract in both prompts and keeps the additional prompt key-free",() => {
     const key = "sp_srv_" + "a".repeat(64);
     // 연결 요청문은 고른 앱 종류의 언어 메모만, 추가 연결 요청문은 모든 언어를 담는다.
-    for (const [stack, notes] of [["unknown", []], ["spring", [serverStackNotes.spring]], ["node", [serverStackNotes.node]]] as const)
+    for (const [stack, notes] of [["unknown", [{memory: anyStackMemory}]], ["spring", [serverStackNotes.spring]], ["node", [serverStackNotes.node]]] as const)
       expect(buildConnectPrompt(key,"https://example.org",stack)).toContain(
         [profileRules, checkAddressRule, serverRecordRules([...notes])].join("\n"));
     expect(extraConnectPrompt).toContain(serverInstructions);
@@ -51,5 +52,12 @@ describe("앱 서버 기록",() => {
     expect(serverInstructions).not.toContain("모듈 로드 때");
     expect(extraConnectPrompt).not.toMatch(/sp_(pub|srv)_|https?:\/\//);
     expect(extraConnectPrompt).toMatchSnapshot();
+  });
+  // T107: 시험 ②의 날씨 API를 프로필에 '날씨'로 보이게 한다.
+  it("shows service kinds in Korean, including weather",async () => {
+    const access = {read: async () => ({services:[{feature:"메모 날씨",kind:"weather",name:"Open Meteo"},{feature:"결제",kind:"payment",name:"Stripe"}]}), remove: async () => {}};
+    render(<ProfileSettings id="app" access={access}/>);
+    expect(await screen.findByText("Open Meteo (날씨)")).toBeTruthy();
+    expect(screen.getByText("Stripe (결제)")).toBeTruthy();
   });
 });

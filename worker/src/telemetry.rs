@@ -93,7 +93,7 @@ fn service(value: &Value) -> bool {
         && s.get("name").is_some_and(|v| label(v, 40))
         && matches!(
             s.get("kind").and_then(Value::as_str),
-            Some("map" | "payment" | "ai" | "mail" | "storage" | "other")
+            Some("map" | "payment" | "ai" | "mail" | "storage" | "weather" | "other")
         )
 }
 
@@ -187,9 +187,13 @@ mod tests {
             json!({"framework":"x".repeat(41)}),
             json!({"cpu_cores":-1}),
             json!({"other":"x"}),
+            json!({"services":[{"kind":"forecast","feature":"날씨","name":"Open Meteo"}]}),
         ] {
             assert!(profile("hash", &serde_json::to_vec(&bad).unwrap()).is_err());
         }
+        // T107: the weather API in the Python trial had no kind to choose.
+        let weather = json!({"services":[{"kind":"weather","feature":"날씨","name":"Open Meteo"}]});
+        assert!(profile("hash", &serde_json::to_vec(&weather).unwrap()).is_ok());
         assert!(
             profile(
                 "hash",

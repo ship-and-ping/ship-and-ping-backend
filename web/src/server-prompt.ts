@@ -3,12 +3,27 @@
 
 export type StackNotes = { timing?: string; inFlight?: string; startedAt?: string; memory?: string; sampler?: string };
 
+// T107: macOS의 RSS(ps -o rss, process.memoryUsage().rss)는 메모리 압축 때 크게 줄어든다.
+// Python 시험 ④에서 같은 프로세스가 239MB → 19.3MB로 찍혀 누수 판단이 깨졌다.
+// top의 MEM은 압축된 메모리까지 센 phys_footprint(활동 모니터의 '메모리')라 줄지 않는다.
+// 이 맥에서 같은 프로세스가 top MEM 1084M, ps RSS 41MB로 찍혔다. 언어와 관계없어 공통 메모리 줄에 한 번만 넣는다.
+export const macMemoryRule = "macOS면 top -l 1 -pid <pid> -stats mem의 MEM(압축 포함)을 MB로 써(RSS는 압축 때 줄어 안 돼).";
+const windowsMemory = (run: string) =>
+  `Windows면 ${run}로 tasklist /fi "PID eq <pid>" /fo csv /nh 5번째 칸(따옴표·쉼표·K 제거)/1024야.`;
+
+// '잘 모르겠어요'는 언어를 모르므로 언어와 관계없는 측정법만 준다.
+export const anyStackMemory = [
+  "리눅스면 /proc/self/statm 두 번째 값×페이지 크기/2**20(Node는 process.memoryUsage().rss)이야.",
+  windowsMemory("셸"),
+  "최대값(ru_maxrss)·힙 사용량은 쓰지 마.",
+].join(" ");
+
 export const serverStackNotes = {
   node: {
     timing: "Node는 첫 request 이벤트의 단조 시각을 저장하고 핸들러 진입 때 차이를 재. res.finish는 완료, writableFinished 전 close는 aborted야.",
     inFlight: "Node는 request마다 Map에 performance.now()를 넣고 finish/close에서 지워.",
     startedAt: "Node는 Math.floor(Date.now()/1000 - process.uptime())이고 cluster는 primary가 아니라 각 worker 안에서 계산해.",
-    // The sampler below already measures both memory values.
+    // The sampler below already measures both memory values (macOS: macMemoryRule).
     memory: "",
     sampler: 'Node — import os from "node:os"; setInterval(() => sendResources({process_mem_mb: process.memoryUsage().rss/2**20, mem_used_pct: 100*(1-os.freemem()/os.totalmem())}), 60000)',
   },
@@ -16,30 +31,30 @@ export const serverStackNotes = {
     timing: "Tomcat Valve는 request.getCoyoteRequest().getStartTime()을 사용하고 비동기 요청은 완료·오류·타임아웃 리스너에서 끝내.",
     inFlight: "Spring은 Valve에서 ConcurrentHashMap에 System.nanoTime()을 넣고 동기 finally나 비동기 종료 리스너에서 지워.",
     startedAt: "Spring은 ManagementFactory.getRuntimeMXBean().getStartTime()/1000이야.",
-    memory: "JVM은 리눅스면 process_mem_mb = /proc/self/status의 VmRSS(kB)/1024(힙 사용량 아님), mem_used_pct = 100*(1 - os.getFreeMemorySize()/os.getTotalMemorySize())(아래 예시의 os)야. 리눅스가 아니면 ProcessBuilder로 ps -o rss= -p <pid>(Windows는 tasklist /fi \"PID eq <pid>\" /fo csv /nh 5번째 칸의 따옴표·쉼표·K 제거)의 kB/1024야.",
+    memory: `JVM은 리눅스면 process_mem_mb = /proc/self/status의 VmRSS(kB)/1024(힙 사용량 아님), mem_used_pct = 100*(1 - os.getFreeMemorySize()/os.getTotalMemorySize())(아래 예시의 os)야. ${windowsMemory("ProcessBuilder")}`,
     sampler: "Java/Spring — @Scheduled(fixedRate=60000) void sample() { var os = ManagementFactory.getPlatformMXBean(com.sun.management.OperatingSystemMXBean.class); double cpu = os.getProcessCpuLoad(); sendResources(cpu >= 0 ? Map.of(\"process_cpu_pct\", 100*cpu) : Map.of()); } (스케줄링 활성화 여부 확인)",
   },
   python: {
     timing: "Python ASGI는 마지막 응답 본문 전송과 http.disconnect 메시지를 확인해.",
     inFlight: "Python ASGI는 요청 태스크별 dict에 time.monotonic()을 넣고 finally에서 지워.",
     startedAt: "Python은 워커 안에서 int(time.time())이고 gunicorn --preload는 post_fork 훅에서 정해.",
-    memory: "Python은 표준 라이브러리로 리눅스면 process_mem_mb = int(open(\"/proc/self/statm\").read().split()[1]) * os.sysconf(\"SC_PAGE_SIZE\") / 2**20(ru_maxrss는 최대값이라 쓰지 마), mem_used_pct = /proc/meminfo의 100*(1 - MemAvailable/MemTotal)이야. 리눅스가 아니면 subprocess로 ps -o rss= -p <pid>(Windows는 tasklist /fi \"PID eq <pid>\" /fo csv /nh 5번째 칸의 따옴표·쉼표·K 제거)의 kB/1024야.",
+    memory: `Python은 표준 라이브러리로 리눅스면 process_mem_mb = int(open("/proc/self/statm").read().split()[1]) * os.sysconf("SC_PAGE_SIZE") / 2**20, mem_used_pct = /proc/meminfo의 100*(1 - MemAvailable/MemTotal)이야. ${windowsMemory("subprocess")} ru_maxrss는 최대값이고 단위도 macOS 바이트·리눅스 KB라 쓰지 마.`,
     sampler: 'Python — 백그라운드 루프에서 cpu, wall = time.process_time(), time.monotonic(); time.sleep(60); send_resources({"process_cpu_pct": min(100, 100*(time.process_time()-cpu)/(time.monotonic()-wall)/(os.cpu_count() or 1))})',
   },
   go: {
     timing: "Go는 응답 쓰기 오류와 요청 컨텍스트 취소를 확인해.",
     inFlight: "Go는 핸들러 진입 때 mutex로 보호한 map에 time.Now()를 넣고 defer에서 지워.",
     startedAt: "Go는 패키지 변수 var startedAt = time.Now().Unix()야.",
-    memory: "Go는 리눅스면 process_mem_mb = /proc/self/statm 두 번째 값 * os.Getpagesize() / 2**20(runtime.MemStats는 RSS가 아님), mem_used_pct = /proc/meminfo의 100*(1 - MemAvailable/MemTotal)이야. 리눅스가 아니면 os/exec로 ps -o rss= -p <pid>(Windows는 tasklist /fi \"PID eq <pid>\" /fo csv /nh 5번째 칸의 따옴표·쉼표·K 제거)의 kB/1024야.",
+    memory: `Go는 리눅스면 process_mem_mb = /proc/self/statm 두 번째 값 * os.Getpagesize() / 2**20(runtime.MemStats는 RSS가 아님), mem_used_pct = /proc/meminfo의 100*(1 - MemAvailable/MemTotal)이야. ${windowsMemory("os/exec")}`,
     sampler: 'Go — var m runtime.MemStats; runtime.ReadMemStats(&m); prev := m.PauseTotalNs; ticker := time.NewTicker(time.Minute); defer ticker.Stop(); for range ticker.C { runtime.ReadMemStats(&m); sendResources(map[string]float64{"gc_pause_ms": float64(m.PauseTotalNs-prev)/1e6}); prev = m.PauseTotalNs }',
   },
 } satisfies Record<string, Required<StackNotes>>;
 
 export const profileRules = `앱 프로필: 앱 코드를 보고 같은 쉽앤핑 수집 주소의 POST /v1/profile에 같은 키의 인증 헤더로 JSON을 보내. 보낼 때마다 전체를 덮어써. 값이 바뀔 때만 보내기 어려우면 시작할 때마다 보내도 돼(같은 값이면 쉽앤핑이 기록을 바꾸지 않아). 모르는 값(로컬에서만 실행하면 hosting)은 빼.
 예시 {"language":"Java","framework":"Spring","hosting":"Render","plan":"free","cpu_cores":1,"memory_gb":0.5,"database":"postgres","services":[{"feature":"결제","kind":"payment","name":"Stripe"}],"deploy":"Git push","rollback":"이전 릴리스 다시 배포","metrics":"호스팅 대시보드의 서버 지표 확인"}
-plan은 free/paid/unknown, database는 postgres/mysql/sqlite/mongo/none/other, 서비스 kind는 map/payment/ai/mail/storage/other야. 이름 40자, rollback 80자, metrics 120자 이내 한 줄, 서비스 40개까지이고 한글·영문·숫자·공백 위주의 표시 이름만 써. 예시에 없는 필드는 거절돼. 비밀값·키·토큰·연결 문자열·URL·이메일·IP·사용자 ID는 넣지 말고, 호스팅 정보는 확인할 수 있는 값만 보내고 유료 서비스를 추가하지 마.`;
+plan은 free/paid/unknown, database는 postgres/mysql/sqlite/mongo/none/other, 서비스 kind는 map/payment/ai/mail/storage/weather/other야. 이름 40자, rollback 80자, metrics 120자 이내 한 줄, 서비스 40개까지이고 한글·영문·숫자·공백 위주의 표시 이름만 써. 예시에 없는 필드는 거절돼. 비밀값·키·토큰·연결 문자열·URL·이메일·IP·사용자 ID는 넣지 말고, 호스팅 정보는 확인할 수 있는 값만 보내고 유료 서비스를 추가하지 마.`;
 
-export const checkAddressRule = "확인용 주소(선택): 서버와 DB가 있고 앱 설정에 외부 확인 주소를 등록할 때만 만들어. DB가 없거나 지금 등록하지 않으면 건너뛰어도 연결에 문제없어. 만들면 인증 없는 읽기 전용 HTTPS GET 주소에서 실제 기능과 같은 경로로 가벼운 DB 조회를 한 번 하고, 개인 정보 없이 짧게 응답하고, X-App-Version 응답 헤더에 실제 배포 버전을 넣어. 앱 설정에 등록한 뒤 설정에 표시된 토큰만 담은 /.well-known/ship-and-ping.txt를 같은 호스트에 배포해(토큰은 이 요청문에 없어). ShipAndPing/으로 시작하는 User-Agent는 일반 통계에서 빼도 돼.";
+export const checkAddressRule = "확인용 주소(선택): 서버와 DB가 있고 앱 설정에 외부 확인 주소를 등록할 때만 만들고, 건너뛰어도 연결엔 문제없어. 만들면 인증 없는 읽기 전용 HTTPS GET 주소에서 실제 기능과 같은 경로로 가벼운 DB 조회를 한 번 하고, 개인 정보 없이 짧게 응답하고, X-App-Version 응답 헤더에 실제 배포 버전을 넣어. 앱 설정에 등록한 뒤 설정에 표시된 토큰만 담은 /.well-known/ship-and-ping.txt를 같은 호스트에 배포해(토큰은 이 요청문에 없어).";
 
 function line(parts: (string | undefined)[]) {
   return parts.filter(Boolean).join(" ");
@@ -56,6 +71,7 @@ export function serverRecordRules(notes: StackNotes[], { queueMs = true } = {}) 
     line([
       "- 메모리: process_mem_mb(앱 프로세스의 지금 RSS, MB)는 누수 조사에 쓰니 매 표본에 꼭 넣고, mem_used_pct(서버 전체 %)는 잴 수 없으면 빼도 돼.",
       ...pick("memory"),
+      macMemoryRule,
     ]),
     "- 요청의 DB·외부 호출 시간을 잴 수 있으면 request에 db_ms와 external_ms를 누적 ms 정수(0~600000)로 넣어. 대상 이름·주소·쿼리·본문은 보내지 마.",
     queueMs && line([
