@@ -5,6 +5,7 @@ import { loadEnv, type Plugin } from "vite";
 import { defineConfig } from "vitest/config";
 import { checkAssetLinks } from "./assetlinks";
 import { renderPagesHeaders } from "./pages-headers";
+import { checkPrivacy } from "./privacy";
 
 function pagesHeaders(): Plugin {
   return {
@@ -19,6 +20,8 @@ function pagesHeaders(): Plugin {
       writeFileSync(path, renderPagesHeaders(readFileSync(path, "utf8"), env));
       // 지문을 하나만 채운 assetlinks.json은 배포하지 않는다(web/assetlinks.ts).
       checkAssetLinks(readFileSync(resolve(dir!, ".well-known/assetlinks.json"), "utf8"));
+      // 문의 이메일 같은 자리표시자가 남은 개인정보처리방침은 배포하지 않는다(web/privacy.ts).
+      checkPrivacy(readFileSync(resolve(dir!, "privacy.html"), "utf8"));
     },
   };
 }
