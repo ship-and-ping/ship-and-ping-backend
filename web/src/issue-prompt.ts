@@ -63,6 +63,10 @@ export interface IssueInput {
   otherRecentVersion?: boolean;
   lastReceived?: string;
   consecutive?: boolean;
+  /** T105 opened this failure because an error absent from the previous version repeats. */
+  newError?: boolean;
+  /** T105 detected this stop from minute-by-minute samples, not the same hour of earlier days. */
+  steadyHeartbeat?: boolean;
   queueMs?: number;
   avgMs?: number;
   saturation?: boolean;
@@ -298,6 +302,7 @@ export function buildIssuePrompt(input: IssueInput, includeStrong = false) {
     const text = [
       "[쉽앤핑 문제 보고]",
       "앱 전체의 서버 기록 수신이 끊겼어요.",
+      ...(input.steadyHeartbeat ? ["매분 오던 서버 기록이 10분 이상 끊겼어요(같은 시간대의 지난 기록이 없어도 감지)."] : []),
       diagnosis.title + " · 확신: " + diagnosis.confidence,
       "마지막 수신 시각: " + (Number.isFinite(last) ? kst(input.lastReceived!, true) : "미확인"),
       "감지 당시 기록이 끊긴 시간: " + (gap >= 0 ? gap + "분" : "미확인"),
@@ -411,6 +416,7 @@ export function buildIssuePrompt(input: IssueInput, includeStrong = false) {
     Number.isFinite(input.failures) && (!input.saturation && Number.isFinite(input.total) ? "그중 실패 " : "실패 ") + Number(input.failures) + "건",
     input.externalProbe && `바깥 확인: 최근 ${Number(input.externalProbe.total)}회 중 시간 초과 ${Number(input.externalProbe.timeouts)}회, 바깥 p50 ${Number(input.externalProbe.outside_ms)}ms / 서버 측 p50 ${input.externalProbe.server_ms == null ? "표본 없음" : Number(input.externalProbe.server_ms)+"ms"}`,
     input.consecutive && "문제 감지 때 3건 연속 실패",
+    input.newError && input.kind === "failure" && "새 버전에서 이전 버전에 없던 같은 오류가 반복돼 실패 비율이 낮아도 열었어요",
     Number.isFinite(input.unconfirmed) && "결과 미확인 " + Number(input.unconfirmed) + "건",
     !overload && Number.isFinite(input.p50) && "보통 " + approximateDuration(Number(input.p50)),
     !overload && Number.isFinite(input.baseline) &&

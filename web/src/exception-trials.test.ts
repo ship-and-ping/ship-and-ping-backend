@@ -167,6 +167,27 @@ describe("배포 직후 시작(규칙 3)", () => {
   });
 });
 
+// T105(PR #92)가 남기는 값: failure_rule='new_error', silence_basis='steady_heartbeat'. 값이 없으면 지금처럼 동작한다.
+describe("T105 값 문구", () => {
+  const failure: IssueInput = { ...s2, kind: "failure", total: 42, failures: 4, related: [], context: s2Context,
+    versionFirstSeen: at("01:10") };
+  it("새 오류 규칙으로 열린 실패는 상태 줄에 그 사실을 쓰고 코드 오류로 판단한다", () => {
+    const { text, diagnosis } = buildIssuePrompt({ ...failure, newError: true });
+    expect(text).toMatch(/^상태: .*이전 버전에 없던 같은 오류가 반복돼 실패 비율이 낮아도 열었어요/m);
+    expect(diagnosis.type).toBe("code");
+    expect(diagnosis.reasons.join(" ")).toContain("새 버전에서 이전 버전에 없던 오류가 반복됐어요.");
+    expect(text).not.toMatch(/top -b|vmstat/);
+  });
+  it("값이 없으면 새 오류 문장이 없다", () => {
+    expect(buildIssuePrompt(failure).text).not.toContain("이전 버전에 없던");
+  });
+  it("매분 오던 서버 기록이 끊긴 새 앱 멈춤은 그 기준을 밝힌다", () => {
+    const silent = { ...s2, kind: "silent" as const, lastReceived: at("12:34"), opened: at("12:45") };
+    expect(buildIssuePrompt({ ...silent, steadyHeartbeat: true }).text).toContain("매분 오던 서버 기록이 10분 이상 끊겼어요(같은 시간대의 지난 기록이 없어도 감지).");
+    expect(buildIssuePrompt(silent).text).not.toContain("매분 오던");
+  });
+});
+
 describe("판단 순서 문구", () => {
   it("업데이트 후 고장은 테스트가 없을 때 같은 요청을 두 버전에서 재현하라고 쓴다", () => {
     const { text } = buildIssuePrompt({ ...s2, context: s2Context });

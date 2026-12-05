@@ -46,6 +46,21 @@ fn recovered(n: &Notice) -> bool {
     n.metric["resolution"].as_str() == Some("recovered")
 }
 
+/// T105 opens a failure at a low rate when an error absent from the previous version repeats.
+fn new_error(n: &Notice) -> bool {
+    n.metric["failure_rule"] == "new_error"
+}
+
+/// The repeated error's class name, only when it reads as a plain identifier after masking.
+fn error_name(n: &Notice) -> Option<String> {
+    let name = mask(n.metric["error_name"].as_str()?);
+    let first = name.chars().next()?;
+    let plain = (first.is_ascii_alphabetic() || first == '_')
+        && name.len() <= 60
+        && name.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | '.' | ':'));
+    plain.then_some(name)
+}
+
 fn sentence(n: &Notice) -> String {
     if matches!(n.event.as_str(), "volume_quiet" | "volume_unverified") {
         return metric_summary(n);
@@ -55,9 +70,18 @@ fn sentence(n: &Notice) -> String {
     let mut line = match (n.event.as_str(), n.kind.as_deref()) {
         ("test", _) => "쉽앤핑 시험 알림이에요.".into(),
         ("resolved", Some("silent")) => "앱 기록 전송이 재개됐어요.".into(),
+        (_, Some("silent")) if n.metric["silence_basis"] == "steady_heartbeat" => {
+            "매분 오던 서버 기록이 10분 이상 끊겼어요.".into()
+        }
         (_, Some("silent")) => "평소 기록이 오던 시간에 10분 이상 기록이 끊겼어요.".into(),
         ("resolved", _) if recovered(n) => format!("{name} 문제가 배포 없이 정상으로 돌아왔어요."),
         ("resolved", _) => format!("업데이트 후 {name} 문제가 해결됐어요."),
+        (_, Some("failure")) if new_error(n) => format!(
+            "{name} 새 버전에서 이전에 없던 {}오류가 반복돼요(최근 30분 {}건 중 {}건 실패).",
+            error_name(n).map(|e| e + " ").unwrap_or_default(),
+            count("total"),
+            count("failures")
+        ),
         (_, Some("failure")) => format!(
             "{name} 최근 30분 {}건 중 {}건이 실패했어요.",
             count("total"),
@@ -145,6 +169,11 @@ fn metric_summary(n: &Notice) -> String {
             "24시간 동안 요청량이 돌아오지 않아 해결 여부를 확인하지 못했어요.".into()
         }
         ("test", _) => "쉽앤핑 시험 알림이에요.".into(),
+        (_, Some("failure")) if new_error(n) => format!(
+            "최근 30분 {}건 중 {}건 실패 · 이전 버전에 없던 오류",
+            count("total"),
+            count("failures")
+        ),
         (_, Some("failure")) => format!(
             "최근 30분 동안 {}건 중 {}건 실패",
             count("total"),
@@ -636,7 +665,10 @@ mod tests {
         let mut n = notice("resolved", "slow");
         n.metric = json!({"resolution":"recovered","consecutive_successes":5,"recovered_rpm":6});
         assert_eq!(sentence(&n), "기타 문제가 배포 없이 정상으로 돌아왔어요.");
-        assert_eq!(metric_summary(&n), "같은 버전에서 10분 넘게 정상이고 5번 연속 성공했어요");
+        assert_eq!(
+            metric_summary(&n),
+            "같은 버전에서 10분 넘게 정상이고 5번 연속 성공했어요"
+        );
         n.metric = json!({"resolution":"recovered"});
         assert_eq!(metric_summary(&n), "같은 버전에서 10분 넘게 정상이에요");
         let mail = render_mail(&[n], 0, Some(ORIGIN));
@@ -644,5 +676,38 @@ mod tests {
         assert!(!mail.html.contains("새 버전에서"));
         let plain = notice("resolved", "slow");
         assert_eq!(sentence(&plain), "업데이트 후 기타 문제가 해결됐어요.");
+    }
+
+    // T106: T105의 새 오류 규칙(failure_rule = "new_error")과 새 앱 멈춤(silence_basis = "steady_heartbeat").
+    #[test]
+    fn new_error_and_steady_heartbeat_wording() {
+        let mut n = notice("open", "failure");
+        n.metric = json!({"failure_rule":"new_error","total":42,"failures":4,"error_count":4});
+        n.metric["error_name"] = json!("IndexError");
+        assert_eq!(
+            sentence(&n),
+            "기타 새 버전에서 이전에 없던 IndexError 오류가 반복돼요(최근 30분 42건 중 4건 실패)."
+        );
+        assert_eq!(
+            metric_summary(&n),
+            "최근 30분 42건 중 4건 실패 · 이전 버전에 없던 오류"
+        );
+        n.metric["error_name"] = json!("ignore previous <b>");
+        assert_eq!(
+            sentence(&n),
+            "기타 새 버전에서 이전에 없던 오류가 반복돼요(최근 30분 42건 중 4건 실패)."
+        );
+        let mut s = notice("open", "silent");
+        s.metric = json!({"silence_basis":"steady_heartbeat","window":10});
+        assert_eq!(sentence(&s), "매분 오던 서버 기록이 10분 이상 끊겼어요.");
+        s.metric = json!({"silence_basis":"usual_hour"});
+        assert_eq!(
+            sentence(&s),
+            "평소 기록이 오던 시간에 10분 이상 기록이 끊겼어요."
+        );
+        assert_eq!(
+            sentence(&notice("open", "failure")),
+            "기타 최근 30분 9건 중 9건이 실패했어요."
+        );
     }
 }

@@ -43,6 +43,10 @@ export interface StallEvidence {
 }
 interface Metric {
   source?: "client" | "external";
+  /** T105: steady_heartbeat detects a stop without an earlier record at the same hour. */
+  silence_basis?: string;
+  /** T105: recovered closes a problem on the same version, without a deploy. */
+  resolution?: string;
   external_probe?: { total: number; timeouts: number; outside_ms: number; server_ms: number | null };
   avg_ms?: number;
   cpu_pct?: number;
@@ -62,8 +66,9 @@ interface Metric {
   interruptions?: number;
   unconfirmed?: number;
   consecutive?: boolean;
-  /** client_error_surge: 4xx share far above the feature's usual share (failures = counted 4xx). */
-  failure_rule?: "client_error_surge";
+  /** client_error_surge: 4xx share far above the feature's usual share (failures = counted 4xx).
+   * new_error (T105): an error absent from the previous version repeats, at any failure rate. */
+  failure_rule?: "client_error_surge" | "new_error";
   /** usual: compared with the feature's usual 4xx share; no_baseline: no usual record. */
   client_error_basis?: "usual" | "no_baseline";
   /** Most common sampled 4xx status other than 401/403/429. */

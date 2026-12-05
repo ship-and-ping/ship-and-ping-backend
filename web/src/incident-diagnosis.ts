@@ -109,6 +109,10 @@ export function classifyIncident(input: IssueInput) {
   if (ctx?.repeated_server_error)
     return { ...diagnosis("code", "높음", "서버 오류 응답이 여러 번 발생했어요.", "같은 오류 이름이 두 번 이상 기록됐어요.",
       ...(justDeployed ? [deployTiming] : []), ...(busy ? [busyReason(load, ctx.cpu_high)] : [])), busy };
+  // T105 opened it only because an error absent from the previous version repeats on the new one.
+  if (input.newError && input.kind === "failure")
+    return { ...diagnosis("code", "높음", "새 버전에서 이전 버전에 없던 오류가 반복됐어요.",
+      ...(deployedLately ? [timing] : []), ...(busy ? [busyReason(load, ctx?.cpu_high)] : [])), busy };
   if (ctx?.single_feature_spike && ctx.client_spike)
     return diagnosis("traffic", "보통", "이 기능만 분당 요청이 3배 이상 늘었어요.", "클라이언트 오류도 3배 이상 늘었어요.");
   if (ctx?.memory_rising)
