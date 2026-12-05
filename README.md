@@ -19,7 +19,7 @@ worker-build --release
 npx --yes wrangler@4.168.0 dev --local --var INGEST_DRY_RUN:true
 ```
 
-이 모드에서는 DB 설정을 비워 두고 수집만 시험한다. DB에 연결해 저장·판정하려면 로컬 Worker에 `SUPABASE_URL`, `SUPABASE_SECRET_KEY`를 설정한다. 알림과 Slack 연결에는 `WEB_ORIGIN`, `SLACK_CLIENT_ID`, `SLACK_CLIENT_SECRET`, `RESEND_API_KEY`, `MAIL_FROM`을 사용한다. 매분 판정과 알림까지 가짜 수신기로 확인하는 방법은 아래 T10 검사를 따른다. [Worker HTTP 통합 테스트](worker/README.md)
+이 모드에서는 DB 설정을 비워 두고 수집만 시험한다. DB에 연결해 저장·판정하려면 로컬 Worker에 `SUPABASE_URL`, `SUPABASE_SECRET_KEY`를 설정한다. 알림과 Slack 연결에는 `WEB_ORIGIN`, `SLACK_CLIENT_ID`, `SLACK_CLIENT_SECRET`과 메일 설정(`SMTP_USER`·`SMTP_PASSWORD`, 없으면 `RESEND_API_KEY`·`MAIL_FROM`)을 사용한다. 매분 판정과 알림까지 가짜 수신기로 확인하는 방법은 아래 T10 검사를 따른다. [Worker HTTP 통합 테스트](worker/README.md)
 
 ### Supabase 로컬 DB
 

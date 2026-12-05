@@ -23,13 +23,16 @@ GitHub 저장소 Settings → Environments에서 `production`을 만들고 배�
 | GitHub 환경 Secrets | `VITE_SUPABASE_URL`, `VITE_SUPABASE_PUBLISHABLE_KEY` | 동일 Supabase 프로젝트의 HTTPS 원점과 브라우저 공개 키 |
 | GitHub 환경 Secrets | `VITE_INGEST_URL` | 3단계에서 확인한 Worker HTTPS 원점. 경로 제외 |
 
-승인된 운영 Supabase에 해당 릴리스의 마이그레이션이 순서대로 적용됐는지 확인한다. Cloudflare에서 운영 이름으로 빈 Worker를 먼저 만든 뒤 Settings → Variables and Secrets에서 아래 표의 필수 항목 다섯 개를 **Secret**으로 등록하고 적용한다. 이 방식은 첫 Cron 실행 전에 바인딩을 준비한다. 운영에서 `INGEST_DRY_RUN`은 설정하지 않는다.
+승인된 운영 Supabase에 해당 릴리스의 마이그레이션이 순서대로 적용됐는지 확인한다. Cloudflare에서 운영 이름으로 빈 Worker를 먼저 만든 뒤 Settings → Variables and Secrets에서 아래 표의 필수 항목 세 개와 메일 발송 항목 한 쌍을 **Secret**으로 등록하고 적용한다. 이 방식은 첫 Cron 실행 전에 바인딩을 준비한다. 운영에서 `INGEST_DRY_RUN`은 설정하지 않는다.
 
 | Worker 비밀 이름 | 가져올 곳 |
 |---|---|
 | `SUPABASE_URL`, `SUPABASE_SECRET_KEY` | 운영 프로젝트 URL과 서버 전용 Secret API key |
-| `RESEND_API_KEY`, `MAIL_FROM` | Resend 발송 키와 테스트 발신 주소 `onboarding@resend.dev`. 수신자는 Resend 계정 소유자 메일로 제한된다 |
 | `WEB_ORIGIN` | 회원 화면의 운영 Pages HTTPS 원점 |
+| 메일(권장) `SMTP_USER`, `SMTP_PASSWORD` | Gmail 주소 `shipandping.app@gmail.com`과 그 계정의 앱 비밀번호. 둘 다 있으면 Worker가 Gmail SMTP로 보낸다. 선택 항목 `SMTP_HOST`(기본 `smtp.gmail.com`), `SMTP_PORT`(기본 `465`), `MAIL_FROM`(없으면 `SMTP_USER`) |
+| 메일(예전 방식) `RESEND_API_KEY`, `MAIL_FROM` | `SMTP_USER`·`SMTP_PASSWORD`가 없을 때만 쓴다. Resend 계정이 시험 모드라 수신자는 Resend 계정 주인 메일로 제한된다 |
+
+두 메일 항목이 모두 없으면 Worker는 배포되지만 알림 이력에 ‘설정 필요’를 남기고 설치 안내·로그인 코드 요청은 503을 돌려준다. 그래서 `wrangler.toml`의 필수 목록에는 메일 항목을 넣지 않는다.
 
 슬랙 연결은 선택 사항이다. 나중에 Slack 앱의 Incoming Webhooks를 켜고 Worker 원점의 `/v1/slack/callback`을 등록한 뒤 `SLACK_CLIENT_ID`와 `SLACK_CLIENT_SECRET`을 운영 Worker Secret으로 추가하면 연결을 시작할 수 있다.
 
@@ -57,20 +60,38 @@ T46(#44) 다음에 T49를 병합하고 Supabase 마이그레이션을 적용한�
 
 Authentication → URL Configuration의 **Site URL**에 운영 Pages 원점을 끝 슬래시 없이 넣는다. Redirect URLs에는 같은 원점의 정확한 `/login`, `/install`, `/reset-password`를 등록한다. Email OTP 길이는 6자리, 만료는 600초, Token verifications는 IP당 5분에 10회로 설정한다. Google 제공자를 사용할 때는 Google OAuth 클라이언트에도 Supabase 콘솔에 표시된 콜백 URI를 등록한다.
 
-홈 화면 앱의 6자리 코드는 Worker가 Resend로 보내고 DB에서 회원별로 10분·오답 5회·일회 사용을 강제한다. 올바른 코드가 소비된 뒤에만 Worker가 기존 회원용 Auth 해시를 발급하고 홈 화면 앱이 `verifyOtp(type=email)`로 세션을 받는다. 코드 메일 양식은 Worker 배포물에 포함된다. 운영에서 코드 발송과 시험 푸시를 확인하려면 두 T61 마이그레이션, Worker의 `WEB_ORIGIN`·`SUPABASE_URL`·`SUPABASE_SECRET_KEY`·`RESEND_API_KEY`·확인된 `MAIL_FROM`, `VAPID_PRIVATE_KEY`·`VAPID_PUBLIC_KEY` 및 일치하는 Pages의 `VITE_VAPID_PUBLIC_KEY`가 필요하다.
+홈 화면 앱의 6자리 코드는 Worker가 메일(Gmail SMTP, 설정이 없으면 Resend)로 보내고 DB에서 회원별로 10분·오답 5회·일회 사용을 강제한다. 올바른 코드가 소비된 뒤에만 Worker가 기존 회원용 Auth 해시를 발급하고 홈 화면 앱이 `verifyOtp(type=email)`로 세션을 받는다. 코드 메일 양식은 Worker 배포물에 포함된다. 운영에서 코드 발송과 시험 푸시를 확인하려면 두 T61 마이그레이션, Worker의 `WEB_ORIGIN`·`SUPABASE_URL`·`SUPABASE_SECRET_KEY`, 메일 항목(`SMTP_USER`·`SMTP_PASSWORD`), `VAPID_PRIVATE_KEY`·`VAPID_PUBLIC_KEY` 및 일치하는 Pages의 `VITE_VAPID_PUBLIC_KEY`가 필요하다.
 
-이메일 제공자를 활성화하고 Custom SMTP에 Resend SMTP 자격 증명과 테스트 발신 주소 `onboarding@resend.dev`를 설정한다. Email Templates에서 `supabase/templates/`의 `confirmation.html`, `magic-link.html`, `recovery.html`을 각각 Confirm signup, Magic link, Reset password에 적용한다. 세 양식의 `{{ .ConfirmationURL }}`은 앱이 요청한 복귀 경로를 보존한다.
+이메일 제공자를 활성화하고 Custom SMTP에 Gmail SMTP(호스트 `smtp.gmail.com`, 포트 465, 사용자 `shipandping.app@gmail.com`, 비밀번호는 그 계정의 앱 비밀번호, 발신 주소도 같은 Gmail 주소)를 설정한다. 2026-12-05에 Resend 시험 모드 제한 때문에 Resend SMTP에서 이 설정으로 바꿨다. Email Templates에서 `supabase/templates/`의 `confirmation.html`, `magic-link.html`, `recovery.html`을 각각 Confirm signup, Magic link, Reset password에 적용한다. 세 양식의 `{{ .ConfirmationURL }}`은 앱이 요청한 복귀 경로를 보존한다.
 
-### 실제 사용자에게 메일을 보내기 전 · 사람
+### Worker 메일을 Gmail SMTP로 바꾸기 · 사람
 
-2026-11-26 결정에 따라 자체 도메인 연결은 나중에 진행한다. 실제 사용자에게 발송할 때는 Resend에 자체 도메인을 추가하고 Resend가 제시한 DNS 기록을 등록한다. 도메인 인증이 완료되면 Supabase Custom SMTP의 발신 주소와 Worker의 `MAIL_FROM`을 인증된 도메인의 발신 주소로 변경하고 별도 시험 수신함에서 Auth 메일과 알림 메일을 확인한다.
+Resend 계정이 시험 모드라 Worker가 Resend로 보내는 장애 알림·설치 안내·로그인 코드 메일은 계정 주인 주소로만 나간다(운영 로그 "You can only send testing emails to your own email address"). 도메인을 사지 않기로 했으므로(2026-12-05 사용자 결정) Worker도 Supabase Auth와 같은 Gmail 계정으로 보낸다. T103 PR이 병합된 뒤 아래 순서로 진행한다.
+
+1. `shipandping.app@gmail.com`으로 로그인해 Google 계정 → 보안 → 2단계 인증이 켜져 있는지 확인하고, **앱 비밀번호**를 Worker 전용으로 새로 만든다(이름 예: `ship-and-ping-worker`). Supabase Auth용 앱 비밀번호와 따로 두면 한쪽만 폐기할 수 있다. 화면에 나온 16자리는 한 번만 보이므로 바로 다음 단계에 쓴다.
+2. 레포의 `worker/` 폴더에서 아래 두 명령을 차례로 실행하고, 물어보면 값을 직접 붙여 넣는다. 값은 명령줄·파일·채팅에 적지 않는다.
+   ```sh
+   npx --yes wrangler@4.168.0 secret put SMTP_USER --env production      # shipandping.app@gmail.com
+   npx --yes wrangler@4.168.0 secret put SMTP_PASSWORD --env production  # 1번의 앱 비밀번호(공백 없이)
+   ```
+   대시보드로 하려면 Workers & Pages → `ship-and-ping-ingest` → Settings → Variables and Secrets → Add → Secret에 같은 이름으로 넣는다.
+3. 기존 `MAIL_FROM`이 `onboarding@resend.dev`면 Worker는 이 주소를 무시하고 `SMTP_USER`를 발신 주소로 쓴다. 다른 주소를 쓰려면 Gmail 설정 → 계정 → "다른 주소에서 메일 보내기"에 먼저 등록해야 한다. 등록하지 않은 주소는 Gmail이 로그인 주소로 바꿔 보낸다. 보낸 사람 이름은 항상 "쉽앤핑"이다.
+4. GitHub Actions → **Deploy to Cloudflare** → `main`, `worker`로 Worker를 배포한다(3장 1번). 비밀값은 배포마다 다시 넣지 않아도 유지된다.
+5. 확인: 계정 주인이 아닌 시험 메일 주소로 가입한 계정에서 이메일 알림을 켠 뒤 **알림 설정 → 시험 알림 보내기**를 누르고 다음 분에 받은편지함을 본다. **설치 안내 메일 받기** 버튼도 한 번 눌러 받는다. 보낸 사람이 `쉽앤핑 <shipandping.app@gmail.com>`이고 한글 제목·본문이 깨지지 않는지 확인한다. 실패하면 Workers & Pages → Logs에서 `smtp refused at auth with 535`(앱 비밀번호 오류), `smtp connect failed`, `smtp no reply at …` 같은 단계·응답 코드만 확인한다. 로그에는 비밀번호·받는 사람·본문을 남기지 않는다.
+6. 되돌리기: `npx --yes wrangler@4.168.0 secret delete SMTP_PASSWORD --env production`을 실행하면 다음 요청부터 Resend로 돌아간다. 앱 비밀번호가 새면 Google 계정에서 그 앱 비밀번호를 폐기하고 1~2번을 다시 한다.
+
+**제한 사항**
+
+- Cloudflare Workers는 TCP 소켓(`connect()`)으로 포트 25에 연결할 수 없고 Cloudflare IP 대역·사설 주소에도 연결할 수 없다. 465(암묵적 TLS, `secureTransport: "on"`)는 막혀 있지 않으며 `fetch`·`scheduled` 처리 안에서 소켓을 열 수 있다. [Cloudflare TCP sockets](https://developers.cloudflare.com/workers/runtime-apis/tcp-sockets/) 열린 소켓은 요청당 동시 연결 수 한도에 포함되므로 Worker는 메일 한 통마다 연결을 열고 QUIT 후 닫는다. 서버 응답을 15초 안에 받지 못하면 실패로 처리한다.
+- 무료 Gmail 계정은 하루 약 500통(또는 한 메일에 받는 사람 500명)을 넘기면 1~24시간 동안 보내지 못한다. [Gmail 발송 한도](https://support.google.com/mail/answer/22839) Supabase Auth 메일과 Worker 메일이 이 한도를 함께 쓴다. Worker 알림 메일은 이미 UTC 하루 90통·회원당 20통으로 제한되어 있고([Worker README](../worker/README.md#알림-발송과-슬랙-연결)), 한도에 걸리면 Gmail이 응답 코드로 거절하므로 Resend가 거절했을 때와 같이 발송 실패로 기록된다(설치 안내·로그인 코드는 예약을 돌려놓는다).
+- 보낸 메일은 Gmail 계정의 보낸편지함에도 남는다. 개인정보처리방침 5장의 메일 발송 업체는 Google LLC(Gmail)로 적었다.
 
 ## 5. 운영 확인 · 사람
 
-- [ ] 테스트 발신 주소를 쓰는 동안 가입 확인·비밀번호 재설정 메일은 **Resend 계정 소유자 메일로만** 확인할 수 있다. 그 주소로 시험 가입한 뒤 확인 링크가 요청 번호를 포함한 `/login/approve`로, 재설정 링크가 `/reset-password`로 돌아오는지 확인하고 새 비밀번호로 로그인한다.
+- [ ] 운영자 개인 메일이 아닌 시험 메일 주소로 가입한 뒤 확인 링크가 요청 번호를 포함한 `/login/approve`로, 재설정 링크가 `/reset-password`로 돌아오는지 확인하고 새 비밀번호로 로그인한다.
 - [ ] Pages에서 `/login`과 로그인 후 앱 상세를 직접 새로고침한다. 문서 응답이 200이고 CSP의 `connect-src`에는 실제 Supabase·Worker 원점만 있는지 확인한다. 시험 계정으로 이메일 링크와 Google 로그인을 각각 마친다.
 - [ ] 시험 앱을 연결해 요청을 한 번 보낸 뒤 첫 기록 도착 시각과 기능 이름이 표시되는지 확인한다.
-- [ ] 알림 설정에서 시험 Slack 채널을 연결하고 시험 알림 수신을 확인한다. 메일 알림은 Resend 계정 소유자 수신함에서 확인한다.
+- [ ] 알림 설정에서 시험 Slack 채널을 연결하고 시험 알림 수신을 확인한다. 메일 알림은 4장 "Worker 메일을 Gmail SMTP로 바꾸기" 5번처럼 시험 메일 주소의 수신함에서 확인한다.
 - [ ] **C5**. 회원 트래픽과 분리한 시험 구간에서 T10의 `batch()` 형식으로 현재 시각·새 묶음 ID를 사용한다. 요청 100건을 담은 ASCII JSON을 공백으로 채워 정확히 65,536바이트로 만든다. 시험 앱의 수집 키로 `POST /v1/ingest`를 두 번 보내고 매번 202, accepted 100, dropped 0을 확인한다. Worker 대시보드의 Metrics에서 같은 UTC 구간의 HTTP CPU Time과 CPU 초과 오류를 확인한다. 다른 호출과 섞이거나 두 호출의 CPU를 판별할 수 없으면 C5를 보류한다. 두 요청 각각 10ms 이내인지 확인하고 배포 버전·UTC 시각·측정치만 기록한다. 로컬 HTTP 왕복 시간에는 DB 대기가 포함된다. [T10 시험 입력](../scripts/t10-scenario.mjs) · [기존 측정 결과](verification/2026-11-26-T10.md)
 - [ ] 마지막으로 폐기 가능한 시험 계정의 회원 설정에서 이메일을 확인하고 탈퇴한다. 로그인 세션 종료, 기존 수집 키의 401, Auth 계정 및 소유 앱 삭제를 확인한다.
 

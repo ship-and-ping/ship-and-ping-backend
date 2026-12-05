@@ -23,4 +23,5 @@ command = ""
 crons = ["* * * * *", "15 0 * * *"]
 
 [env.production.secrets]
-required = ["SUPABASE_URL", "SUPABASE_SECRET_KEY", "RESEND_API_KEY", "MAIL_FROM", "WEB_ORIGIN"]
+# Mail: SMTP_USER + SMTP_PASSWORD (Gmail SMTP, preferred) or RESEND_API_KEY + MAIL_FROM. See docs/deploy.md.
+required = ["SUPABASE_URL", "SUPABASE_SECRET_KEY", "WEB_ORIGIN"]

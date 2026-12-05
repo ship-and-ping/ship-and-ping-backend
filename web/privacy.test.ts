@@ -46,13 +46,16 @@ it("국외 이전 표는 업체마다 회사 소재 국가와 개인정보 문�
   expect(rows.map(r => r.slice(0, 2))).toEqual([
     ["Supabase Pte. Ltd.(싱가포르)데이터 보관 위치: 일본 도쿄", "privacy@supabase.com"],
     ["Cloudflare, Inc.(미국)전 세계 데이터센터에서 처리", "privacyquestions@cloudflare.com"],
-    ["Resend, Inc.(미국)", "support@resend.com"],
+    ["메일 발송(Gmail): Google LLC(미국)", "support.google.com/policies/contact/general_privacy_form"],
     ["브라우저 알림 서비스: Google LLC(미국)", "support.google.com/policies/contact/general_privacy_form"],
     ["브라우저 알림 서비스: Apple Inc.(미국)", "www.apple.com/legal/privacy/contact"],
     ["브라우저 알림 서비스: Mozilla Corporation(미국)", "compliance@mozilla.com"],
     ["브라우저 알림 서비스: Microsoft Corporation(미국)", "aka.ms/privacyresponse"],
   ]);
   for (const row of rows) expect(row).toHaveLength(5);
+  // 2026-12-05부터 가입·알림 메일 모두 Gmail SMTP로 나간다(T103). Resend로는 회원 메일을 보내지 않는다.
+  expect(text).not.toContain("Resend");
+  expect(rows[2][2]).toBe("가입 확인·비밀번호 재설정·로그인 코드·설치 안내·알림 메일 발송");
   // 확인하지 못한 업체 보관 정책을 "저장하지 않음"으로 단정하지 않는다.
   expect(text).not.toContain("저장하지 않고 처리만 함");
 });

@@ -57,8 +57,12 @@ SUPABASE_URL과 SUPABASE_SECRET_KEY가 모두 비어 있고 INGEST_DRY_RUN=true�
 | WEB_ORIGIN | 회원용 Pages의 HTTPS 기본 주소. 문제 링크와 OAuth 복귀에 사용한다. |
 | SLACK_CLIENT_ID | incoming-webhook 권한을 신청한 슬랙 앱의 클라이언트 ID |
 | SLACK_CLIENT_SECRET | 코드 교환용 비밀값. Worker secret으로 등록한다. |
-| RESEND_API_KEY | Resend 발송용 Worker secret |
-| MAIL_FROM | Resend에서 인증한 도메인의 발신 주소 |
+| SMTP_USER, SMTP_PASSWORD | Gmail 주소와 앱 비밀번호(Worker secret). 둘 다 있으면 메일을 Gmail SMTP로 보낸다. |
+| SMTP_HOST, SMTP_PORT | 선택. 기본 `smtp.gmail.com`, `465`(암묵적 TLS). 포트 25는 Workers에서 막혀 있다. |
+| RESEND_API_KEY | SMTP 설정이 없을 때 쓰는 Resend 발송용 Worker secret |
+| MAIL_FROM | 발신 주소. SMTP에서는 없거나 `@resend.dev` 주소면 `SMTP_USER`를 쓰고, 표시 이름은 "쉽앤핑"이다. |
+
+메일 전송은 [src/mail.rs](src/mail.rs) 한 곳에서 한다. SMTP는 EHLO → AUTH PLAIN → MAIL FROM → RCPT TO → DATA → QUIT 순서로 대화하고, 한글 제목은 RFC 2047(UTF-8 base64), 본문은 Resend에 보내던 텍스트·HTML을 multipart/alternative base64로 담는다. 실패 로그에는 단계와 응답 코드만 남긴다. 운영 전환 절차는 [배포 문서](../docs/deploy.md#worker-메일을-gmail-smtp로-바꾸기--사람)에 있다.
 
 슬랙 앱에 Worker의 `/v1/slack/callback` HTTPS 주소를 등록한다. S9에서 로그인을 확인하고 연결을 시작하면 해당 탭과 회원 앱에 10분간 유효한 일회용 state가 생긴다. 연결 정보는 Vault에 저장한다.
 

@@ -7,8 +7,6 @@ mod push;
 #[cfg(target_arch = "wasm32")]
 mod delivery;
 #[cfg(target_arch = "wasm32")]
-pub(crate) use delivery::send_resend;
-#[cfg(target_arch = "wasm32")]
 pub use delivery::{deliver, post, setting, valid_hook};
 
 #[derive(Deserialize)]
@@ -225,13 +223,13 @@ fn notice_link(n: &Notice, origin: &str) -> String {
 }
 
 pub(crate) struct Mail {
-    subject: String,
-    text: String,
-    html: String,
+    pub(crate) subject: String,
+    pub(crate) text: String,
+    pub(crate) html: String,
 }
 
 impl Mail {
-    fn payload(&self, from: &str, to: &str) -> Value {
+    pub(crate) fn payload(&self, from: &str, to: &str) -> Value {
         json!({"from":from,"to":[to],"subject":self.subject,"text":self.text,"html":self.html})
     }
 }
