@@ -3,7 +3,7 @@
 // 2) 그래픽 이미지 1024×500 시안 3개와 비교 이미지 — 브랜드 색·양 SVG·Noto Sans KR로 HTML을 그려 찍는다.
 // 3) 휴대폰 스크린샷 4장 1080×1920 — qa/fixtures.mjs 모의 응답(예시 앱 "모임모아")으로 실제 웹 화면을 360×640, 3배로 찍는다.
 // 운영 DB·실제 키·개인정보를 쓰지 않는다. 밖으로 나가는 요청은 Google Fonts(Noto Sans KR)뿐이다.
-import { mkdir, readFile } from "node:fs/promises";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import { webkit, chromium } from "playwright";
 import { createServer } from "vite";
@@ -147,7 +147,25 @@ try {
     await tab.close();
     console.log("ok", path);
   };
-  await still(`<img src="${iconPng}" width="512" height="512" style="display:block">`, 512, 512, OUT + "/icon/app-icon-512.png", true);
+  // 플레이 콘솔은 32비트(RGBA) PNG를 요구한다. WebKit 캡처는 불투명하면 RGB로 저장하므로 Chrome 캔버스로 RGBA PNG를 만든다.
+  {
+    const chrome = await chromium.launch({ channel: "chrome" });
+    const tab = await chrome.newPage();
+    const dataUrl = await tab.evaluate(async src => {
+      const img = new Image();
+      img.src = src;
+      await img.decode();
+      const canvas = Object.assign(document.createElement("canvas"), { width: 512, height: 512 });
+      canvas.getContext("2d").drawImage(img, 0, 0, 512, 512);
+      return canvas.toDataURL("image/png");
+    }, iconPng);
+    await chrome.close();
+    const bytes = Buffer.from(dataUrl.split(",")[1], "base64");
+    if (bytes.readUInt32BE(16) !== 512 || bytes.readUInt32BE(20) !== 512 || bytes[24] !== 8 || bytes[25] !== 6)
+      throw Error("Icon is not a 512×512 RGBA PNG");
+    await writeFile(OUT + "/icon/app-icon-512.png", bytes);
+    console.log("ok", OUT + "/icon/app-icon-512.png (RGBA)");
+  }
   for (const [, file, html] of graphics) await still(html, 1024, 500, `${OUT}/feature-graphic/${file}.png`);
   await still(comparison, 1184, 600, OUT + "/feature-graphic/comparison.png", false, true);
 
@@ -170,12 +188,13 @@ try {
       await tab.locator(ready).first().waitFor({ timeout: 15000 });
       await tab.evaluate(() => document.fonts.ready);
       await tab.waitForTimeout(1200);
-      if (file === "02-problem-home") await tab.evaluate(() => {
-        // 홈의 "열린 문제 1개" 칸과 사용 흐름 그래프가 한 화면에 오게 내린다.
-        const heading = [...document.querySelectorAll("h2")].find(h => h.textContent.trim().startsWith("열린 문제"));
+      if (file === "02-problem-home" || file === "04-feature-flow") await tab.evaluate(start => {
+        // 02: 홈의 "열린 문제 1개" 칸과 사용 흐름 그래프, 04: 기능의 사용 흐름 그래프가 한 화면에 오게 내린다.
+        const heading = [...document.querySelectorAll("h2")].find(h => h.textContent.trim().startsWith(start));
+        if (!heading) throw Error("heading not found: " + start);
         heading.scrollIntoView({ block: "start" });
         window.scrollBy(0, -20);
-      });
+      }, file === "02-problem-home" ? "열린 문제" : "사용 흐름");
       if (file === "03-ai-prompt") {
         // 요청문 미리 보기를 펼쳐 실제로 복사될 글이 보이게 한다.
         await tab.locator(".sp-prompt summary").first().click();
