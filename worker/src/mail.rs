@@ -47,14 +47,19 @@ fn plain_address(addr: &str) -> bool {
     let mut parts = addr.split('@');
     matches!((parts.next(), parts.next(), parts.next()), (Some(l), Some(d), None) if !l.is_empty() && !d.is_empty())
         && addr.len() <= 254
-        && addr
-            .bytes()
-            .all(|b| b.is_ascii_graphic() && !matches!(b, b'<' | b'>' | b'(' | b')' | b',' | b';' | b'"' | b'\\'))
+        && addr.bytes().all(|b| {
+            b.is_ascii_graphic()
+                && !matches!(b, b'<' | b'>' | b'(' | b')' | b',' | b';' | b'"' | b'\\')
+        })
 }
 
 /// Picks the transport from Worker settings. `None` means mail is not configured.
 pub(crate) fn transport(get: impl Fn(&str) -> Option<String>) -> Option<Transport> {
-    let get = |name: &str| get(name).map(|v| v.trim().to_string()).filter(|v| !v.is_empty());
+    let get = |name: &str| {
+        get(name)
+            .map(|v| v.trim().to_string())
+            .filter(|v| !v.is_empty())
+    };
     if let (Some(user), Some(password)) = (get("SMTP_USER"), get("SMTP_PASSWORD")) {
         let port = match get("SMTP_PORT") {
             None => DEFAULT_PORT,
@@ -87,7 +92,9 @@ pub(crate) fn transport(get: impl Fn(&str) -> Option<String>) -> Option<Transpor
 pub(crate) enum Delivery {
     Accepted,
     /// Definitely not sent: the HTTP status or SMTP reply code, 0 when no reply was read.
-    Rejected { code: u16 },
+    Rejected {
+        code: u16,
+    },
 }
 
 /// RFC 2047 encoded words, folded so every line stays under 78 characters.
@@ -179,8 +186,11 @@ impl Replies {
             let line = &self.buf[start..start + len];
             let line = line.strip_suffix(b"\r").unwrap_or(line);
             start += len + 1;
-            let code = (line.len() >= 3 && line[..3].iter().all(u8::is_ascii_digit))
-                .then(|| u16::from(line[0] - b'0') * 100 + u16::from(line[1] - b'0') * 10 + u16::from(line[2] - b'0'));
+            let code = (line.len() >= 3 && line[..3].iter().all(u8::is_ascii_digit)).then(|| {
+                u16::from(line[0] - b'0') * 100
+                    + u16::from(line[1] - b'0') * 10
+                    + u16::from(line[2] - b'0')
+            });
             let Some(code) = code else {
                 return Some(Err(()));
             };
@@ -282,9 +292,21 @@ impl Dialog {
     pub fn on_reply(&mut self, code: u16) -> Step {
         let (ok, next, send) = match self.stage {
             Stage::Greeting => (code == 220, Stage::Ehlo, b"EHLO shipandping\r\n".to_vec()),
-            Stage::Ehlo => (code == 250, Stage::Auth, format!("AUTH PLAIN {}\r\n", self.auth).into_bytes()),
-            Stage::Auth => (code == 235, Stage::MailFrom, format!("MAIL FROM:<{}>\r\n", self.from).into_bytes()),
-            Stage::MailFrom => (code == 250, Stage::RcptTo, format!("RCPT TO:<{}>\r\n", self.to).into_bytes()),
+            Stage::Ehlo => (
+                code == 250,
+                Stage::Auth,
+                format!("AUTH PLAIN {}\r\n", self.auth).into_bytes(),
+            ),
+            Stage::Auth => (
+                code == 235,
+                Stage::MailFrom,
+                format!("MAIL FROM:<{}>\r\n", self.from).into_bytes(),
+            ),
+            Stage::MailFrom => (
+                code == 250,
+                Stage::RcptTo,
+                format!("RCPT TO:<{}>\r\n", self.to).into_bytes(),
+            ),
             Stage::RcptTo => (matches!(code, 250 | 251), Stage::Data, b"DATA\r\n".to_vec()),
             Stage::Data => {
                 let body = self.data.take().unwrap_or_default();
@@ -299,12 +321,18 @@ impl Dialog {
                 return if code == 250 {
                     Step::Accepted(QUIT.to_vec())
                 } else {
-                    Step::Refused { stage: Stage::Body, code }
+                    Step::Refused {
+                        stage: Stage::Body,
+                        code,
+                    }
                 };
             }
         };
         if !ok {
-            return Step::Refused { stage: self.stage, code };
+            return Step::Refused {
+                stage: self.stage,
+                code,
+            };
         }
         self.stage = next;
         Step::Send(send)
@@ -374,7 +402,13 @@ mod io {
     }
 
     async fn smtp(smtp: &Smtp, to: &str, mail: &Mail) -> worker::Result<Delivery> {
-        let data = message(&smtp.from, to, mail, worker::Date::now().as_millis() as i64, &token());
+        let data = message(
+            &smtp.from,
+            to,
+            mail,
+            worker::Date::now().as_millis() as i64,
+            &token(),
+        );
         let Some(mut dialog) = Dialog::new(smtp, to, data) else {
             console_warn!("smtp refused locally: invalid address");
             return Ok(Delivery::Rejected { code: 0 });
@@ -440,7 +474,11 @@ mod io {
         }
     }
 
-    pub(crate) async fn send(transport: &Transport, to: &str, mail: &Mail) -> worker::Result<Delivery> {
+    pub(crate) async fn send(
+        transport: &Transport,
+        to: &str,
+        mail: &Mail,
+    ) -> worker::Result<Delivery> {
         match transport {
             Transport::Smtp(s) => smtp(s, to, mail).await,
             Transport::Resend { key, from } => resend(key, from, to, mail).await,
@@ -461,8 +499,10 @@ mod tests {
     use std::collections::HashMap;
 
     fn settings(pairs: &[(&str, &str)]) -> impl Fn(&str) -> Option<String> {
-        let map: HashMap<String, String> =
-            pairs.iter().map(|(k, v)| (k.to_string(), v.to_string())).collect();
+        let map: HashMap<String, String> = pairs
+            .iter()
+            .map(|(k, v)| (k.to_string(), v.to_string()))
+            .collect();
         move |name| map.get(name).cloned()
     }
 
@@ -486,13 +526,25 @@ mod tests {
 
     #[test]
     fn smtp_needs_both_user_and_password_otherwise_resend_stays() {
-        let resend = [("RESEND_API_KEY", "re_key"), ("MAIL_FROM", "onboarding@resend.dev")];
-        assert!(matches!(transport(settings(&resend)), Some(Transport::Resend { .. })));
+        let resend = [
+            ("RESEND_API_KEY", "re_key"),
+            ("MAIL_FROM", "onboarding@resend.dev"),
+        ];
+        assert!(matches!(
+            transport(settings(&resend)),
+            Some(Transport::Resend { .. })
+        ));
         let mut half = resend.to_vec();
         half.push(("SMTP_USER", "sender@gmail.example"));
-        assert!(matches!(transport(settings(&half)), Some(Transport::Resend { .. })));
+        assert!(matches!(
+            transport(settings(&half)),
+            Some(Transport::Resend { .. })
+        ));
         half.push(("SMTP_PASSWORD", "  "));
-        assert!(matches!(transport(settings(&half)), Some(Transport::Resend { .. })));
+        assert!(matches!(
+            transport(settings(&half)),
+            Some(Transport::Resend { .. })
+        ));
         assert!(transport(settings(&[("RESEND_API_KEY", "re_key")])).is_none());
         assert!(transport(settings(&[])).is_none());
     }
@@ -510,8 +562,13 @@ mod tests {
             ("MAIL_FROM", "쉽앤핑 <alerts@example.com>"),
             ("RESEND_API_KEY", "re_key"),
         ]));
-        let Some(Transport::Smtp(s)) = custom else { panic!() };
-        assert_eq!((s.host.as_str(), s.port, s.from.as_str()), ("smtp.example.com", 2465, "alerts@example.com"));
+        let Some(Transport::Smtp(s)) = custom else {
+            panic!()
+        };
+        assert_eq!(
+            (s.host.as_str(), s.port, s.from.as_str()),
+            ("smtp.example.com", 2465, "alerts@example.com")
+        );
     }
 
     #[test]
@@ -521,13 +578,23 @@ mod tests {
             ("SMTP_PASSWORD", "p"),
             ("MAIL_FROM", "onboarding@resend.dev"),
         ]));
-        let Some(Transport::Smtp(s)) = s else { panic!() };
+        let Some(Transport::Smtp(s)) = s else {
+            panic!()
+        };
         assert_eq!(s.from, "sender@gmail.example");
         for port in ["0", "smtp", "70000"] {
-            let t = transport(settings(&[("SMTP_USER", "u@x.example"), ("SMTP_PASSWORD", "p"), ("SMTP_PORT", port)]));
+            let t = transport(settings(&[
+                ("SMTP_USER", "u@x.example"),
+                ("SMTP_PASSWORD", "p"),
+                ("SMTP_PORT", port),
+            ]));
             assert!(t.is_none(), "{port}");
         }
-        let injected = transport(settings(&[("SMTP_USER", "u@x.example"), ("SMTP_PASSWORD", "p"), ("MAIL_FROM", "a@b.example>\r\nRCPT TO:<c@d.example")]));
+        let injected = transport(settings(&[
+            ("SMTP_USER", "u@x.example"),
+            ("SMTP_PASSWORD", "p"),
+            ("MAIL_FROM", "a@b.example>\r\nRCPT TO:<c@d.example"),
+        ]));
         assert!(injected.is_none());
     }
 
@@ -535,7 +602,10 @@ mod tests {
     fn debug_output_never_shows_secrets() {
         let shown = format!("{:?}", Transport::Smtp(gmail()));
         assert!(!shown.contains("app-password-secret") && shown.contains("redacted"));
-        let resend = transport(settings(&[("RESEND_API_KEY", "re_secret"), ("MAIL_FROM", "a@b.example")]));
+        let resend = transport(settings(&[
+            ("RESEND_API_KEY", "re_secret"),
+            ("MAIL_FROM", "a@b.example"),
+        ]));
         assert!(!format!("{resend:?}").contains("re_secret"));
     }
 
@@ -548,7 +618,11 @@ mod tests {
         for line in subject.split("\r\n") {
             assert!(line.len() <= 76, "{line}");
             let word = line.trim_start();
-            let inner = word.strip_prefix("=?UTF-8?B?").unwrap().strip_suffix("?=").unwrap();
+            let inner = word
+                .strip_prefix("=?UTF-8?B?")
+                .unwrap()
+                .strip_suffix("?=")
+                .unwrap();
             decoded.push_str(std::str::from_utf8(&STANDARD.decode(inner).unwrap()).unwrap());
         }
         assert_eq!(decoded, mail().subject);
@@ -557,13 +631,21 @@ mod tests {
 
     #[test]
     fn message_carries_the_same_text_and_html_as_resend() {
-        let data = message("sender@gmail.example", "member@example.com", &mail(), 1_796_428_800_000, "abc123");
+        let data = message(
+            "sender@gmail.example",
+            "member@example.com",
+            &mail(),
+            1_796_428_800_000,
+            "abc123",
+        );
         let (head, body) = data.split_once("\r\n\r\n").unwrap();
         assert!(head.contains("From: =?UTF-8?B?7Im97JWk7ZWR?= <sender@gmail.example>"));
         assert!(head.contains("To: <member@example.com>"));
         assert!(head.contains("Date: Sat, 05 Dec 2026 00:00:00 +0000"));
         assert!(head.contains("Message-ID: <abc123@gmail.example>"));
-        assert!(head.contains("Content-Type: multipart/alternative; boundary=\"=_shipandping_abc123\""));
+        assert!(
+            head.contains("Content-Type: multipart/alternative; boundary=\"=_shipandping_abc123\"")
+        );
         assert!(!data.contains("결제"), "bodies must be encoded");
         let parts: Vec<_> = body.split("--=_shipandping_abc123").collect();
         assert_eq!(parts.last().unwrap().trim(), "--");
@@ -586,7 +668,12 @@ mod tests {
 
     #[test]
     fn smtp_conversation_with_a_fake_gmail() {
-        let mut dialog = Dialog::new(&gmail(), "member@example.com", ".lead\r\nbody\r\n.dot".into()).unwrap();
+        let mut dialog = Dialog::new(
+            &gmail(),
+            "member@example.com",
+            ".lead\r\nbody\r\n.dot".into(),
+        )
+        .unwrap();
         let steps = play(&mut dialog, &[220, 250, 235, 250, 250]);
         let sent: Vec<_> = steps
             .iter()
@@ -607,7 +694,9 @@ mod tests {
             ]
         );
         assert!(!dialog.committed());
-        let Step::Send(body) = dialog.on_reply(354) else { panic!() };
+        let Step::Send(body) = dialog.on_reply(354) else {
+            panic!()
+        };
         assert_eq!(body, b"..lead\r\nbody\r\n..dot\r\n.\r\n");
         assert!(dialog.committed());
         assert_eq!(dialog.on_reply(250), Step::Accepted(QUIT.to_vec()));
@@ -617,22 +706,45 @@ mod tests {
     fn smtp_refusals_report_stage_and_code_only() {
         let mut bad_login = Dialog::new(&gmail(), "member@example.com", "x".into()).unwrap();
         let steps = play(&mut bad_login, &[220, 250, 535]);
-        assert_eq!(steps[2], Step::Refused { stage: Stage::Auth, code: 535 });
+        assert_eq!(
+            steps[2],
+            Step::Refused {
+                stage: Stage::Auth,
+                code: 535
+            }
+        );
         assert!(!bad_login.committed());
         let shown = format!("{:?}", steps[2]);
         assert!(!shown.contains("member@") && !shown.contains("app-password"));
 
         let mut daily_limit = Dialog::new(&gmail(), "member@example.com", "x".into()).unwrap();
         let steps = play(&mut daily_limit, &[220, 250, 235, 250, 250, 354, 550]);
-        assert_eq!(steps[6], Step::Refused { stage: Stage::Body, code: 550 });
+        assert_eq!(
+            steps[6],
+            Step::Refused {
+                stage: Stage::Body,
+                code: 550
+            }
+        );
 
         let mut busy = Dialog::new(&gmail(), "member@example.com", "x".into()).unwrap();
-        assert_eq!(busy.on_reply(421), Step::Refused { stage: Stage::Greeting, code: 421 });
+        assert_eq!(
+            busy.on_reply(421),
+            Step::Refused {
+                stage: Stage::Greeting,
+                code: 421
+            }
+        );
     }
 
     #[test]
     fn unsafe_recipients_never_reach_the_command_line() {
-        for to in ["a@b.example>\r\nRCPT TO:<c@d.example", "no-at-sign", "a b@c.example", "@x.example"] {
+        for to in [
+            "a@b.example>\r\nRCPT TO:<c@d.example",
+            "no-at-sign",
+            "a b@c.example",
+            "@x.example",
+        ] {
             assert!(Dialog::new(&gmail(), to, "x".into()).is_none(), "{to}");
         }
     }
