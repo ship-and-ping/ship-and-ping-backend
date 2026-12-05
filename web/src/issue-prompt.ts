@@ -3,7 +3,9 @@ import { errorName, errorKind, stepName, displayText, normalizePromptInput, sani
 
 import { isCommitVersion, maskedVersion, versionLabel } from "../../worker/src/version.js";
 import { classifyIncident, codeCause, isReleaseVersion, type IncidentType } from "./incident-diagnosis";
+import { memoryGrowth, num, shownRows } from "./memory-trend";
 export { versionLabel as displayVersion };
+export { memoryGrowth };
 function line(value: string) {
   return displayText(
     displayText(value)
@@ -94,10 +96,11 @@ export const maxIssuePromptLength = 6000;
 // Only fixed investigation instructions leave the data block.
 const investigation: Record<IncidentType, string> = {
   resource: "요청 증가 시각과 CPU·steal·메모리·연결 풀 대기를 맞춰 봐. 포화된 자원을 찾으면 가장 비싼 조회나 중복 작업부터 줄이고 같은 부하에서 다시 재 줘.",
-  release: "git log --oneline -10으로 배포 변경을 찾고 해당 기능 테스트를 두 버전에서 실행해 줘. 실패를 처음 만든 변경을 고치고 같은 입력으로 통과를 확인해.",
+  release: "git log --oneline -10으로 배포 변경을 찾고 해당 기능 테스트를 두 버전에서 실행해 줘(테스트가 없으면 같은 요청을 두 버전에서 재현해 비교해). 실패를 처음 만든 변경을 고치고 같은 입력으로 통과를 확인해.",
   restart: "프로세스 시작 기록과 배포 이력을 대조해 줘. 재시작 직후 연결과 초기화가 끝났는지 확인해.",
   code: "반복 오류 이름으로 저장소를 rg -n 으로 검색하고 예외 경로를 재현해 줘. 첫 실패 지점을 수정하고 동일한 입력의 회귀 테스트를 실행해.",
-  external: "rg -n 'timeout|deadline'으로 실패한 외부 호출의 제한 시간을 찾아 연결·응답 시간과 비교해 줘. 의존 서비스 대역으로 시간 초과 테스트를 실행하고 재시도 횟수와 대기 한도를 검증해.",
+  external: "외부 서비스 상태(상태 페이지·공지·직접 호출한 응답 시간)부터 확인해 줘. 외부 서비스가 원인이면 코드 수정 없이 회복을 기다려도 돼. 같은 일이 또 생길 때를 대비해 rg -n 'timeout|deadline'으로 이 호출의 시간 초과(연결·응답) 설정이 있는지 보고, 없거나 너무 길면 짧게 두고 실패 때 대체 응답을 줘. 같은 값을 반복해서 묻는 호출이면 짧은 캐시도 검토해.",
+  leak: "요청마다 쌓이는 전역 리스트·딕셔너리·캐시, 닫지 않은 연결·파일·스트림, 해제하지 않은 리스너·타이머를 바뀐 코드와 모든 요청이 지나는 공통 코드(미들웨어·전역 저장소)에서 찾아 줘. 같은 요청을 수백 번 반복해 프로세스 메모리(RSS)가 계속 느는지 재현하고, 고친 뒤 같은 반복에서 메모리가 평평해지는지 확인해.",
   database: "느려진 조회의 실행 계획을 EXPLAIN으로 보고 연결 대기를 확인해 줘. 인덱스나 조회 범위를 수정하고 같은 데이터에서 DB 시간을 비교해.",
   memory: "free -m과 프로세스 RSS를 시간순으로 비교해 줘. 캐시와 해제되지 않은 객체를 확인하고 같은 작업을 반복해 메모리가 안정되는지 봐.",
   auth: "git log --oneline -10으로 배포 변경과 키 교체 시각을 맞추고 인증 테스트를 실행해 줘. 키 값 출력 없이 만료·권한·설정 참조를 고치고 허용 요청과 거부 요청을 각각 확인해.",
@@ -106,11 +109,24 @@ const investigation: Record<IncidentType, string> = {
   unknown: "이 기능의 코드와 최근 배포부터 확인하고 기록이 비는 시각을 찾아 줘. 가설 하나씩 테스트를 실행해서 재현된 원인을 고치고 같은 테스트로 확인해.",
 };
 
-function commitRange(versions: string[]) {
+function commitRange(versions: string[], external = false) {
   const ids = versions.slice(0,2);
   if (ids.length !== 2 || ids[0] === ids[1] || !ids.every(isCommitVersion)) return [];
   const range = versionLabel(ids[1]) + ".." + versionLabel(ids[0]);
-  return ["바뀐 코드 범위: git log --oneline " + range + " 와 git diff --stat " + range + " 부터 봐."];
+  // An external slowdown sends the reader to the diff only to rule the deploy out.
+  return [external
+    ? "바뀐 코드 범위(git log --oneline " + range + ")가 이 기능의 외부 호출 경로를 건드렸는지만 확인해. 안 건드렸으면 코드보다 외부 서비스 쪽이야."
+    : "바뀐 코드 범위: git log --oneline " + range + " 와 git diff --stat " + range + " 부터 봐."];
+}
+
+/** External call time of this feature, measured by the connect code; numbers only. */
+function externalLine(share: PromptContext["external_share"]) {
+  if (!share || !(share.recent_count > 0)) return [];
+  const ms = (n: number) => n.toLocaleString("ko-KR") + "ms";
+  const part = (avg?: number, pct?: number) => (avg == null ? "기록 없음" : "평균 " + ms(avg)) +
+    (pct == null ? "" : " · 응답 시간의 " + pct + "%");
+  return ["이 기능 외부 호출 시간(연결 코드가 잰 external_ms): 평소 호출당 " + part(share.usual_ms, share.usual_share_pct) +
+    " → 사건 중 " + part(share.recent_ms, share.recent_share_pct) + " (외부 호출 " + share.recent_count.toLocaleString("ko-KR") + "회)"];
 }
 
 function loadCheck(input: IssueInput) {
@@ -182,8 +198,6 @@ function traffic(context: PromptContext, opened?: string, now?: number) {
 interface Deploy { minute: number; label: string; timeout: boolean; release: boolean }
 type FlowRow = NonNullable<PromptContext["flow_minutes"]>[number];
 
-const num = (n: unknown) => typeof n === "number" && Number.isFinite(n) ? n : undefined;
-const shownRows = (rows: FlowRow[]) => rows.slice(0, 8).filter(row => Number.isFinite(Date.parse(row.minute_at)));
 const sameVersion = (a: FlowRow, b: FlowRow) => typeof a.version === "string" && a.version === b.version;
 
 /** Minutes whose sample came from a process of the same version that started after the previous sampled minute. */
@@ -200,66 +214,6 @@ function restartMinutes(rows: FlowRow[]) {
     previous = row;
   }
   return restarts;
-}
-
-/** Allocator and GC noise stays within this share between two minutes. */
-const memoryJitter = 0.02;
-/** A fresh process fills caches and JIT code for a few minutes; that rise is not a leak. */
-const memoryWarmupMs = 5 * 60_000;
-
-/** A request rise below this many per minute is low-traffic noise, not load that holds buffers. */
-const busierMinRpm = 10;
-
-/**
- * More requests hold more buffers, so a sustained rise of requests within the memory span may
- * explain the memory rise too. The mean of the last two measured minutes must stay 1.5x and at
- * least 10 per minute above the first two; a one-minute spike or a 2→4 wobble does not count.
- * in_flight is left out: it rises when a leak slows the app, so it cannot argue against a leak.
- */
-function busierDuring(rows: FlowRow[], from: string, to: string) {
-  const [start, end] = [Date.parse(from), Date.parse(to)];
-  const seen = rows.filter(row => row.basis && Date.parse(row.minute_at) >= start && Date.parse(row.minute_at) <= end)
-    .map(row => num(row.requests)).filter(n => n != null);
-  const k = Math.min(2, Math.floor(seen.length / 2));
-  if (!k) return false;
-  const mean = (values: number[]) => values.reduce((sum, n) => sum + n, 0) / values.length;
-  const head = mean(seen.slice(0, k)), tail = mean(seen.slice(-k));
-  return tail >= head * 1.5 && tail - head >= busierMinRpm;
-}
-
-/**
- * A steady rise of one process's memory: at least four minutes after its warm-up, never
- * falling more than the jitter between two of them (a GC sawtooth falls further), and
- * ending at least 10% and 20 MB above the first. `busier` marks a rise that traffic may also
- * explain; it only adds a warning, since missing a leak costs more than a doubtful candidate.
- */
-export function memoryGrowth(rows: PromptContext["flow_minutes"]) {
-  if (!Array.isArray(rows)) return null;
-  const shown = shownRows(rows);
-  const processes = new Map<string, { at: string; mb: number }[]>();
-  for (const row of shown) {
-    const mb = num(row.process_mem_mb);
-    const started = num(row.process_started_at);
-    if (mb == null || (started != null && Date.parse(row.minute_at) < started * 1000 + memoryWarmupMs)) continue;
-    const key = JSON.stringify([row.version ?? null, started ?? null]);
-    processes.set(key, [...(processes.get(key) ?? []), { at: row.minute_at, mb }]);
-  }
-  let best: { from: { at: string; mb: number }; to: { at: string; mb: number } } | null = null;
-  for (const points of processes.values()) {
-    const first = points[0], last = points[points.length - 1];
-    if (points.length < 4 || points.some((point, i) => i > 0 && point.mb < points[i - 1].mb * (1 - memoryJitter))) continue;
-    const growth = last.mb - first.mb;
-    if (growth < Math.max(20, first.mb * 0.1)) continue;
-    if (!best || growth > best.to.mb - best.from.mb) best = { from: first, to: last };
-  }
-  if (!best) return null;
-  const at = (point: { at: string; mb: number }) => kst(point.at).slice(6, 11) + " " +
-    point.mb.toLocaleString("ko-KR", { maximumFractionDigits: 1 }) + " MB";
-  const busier = busierDuring(shown, best.from.at, best.to.at);
-  return {
-    line: "앱 메모리가 " + at(best.from) + " → " + at(best.to) + "로 늘었어요" + (busier ? "(같은 구간에 요청도 늘어서일 수 있음)" : "") + ".",
-    busier,
-  };
 }
 
 export const memoryLeakCandidate = "판단 후보: 메모리 누수 의심 — 같은 프로세스에서 앱 메모리가 줄지 않고 계속 늘었어. " +
@@ -336,7 +290,7 @@ export function queueDescription(ms?: number, pct?: number) {
 export function buildIssuePrompt(input: IssueInput, includeStrong = false) {
   const diagnosis = classifyIncident(input);
   const deployment = diagnosis.overload && input.noRecentDeployment
-    ? ["사건 시작 전후 1시간 동안 최근 버전 변경 기록 없음."] : commitRange(input.versions);
+    ? ["사건 시작 전후 1시간 동안 최근 버전 변경 기록 없음."] : commitRange(input.versions, diagnosis.type === "external");
   if (input.kind === "silent") {
     const last = Date.parse(input.lastReceived ?? "");
     const opened = Date.parse(input.opened ?? "");
@@ -427,9 +381,10 @@ export function buildIssuePrompt(input: IssueInput, includeStrong = false) {
   const aborted = records.some(r => /^aborted$/i.test(typeof r === "string" ? r : r.error_kind ?? ""));
   // App memory never opens an incident; a steady rise only adds a reason and a candidate to an open one.
   const memory = memoryGrowth(ctx?.flow_minutes);
-  const reasons = [...diagnosis.reasons, ...(memory ? [memory.line] : [])];
-  // A rise that came with more traffic keeps the candidate; the reason line already carries the warning.
-  const memoryLines = memory ? [memoryLeakCandidate] : [];
+  const leak = diagnosis.type === "leak";
+  const reasons = [...diagnosis.reasons, ...(memory && !leak ? [memory.line] : [])];
+  // A rise that came with more traffic only keeps the reason line with its warning.
+  const memoryLines = memory?.steady && !leak ? [memoryLeakCandidate] : [];
   const metrics = [
     input.stall && "응답이 멈췄어요 · 확신 " + (input.stall.confidence === "high" ? "높음" : "낮음"),
     input.stall?.peer_drop && "같은 앱의 다른 기능도 동시 급감했고 서버 기록은 계속 도착했어요",
@@ -468,7 +423,7 @@ export function buildIssuePrompt(input: IssueInput, includeStrong = false) {
     "[쉽앤핑 문제 보고]",
     ...(overload ? [diagnosis.title + " · 확신: " + diagnosis.confidence] : []),
     "상태: " +
-      status +
+      status + (memory?.summary ? " · " + memory.summary : "") +
       (metrics ? " · " + metrics : "") + (!overload && Number.isFinite(input.worst) ? " · 최악 " + approximateDuration(input.worst!) : ""),
     ...(Number.isFinite(since) ? [(input.kind === "slow" && !overload ? "첫 느린 5분 구간 시작 " +
       (ctx?.slow_start ? kst(ctx.slow_start) : "기록 부족") + " · " :
@@ -488,7 +443,8 @@ export function buildIssuePrompt(input: IssueInput, includeStrong = false) {
     ...(guide ? ["서버 지표 보는 법(앱 프로필): " + guide] : []),
     ...(ctx ? [traffic(ctx, input.opened, input.now), ...flowTable(ctx.flow_minutes, deployed
       ? { minute: deployMinute, label: deployLabel, timeout: records.some(duringRestart),
-        release: isReleaseVersion(input.openedVersion ?? input.versions[0] ?? "") } : undefined)] : []),
+        release: isReleaseVersion(input.openedVersion ?? input.versions[0] ?? "") } : undefined),
+      ...externalLine(ctx.external_share)] : []),
     ...(input.related?.length ? ["동시 장애 (시작 ±10분, 다른 기능):", ...input.related.slice(0,5).map(relatedLine)] : []),
     ...(ctx ? [
       "이 기능 " + serverCount(ctx.server_errors, ctx.server_partial) +
@@ -544,6 +500,9 @@ export function buildIssuePrompt(input: IssueInput, includeStrong = false) {
     // A worker without server access cannot run top or vmstat, and a code cause on an idle server does not need them.
     codeCause(diagnosis.type) && !diagnosis.busy && !input.stall ? "서버에 접속해서 확인할 필요는 없어. " + (deployment.length ? "바뀐 코드 범위에서 " : "최근에 바뀐 코드에서 ") +
       (plainRoute(input.route) ? "이 기능 경로(" + plainRoute(input.route) + ")를" : "위 데이터의 기능 경로를") + " 처리하는 코드부터 봐." :
+    // A slow external service is not visible from this server's CPU or memory either.
+    diagnosis.type === "external" && !input.stall ? "서버에 접속해서 확인할 필요는 없어. " +
+      (plainRoute(input.route) ? "이 기능 경로(" + plainRoute(input.route) + ")가" : "위 데이터의 기능 경로가") + " 부르는 외부 호출부터 봐." :
     "추측하기 전에 서버에서 직접 확인해: " + (guide ? "데이터에 나온 앱 프로필의 서버 지표 위치를 우선 확인해. " : "") +
       "top -b -n1, vmstat 1 5, free -m, 클라우드 콘솔 CPU 그래프(무료 서버는 steal 확인). 사건 시각의 CPU·메모리·steal·DB 연결·스레드와 클라이언트 시간 초과를 비교해.",
     ...deployment,

@@ -142,6 +142,22 @@ export interface PromptContext {
   db_slow?: boolean;
   memory_rising?: boolean;
   metrics_guide?: string | null;
+  /** The feature's external call time (external_ms): incident buckets of the opened version vs the 30 minutes before onset. */
+  external_share?: ExternalShare | null;
+}
+
+export interface ExternalShare {
+  /** Average ms per external call during the incident, and how many calls were measured. */
+  recent_ms: number;
+  recent_count: number;
+  /** External time over the whole response time of the same buckets, capped at 100. */
+  recent_share_pct?: number;
+  usual_ms?: number;
+  usual_count?: number;
+  usual_share_pct?: number;
+  /** The opened version's own calls in the 30 minutes before onset. */
+  version_usual_ms?: number;
+  version_usual_count?: number;
 }
 
 export function saturationGroupSize(issue: Incident, incidents: Incident[]) {

@@ -1,10 +1,11 @@
 import type { IssueInput } from "./issue-prompt";
 import { isCommitVersion, versionLabel } from "../../worker/src/version.js";
+import { memoryGrowth } from "./memory-trend";
 
 const titles = {
   resource: "서버 자원 부족으로", release: "업데이트 후 고장으로", code: "코드 오류 급증으로",
   restart: "재시작 후 문제로",
-  external: "외부 서비스 지연으로", database: "DB 지연으로", memory: "메모리 부족으로",
+  external: "외부 서비스 지연으로", database: "DB 지연으로", memory: "메모리 부족으로", leak: "메모리 누수 의심으로",
   auth: "설정·인증 문제로", traffic: "비정상 트래픽으로", silent: "기록 끊김으로", unknown: "종류 불명으로",
 };
 export type IncidentType = keyof typeof titles;
@@ -12,8 +13,25 @@ export type IncidentType = keyof typeof titles;
 export const surgeMinimumRpm = 30;
 /** A problem that starts this soon after a version's first record points at the deployed code. */
 export const deployWindowMs = 15 * 60_000;
+/** A version first recorded this long before onset is still the recent deploy. */
+export const recentDeployMs = 30 * 60_000;
 /** The investigation starts in the changed code, not on the server. */
-export const codeCause = (type: IncidentType) => type === "release" || type === "code";
+export const codeCause = (type: IncidentType) => type === "release" || type === "code" || type === "leak";
+
+type Share = NonNullable<NonNullable<IssueInput["context"]>["external_share"]>;
+/**
+ * Most of the slow time went to external calls and that share rose sharply: at least two calls,
+ * each at least twice and 100 ms slower than usual, taking half or more of the response time
+ * and 20 points more of it than usual. Without a usual measurement nothing is compared.
+ */
+export function externalShift(share?: Share | null) {
+  if (!share || !(share.recent_count >= 2) || share.usual_ms == null || share.recent_share_pct == null) return false;
+  return share.recent_ms >= share.usual_ms * 2 && share.recent_ms - share.usual_ms >= 100 &&
+    share.recent_share_pct >= 50 && share.recent_share_pct - (share.usual_share_pct ?? 0) >= 20;
+}
+/** The opened version made at least two of the same calls before onset at about the usual speed. */
+const versionRanUsual = (share: Share) => share.version_usual_ms != null && (share.version_usual_count ?? 0) >= 2 &&
+  share.usual_ms != null && share.version_usual_ms <= Math.max(share.usual_ms * 1.5, share.usual_ms + 50);
 const clock = (ms: number) => new Date(ms + 9 * 3_600_000).toISOString().slice(11, 16);
 type Confidence = "높음" | "보통" | "낮음";
 function diagnosis(type: IncidentType, confidence: Confidence, ...reasons: string[]) {
@@ -80,9 +98,11 @@ export function classifyIncident(input: IssueInput) {
     return diagnosis("auth", "높음", ctx.key_changed ? "문제 직전에 키를 교체하거나 폐기했어요." : "새 버전 기록 직후에 시작됐어요.",
       "401·403 응답이 3건 이상이고 분당 빈도가 평소의 3배 이상이에요.");
   const justDeployed = Boolean(input.hadPreviousVersion) && releaseVersion && versionAge >= 0 && versionAge <= deployWindowMs;
+  const deployedLately = Boolean(input.hadPreviousVersion) && releaseVersion && versionAge >= 0 && versionAge <= recentDeployMs;
   const minutes = Math.floor(onset / 60_000) - Math.floor((onset - versionAge) / 60_000);
-  const deployTiming = !justDeployed ? "" : "새 버전 " + label + " 첫 기록 " + clock(onset - versionAge) + " → " +
+  const timing = !deployedLately ? "" : "새 버전 " + label + " 첫 기록 " + clock(onset - versionAge) + " → " +
     (input.kind === "slow" ? "느려짐 " : "문제 시작 ") + clock(onset) + " KST(" + (minutes ? minutes + "분 뒤" : "같은 분") + ").";
+  const deployTiming = justDeployed ? timing : "";
   const load = measuredLoad(input, onset);
   const { cpu, queue, busy } = load;
   // Overload also repeats one error name (SERVICE_UNAVAILABLE, pool exhaustion), so a busy server keeps the server check.
@@ -105,6 +125,34 @@ export function classifyIncident(input: IssueInput) {
     return diagnosis("resource", ctx.cpu_high ? "높음" : "보통",
       "여러 기능이 비슷한 시각에 영향을 받았어요.", "앱 분당 요청이 평소의 " + +ratio.toFixed(1) + "배이고 서버 오류는 " + ctx.related_server_errors + "건이에요.",
       ctx.cpu_high ? "사건 중 서버 CPU 사용률이 85% 이상으로 두 번 이상 측정됐어요." : "CPU·메모리·DB 시간은 확인 필요해요.");
+  // An external slowdown comes before any deploy rule: the deploy may simply not touch that call.
+  const share = ctx?.external_share;
+  if (share && externalShift(share) && !input.stall) {
+    const ran = versionRanUsual(share);
+    const knownSlow = !ran && share.version_usual_ms != null && (share.version_usual_count ?? 0) >= 2;
+    // The deployed version already made the same calls slowly before onset: the deploy likely changed them.
+    if (!(deployedLately && knownSlow)) {
+      const ms = (n: number) => n.toLocaleString("ko-KR") + "ms";
+      return diagnosis("external", deployedLately && !ran ? "낮음" : "보통",
+        "느려진 응답 시간의 " + share.recent_share_pct + "%가 외부 호출이에요" +
+          (share.usual_share_pct != null ? "(평소 " + share.usual_share_pct + "%)." : "."),
+        "외부 호출 평균이 평소 " + ms(share.usual_ms!) + "에서 " + ms(share.recent_ms) + "로 늘었어요.",
+        !deployedLately ? "사건 시작 전 30분 안에 새 버전이 관측되지 않았어요." :
+        ran ? "새 버전은 사건 전에도 같은 외부 호출을 평소 속도(평균 " + ms(share.version_usual_ms!) + ")로 처리했어요." :
+        "다만 새 버전 첫 기록 " + minutes + "분 뒤 시작돼 배포 코드가 외부 호출을 바꿨을 수도 있어요.");
+    }
+  }
+  const loadNote = () => [cpu.length > 0 && "서버 CPU 최대 " + Math.round(Math.max(...cpu)) + "%",
+    queue != null && "처리 전 대기 " + Math.round(queue) + "%"].filter(Boolean).join(", ");
+  const memory = memoryGrowth(ctx?.flow_minutes);
+  if (memory?.steady && !busy && !input.stall)
+    return { ...diagnosis("leak", deployedLately ? "높음" : "보통", memory.line, ...(deployedLately ? [timing] : []),
+      ...(cpu.length > 0 || queue != null ? [loadNote() + "로 과부하 근거가 없어요."] : [])), busy };
+  // A deploy shortly before every feature slowed together, on an idle server, points at shared code in the deploy.
+  if (deployedLately && input.kind === "slow" && (peers ?? 0) >= 2 && (cpu.length > 0 || queue != null) && !busy &&
+      !(ratio != null && ratio >= 3) && !input.stall && !input.interruptions)
+    return { ...diagnosis("release", "보통", timing, "다른 기능 " + peers + "개도 함께 느려졌어요.", "그 뒤 " + loadNote() + "로 과부하 근거가 없어요."),
+      title: "새 버전 배포 뒤 여러 기능이 함께 느려짐 — 최근 배포 코드 원인 가능성 높음" };
   if (ctx?.external_slow && versionAge > 30 * 60_000 && !input.otherRecentVersion)
     return diagnosis("external", "보통", "DB 시간은 비슷하고 여러 외부 호출의 평균 시간이 늘었어요.",
       "문제 직전에 새 버전이 관측되지 않았어요.", ...(ctx.timeout_step ? ["한 단계에서 시간 초과가 반복됐어요."] : []));
