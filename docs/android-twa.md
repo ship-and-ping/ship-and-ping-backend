@@ -8,9 +8,19 @@
 | 시작 주소 | `https://ship-and-ping.pages.dev/apps` (대시보드. 로그인 전이면 웹이 `/login`으로 보냄) |
 | 상태 표시줄 / 스플래시 배경 | `#261b40` / `#FAF9FC` (웹 manifest `theme_color` / `background_color`) |
 | 아이콘 | `web/public`의 `icon-wordmark-192.png`(일반), `icon-wordmark-maskable-512.png`(Android 8 이상 적응형) |
-| 버전 | `versionCode 1`, `versionName 0.1.0` (`android/app/build.gradle`) |
-| SDK | `compileSdk`·`targetSdk` 36, `minSdk` 21, Android Gradle Plugin 8.13.1, Gradle 8.14.3, JDK 17 |
-| 서명 | Play 앱 서명. 우리는 업로드 키만 가진다. 키는 **레포 밖**에 두고 서명 설정을 Gradle 파일에 넣지 않는다. |
+| 버전 | `versionCode 2`, `versionName 0.1.1` (`android/app/build.gradle`) |
+| SDK | `compileSdk`·`targetSdk` 36, `minSdk` 24 (Android 7.0 이상), Android Gradle Plugin 8.13.1, Gradle 8.14.3, JDK 17 |
+| 의존성 | `androidbrowserhelper` 2.8.0 → `androidx.browser` 1.10.0(정식판), `androidx.core` 1.17.0(compileSdk 36·AGP 8.9.1 이상 필요, 위 조합으로 충족) |
+| 서명 | Play 앱 서명. 우리는 업로드 키만 가진다. 키 파일은 **레포 밖**에 두고, 경로·비밀번호는 git이 무시하는 `android/keystore.properties`에 사용자가 직접 적는다([자동 서명](#keystoreproperties-만들기-자동-서명)). 이 파일이 없으면 서명 없는 번들을 만든다. |
+
+### 업로드 기록
+
+| 날짜 | 버전 | 결과 |
+|---|---|---|
+| 2026-12-05 | `versionCode 1` / `0.1.0`, `minSdk 21` | **거절**: "Play 자동 보호를 사용하려면 최소 SDK 버전이 24 이상이어야 합니다." → `minSdk 24`, `androidbrowserhelper` 2.6.2 → 2.8.0(알파 `androidx.browser` 1.9.0-alpha04 제거) |
+| | `versionCode 2` / `0.1.1`, `minSdk 24` | 다시 올릴 번들 |
+
+`versionCode 1`은 거절됐더라도 플레이가 번호를 기억할 수 있으므로 2부터 쓴다.
 
 ## 준비물 (Windows)
 
@@ -25,24 +35,53 @@
 1. Android Studio 메뉴 **Build > Generate Signed App Bundle or APK…** → **Android App Bundle** → Next.
 2. **Key store path** 옆 **Create new…**:
    - Key store path: `C:\keys\shipandping-upload.jks` (레포 밖. 레포 안에 두면 안 된다. `.gitignore`에 `*.jks`·`*.keystore`가 있지만 경로 자체를 밖에 둔다.)
-   - Password / Key password: 사용자가 정해 **비밀번호 관리자에만** 보관한다. 문서·커밋·채팅·에이전트에 적지 않는다.
+   - Password / Key password: 사용자가 정해 **비밀번호 관리자에만** 보관한다. 문서·커밋·채팅·에이전트에 적지 않는다(자기 PC의 git이 무시하는 `android/keystore.properties`에만 예외로 적는다).
    - Alias: `upload`, Validity: 25년 이상, Certificate: 이름 정도만 채운다.
 3. 키스토어 파일은 비밀번호 관리자 첨부나 외장 저장소에 **백업**한다. 잃어버리면 플레이 콘솔에서 업로드 키 재설정을 요청해야 한다.
 4. 업로드 키 지문(SHA-256)을 확인한다. 지문은 비밀이 아니다. Android Studio 내장 JDK의 `keytool`로:
 
    ```powershell
-   & "C:\Program Files\Android\Android Studio\jbr\bin\keytool.exe" -list -v -keystore C:\keys\shipandping-upload.jks -alias upload
+   & "C:\Program Files\Android\Android Studio\jbr\bin\keytool.exe" -list -keystore C:\keys\shipandping-upload.jks -alias upload
    ```
 
-   비밀번호를 물으면 직접 입력한다(명령줄 인자 `-storepass`로 넘기지 않는다). 출력의 `SHA256:` 줄(`AB:CD:…` 32바이트)을 아래 [assetlinks 갱신](#assetlinks-갱신)에 쓴다.
+   비밀번호를 물으면 직접 입력한다(명령줄 인자 `-storepass`로 넘기지 않는다). 출력의 `SHA-256` 인증서 지문(`AB:CD:…` 32바이트)을 아래 [assetlinks 갱신](#assetlinks-갱신)에 쓴다.
+
+   > **`-v`를 붙이지 않는다.** 한국어 Windows에서 `-list -v`는 keytool의 한국어 출력 버그로 오류가 나며 멈춘다(2026-12-05 확인). `-v` 없이도 SHA-256 지문은 나온다. 자세한 인증서 정보가 꼭 필요하면 영어 출력으로 돌린다: `... keytool.exe -J-Duser.language=en -list -v -keystore C:\keys\shipandping-upload.jks -alias upload`.
+
+## keystore.properties 만들기 (자동 서명)
+
+`android/keystore.properties`가 있으면 `bundleRelease`가 업로드 키로 **자동 서명**한다. 없으면 예전처럼 서명 없는 번들을 만든다(`android/app/build.gradle`). 이 파일은 레포 `.gitignore`의 `keystore.properties` 줄 때문에 커밋되지 않는다 — 그래도 `git status`에 보이지 않는지 한 번 확인한다. 비밀번호는 사용자가 직접 적고, 문서·커밋·채팅·에이전트에 붙이지 않는다.
+
+Windows 메모장으로 만들기:
+
+1. 메모장을 열고 아래 네 줄을 적는다. `<...>` 자리는 직접 채운다.
+
+   ```properties
+   storeFile=C:/keys/shipandping-upload.jks
+   storePassword=<키스토어 비밀번호>
+   keyAlias=upload
+   keyPassword=<키 비밀번호>
+   ```
+
+   - **경로는 `/`로 쓴다**(`C:/keys/...`). properties 파일에서 `\`는 이스케이프 문자라 `C:\keys\...`로 쓰면 경로가 깨진다. 꼭 `\`를 쓰려면 `C:\\keys\\shipandping-upload.jks`처럼 두 번 쓴다. 상대 경로는 `android/` 폴더 기준이지만 키는 레포 밖에 두므로 절대 경로를 쓴다.
+   - 비밀번호에 `\`가 들어 있으면 `\\`로 적는다. 줄 끝 공백은 무시된다.
+2. **파일 > 다른 이름으로 저장** → 위치는 레포의 `android` 폴더(예: `C:\work\ship-and-ping-backend\android`), **파일 형식: 모든 파일 (\*.\*)**, 파일 이름 `keystore.properties`, 인코딩 UTF-8 → 저장. 파일 형식을 "텍스트 문서"로 두면 `keystore.properties.txt`가 되어 서명되지 않는다. 확인: `dir android\keystore.properties`.
+3. 네 값 중 하나라도 비면 빌드가 "android/keystore.properties 에 … 값이 없습니다"로 멈춘다. 비밀번호가 틀리면 `bundleRelease`가 키스토어를 열지 못해 실패한다.
 
 ## 빌드 (서명된 AAB)
 
-1. **Build > Generate Signed App Bundle or APK…** → Android App Bundle → 위 키스토어·alias `upload`, 비밀번호 입력. "Remember passwords"는 켜지 않는다.
-2. Build variant `release` → Create.
-3. 결과: `android\app\release\app-release.aab`. 레포 밖(예: `C:\builds\shipandping\0.1.0-1.aab`)으로 옮겨 둔다. `android/.gitignore`가 `*.aab`·`app/release/`를 무시한다.
+PowerShell에서 레포의 `android` 폴더로 가서 한 줄로 만든다(`keystore.properties`가 있어야 서명된다):
 
-명령줄로 할 때(서명 없이 묶기만): `gradlew.bat bundleRelease` → `app\build\outputs\bundle\release\app-release.aab`. 이 파일은 서명이 없으므로 플레이에 올리려면 위 마법사로 만든다.
+```powershell
+cd C:\work\ship-and-ping-backend\android
+.\gradlew.bat bundleRelease
+```
+
+- 결과: `android\app\build\outputs\bundle\release\app-release.aab`. 레포 밖(예: `C:\builds\shipandping\0.1.1-2.aab`)으로 옮겨 둔다. `android/.gitignore`가 `*.aab`·`build/`를 무시한다.
+- 서명됐는지 확인: `& "C:\Program Files\Android\Android Studio\jbr\bin\jarsigner.exe" -verify C:\builds\shipandping\0.1.1-2.aab` → `jar verified.` (서명 없으면 `jar is unsigned.`)
+- `JAVA_HOME`이 없다는 오류가 나면 먼저 `$env:JAVA_HOME = "C:\Program Files\Android\Android Studio\jbr"`를 실행한다. SDK 위치 오류는 Android Studio로 `android` 폴더를 한 번 열면 `local.properties`가 생겨 해결된다.
+
+`keystore.properties` 없이 Android Studio 마법사를 쓸 수도 있다: **Build > Generate Signed App Bundle or APK…** → Android App Bundle → 키스토어·alias `upload`·비밀번호 입력("Remember passwords"는 끔) → `release` → Create. 결과는 `android\app\release\app-release.aab`.
 
 ## 플레이 콘솔에 올리기 (첫 번째)
 
@@ -79,8 +118,8 @@
 
 ## 버전 올리기
 
-1. `android/app/build.gradle`의 `versionCode`를 1 올린다(플레이는 같은 번호를 다시 받지 않는다). 사용자에게 보이는 `versionName`은 `0.1.1`처럼 올린다.
-2. PR로 검토받고, 위 [빌드](#빌드-서명된-aab)로 AAB를 만들어 같은 트랙에 새 버전으로 올린다.
+1. `android/app/build.gradle`의 `versionCode`를 1 올린다(플레이는 같은 번호를 다시 받지 않는다. 거절된 번들의 번호도 다시 쓰지 않는다). 사용자에게 보이는 `versionName`도 올린다(지금 `2` / `0.1.1` → 다음은 `3` / `0.1.2`). `web/assetlinks.test.ts`가 `minSdk` 24 미만·알파 의존성으로 되돌아가는 것을 막는다.
+2. PR로 검토받고 병합된 main을 받은 뒤, 위 [빌드](#빌드-서명된-aab)의 `.\gradlew.bat bundleRelease`로 AAB를 만들어 같은 트랙에 새 버전으로 올린다. 올린 결과는 위 [업로드 기록](#업로드-기록)에 한 줄 적는다.
 3. 웹만 바뀐 경우 앱을 다시 올릴 필요가 없다. 앱은 웹을 그대로 연다.
 
 ## 알림(웹 푸시)
@@ -97,9 +136,10 @@
 | `android/settings.gradle`, `android/build.gradle`, `android/gradle.properties` | Gradle 설정 |
 | `android/gradlew`, `android/gradlew.bat`, `android/gradle/wrapper/` | Gradle 8.14.3 wrapper(공식 태그 그대로), `android/.gitattributes`가 줄바꿈을 고정 |
 | `web/assetlinks.ts` | assetlinks 검사(Pages 빌드·테스트 공용, 섞인 지문 차단) |
-| `android/app/build.gradle` | 패키지·버전·SDK·의존성 |
+| `android/app/build.gradle` | 패키지·버전·SDK·의존성, `keystore.properties`가 있을 때만 붙는 release 서명 |
+| `android/keystore.properties` | **커밋하지 않음.** 사용자가 직접 만드는 업로드 키 경로·비밀번호(레포 `.gitignore`) |
 | `android/app/src/main/AndroidManifest.xml` | 시작 활동, 시작 주소·색·스플래시, 주소 링크(`autoVerify`), 알림 위임 |
 | `android/app/src/main/res/values/strings.xml` | 앱 이름, 시작 주소, 앱→사이트 자산 링크 |
 | `android/app/src/main/res/values/colors.xml` | 웹 manifest와 같은 색 |
 | `web/public/.well-known/assetlinks.json` | 사이트→앱 자산 링크(지문 두 자리) |
-| `web/assetlinks.test.ts` | assetlinks 형식·패키지, 안드로이드 설정과 웹 manifest 일치 |
+| `web/assetlinks.test.ts` | assetlinks 형식·패키지, 안드로이드 설정과 웹 manifest 일치, minSdk 24 이상·알파 의존성 없음·조건부 서명 |
