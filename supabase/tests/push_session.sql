@@ -71,14 +71,34 @@ begin
    values(current_setting('test.app')::uuid,'push','test',null,null,device);
   select * into strict job from claim_notifications(1);
   blocked := job.push_target is null;
+  -- The worker prepares every claimed push; that settles the job.
+  blocked := blocked and prepare_push_delivery(job.id,job.claim_token,job.app) is null;
  end if;
- return blocked and not exists(select from push_subscriptions p where p.id=device);
+ -- T107: the settled job says the registering login ended, not a bare cancellation.
+ return blocked and not exists(select from push_subscriptions p where p.id=device)
+  and (select n.error from notifications n where n.id=job.id)='푸시 취소: 기기를 켠 로그인이 끝남';
 end $$;
 
 select ok(pg_temp.blocks_delivery(false,false),'logout before a new job suppresses its claim target and deletes the orphan');
 select ok(pg_temp.blocks_delivery(true,false),'logout after claim cancels final delivery and deletes the orphan');
 select ok(pg_temp.blocks_delivery(false,true),'claim rejects and prunes an expired session still present in Auth');
 select ok(pg_temp.blocks_delivery(true,true),'final preparation rejects and prunes a session that expired after claim');
+
+-- T107: turning app push off after the claim cancels with that reason and keeps the device.
+insert into auth.sessions(id,user_id) values
+ ('30000000-0000-0000-0000-000000000049',current_setting('test.member')::uuid);
+select pg_temp.login('30000000-0000-0000-0000-000000000049',1);
+select set_config('test.off_device',pg_temp.enable('push-off')::text,true);
+insert into notifications(test_app,channel,event,ok,sent_at,push_device)
+ values(current_setting('test.app')::uuid,'push','test',null,null,current_setting('test.off_device')::uuid);
+create temp table off_job as select * from claim_notifications(1);
+select set_push_enabled(current_setting('test.app')::uuid,false);
+select is((select prepare_push_delivery(id,claim_token,app) from off_job),null::jsonb,'push off after claim cancels delivery');
+select is((select n.error from notifications n join off_job using(id)),'푸시 취소: 앱 푸시가 꺼짐','cancellation says push is off');
+select ok(exists(select from push_subscriptions where id=current_setting('test.off_device')::uuid),'push off keeps the device');
+select set_push_enabled(current_setting('test.app')::uuid,true);
+delete from push_subscriptions where id=current_setting('test.off_device')::uuid;
+delete from auth.sessions where id='30000000-0000-0000-0000-000000000049';
 
 -- Neither device re-registers before the next incident. The signed-out
 -- browser has done no cleanup, and the other browser has refreshed its JWT.

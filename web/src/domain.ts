@@ -125,7 +125,7 @@ export function buildConnectPrompt(key: string, endpoint: string, stack: AppStac
 {"spec":"sp-1","batch_id":"<UUID>","app_version":"<빌드 버전>","platform":"${example}","sent_at":"<ISO 시각>","records":[{"type":"request","route":"/meetings/:id","method":"GET","status":200,"duration_ms":80,"ts":"<ISO 시각>"}]}
 - error_kind: 실패한 요청에만 넣어(성공 응답에 넣으면 실패로 세). 영문·숫자·_.- 80자 이내, 숫자 4자리 연속 금지. aborted는 응답 전 연결 끊김, timeout은 응답 기한 초과(늦은 200 포함)이고, 그 밖에는 network, http_500, validation, db 같은 짧은 코드를 써.
 - error_message: 오류 클래스 이름만(예: TypeError, IllegalStateException). 메시지·스택은 빼. Error·Exception·Fault로 끝나는 이름만 저장돼.
-- 시간: duration_ms는 요청을 받은 때(못 재면 핸들러 진입)부터 응답 완료까지. queue_ms는 잴 수 있을 때만 보내고 못 재면 빼도 돼.
+- 시간: duration_ms는 요청을 받은 때(못 재면 핸들러 진입)부터 응답 완료까지. queue_ms는 잴 수 있을 때만 보내.
 - 버전: ${versionRule} ${guide.version} ${guide.commitNote}
 - 기능 이름: 앱 코드를 읽고 주소별 한국어 기능 이름을 만들어 같은 키로 POST "${base}/v1/feature-map" 에 보내. 형식은 [{"route":"/meetings/:id","method":"GET","name":"모임 보기"}], 최대 200개야. 바뀔 때만 보내기 어려우면 시작할 때마다 보내도 돼 — 같은 주소는 덮어쓰고, 내가 화면에서 고친 기능 이름은 바뀌지 않아.
 - 확인: 배포 후 앱을 한 번 써 보고 기록 전송 응답이 202인지 확인하는 방법을 알려 줘. 첫 전송의 응답 상태 코드만 로그에 한 줄 남겨도 돼(키·본문은 출력하지 마). 403이고 본문이 error code: 1010이면 User-Agent 문제야.

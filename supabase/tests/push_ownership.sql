@@ -70,7 +70,10 @@ update push_subscriptions set user_id='00000000-0000-0000-0000-000000000048'
 delete from push_subscriptions where id=(select push_device from chosen order by id desc limit 1);
 select is(prepare_push_delivery(id,claim_token,app),null::jsonb,'removed or reassigned after claim') from chosen;
 select is((select count(*) from chosen c join notifications n using(id) where n.sent_at is not null
- and n.ok=false and n.error='푸시 발송 취소' and n.retries=0 and n.claim_token is null),2::bigint,'both cancellations terminal');
+ and n.ok=false and n.error like '푸시 취소:%' and n.retries=0 and n.claim_token is null),2::bigint,'both cancellations terminal');
+-- T107: each cancellation says which check removed the target.
+select results_eq($$select n.error from chosen c join notifications n using(id) order by n.error$$,
+ array['푸시 취소: 기기 등록이 지워짐','푸시 취소: 앱 주인의 기기가 아님'],'cancellation names the reason');
 select ok(not has_function_privilege('authenticated','prepare_push_delivery(uuid,uuid,uuid)','execute')
  and not has_function_privilege('anon','prepare_push_delivery(uuid,uuid,uuid)','execute')
  and has_function_privilege('service_role','prepare_push_delivery(uuid,uuid,uuid)','execute'),'only worker can prepare delivery');

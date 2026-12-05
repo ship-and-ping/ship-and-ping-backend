@@ -124,23 +124,27 @@ describe("앱 종류별 연결 요청문", () => {
     // Next.js 방법은 queue_ms를 빼라고 하므로 queue_ms 측정 규칙과 부딪히지 않게 넣지 않는다.
     expect(prompt("nextjs")).not.toContain("X-Request-Start");
     for (const stack of ["unknown", "node", "spring", "python", "other"] as const) expect(prompt(stack), stack).toContain("X-Request-Start");
-    // 최대 사용량(ru_maxrss)은 줄지 않아서 현재 값이 아니다.
-    expect(prompt("python")).toContain("ru_maxrss는 최대값이라 쓰지 마");
+    // 최대 사용량(ru_maxrss)은 줄지 않고, 단위도 macOS는 바이트·리눅스는 KB라 현재 값이 아니다.
+    expect(prompt("python")).toContain("ru_maxrss는 최대값이고 단위도 macOS 바이트·리눅스 KB라 쓰지 마");
     expect(prompt("unknown")).toContain("메모리: process_mem_mb");
   });
 
   // 수정3: /proc는 리눅스에만 있다. Mac·Windows 개발 서버에서도 표준 라이브러리만으로 RSS를 잴 수 있게 한다.
-  it("리눅스가 아닐 때 표준 라이브러리만 쓰는 RSS 측정 대안을 언어마다 준다", () => {
-    const fallback = {
-      python: "리눅스가 아니면 subprocess로 ps -o rss= -p <pid>",
-      spring: "리눅스가 아니면 ProcessBuilder로 ps -o rss= -p <pid>",
-      other: "리눅스가 아니면 os/exec로 ps -o rss= -p <pid>",
-    } as const;
-    for (const [stack, how] of Object.entries(fallback) as [keyof typeof fallback, string][]) {
-      const text = prompt(stack);
-      expect(text, stack).toContain(how);
-      expect(text, stack).toContain('Windows는 tasklist /fi "PID eq <pid>" /fo csv /nh');
-    }
+  // T107: macOS의 ps RSS는 메모리 압축 때 크게 줄어(시험 ④ 239MB → 19.3MB, 같은 프로세스) 누수 판단을 깼다.
+  // macOS는 압축된 메모리까지 세는 top의 MEM(활동 모니터의 메모리)을 쓴다.
+  it("macOS·Windows에서 표준 도구만 쓰는 메모리 측정법을 언어마다 준다", () => {
+    for (const stack of ["unknown", "nextjs", "node", "spring", "python", "other"] as const)
+      expect(prompt(stack), stack).toContain("macOS면 top -l 1 -pid <pid> -stats mem의 MEM(압축 포함)을 MB로 써(RSS는 압축 때 줄어 안 돼)");
+    const run = { unknown: "셸", python: "subprocess", spring: "ProcessBuilder", other: "os/exec" } as const;
+    for (const [stack, how] of Object.entries(run) as [keyof typeof run, string][])
+      expect(prompt(stack), stack).toContain(`Windows면 ${how}로 tasklist /fi "PID eq <pid>" /fo csv /nh`);
+    // 예전 안내(리눅스가 아니면 ps RSS)는 macOS에서 잡음을 만들었으니 남기지 않는다.
+    for (const stack of ["python", "spring", "other"] as const) expect(prompt(stack), stack).not.toContain("ps -o rss");
+    // '잘 모르겠어요'는 언어를 모르니 리눅스 방법도 언어와 관계없이 준다.
+    expect(prompt("unknown")).toContain("리눅스면 /proc/self/statm 두 번째 값×페이지 크기/2**20");
+    expect(prompt("unknown")).toContain("최대값(ru_maxrss)·힙 사용량은 쓰지 마");
+    // 브라우저만인 앱에는 서버 메모리 안내가 없다.
+    expect(prompt("browser")).not.toContain("top -l 1");
   });
 
   it("서버 기록은 수집 서버가 실제로 받는 조건을 알려 준다", () => {
@@ -151,6 +155,12 @@ describe("앱 종류별 연결 요청문", () => {
     const withPublic = buildConnectPrompt(pub, base, "unknown");
     expect(withPublic).toContain("지금 키는 공개 키라서 서버 기록은 보내지 마");
     expect(prompt("unknown")).not.toContain("지금 키는 공개 키라서");
+  });
+
+  // T107: 시험 ②의 외부 호출이 날씨 API였는데 고를 kind가 없었다.
+  it("서비스 kind에 날씨(weather)가 있다", () => {
+    for (const stack of ["unknown", "python"] as const)
+      expect(prompt(stack)).toContain("서비스 kind는 map/payment/ai/mail/storage/weather/other야");
   });
 
   it("DB 확인용 주소는 선택 사항이라고 분명히 한다", () => {

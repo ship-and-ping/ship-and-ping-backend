@@ -1,4 +1,4 @@
-import { serverStackNotes, type StackNotes } from "./server-prompt";
+import { anyStackMemory, serverStackNotes, type StackNotes } from "./server-prompt";
 
 export type AppStack = "unknown" | "nextjs" | "node" | "spring" | "python" | "browser" | "other";
 
@@ -53,6 +53,8 @@ const guides: Record<AppStack, StackGuide> = {
 - go.mod → Go 서버
 - 서버 코드 없이 @supabase/supabase-js나 fetch만 쓰는 화면 → 브라우저만(공개 키, 아래 서버 기록 생략)
 서버와 브라우저가 한 레포에 있으면 서버만 계측해. 그 종류에서 흔히 쓰는 미들웨어·핸들러 감싸기 방식으로 아래 규칙을 지켜.`,
+    // T107: 언어를 고르지 않으면 메모리 측정법이 하나도 없었다(시험 앱은 macOS ps RSS를 골랐다).
+    notes: [{ memory: anyStackMemory }],
   },
   nextjs: {
     who: "서버의 route handler(app/**/route.ts 또는 pages/api) 요청마다",
