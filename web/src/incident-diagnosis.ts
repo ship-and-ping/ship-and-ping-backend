@@ -61,6 +61,11 @@ function busyReason({ cpu, queue }: ReturnType<typeof measuredLoad>, cpuHigh?: b
     queue != null && queue >= 50 && "처리 전 대기 " + Math.round(queue) + "%"].filter(Boolean).join(", ");
   return "다만 사건 중 서버가 바빴어요(" + load + "). 과부하로 생긴 오류일 수 있어요.";
 }
+/** A busy server also stretches the measured external call time, so the external call may not be the cause. */
+function busyExternalReason(load: ReturnType<typeof measuredLoad>, cpuHigh?: boolean) {
+  return busyReason(load, cpuHigh).replace("과부하로 생긴 오류일 수 있어요.",
+    "CPU 포화·처리 대기로 외부 호출 시간이 함께 늘었을 수 있어요.");
+}
 
 export function classifyIncident(input: IssueInput) {
   const ctx = input.context;
@@ -137,13 +142,16 @@ export function classifyIncident(input: IssueInput) {
     // The deployed version already made the same calls slowly before onset: the deploy likely changed them.
     if (!(deployedLately && knownSlow)) {
       const ms = (n: number) => n.toLocaleString("ko-KR") + "ms";
-      return diagnosis("external", deployedLately && !ran ? "낮음" : "보통",
+      // An async app (Python, Node) times external calls across await: a saturated CPU, a blocked
+      // event loop or an exhausted thread pool inflate them too, so a busy server keeps the server check.
+      return { ...diagnosis("external", busy || (deployedLately && !ran) ? "낮음" : "보통",
         "느려진 응답 시간의 " + share.recent_share_pct + "%가 외부 호출이에요" +
-          (share.usual_share_pct != null ? "(평소 " + share.usual_share_pct + "%)." : "."),
-        "외부 호출 평균이 평소 " + ms(share.usual_ms!) + "에서 " + ms(share.recent_ms) + "로 늘었어요.",
+          (share.usual_share_pct != null ? "(평소 " + share.usual_share_pct + "%)." : ".") +
+          " 외부 호출 평균이 평소 " + ms(share.usual_ms!) + "에서 " + ms(share.recent_ms) + "로 늘었어요.",
         !deployedLately ? "사건 시작 전 30분 안에 새 버전이 관측되지 않았어요." :
         ran ? "새 버전은 사건 전에도 같은 외부 호출을 평소 속도(평균 " + ms(share.version_usual_ms!) + ")로 처리했어요." :
-        "다만 새 버전 첫 기록 " + minutes + "분 뒤 시작돼 배포 코드가 외부 호출을 바꿨을 수도 있어요.");
+        "다만 새 버전 첫 기록 " + minutes + "분 뒤 시작돼 배포 코드가 외부 호출을 바꿨을 수도 있어요.",
+        ...(busy ? [busyExternalReason(load, ctx?.cpu_high)] : [])), busy };
     }
   }
   const loadNote = () => [cpu.length > 0 && "서버 CPU 최대 " + Math.round(Math.max(...cpu)) + "%",
@@ -156,10 +164,11 @@ export function classifyIncident(input: IssueInput) {
   if (deployedLately && input.kind === "slow" && (peers ?? 0) >= 2 && (cpu.length > 0 || queue != null) && !busy &&
       !(ratio != null && ratio >= 3) && !input.stall && !input.interruptions)
     return { ...diagnosis("release", "보통", timing, "다른 기능 " + peers + "개도 함께 느려졌어요.", "그 뒤 " + loadNote() + "로 과부하 근거가 없어요."),
-      title: "새 버전 배포 뒤 여러 기능이 함께 느려짐 — 최근 배포 코드 원인 가능성 높음" };
+      title: "새 버전 배포 뒤 여러 기능이 함께 느려짐 — 최근 배포 코드 원인 의심" };
   if (ctx?.external_slow && versionAge > 30 * 60_000 && !input.otherRecentVersion)
-    return diagnosis("external", "보통", "DB 시간은 비슷하고 여러 외부 호출의 평균 시간이 늘었어요.",
-      "문제 직전에 새 버전이 관측되지 않았어요.", ...(ctx.timeout_step ? ["한 단계에서 시간 초과가 반복됐어요."] : []));
+    return { ...diagnosis("external", busy ? "낮음" : "보통", "DB 시간은 비슷하고 여러 외부 호출의 평균 시간이 늘었어요.",
+      "문제 직전에 새 버전이 관측되지 않았어요.", ...(busy ? [busyExternalReason(load, ctx.cpu_high)] :
+        ctx.timeout_step ? ["한 단계에서 시간 초과가 반복됐어요."] : [])), busy };
   // Deploy timing alone is one clue; a measured idle server is the second.
   if (justDeployed && (cpu.length > 0 || queue != null) && !busy && !(ratio != null && ratio >= 3) &&
       !input.stall && !input.interruptions && input.kind !== "unconfirmed") {

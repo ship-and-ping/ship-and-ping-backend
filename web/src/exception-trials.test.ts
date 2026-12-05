@@ -72,10 +72,43 @@ describe("시험 ② 외부 서비스 지연", () => {
   });
   it("배포 직후라 새 버전의 사건 전 기록이 없으면 외부 지연을 앞세우되 확신을 낮추고 배포 확인을 남긴다", () => {
     const external = { ...s2External, version_usual_ms: undefined, version_usual_count: undefined };
-    const { diagnosis } = buildIssuePrompt({ ...s2, versionFirstSeen: at("01:18"), context: { ...s2Context, external_share: external } });
+    const { diagnosis, text } = buildIssuePrompt({ ...s2, versionFirstSeen: at("01:18"), context: { ...s2Context, external_share: external } });
     expect(diagnosis.type).toBe("external");
     expect(diagnosis.confidence).toBe("낮음");
     expect(diagnosis.reasons.join(" ")).toContain("배포 코드가 외부 호출을 바꿨을 수도 있어요");
+    // 확신 낮음이면 회복 대기보다 diff 확인을 먼저 둔다.
+    expect(tail(text)).toMatch(/판단 순서: 외부 서비스 탓으로 단정하기 이르니 회복을 기다리기 전에 바뀐 코드가 이 외부 호출.*diff부터 확인해 줘/);
+    expect(text).not.toContain("외부 서비스가 원인이면 코드 수정 없이 회복을 기다려도 돼");
+  });
+  it("확신 보통이면 회복 대기 문구를 그대로 둔다", () => {
+    expect(tail(buildIssuePrompt(s2).text)).toContain("외부 서비스가 원인이면 코드 수정 없이 회복을 기다려도 돼");
+  });
+  // 검수 지적 2: 비동기 앱은 external_ms가 await 구간이라 CPU가 바쁘면 외부 호출 시간도 함께 부푼다.
+  it("서버가 바쁘면(CPU 90%) 외부 비중이 커도 확신을 낮추고 서버 점검을 남긴다", () => {
+    const flow = s2Flow.map(row => ({ ...row, process_cpu_pct: 90 }));
+    const { diagnosis, text } = buildIssuePrompt({ ...s2, context: { ...s2.context!, flow_minutes: flow } });
+    expect(diagnosis.type).toBe("external");
+    expect(diagnosis.busy).toBe(true);
+    expect(diagnosis.confidence).toBe("낮음");
+    expect(diagnosis.reasons.join(" ")).toContain("다만 사건 중 서버가 바빴어요(CPU 최대 90%). CPU 포화·처리 대기로 외부 호출 시간이 함께 늘었을 수 있어요.");
+    expect(diagnosis.reasons.length).toBeLessThanOrEqual(3);
+    expect(text).not.toContain("서버에 접속해서 확인할 필요는 없어");
+    expect(text).toContain("top -b -n1, vmstat 1 5, free -m");
+    expect(tail(text)).toMatch(/판단 순서: .*회복을 기다리기 전에 사건 시각의 서버 CPU·처리 대기/);
+    expect(text).not.toContain("외부 서비스가 원인이면 코드 수정 없이 회복을 기다려도 돼");
+  });
+  it("CPU 85% 이상이 두 번 이상 측정됐어도 같은 방식으로 서버 점검을 남긴다", () => {
+    const { diagnosis, text } = buildIssuePrompt({ ...s2, context: { ...s2.context!, cpu_high: true } });
+    expect(diagnosis.type).toBe("external");
+    expect(diagnosis.busy).toBe(true);
+    expect(text).toContain("top -b -n1, vmstat 1 5, free -m");
+  });
+  it("CPU 포화(감지 분 97%)면 외부 비중이 커도 과부하 판단이 우선이고 회복 대기를 말하지 않는다", () => {
+    const { diagnosis, text } = buildIssuePrompt({ ...s2, openingCpuPct: 97 });
+    expect(diagnosis.type).toBe("resource");
+    expect(diagnosis.overload).toBe(true);
+    expect(text).not.toContain("서버에 접속해서 확인할 필요는 없어");
+    expect(text).not.toContain("회복을 기다려도 돼");
   });
   it("새 버전이 사건 전에 이미 외부 호출을 느리게 했으면 배포 쪽 확신을 그대로 둔다", () => {
     const external = { ...s2External, version_usual_ms: 2400 };
@@ -137,12 +170,13 @@ describe("시험 ④ 메모리 누수", () => {
     expect(memoryGrowth(flow)?.steady ?? false).toBe(false);
     expect(buildIssuePrompt({ ...s4, context: { ...s4.context!, flow_minutes: flow } }).diagnosis.type).not.toBe("leak");
   });
-  it("요청이 크게 늘며 메모리가 오르면 누수로 판단하지 않고 근거에만 요청 증가 가능성을 쓴다", () => {
+  // T94 수정2 결정: 요청 급증이어도 누수 후보는 남기고 "요청도 늘어서일 수 있음" 경고만 붙인다(누수를 놓치는 것보다 낫다).
+  it("요청이 크게 늘며 메모리가 오르면 판단은 누수로 올리지 않되 후보 줄은 남기고 근거에 요청 증가 가능성을 쓴다", () => {
     const flow = s4Flow.map((row, i) => ({ ...row, requests: 20 + 25 * i }));
     const { diagnosis, text } = buildIssuePrompt({ ...s4, context: { ...s4.context!, flow_minutes: flow } });
     expect(diagnosis.type).not.toBe("leak");
     expect(text).toContain("(같은 구간에 요청도 늘어서일 수 있음)");
-    expect(text).not.toContain("판단 후보: 메모리 누수 의심");
+    expect(text).toContain("판단 후보: 메모리 누수 의심");
     expect(text).not.toContain("꾸준히 늘고 있어요");
   });
 });
@@ -152,7 +186,9 @@ describe("배포 직후 시작(규칙 3)", () => {
   it("시험 ④에서 메모리 열이 없어도 배포 30분 안·모든 기능 함께 느려짐·CPU 여유면 최근 배포 코드 쪽으로 판단한다", () => {
     const { diagnosis, text } = buildIssuePrompt({ ...s4, context: noMemory });
     expect(diagnosis.type).toBe("release");
-    expect(diagnosis.title).toBe("새 버전 배포 뒤 여러 기능이 함께 느려짐 — 최근 배포 코드 원인 가능성 높음");
+    // 확신이 '보통'이라 제목도 '가능성 높음' 대신 '의심'으로 맞춘다.
+    expect(diagnosis.title).toBe("새 버전 배포 뒤 여러 기능이 함께 느려짐 — 최근 배포 코드 원인 의심");
+    expect(diagnosis.confidence).toBe("보통");
     expect(diagnosis.reasons.join(" ")).toContain("새 버전 fdb4f26 첫 기록 18:51 → 느려짐 19:15 KST(24분 뒤)");
     expect(text).not.toMatch(/top -b|vmstat|free -m/);
   });

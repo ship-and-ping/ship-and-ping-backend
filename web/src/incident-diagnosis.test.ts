@@ -84,6 +84,16 @@ it.each<[string, Partial<IssueInput>, Partial<PromptContext>]>([
   expect(diagnosis.busy).toBe(true);
   expect(text).toContain("top -b -n1, vmstat 1 5, free -m");
 });
+// T106 수정1: 서버가 바쁘면 외부 호출 시간도 함께 부풀 수 있어 기존 external_slow 경로도 서버 점검을 남긴다.
+it("외부 호출만 느려도 서버가 바빴으면 확신을 낮추고 서버 점검을 남긴다", () => {
+  const { text, diagnosis } = buildIssuePrompt({ ...base, context: { ...context, external_slow: true, cpu_high: true } });
+  expect(diagnosis.type).toBe("external");
+  expect(diagnosis.busy).toBe(true);
+  expect(diagnosis.confidence).toBe("낮음");
+  expect(diagnosis.reasons.length).toBeLessThanOrEqual(3);
+  expect(text).not.toContain("서버에 접속해서 확인할 필요는 없어");
+  expect(text).toContain("top -b -n1, vmstat 1 5, free -m");
+});
 it("복구 확인용 새 버전이 있어도 사건 시작 버전의 형식으로 판정한다", () => {
   expect(classifyIncident({ ...base, versions: ["ab12345", recent], openedVersion: recent, versionFirstSeen: recent, context }).title).toContain("재시작 후");
 });

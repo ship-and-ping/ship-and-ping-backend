@@ -113,6 +113,16 @@ const investigation: Record<IncidentType, string> = {
   unknown: "이 기능의 코드와 최근 배포부터 확인하고 기록이 비는 시각을 찾아 줘. 가설 하나씩 테스트를 실행해서 재현된 원인을 고치고 같은 테스트로 확인해.",
 };
 
+const externalWait = "외부 서비스가 원인이면 코드 수정 없이 회복을 기다려도 돼.";
+/** A low-confidence external call is checked against the deploy or the server before anyone waits it out. */
+function investigationFor({ type, confidence, busy }: { type: IncidentType; confidence: string; busy: boolean }) {
+  if (type !== "external" || confidence !== "낮음") return investigation[type];
+  return (busy
+    ? "외부 서비스 탓으로 단정하기 이르니 회복을 기다리기 전에 사건 시각의 서버 CPU·처리 대기(이벤트 루프·스레드 풀)부터 확인해 줘. 서버가 여유로웠을 때만 외부 서비스 쪽으로 봐. "
+    : "외부 서비스 탓으로 단정하기 이르니 회복을 기다리기 전에 바뀐 코드가 이 외부 호출(주소·인자·시간 초과·호출 횟수)을 바꿨는지 diff부터 확인해 줘. 안 바뀌었을 때만 외부 서비스 쪽으로 봐. ") +
+    investigation.external.replace(externalWait, "그다음 외부 서비스가 원인으로 확인되면 코드 수정 없이 회복을 기다려도 돼.");
+}
+
 function commitRange(versions: string[], external = false) {
   const ids = versions.slice(0,2);
   if (ids.length !== 2 || ids[0] === ids[1] || !ids.every(isCommitVersion)) return [];
@@ -388,8 +398,9 @@ export function buildIssuePrompt(input: IssueInput, includeStrong = false) {
   const memory = memoryGrowth(ctx?.flow_minutes);
   const leak = diagnosis.type === "leak";
   const reasons = [...diagnosis.reasons, ...(memory && !leak ? [memory.line] : [])];
-  // A rise that came with more traffic only keeps the reason line with its warning.
-  const memoryLines = memory?.steady && !leak ? [memoryLeakCandidate] : [];
+  // T94 decision: a rise that came with more traffic keeps the candidate (missing a leak costs more);
+  // only the reason line carries the "요청도 늘어서일 수 있음" warning.
+  const memoryLines = memory && !leak ? [memoryLeakCandidate] : [];
   const metrics = [
     input.stall && "응답이 멈췄어요 · 확신 " + (input.stall.confidence === "high" ? "높음" : "낮음"),
     input.stall?.peer_drop && "같은 앱의 다른 기능도 동시 급감했고 서버 기록은 계속 도착했어요",
@@ -496,7 +507,7 @@ export function buildIssuePrompt(input: IssueInput, includeStrong = false) {
       "출처 분포는 수집하지 않음 — 앱 로그에서 상위 출처 비중 확인. 한두 출처에 몰리면 부하 시험·봇일 수 있어.",
     ] : input.stall ? [...(memory ? ["근거: " + memory.line, ...memoryLines] : []),
       "판단 순서: 스레드 덤프(jstack <PID>, py-spy dump --pid <PID>, 기존 pprof goroutine 프로필) → DB 커넥션 풀 → 잠금 → 외부 호출 대기. 대기 중인 스택과 풀 사용량, 잠금 대기, 호출 시간 기록을 순서대로 대조해."] :
-      [diagnosis.title + " · 확신: " + diagnosis.confidence, "근거: " + reasons.join(" "), ...memoryLines, "판단 순서: " + investigation[diagnosis.type]]),
+      [diagnosis.title + " · 확신: " + diagnosis.confidence, "근거: " + reasons.join(" "), ...memoryLines, "판단 순서: " + investigationFor(diagnosis)]),
     ...(!aborted ? [] : ctx?.server_connected === true
       ? ["서버 계측의 aborted는 클라이언트 연결 끊김 또는 서버 종료 때 남은 요청 마감이야. 둘은 같은 값으로 기록돼 구분할 수 없어. 사건 시각에 재시작·배포가 없었다면 클라이언트 끊김 쪽이야."]
       : ctx?.server_connected === false
@@ -506,8 +517,9 @@ export function buildIssuePrompt(input: IssueInput, includeStrong = false) {
     // A worker without server access cannot run top or vmstat, and a code cause on an idle server does not need them.
     codeCause(diagnosis.type) && !diagnosis.busy && !input.stall ? "서버에 접속해서 확인할 필요는 없어. " + (deployment.length ? "바뀐 코드 범위에서 " : "최근에 바뀐 코드에서 ") +
       (plainRoute(input.route) ? "이 기능 경로(" + plainRoute(input.route) + ")를" : "위 데이터의 기능 경로를") + " 처리하는 코드부터 봐." :
-    // A slow external service is not visible from this server's CPU or memory either.
-    diagnosis.type === "external" && !input.stall ? "서버에 접속해서 확인할 필요는 없어. " +
+    // A slow external service is not visible from this server's CPU or memory either; a busy server
+    // may have stretched the external time itself, so it keeps the server check below.
+    diagnosis.type === "external" && !diagnosis.busy && !input.stall ?"서버에 접속해서 확인할 필요는 없어. " +
       (plainRoute(input.route) ? "이 기능 경로(" + plainRoute(input.route) + ")가" : "위 데이터의 기능 경로가") + " 부르는 외부 호출부터 봐." :
     "추측하기 전에 서버에서 직접 확인해: " + (guide ? "데이터에 나온 앱 프로필의 서버 지표 위치를 우선 확인해. " : "") +
       "top -b -n1, vmstat 1 5, free -m, 클라우드 콘솔 CPU 그래프(무료 서버는 steal 확인). 사건 시각의 CPU·메모리·steal·DB 연결·스레드와 클라이언트 시간 초과를 비교해.",
