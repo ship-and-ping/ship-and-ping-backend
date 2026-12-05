@@ -57,7 +57,9 @@ fn error_name(n: &Notice) -> Option<String> {
     let first = name.chars().next()?;
     let plain = (first.is_ascii_alphabetic() || first == '_')
         && name.len() <= 60
-        && name.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | '.' | ':'));
+        && name
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | '.' | ':'));
     plain.then_some(name)
 }
 
