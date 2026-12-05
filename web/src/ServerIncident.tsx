@@ -1,5 +1,5 @@
 import {useState} from "react";
-import {serverMetrics,formatMetric,type ServerContext} from "./server-data";
+import {serverMetrics,formatMetric,silentReason,type ServerContext} from "./server-data";
 import type {Incident} from "./monitor-data";
 import {StatusBadge} from "./IncidentSummary";
 
@@ -15,7 +15,7 @@ export function IncidentServerSummary({context}:{context?:ServerContext}) {
 export function SilentIssue({issue,context,dismiss}:{issue:Incident; context?:ServerContext; dismiss:()=>Promise<void>}) {
   const [error,setError] = useState(false);
   return <><h1 tabIndex={-1}>기록이 끊겼어요</h1><section className="panel">
-    <StatusBadge state={issue.status}/><p>평소 기록이 오던 시간에 10분 이상 앱 기록이 도착하지 않았어요.</p>
+    <StatusBadge state={issue.status}/><p>{silentReason(issue.metric_at_open?.silence_basis)}</p>
     <p>감지 시각 · {new Date(issue.opened_at).toLocaleString("ko-KR",{timeZone:"Asia/Seoul"})}</p>
     {issue.status === "resolved" && <p>기록 전송이 재개됐어요.</p>}
     {issue.status === "open" && <button onClick={() => dismiss().catch(() => setError(true))}>문제 아님으로 닫기</button>}

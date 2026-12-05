@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { buildIssuePrompt, memoryGrowth, type IssueInput } from "./issue-prompt";
 import type { FlowMinute, PromptContext } from "./monitor-data";
+import { silentReason } from "./server-data";
 
 // T106: Python 예외 시험 ②(외부 서비스 지연)·④(메모리 누수)의 실제 요청문 입력을 다시 만들어
 // 판단이 어떻게 바뀌는지 확인한다(원문: 매니저 레포 delegations/T100-s2.md, T104-s4.md).
@@ -181,10 +182,14 @@ describe("T105 값 문구", () => {
   it("값이 없으면 새 오류 문장이 없다", () => {
     expect(buildIssuePrompt(failure).text).not.toContain("이전 버전에 없던");
   });
-  it("매분 오던 서버 기록이 끊긴 새 앱 멈춤은 그 기준을 밝힌다", () => {
+  it("최근 계속 오던 서버 기록이 끊긴 새 앱 멈춤은 그 기준을 밝힌다", () => {
     const silent = { ...s2, kind: "silent" as const, lastReceived: at("12:34"), opened: at("12:45") };
-    expect(buildIssuePrompt({ ...silent, steadyHeartbeat: true }).text).toContain("매분 오던 서버 기록이 10분 이상 끊겼어요(같은 시간대의 지난 기록이 없어도 감지).");
-    expect(buildIssuePrompt(silent).text).not.toContain("매분 오던");
+    expect(buildIssuePrompt({ ...silent, steadyHeartbeat: true }).text).toContain("최근 계속 오던 서버 기록이 10분 이상 끊겼어요(같은 시간대의 지난 기록이 없어도 감지).");
+    expect(buildIssuePrompt(silent).text).not.toContain("최근 계속 오던");
+  });
+  it("멈춤 화면 문구도 기준에 따라 나눈다", () => {
+    expect(silentReason("steady_heartbeat")).toBe("최근 계속 오던 서버 기록이 10분 이상 도착하지 않았어요.");
+    expect(silentReason(undefined)).toBe("평소 기록이 오던 시간에 10분 이상 앱 기록이 도착하지 않았어요.");
   });
 });
 

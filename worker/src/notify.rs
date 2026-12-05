@@ -73,7 +73,7 @@ fn sentence(n: &Notice) -> String {
         ("test", _) => "쉽앤핑 시험 알림이에요.".into(),
         ("resolved", Some("silent")) => "앱 기록 전송이 재개됐어요.".into(),
         (_, Some("silent")) if n.metric["silence_basis"] == "steady_heartbeat" => {
-            "매분 오던 서버 기록이 10분 이상 끊겼어요.".into()
+            "최근 계속 오던 서버 기록이 10분 이상 끊겼어요.".into()
         }
         (_, Some("silent")) => "평소 기록이 오던 시간에 10분 이상 기록이 끊겼어요.".into(),
         ("resolved", _) if recovered(n) => format!("{name} 문제가 배포 없이 정상으로 돌아왔어요."),
@@ -701,7 +701,10 @@ mod tests {
         );
         let mut s = notice("open", "silent");
         s.metric = json!({"silence_basis":"steady_heartbeat","window":10});
-        assert_eq!(sentence(&s), "매분 오던 서버 기록이 10분 이상 끊겼어요.");
+        assert_eq!(
+            sentence(&s),
+            "최근 계속 오던 서버 기록이 10분 이상 끊겼어요."
+        );
         s.metric = json!({"silence_basis":"usual_hour"});
         assert_eq!(
             sentence(&s),

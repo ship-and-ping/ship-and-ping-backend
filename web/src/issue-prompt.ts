@@ -302,7 +302,7 @@ export function buildIssuePrompt(input: IssueInput, includeStrong = false) {
     const text = [
       "[쉽앤핑 문제 보고]",
       "앱 전체의 서버 기록 수신이 끊겼어요.",
-      ...(input.steadyHeartbeat ? ["매분 오던 서버 기록이 10분 이상 끊겼어요(같은 시간대의 지난 기록이 없어도 감지)."] : []),
+      ...(input.steadyHeartbeat ? ["최근 계속 오던 서버 기록이 10분 이상 끊겼어요(같은 시간대의 지난 기록이 없어도 감지)."] : []),
       diagnosis.title + " · 확신: " + diagnosis.confidence,
       "마지막 수신 시각: " + (Number.isFinite(last) ? kst(input.lastReceived!, true) : "미확인"),
       "감지 당시 기록이 끊긴 시간: " + (gap >= 0 ? gap + "분" : "미확인"),
