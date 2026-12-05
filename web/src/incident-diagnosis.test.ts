@@ -31,6 +31,13 @@ it.each(cases)("%s", (_, type, input, signals) => {
   expect(result.diagnosis.type).toBe(type);
   expect(result.diagnosis.reasons.length).toBeLessThanOrEqual(3);
   expect(result.text).toContain(result.diagnosis.title);
+  // T106: 외부 서비스 지연이면 바뀐 코드 범위는 배포를 배제하는 데만 쓰고 서버 점검도 시키지 않는다.
+  if (type === "external") {
+    expect(result.text).toContain("바뀐 코드 범위(git log --oneline bc12345..ab12345)가 이 기능의 외부 호출 경로를 건드렸는지만 확인해.");
+    expect(result.text).not.toMatch(/top -b|vmstat|free -m|클라우드 콘솔/);
+    expect(result.text).toContain("이 기능 경로(/places)가 부르는 외부 호출부터 봐.");
+    return;
+  }
   expect(result.text).toContain("git log --oneline bc12345..ab12345 와 git diff --stat bc12345..ab12345");
   // 코드 원인으로 보이면 서버 직접 확인 대신 기능 경로의 코드부터 보게 한다.
   if (type === "release" || type === "code") {
@@ -75,6 +82,16 @@ it.each<[string, Partial<IssueInput>, Partial<PromptContext>]>([
   const { text, diagnosis } = buildIssuePrompt({ ...base, versionFirstSeen: recent, ...input, context: { ...context, ...signals } });
   expect(diagnosis.type).not.toBe("release");
   expect(diagnosis.busy).toBe(true);
+  expect(text).toContain("top -b -n1, vmstat 1 5, free -m");
+});
+// T106 수정1: 서버가 바쁘면 외부 호출 시간도 함께 부풀 수 있어 기존 external_slow 경로도 서버 점검을 남긴다.
+it("외부 호출만 느려도 서버가 바빴으면 확신을 낮추고 서버 점검을 남긴다", () => {
+  const { text, diagnosis } = buildIssuePrompt({ ...base, context: { ...context, external_slow: true, cpu_high: true } });
+  expect(diagnosis.type).toBe("external");
+  expect(diagnosis.busy).toBe(true);
+  expect(diagnosis.confidence).toBe("낮음");
+  expect(diagnosis.reasons.length).toBeLessThanOrEqual(3);
+  expect(text).not.toContain("서버에 접속해서 확인할 필요는 없어");
   expect(text).toContain("top -b -n1, vmstat 1 5, free -m");
 });
 it("복구 확인용 새 버전이 있어도 사건 시작 버전의 형식으로 판정한다", () => {

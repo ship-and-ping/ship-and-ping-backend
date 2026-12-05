@@ -16,7 +16,7 @@ const tools = [
   ["get_incident", "문제 종류, 감지 근거, 조사 요청문", { id: uuid }],
   ["get_feature_metrics", "기능 UUID로 최근 5분 또는 1시간의 요청·실패 수, 성공 시간 p50·p95와 평소 범위 조회", { feature: uuid, range }],
   ["get_server_metrics", "서버 기록이 있는 분의 CPU·메모리 등 자원 사용량", { range }],
-  ["check_resolution", "새 버전에서 연속 정상 횟수와 해결 여부", { id: uuid }],
+  ["check_resolution", "해결 여부와 해결 방식(resolution: new_version은 새 버전에서 연속 정상 5회, recovered는 배포 없이 같은 버전에서 10분 넘게 정상으로 돌아옴 · recovered_since·recovered_consecutive_successes), 아직 열렸으면 지금 버전의 연속 정상 횟수", { id: uuid }],
 ].map(([name, description, properties]) => ({
   name, description: notice + ". " + description,
   inputSchema: { type: "object", properties, required: Object.keys(properties), additionalProperties: false },

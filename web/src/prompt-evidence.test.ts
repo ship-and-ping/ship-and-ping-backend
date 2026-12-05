@@ -54,25 +54,41 @@ describe("앱 메모리 흐름", () => {
       "10:50 | - | 40% | - | - | - | - | -",
     ]);
   });
-  it("같은 프로세스에서 네 번 이상 줄지 않고 10%·20MB 이상 늘면 근거와 누수 의심을 쓴다", () => {
+  // T106: 요약 줄과 근거에 "꾸준히 늘고 있어요(… → …)"를 그대로 쓴다(시험 ④ AI 피드백).
+  const steady = "앱 메모리가 꾸준히 늘고 있어요(10:49 300 MB → 10:53 460 MB)";
+  it("같은 프로세스에서 네 번 이상 꾸준히 10%·20MB 이상 늘면 요약 줄·근거와 누수 의심을 쓴다", () => {
     const text = build({}, { flow_minutes: rows([300, 340, 380, 420, 460]) }).text;
-    expect(text).toContain("앱 메모리가 10:49 300 MB → 10:53 460 MB로 늘었어요.");
-    expect(text).toMatch(/^근거: .*앱 메모리가 10:49 300 MB → 10:53 460 MB로 늘었어요\./m);
+    expect(text).toMatch(/^상태: .* · 앱 메모리가 꾸준히 늘고 있어요\(10:49 300 MB → 10:53 460 MB\)/m);
+    expect(text).toMatch(/^근거: .*앱 메모리가 꾸준히 늘고 있어요\(10:49 300 MB → 10:53 460 MB\)\./m);
     expect(text).toContain(leak);
   });
   it("2% 이내 흔들림은 꾸준한 증가로 본다", () => {
-    expect(build({}, { flow_minutes: rows([300, 330, 325, 360, 400]) }).text).toContain("앱 메모리가 10:49 300 MB → 10:53 400 MB로 늘었어요.");
+    expect(build({}, { flow_minutes: rows([300, 330, 325, 360, 400]) }).text).toContain("앱 메모리가 꾸준히 늘고 있어요(10:49 300 MB → 10:53 400 MB).");
   });
-  it("느려짐·실패 요청문 모두 근거 줄에 넣는다", () => {
+  it("한 번 튄 측정값(이웃보다 9% 낮음)이 있어도 나머지가 꾸준히 늘면 누수로 본다", () => {
+    // T106 전에는 [300,380,310,400,460]도 톱니로 봤지만, 시험 ④처럼 한 번 낮게 튄 뒤 앞 값을 넘어 계속 오르는 모양은 측정 잡음과 구분되지 않는다.
+    for (const mems of [[300, 380, 310, 400, 460], [300, 340, 310, 380, 420, 460]]) expect(build({}, { flow_minutes: rows(mems) }).text).toContain(leak);
+  });
+  // 검수 nit 1 경계: 첫 표시 분이 GC 직전 봉우리(400)여도, 그 봉우리를 넘지 못하면 누수가 아니고
+  // 봉우리를 60MB 넘어 계속 오르면 GC 톱니와 구분할 근거가 없어 누수로 본다(오경보 가능성은 PR 설명에 남김).
+  it("첫 분이 GC 직전 봉우리인 경계: 봉우리를 넘지 못하면 누수가 아니다", () => {
+    expect(build({}, { flow_minutes: rows([400, 300, 330, 360, 390, 395]) }).text).not.toContain("앱 메모리가 ");
+  });
+  it("첫 분이 GC 직전 봉우리인 경계: 봉우리를 넘어 계속 오르면 누수로 본다", () => {
+    expect(build({}, { flow_minutes: rows([400, 300, 340, 380, 420, 460]) }).text).toContain("앱 메모리가 꾸준히 늘고 있어요(10:49 400 MB → 10:54 460 MB)");
+  });
+  it("느려짐·실패 요청문 모두 근거 줄에 쓰고, 과부하가 아니면 판단 자체를 메모리 누수 의심으로 한다", () => {
     const flow = rows([300, 340, 380, 420, 460]);
     for (const kind of ["slow", "failure"] as const) {
-      const text = build({ kind, saturation: false, openingCpuPct: 30, cpuPct: 30 }, { flow_minutes: flow }).text;
-      expect(text).toMatch(/^근거: .*앱 메모리가 10:49 300 MB → 10:53 460 MB로 늘었어요\./m);
-      expect(text).toContain(leak);
+      // 처리 전 대기 54%는 서버가 바쁘다는 뜻이라 여기서는 뺀다.
+      const { text, diagnosis } = build({ kind, saturation: false, openingCpuPct: 30, cpuPct: 30, queuePct: undefined, queueMs: undefined }, { flow_minutes: flow });
+      expect(text).toMatch(/^근거: .*앱 메모리가 꾸준히 늘고 있어요\(10:49 300 MB → 10:53 460 MB\)\./m);
+      expect(diagnosis.title).toBe("메모리 누수 의심으로 보여요");
+      expect(text).not.toContain(leak);
     }
   });
   it("GC로 크게 줄었다 다시 오르는 톱니 모양, 작은 증가, 세 번 이하 측정은 누수로 보지 않는다", () => {
-    for (const mems of [[300, 380, 310, 400, 460], [300, 302, 304, 306, 308], [100, 104, 108, 112, 116], [300, 400, 460],
+    for (const mems of [[300, 380, 310, 390, 305, 385], [300, 302, 304, 306, 308], [100, 104, 108, 112, 116], [300, 400, 460],
       [300, undefined, 380, undefined, 460]]) {
       const text = build({}, { flow_minutes: rows(mems) }).text;
       expect(text).not.toContain("앱 메모리가 ");
@@ -110,16 +126,19 @@ describe("앱 메모리 흐름", () => {
   });
 
   // 수정1: 과부하·트래픽 급증 때는 요청이 늘어 메모리가 오르는 것이 정상이라 누수 후보를 내지 않는다.
-  // 수정2(재검수): 빼는 근거는 요청 수만 쓰고, 끝 구간까지 이어진 큰 증가에서도 후보는 남기고 경고만 붙인다.
-  it("같은 구간에 요청 수가 끝까지 크게 늘었으면 누수 후보를 남기고 요청이 늘어서일 수 있다고 붙인다", () => {
+  // 수정2(재검수): 빼는 근거는 요청 수만 쓴다.
+  // T106: 끝 구간까지 이어진 큰 요청 증가와 함께 오른 메모리는 판단(종류)을 누수로 올리지 않는다.
+  // 후보 줄은 T94 수정2 결정대로 남기고 근거 줄에 경고만 붙인다(누수를 놓치는 것보다 낫다).
+  it("같은 구간에 요청 수가 끝까지 크게 늘었으면 누수 후보는 남기고 요청이 늘어서일 수 있다고 붙인다", () => {
     const text = build({}, { flow_minutes: rows([300, 340, 380, 420, 460], i => ({ requests: 100 + 50 * i, basis: "exact" })) }).text;
     expect(text).toMatch(/^근거: .*앱 메모리가 10:49 300 MB → 10:53 460 MB로 늘었어요\(같은 구간에 요청도 늘어서일 수 있음\)\./m);
     expect(text).toContain(leak);
+    expect(text).not.toContain("꾸준히 늘고 있어요");
   });
   it("처리 중 요청(in_flight)만 늘면 누수로 느려진 결과일 수 있어 경고를 붙이지 않는다", () => {
     const flow = rows([300, 340, 380, 420, 460], i => ({ requests: 100, basis: "exact", in_flight: 4 + 3 * i }));
     const text = build({}, { flow_minutes: flow }).text;
-    expect(text).toContain("앱 메모리가 10:49 300 MB → 10:53 460 MB로 늘었어요.");
+    expect(text).toContain(steady + ".");
     expect(text).not.toContain("요청도 늘어서일 수 있음");
     expect(text).toContain(leak);
   });
@@ -135,13 +154,13 @@ describe("앱 메모리 흐름", () => {
   });
   it("응답 멈춤 요청문에도 근거 문장을 그대로 쓴다", () => {
     const text = build({ saturation: false, stall: { confidence: "high" } }, { flow_minutes: rows([300, 340, 380, 420, 460]) }).text;
-    expect(text).toMatch(/^근거: 앱 메모리가 10:49 300 MB → 10:53 460 MB로 늘었어요\.$/m);
+    expect(text).toMatch(/^근거: 앱 메모리가 꾸준히 늘고 있어요\(10:49 300 MB → 10:53 460 MB\)\.$/m);
     expect(text).not.toContain("[object Object]");
   });
   it("요청 수·처리 중 요청이 비슷하면 그대로 누수 후보를 낸다", () => {
     const flow = rows([300, 340, 380, 420, 460], i => ({ requests: 100 + 5 * i, basis: "exact", in_flight: 3 + (i % 2) }));
     const text = build({}, { flow_minutes: flow }).text;
-    expect(text).toContain("앱 메모리가 10:49 300 MB → 10:53 460 MB로 늘었어요.");
+    expect(text).toContain(steady + ".");
     expect(text).toContain(leak);
   });
 
@@ -172,7 +191,7 @@ describe("앱 메모리 흐름", () => {
     const fresh = Date.parse("2026-11-30T01:45:00Z") / 1000;
     const flow = rows([100, 300, 340, 380, 420], () => ({ process_started_at: fresh }));
     const text = build({}, { flow_minutes: flow }).text;
-    expect(text).toContain("앱 메모리가 10:50 300 MB → 10:53 420 MB로 늘었어요.");
+    expect(text).toContain("앱 메모리가 꾸준히 늘고 있어요(10:50 300 MB → 10:53 420 MB).");
     expect(text).toContain(leak);
   });
 });

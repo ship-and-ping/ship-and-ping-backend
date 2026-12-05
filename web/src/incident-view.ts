@@ -123,6 +123,8 @@ export function issueContext(data: Monitor, f: Feature, i: Incident) {
     externalIncident: i.metric_at_open?.source === "external",
     externalProbe: i.metric_at_open?.external_probe,
     consecutive: i.metric_at_open?.consecutive,
+    newError: i.metric_at_open?.failure_rule === "new_error",
+    steadyHeartbeat: i.metric_at_open?.silence_basis === "steady_heartbeat",
     unconfirmed: opening?.unconfirmed,
     interruptions: metric?.interruptions ?? i.metric_at_open?.interruptions,
     stall: metric?.stall ?? i.metric_at_open?.stall,

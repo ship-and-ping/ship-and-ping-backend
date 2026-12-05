@@ -12,7 +12,11 @@ export type ServerSlot = {slot: number; peaks: Peaks};
 export type ServerContext = {since: string; until: string; peaks: Peaks | null};
 export type AppProfile = Partial<Record<"language"|"framework"|"hosting"|"plan"|"cpu_cores"|"memory_gb"|"database"|"deploy"|"rollback"|"metrics", string | number>>
   & {services?: {feature:string; kind:string; name:string}[]};
-export const formatMetric = (value:number,unit:string) => value.toLocaleString("ko-KR",{maximumFractionDigits:1}) + unit;
+/** T105: steady_heartbeat detects a stop from recent minute samples, without an earlier record at the same hour. */
+export const silentReason = (basis?: string) => basis === "steady_heartbeat"
+  ? "최근 계속 오던 서버 기록이 10분 이상 도착하지 않았어요."
+  : "평소 기록이 오던 시간에 10분 이상 앱 기록이 도착하지 않았어요.";
+export const formatMetric =(value:number,unit:string) => value.toLocaleString("ko-KR",{maximumFractionDigits:1}) + unit;
 
 export function profileAccess(client: SupabaseClient) {
   return {
