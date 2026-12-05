@@ -206,6 +206,7 @@ export function Account({
               회원 탈퇴
             </button>
           </div>
+          <p><a className="privacy-link" href="/privacy">개인정보처리방침</a></p>
         </>
       ) : (
         <section className="panel">

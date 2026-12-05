@@ -169,7 +169,7 @@ export function Landing() {
           <details key={question}><summary>{question}</summary><p>{answer}</p></details>)}</div>
       </section>
     </main>
-    <footer className="lp-footer"><strong>쉽앤핑</strong><small>무료 베타 · 회원당 앱 3개까지</small><SignupLink/></footer>
+    <footer className="lp-footer"><strong>쉽앤핑</strong><small>무료 베타 · 회원당 앱 3개까지</small><a className="privacy-link" href="/privacy">개인정보처리방침</a><SignupLink/></footer>
     <SignupLink className="lp-mobile-start"/>
   </div>;
 }

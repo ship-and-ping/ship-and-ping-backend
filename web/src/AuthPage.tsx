@@ -214,6 +214,7 @@ export function AuthPage({ api, mode, recovery = false, expired, issuePath }: { 
             : <AuthForm key={mode} api={api} mode={mode} expired={expired} issuePath={issuePath}/>}
           {mode === "reset" && <p><Link to="/forgot-password">재설정 메일 다시 받기</Link></p>}
           <Link to={mode === "login" ? "/" : "/login"}>{mode === "login" ? "쉽앤핑 소개로 돌아가기" : "로그인으로 돌아가기"}</Link>
+          {(mode === "login" || mode === "signup") && <p><a className="privacy-link" href="/privacy">개인정보처리방침</a></p>}
         </section>
       </div>
     </main>
