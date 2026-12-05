@@ -41,6 +41,11 @@ fn feature_name(n: &Notice) -> String {
     }
 }
 
+/// T105 closes a problem that recovered on the same version (no deploy) with this marker.
+fn recovered(n: &Notice) -> bool {
+    n.metric["resolution"].as_str() == Some("recovered")
+}
+
 fn sentence(n: &Notice) -> String {
     if matches!(n.event.as_str(), "volume_quiet" | "volume_unverified") {
         return metric_summary(n);
@@ -51,6 +56,7 @@ fn sentence(n: &Notice) -> String {
         ("test", _) => "쉽앤핑 시험 알림이에요.".into(),
         ("resolved", Some("silent")) => "앱 기록 전송이 재개됐어요.".into(),
         (_, Some("silent")) => "평소 기록이 오던 시간에 10분 이상 기록이 끊겼어요.".into(),
+        ("resolved", _) if recovered(n) => format!("{name} 문제가 배포 없이 정상으로 돌아왔어요."),
         ("resolved", _) => format!("업데이트 후 {name} 문제가 해결됐어요."),
         (_, Some("failure")) => format!(
             "{name} 최근 30분 {}건 중 {}건이 실패했어요.",
@@ -125,6 +131,12 @@ fn metric_summary(n: &Notice) -> String {
     match (n.event.as_str(), n.kind.as_deref()) {
         ("resolved", Some("silent")) => "앱 기록이 다시 도착했어요".into(),
         (_, Some("silent")) => "10분 이상 기록이 도착하지 않았어요".into(),
+        ("resolved", _) if recovered(n) => match n.metric["consecutive_successes"].as_u64() {
+            Some(runs) if runs > 0 => {
+                format!("같은 버전에서 10분 넘게 정상이고 {runs}번 연속 성공했어요")
+            }
+            _ => "같은 버전에서 10분 넘게 정상이에요".into(),
+        },
         ("resolved", _) => "새 버전에서 5번 연속 성공했어요".into(),
         ("volume_quiet", _) => {
             "요청이 줄어 정상처럼 보여요. 같은 부하에서 다시 확인해 주세요".into()
@@ -615,5 +627,22 @@ mod tests {
         assert!(mail.html.contains("새 버전에서 5번 연속 성공했어요"));
         assert!(mail.html.contains("따로 하실 일은 없어요."));
         assert!(!mail.html.contains("href="));
+    }
+
+    // T106: T105의 같은 버전 회복(metric.resolution = "recovered")은 배포 없이 돌아온 것이라
+    // "업데이트 후 해결"·"새 버전에서 5번 연속" 문구를 쓰지 않는다.
+    #[test]
+    fn same_version_recovery_is_not_an_update() {
+        let mut n = notice("resolved", "slow");
+        n.metric = json!({"resolution":"recovered","consecutive_successes":5,"recovered_rpm":6});
+        assert_eq!(sentence(&n), "기타 문제가 배포 없이 정상으로 돌아왔어요.");
+        assert_eq!(metric_summary(&n), "같은 버전에서 10분 넘게 정상이고 5번 연속 성공했어요");
+        n.metric = json!({"resolution":"recovered"});
+        assert_eq!(metric_summary(&n), "같은 버전에서 10분 넘게 정상이에요");
+        let mail = render_mail(&[n], 0, Some(ORIGIN));
+        assert!(!mail.html.contains("업데이트 후"));
+        assert!(!mail.html.contains("새 버전에서"));
+        let plain = notice("resolved", "slow");
+        assert_eq!(sentence(&plain), "업데이트 후 기타 문제가 해결됐어요.");
     }
 }
