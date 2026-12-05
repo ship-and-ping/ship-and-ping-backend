@@ -2,6 +2,22 @@ plugins {
     id "com.android.application"
 }
 
+// 업로드 키 서명 정보. android/keystore.properties 가 있을 때만 release 번들에 서명한다.
+// 이 파일은 사용자가 직접 만들고(docs/android-twa.md "keystore.properties 만들기"),
+// 레포 .gitignore 의 keystore.properties 줄 때문에 커밋되지 않는다. 없으면 서명 없는 번들을 만든다.
+def keystorePropertiesFile = rootProject.file("keystore.properties")
+def keystoreProperties = new Properties()
+if (keystorePropertiesFile.exists()) {
+    // Windows 메모장이 붙이는 BOM을 떼고 UTF-8로 읽는다(Properties 기본은 ISO-8859-1).
+    def text = keystorePropertiesFile.getText("UTF-8").replaceFirst("^\uFEFF", "")
+    keystoreProperties.load(new StringReader(text))
+    ["storeFile", "storePassword", "keyAlias", "keyPassword"].each { key ->
+        if (!keystoreProperties[key]?.toString()?.trim()) {
+            throw new GradleException("android/keystore.properties 에 ${key} 값이 없습니다 (docs/android-twa.md 참고)")
+        }
+    }
+}
+
 android {
     namespace "com.shipandping.app"
     compileSdk 36
@@ -9,19 +25,33 @@ android {
     defaultConfig {
         // Play 콘솔에 만든 앱의 패키지. 바꿀 수 없다.
         applicationId "com.shipandping.app"
-        minSdk 21
+        // Play 자동 보호는 minSdk 24 이상이어야 한다(첫 업로드 minSdk 21이 거절됨, 2026-12-05).
+        minSdk 24
         targetSdk 36
         // 올릴 때마다 versionCode를 1씩 올린다(docs/android-twa.md "버전 올리기").
-        versionCode 1
-        versionName "0.1.0"
+        versionCode 2
+        versionName "0.1.1"
     }
 
-    // 서명 설정은 두지 않는다. 업로드 키는 레포 밖에 두고 Android Studio의
-    // Build > Generate Signed App Bundle 에서 경로·비밀번호를 직접 입력한다.
+    signingConfigs {
+        if (keystorePropertiesFile.exists()) {
+            release {
+                // 상대 경로면 android/ 기준, 절대 경로(C:/keys/...)는 그대로 쓴다.
+                storeFile rootProject.file(keystoreProperties["storeFile"].toString().trim())
+                storePassword keystoreProperties["storePassword"].toString().trim()
+                keyAlias keystoreProperties["keyAlias"].toString().trim()
+                keyPassword keystoreProperties["keyPassword"].toString().trim()
+            }
+        }
+    }
+
     buildTypes {
         release {
             minifyEnabled true
             proguardFiles getDefaultProguardFile("proguard-android-optimize.txt")
+            if (keystorePropertiesFile.exists()) {
+                signingConfig = signingConfigs.release
+            }
         }
     }
 
@@ -33,5 +63,6 @@ android {
 
 dependencies {
     // 구글 공식 TWA 라이브러리(Bubblewrap이 만드는 프로젝트도 이것을 쓴다).
-    implementation "com.google.androidbrowserhelper:androidbrowserhelper:2.6.2"
+    // 2.8.0은 minSdk 24가 필요하고 androidx.browser 1.10.0(정식판)·androidx.core 1.17.0을 쓴다.
+    implementation "com.google.androidbrowserhelper:androidbrowserhelper:2.8.0"
 }
