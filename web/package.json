@@ -8,6 +8,7 @@
     "qa:shots": "node qa/shots.mjs",
     "qa:t76": "node qa/t76-redesign.mjs",
     "qa:t80": "node qa/t80-demo-video.mjs",
+    "qa:t102": "node qa/t102-store-assets.mjs",
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
     "typecheck": "tsc --noEmit",
