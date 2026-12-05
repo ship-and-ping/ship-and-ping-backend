@@ -1,6 +1,7 @@
 use super::{Supabase, error};
 use crate::ingest::key_hash;
-use crate::notify::{Mail, install_mail, login_code_mail, send_resend, setting};
+use crate::mail::{Delivery, Transport, configured, send};
+use crate::notify::{Mail, install_mail, login_code_mail, setting};
 use futures_util::StreamExt;
 use serde_json::{Value, json};
 use worker::*;
@@ -47,13 +48,11 @@ async fn rpc(db: &Supabase, name: &str, args: Value) -> Result<Response> {
 async fn deliver(
     db: &Supabase,
     reservation: Reservation,
-    key: &str,
-    from: &str,
+    transport: &Transport,
     mail: Mail,
 ) -> Result<bool> {
-    // A lost response is ambiguous. Only release when Resend actually rejects the send.
-    let status = send_resend(key, from, &reservation.email, mail).await?;
-    if (200..300).contains(&status) {
+    // A lost response is ambiguous. Only release when the provider actually rejects the send.
+    if send(transport, &reservation.email, &mail).await? == Delivery::Accepted {
         return Ok(true);
     }
     rpc(
@@ -66,11 +65,7 @@ async fn deliver(
 }
 
 async fn handle(mut req: Request, env: &Env, origin: &str, ctx: Context) -> Result<Response> {
-    let (Ok(Some(db)), Some(key), Some(from)) = (
-        Supabase::configured(env),
-        setting(env, "RESEND_API_KEY"),
-        setting(env, "MAIL_FROM"),
-    ) else {
+    let (Ok(Some(db)), Some(transport)) = (Supabase::configured(env), configured(env)) else {
         return error(503, "mail unavailable");
     };
     if req.path() == "/v1/install-mail" {
@@ -98,7 +93,7 @@ async fn handle(mut req: Request, env: &Env, origin: &str, ctx: Context) -> Resu
         let Some(reservation) = result.json::<Option<Reservation>>().await? else {
             return error(429, "mail limit reached");
         };
-        return if deliver(&db, reservation, &key, &from, mail).await? {
+        return if deliver(&db, reservation, &transport, mail).await? {
             Ok(Response::empty()?.with_status(204))
         } else {
             error(503, "mail unavailable")
@@ -126,7 +121,7 @@ async fn handle(mut req: Request, env: &Env, origin: &str, ctx: Context) -> Resu
     if req.path() == "/v1/install-code" {
         // The HTTP response never awaits account lookup, throttling or SMTP.
         ctx.wait_until(async move {
-            if issue(&db, &key, &from, &email, &ip).await.is_err() {
+            if issue(&db, &transport, &email, &ip).await.is_err() {
                 console_warn!("install code delivery unavailable");
             }
         });
@@ -181,7 +176,7 @@ fn proof(db: &Supabase, email: &str, code: &str) -> String {
     key_hash(&format!("T61/login-code/{}/{email}/{code}", db.key))
 }
 
-async fn issue(db: &Supabase, key: &str, from: &str, email: &str, ip: &str) -> Result<()> {
+async fn issue(db: &Supabase, transport: &Transport, email: &str, ip: &str) -> Result<()> {
     let code = loop {
         let mut bytes = [0u8; 4];
         getrandom::getrandom(&mut bytes)
@@ -198,7 +193,7 @@ async fn issue(db: &Supabase, key: &str, from: &str, email: &str, ip: &str) -> R
     )
     .await?;
     if let Some(ticket) = result.json::<Option<Reservation>>().await? {
-        deliver(db, ticket, key, from, login_code_mail(code)).await?;
+        deliver(db, ticket, transport, login_code_mail(code)).await?;
     }
     Ok(())
 }

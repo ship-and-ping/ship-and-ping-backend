@@ -126,15 +126,11 @@ mod tests {
             .map(|name| name.as_str().unwrap())
             .collect();
         required.sort_unstable();
+        // Mail works with either SMTP_USER+SMTP_PASSWORD or RESEND_API_KEY+MAIL_FROM (src/mail.rs),
+        // so neither pair may block a deploy.
         assert_eq!(
             required,
-            [
-                "MAIL_FROM",
-                "RESEND_API_KEY",
-                "SUPABASE_SECRET_KEY",
-                "SUPABASE_URL",
-                "WEB_ORIGIN"
-            ]
+            ["SUPABASE_SECRET_KEY", "SUPABASE_URL", "WEB_ORIGIN"]
         );
     }
 

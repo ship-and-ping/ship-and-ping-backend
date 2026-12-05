@@ -73,8 +73,7 @@ async fn email(
     to: &str,
     mail: super::Mail,
 ) -> Result<Outcome> {
-    let (Some(key), Some(from)) = (setting(env, "RESEND_API_KEY"), setting(env, "MAIL_FROM"))
-    else {
+    let Some(transport) = crate::mail::configured(env) else {
         return Ok(Outcome::Failed("설정 필요"));
     };
     if !rpc(db, "reserve_mail", json!({"app":app}))
@@ -85,26 +84,15 @@ async fn email(
         return Ok(Outcome::Deferred);
     }
     Ok(
-        if send_resend(&key, &from, to, mail)
-            .await
-            .is_ok_and(|s| (200..300).contains(&s))
-        {
+        if matches!(
+            crate::mail::send(&transport, to, &mail).await,
+            Ok(crate::mail::Delivery::Accepted)
+        ) {
             Outcome::Sent
         } else {
             Outcome::Failed("메일 발송 실패")
         },
     )
-}
-
-pub(crate) async fn send_resend(key: &str, from: &str, to: &str, mail: super::Mail) -> Result<u16> {
-    post(
-        "https://api.resend.com/emails",
-        "application/json",
-        mail.payload(from, to).to_string(),
-        Some(&format!("Bearer {key}")),
-    )
-    .await
-    .map(|r| r.status_code())
 }
 async fn deliver_email(
     db: &Supabase,
