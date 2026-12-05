@@ -93,7 +93,8 @@ export interface Gateway {
   dismiss(issue: string): Promise<void>;
   session(): Promise<string | null>;
   listen(fn: (id: string | null, recovery?: boolean) => void): () => void;
-  login(email?: string): Promise<void | LoginRequest>;
+  /** Google 로그인을 시작한다. 메일 링크 로그인은 T99에서 뺐다. */
+  login(): Promise<void>;
   sendInstallMail(): Promise<"sent" | "limited">;
   pushReady(): Promise<boolean>;
   requestLoginCode(email: string): Promise<void>;
@@ -320,13 +321,13 @@ export function gateway(client: SupabaseClient, origin?: string): Gateway {
     async account() {
       const { data: { user } } = await client.auth.getUser();
       if (!user?.email) throw Error("로그인이 필요해요");
+      const methods = [
+        ...(user.app_metadata.provider === "google" ? ["Google"] : []),
+        ...(user.user_metadata.ship_ping_password_set === true ? ["이메일과 비밀번호"] : []),
+      ];
       return { email: user.email, joined: user.created_at,
         hasPassword: user.user_metadata.ship_ping_password_set === true,
-        method: [
-          ...(user.app_metadata.provider === "google" ? ["Google"] : []),
-          ...(user.user_metadata.ship_ping_password_set === true ? ["이메일과 비밀번호"] : []),
-          "메일 링크",
-        ].join(", ") };
+        method: methods.join(", ") || "이메일 인증" };
     },
     async withdraw(origin) {
       const missingSessionResult = withdrawalToken ? "unauthorized" : "login_required";
@@ -557,21 +558,12 @@ export function gateway(client: SupabaseClient, origin?: string): Gateway {
       const {error} = await client.auth.verifyOtp({token_hash,type:"email"});
       if (error) throw error;
     },
-    async login(email) {
-      const request = email ? await requests?.create(email).catch(() => undefined) : undefined;
-      if (request) return request;
-      const redirectTo = location.origin + "/login";
-      const result = email
-        ? await client.auth.signInWithOtp({
-            email,
-            options: { emailRedirectTo: redirectTo },
-          })
-        : await client.auth.signInWithOAuth({
-            provider: "google",
-            options: { redirectTo },
-          });
-      if (result.error) throw result.error;
-      return request;
+    async login() {
+      const { error } = await client.auth.signInWithOAuth({
+        provider: "google",
+        options: { redirectTo: location.origin + "/login" },
+      });
+      if (error) throw error;
     },
     async logout({accountDeleted, deviceOnly} = {}) {
       const {data, error: sessionError} = await client.auth.getSession();

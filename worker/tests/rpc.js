@@ -150,13 +150,13 @@ export default {
       const code=(await request.formData()).get("code");
       return Response.json(code==="denied"?{ok:false,error:"action_prohibited"}:{ok:true,team:{id:"T"},incoming_webhook:{url:hook,channel:"#test",channel_id:"C"}});
     }
-    if (["/auth/v1/otp","/auth/v1/signup"].includes(url.pathname)) {
+    if (url.pathname === "/auth/v1/signup") {
       const redirect = new URL(url.searchParams.get("redirect_to"));
       const body = await request.json();
       const valid = redirect.origin==="https://web.test" && redirect.pathname==="/login/approve"
         && redirect.searchParams.get("req")===id(42) && redirect.searchParams.get("proof")==="fixture-mail"
         && request.headers.get("apikey")==="fixture-public" && body.email==="phone@example.invalid"
-        && (url.pathname.endsWith("otp") ? body.create_user===true : body.data.ship_ping_password_set===true && body.password==="fixture-password");
+        && body.data.ship_ping_password_set===true && body.password==="fixture-password";
       return new Response(null,{status:valid ? 200 : 400});
     }
     if (request.headers.get("apikey") !== "fixture") return new Response(null, {status: 500});

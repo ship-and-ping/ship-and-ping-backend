@@ -11,7 +11,8 @@ export function loginRequests(client: SupabaseClient, origin: string, send = fet
     return result.json();
   }
   return {
-    create(email: string, password?: string) {
+    /** 가입 확인 메일과 PC 승인 요청을 만든다. 비밀번호 없는 메일 링크 로그인은 T99에서 뺐다. */
+    create(email: string, password: string) {
       return call<LoginRequest>("", {method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({email,password}),signal:AbortSignal.timeout(10000)});
     },
     async poll(id: string, secret: string) {

@@ -35,7 +35,7 @@ const app = {
 };
 function fake(user: string | null = "member"): Gateway {
   return {
-    account: vi.fn(async () => ({email:"<me>@example.invalid", joined:app.created_at, method:"이메일 링크"})),
+    account: vi.fn(async () => ({email:"<me>@example.invalid", joined:app.created_at, method:"이메일과 비밀번호"})),
     withdraw: vi.fn(async () => "done" as const),
     checkAccount: vi.fn(async () => "exists" as const),
     appKeys: vi.fn(async () => []),
@@ -111,18 +111,49 @@ it("기존 세션으로 요청 번호만 열면 메일 링크를 안내한다", 
   expect(await screen.findByText("메일의 링크를 다시 눌러 주세요.")).toBeTruthy();
   expect(api.requests.decide).not.toHaveBeenCalled();
 });
-it("로그인은 기본 제출이고 메일 링크는 구분선 다음 보조 행동이다", async () => {
+it("로그인은 이메일과 비밀번호뿐이고 메일 링크 버튼은 없다", async () => {
   vi.stubEnv("VITE_GOOGLE_LOGIN_ENABLED", "");
   try {
     open("/login", fake(null));
-    const primary = await screen.findByRole("button", {name:"로그인"});
-    const divider = screen.getByRole("separator", {name:"또는"});
-    const mail = screen.getByRole("button", {name:/메일 링크로 받기/});
-    expect(primary.compareDocumentPosition(divider) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(divider.compareDocumentPosition(mail) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(mail.classList.contains("secondary")).toBe(true);
+    expect(await screen.findByRole("button", {name:"로그인"})).toBeTruthy();
+    expect(screen.queryByRole("button", {name:/메일 링크/})).toBeNull();
+    expect(screen.queryByRole("separator", {name:"또는"})).toBeNull();
     expect(screen.queryByRole("button", {name:/Google/})).toBeNull();
   } finally { vi.unstubAllEnvs(); }
+});
+const mailLinkFailed = "메일 링크를 확인할 수 없어요. 가입 중이었다면 다시 가입해 확인 메일을 받고, 이미 가입했다면 비밀번호로 로그인해 주세요.";
+it("예전 로그인 링크가 실패해 돌아오면 가입·로그인 둘 다 맞는 길을 안내한다", async () => {
+  window.history.replaceState(null, "", "/login#error=access_denied&error_code=otp_expired");
+  try {
+    open("/login", fake(null));
+    expect(await screen.findByText(mailLinkFailed)).toBeTruthy();
+    expect(screen.queryByText(/더 이상 쓰지 않아요/)).toBeNull();
+    expect(screen.getByRole("button", {name:"로그인"})).toBeTruthy();
+  } finally { window.history.replaceState(null, "", "/"); }
+});
+it("승인 요청 없이 보낸 가입 확인 링크가 만료돼 돌아와도 다시 가입하는 길을 안내한다", async () => {
+  const api = fake(null);
+  open("/signup", api);
+  fireEvent.change(await screen.findByLabelText("이메일 주소"), {target:{value:"member@example.invalid"}});
+  fireEvent.change(screen.getByLabelText("새 비밀번호"), {target:{value:"example phrase"}});
+  fireEvent.change(screen.getByLabelText("비밀번호 확인"), {target:{value:"example phrase"}});
+  fireEvent.click(screen.getByRole("button", {name:"회원 가입"}));
+  await screen.findByText("이 메일 링크는 링크를 연 기기에서 로그인돼요.");
+  cleanup();
+  // signUp 대체 경로의 emailRedirectTo(/login)로 만료 오류가 query에 붙어 돌아온다.
+  window.history.replaceState(null, "", "/login?error=access_denied&error_code=otp_expired&error_description=Email+link+is+invalid+or+has+expired");
+  try {
+    open("/login", fake(null));
+    expect(await screen.findByText(mailLinkFailed)).toBeTruthy();
+    expect(screen.getAllByRole("link", {name:"회원 가입"}).length).toBeGreaterThan(0);
+  } finally { window.history.replaceState(null, "", "/"); }
+});
+it("가입 확인 승인 요청이 만료되면 다시 가입하거나 비밀번호로 로그인하라고 안내한다", async () => {
+  vi.useFakeTimers();
+  const request = {request_id:"sample", poll_secret:"fixture", match_code:"07", expires_at:new Date(Date.now()-1000).toISOString()};
+  render(<LoginWaiting api={fake(null)} request={request} restart={vi.fn()}/>);
+  await act(async () => { await vi.advanceTimersByTimeAsync(1000); });
+  expect(screen.getByText("요청 시간이 지났어요. 가입 중이었다면 다시 가입해 새 메일을 받고, 이미 가입했다면 비밀번호로 로그인해 주세요.")).toBeTruthy();
 });
 
 const issuePath = "/apps/10000000-0000-0000-0000-000000000001/issues/20000000-0000-0000-0000-000000000002";
@@ -156,14 +187,17 @@ const pendingRequest = () => ({
   request_id:"sample", poll_secret:"fixture", match_code:"07", expires_at:new Date(Date.now()+600000).toISOString(),
 });
 
-it("메일 로그인을 요청한 브라우저의 새 탭에서 승인하면 원래 문제를 한 번 연다", async () => {
+it("가입 메일을 요청한 브라우저의 새 탭에서 승인하면 원래 문제를 한 번 연다", async () => {
   const guest = fake(null);
-  vi.mocked(guest.login).mockResolvedValue(pendingRequest());
+  vi.mocked(guest.signup).mockResolvedValue(pendingRequest());
   guest.requests = {create:vi.fn(), poll:vi.fn().mockResolvedValue("pending"), decide:vi.fn()};
   const requestTab = openWithPath(issuePath + "?source=mail#extra", guest);
   await screen.findByText(issueHint);
-  fireEvent.change(screen.getByLabelText("이메일 주소"), {target:{value:"member@example.invalid"}});
-  fireEvent.click(screen.getByRole("button", {name:/메일 링크로 받기/}));
+  fireEvent.click(within(screen.getByRole("navigation", {name:"시작 메뉴"})).getByRole("link", {name:"회원 가입"}));
+  fireEvent.change(await screen.findByLabelText("이메일 주소"), {target:{value:"member@example.invalid"}});
+  fireEvent.change(screen.getByLabelText("새 비밀번호"), {target:{value:"example phrase"}});
+  fireEvent.change(screen.getByLabelText("비밀번호 확인"), {target:{value:"example phrase"}});
+  fireEvent.click(screen.getByRole("button", {name:"회원 가입"}));
   await screen.findByRole("heading", {name:"메일을 확인해 주세요"});
   requestTab.unmount();
   sessionStorage.removeItem("ship-ping-login-issue"); // A new tab shares localStorage only.
@@ -956,8 +990,9 @@ it("로그인 이메일은 보이는 원문대로 제출한다", async () => {
   )) as HTMLInputElement;
   fireEvent.change(email, { target: { value: "sk_fixture@example.test" } });
   expect(email.value).toBe("sk_fixture@example.test");
-  fireEvent.click(screen.getByRole("button", { name: "비밀번호 없이 메일 링크로 받기" }));
-  await waitFor(() => expect(api.login).toHaveBeenCalledWith(email.value));
+  fireEvent.change(screen.getByLabelText("비밀번호"), { target: { value: "example phrase" } });
+  fireEvent.click(screen.getByRole("button", { name: "로그인" }));
+  await waitFor(() => expect(api.passwordLogin).toHaveBeenCalledWith(email.value, "example phrase"));
 });
 it("가입은 일치하는 비밀번호로 한 번만 요청하고 메일 안내를 표시한다", async () => {
   const api = fake(null);
@@ -1013,7 +1048,7 @@ it.each(["weak_password","same_password"])("복구 중 %s는 비밀번호 칸에
 });
 it("재인증 번호 오류와 만료 후 재전송하고, 재조회 실패에도 저장 안내와 초점을 유지한다", async () => {
   const api = fake();
-  vi.mocked(api.account).mockResolvedValueOnce({email:"member@example.invalid",joined:app.created_at,method:"메일 링크"})
+  vi.mocked(api.account).mockResolvedValueOnce({email:"member@example.invalid",joined:app.created_at,method:"이메일 인증"})
     .mockRejectedValue(new Error("offline"));
   vi.mocked(api.updatePassword).mockRejectedValueOnce({code:"reauthentication_needed"})
     .mockRejectedValueOnce({code:"reauthentication_not_valid"}).mockRejectedValueOnce({code:"otp_expired"});
@@ -1047,17 +1082,17 @@ it("재인증 번호 오류와 만료 후 재전송하고, 재조회 실패에�
   await waitFor(() => expect(api.account).toHaveBeenCalledTimes(2));
   expect(document.activeElement).toBe(screen.getByRole("button",{name:"비밀번호 바꾸기"}));
 });
-it("메일 링크 회원이 비밀번호를 만들면 방법과 변경 단추가 갱신된다", async () => {
+it("비밀번호 없는 회원이 비밀번호를 만들면 방법과 변경 단추가 갱신된다", async () => {
   const api = fake();
-  vi.mocked(api.account).mockResolvedValueOnce({email:"member@example.invalid",joined:app.created_at,method:"메일 링크"})
-    .mockResolvedValue({email:"member@example.invalid",joined:app.created_at,method:"이메일과 비밀번호, 메일 링크",hasPassword:true});
+  vi.mocked(api.account).mockResolvedValueOnce({email:"member@example.invalid",joined:app.created_at,method:"이메일 인증"})
+    .mockResolvedValue({email:"member@example.invalid",joined:app.created_at,method:"이메일과 비밀번호",hasPassword:true});
   open("/account", api);
   fireEvent.click(await screen.findByRole("button",{name:"비밀번호 만들기"}));
   fireEvent.change(screen.getByLabelText("새 비밀번호"), {target:{value:"example phrase"}});
   fireEvent.change(screen.getByLabelText("비밀번호 확인"), {target:{value:"example phrase"}});
   fireEvent.click(screen.getByRole("button",{name:"비밀번호 저장"}));
   await screen.findByRole("button",{name:"비밀번호 바꾸기"});
-  await screen.findByText("이메일과 비밀번호, 메일 링크");
+  await screen.findByText("이메일과 비밀번호");
   expect(api.account).toHaveBeenCalledTimes(2);
   expect(screen.queryByDisplayValue("example phrase")).toBeNull();
 });
@@ -1132,9 +1167,9 @@ it.each([
 
 it("저장 뒤 계정 재조회가 실패하면 계정 정보를 다시 불러올 수 있다", async () => {
   const api = fake();
-  const member = {email:"member@example.invalid",joined:app.created_at,method:"메일 링크"};
+  const member = {email:"member@example.invalid",joined:app.created_at,method:"이메일 인증"};
   vi.mocked(api.account).mockResolvedValueOnce(member).mockRejectedValueOnce(Error())
-    .mockResolvedValue({...member,hasPassword:true,method:"이메일과 비밀번호, 메일 링크"});
+    .mockResolvedValue({...member,hasPassword:true,method:"이메일과 비밀번호"});
   open("/account",api);
   fireEvent.click(await screen.findByRole("button",{name:"비밀번호 만들기"}));
   fireEvent.change(screen.getByLabelText("새 비밀번호"),{target:{value:"example phrase"}});
@@ -1142,7 +1177,7 @@ it("저장 뒤 계정 재조회가 실패하면 계정 정보를 다시 불러�
   fireEvent.click(screen.getByRole("button",{name:"비밀번호 저장"}));
   expect((await screen.findByRole("alert")).textContent).toContain("계정");
   fireEvent.click(screen.getByRole("button",{name:"다시 불러오기"}));
-  await screen.findByText("이메일과 비밀번호, 메일 링크");
+  await screen.findByText("이메일과 비밀번호");
   expect(api.account).toHaveBeenCalledTimes(3);
   await screen.findByRole("button",{name:"비밀번호 바꾸기"});
   expect(api.updatePassword).toHaveBeenCalledTimes(1);
