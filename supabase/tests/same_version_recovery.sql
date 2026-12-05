@@ -16,9 +16,9 @@ insert into app_versions(app_id,version,first_seen_at,last_seen_at) select id,'v
 insert into app_versions(app_id,version,first_seen_at,last_seen_at)
  values ('00000000-0000-0000-0000-000000001054','v2',now()-interval '20 minutes',now());
 insert into features(app_id,kind,name,route,method)
- select '00000000-0000-0000-0000-000000001053','auto',r,r,'GET' from unnest(array[
+ select '00000000-0000-0000-0000-000000001053'::uuid,'auto',r,r,'GET' from unnest(array[
   '/weather','/weather-fresh','/weather-low','/flaky','/steady','/new-error','/surge']) r
- union all select '00000000-0000-0000-0000-000000001054','auto','/released','/released','GET';
+ union all select '00000000-0000-0000-0000-000000001054'::uuid,'auto','/released','/released','GET';
 
 -- Fast traffic on the same version; the two complete buckets give 6 requests a minute,
 -- except /weather-low at 1 a minute. /flaky still fails once.
