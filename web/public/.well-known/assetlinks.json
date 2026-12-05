@@ -5,8 +5,8 @@
       "namespace": "android_app",
       "package_name": "com.shipandping.app",
       "sha256_cert_fingerprints": [
-        "REPLACE_WITH_UPLOAD_KEY_SHA256",
-        "REPLACE_WITH_PLAY_APP_SIGNING_KEY_SHA256"
+        "7F:15:8F:6D:F3:D1:A5:2B:DC:24:22:48:0C:2D:96:0B:21:66:3D:46:85:2A:D0:F1:0E:55:DF:65:1C:DA:94:70",
+        "9F:09:00:38:C5:71:BF:5A:80:46:09:C8:AC:58:35:EA:A5:F5:4A:A3:D0:01:88:1A:A1:78:CC:30:35:05:49:04"
       ]
     }
   }

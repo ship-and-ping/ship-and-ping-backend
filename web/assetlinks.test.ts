@@ -22,8 +22,13 @@ it("assetlinks.json은 안드로이드 앱 하나에 모든 주소 처리를 맡
   expect(Object.keys(statements[0].target).sort()).toEqual(["namespace", "package_name", "sha256_cert_fingerprints"]);
 });
 
-it("레포의 assetlinks.json은 Pages 빌드 검사를 통과한다(자리표시자 둘 또는 실제 지문 둘)", () => {
-  expect(["placeholders", "filled"]).toContain(checkAssetLinks(source));
+// 첫 업로드(2026-12-05) 뒤 두 지문을 채웠다. 순서는 업로드 키, Play 앱 서명 키(docs/android-twa.md).
+const REAL_UPLOAD = "7F:15:8F:6D:F3:D1:A5:2B:DC:24:22:48:0C:2D:96:0B:21:66:3D:46:85:2A:D0:F1:0E:55:DF:65:1C:DA:94:70";
+const REAL_PLAY = "9F:09:00:38:C5:71:BF:5A:80:46:09:C8:AC:58:35:EA:A5:F5:4A:A3:D0:01:88:1A:A1:78:CC:30:35:05:49:04";
+
+it("레포의 assetlinks.json은 실제 지문 둘(업로드 키, Play 앱 서명 키)로 Pages 빌드 검사를 통과한다", () => {
+  expect(checkAssetLinks(source)).toBe("filled");
+  expect(statements[0].target.sha256_cert_fingerprints).toEqual([REAL_UPLOAD, REAL_PLAY]);
 });
 
 it("지문 두 자리는 자리표시자 둘이거나 대문자 콜론 SHA-256 둘이어야 한다", () => {
