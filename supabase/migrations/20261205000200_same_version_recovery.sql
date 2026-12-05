@@ -12,15 +12,25 @@
 --     requests cannot close it;
 --   * the latest five results pass the same check as the version rule (success, and
 --     for slow, within the opening bound);
---   * failure incidents also need the latest twenty results to be successes and no
---     failure in the five-minute summaries covering the last ten minutes. A defect
---     that fails 20% of requests passes twenty in a row about 1% of the time, while
---     five in a row would pass a third of the time;
+--   * failure incidents also need the latest twenty results to be successes, and the
+--     five-minute summaries covering the last thirty minutes to hold thirty or more
+--     requests and no failure. A defect that fails 10% of requests passes thirty
+--     without a failure about 4% of the time (0.9^30), one that fails 20% about 0.1%;
+--     five in a row would pass 59% and 33%. latest_results keeps only twenty per
+--     version, so the summaries carry the larger count. A low-traffic app that cannot
+--     reach thirty requests in thirty minutes keeps the two-hour quiet rule;
 --   * when the opening rate was two requests a minute or more, the current rate is at
---     least half of it, the same bar the volume rule uses: little traffic is no proof.
+--     least half of it, the same bar the volume rule uses: little traffic is no proof;
+--   * the app process did not restart after the opening (a minute sample's
+--     process_started_at later than the opening). A leak is fast again right after a
+--     restart and comes back; a restart proves nothing about the cause.
 -- Rules that are bound to code or to a measure of their own keep their recovery:
 -- a new error after a release (only a new version fixes it), a 4xx surge, a stall,
 -- saturation and an outside probe.
+--
+-- Rollout: apply this migration together with the T106 Worker release, whose
+-- notification wording tells a recovery from a release fix. Before it, the Worker
+-- words a recovered close as "fixed by the update, five successes on the new version".
 
 create function private.same_version_recovery(issue public.incidents) returns jsonb
 language sql stable set search_path='' as $$
@@ -42,9 +52,15 @@ language sql stable set search_path='' as $$
    order by 1 desc,2 desc limit 20
   ) r
  ), recent as (
-  select coalesce(sum(s.failures),0)::bigint failures from public.stats_5m s
+  select coalesce(sum(s.failures),0)::bigint failures,coalesce(sum(s.total),0)::bigint total from public.stats_5m s
   where s.app_id=issue.app_id and s.feature_id=issue.feature_id
-   and s.bucket>=date_bin('5 minutes',now()-interval '10 minutes',timestamptz 'epoch') and s.bucket<=now()
+   and s.bucket>=date_bin('5 minutes',now()-interval '30 minutes',timestamptz 'epoch') and s.bucket<=now()
+ ), restart as (
+  -- A process that started after the opening restarted since then (its start time
+  -- changed). Samples without a start time say nothing either way.
+  select exists(select from public.server_minutes m where m.app_id=issue.app_id
+   and m.bucket>=date_trunc('minute',issue.opened_at) and m.resources ? 'process_started_at'
+   and (m.resources->>'process_started_at')::numeric>extract(epoch from issue.opened_at)) restarted
  ), load as (
   select (issue.metric_at_open->>'requests_per_minute')::numeric opening_rpm,
    private.feature_rpm(issue.app_id,issue.feature_id) current_rpm
@@ -52,8 +68,8 @@ language sql stable set search_path='' as $$
  select jsonb_build_object('resolution','recovered','recovered_since',issue.below_since,
   'consecutive_successes',case when issue.kind='failure' then l.successes else p.healthy end,
   'recovered_rpm',d.current_rpm)
- from proof p,latest l,recent r,load d
- where issue.status='open' and issue.kind in ('failure','slow') and issue.opened_version is not null
+ from proof p,latest l,recent r,restart x,load d
+ where issue.status='open' and not x.restarted and issue.kind in ('failure','slow') and issue.opened_version is not null
   and issue.metric_at_open->>'source' is distinct from 'external'
   and not coalesce(issue.metric_at_open ? 'stall',false)
   and issue.metric_at_open->>'slow_rule' is distinct from 'saturation'
@@ -64,7 +80,7 @@ language sql stable set search_path='' as $$
    and v.last_seen_at>issue.opened_at)
   and (coalesce(d.opening_rpm,0)<2 or d.current_rpm>=d.opening_rpm*0.5)
   and p.healthy>=5
-  and (issue.kind='slow' or l.successes>=20 and r.failures=0)
+  and (issue.kind='slow' or l.successes>=20 and r.failures=0 and r.total>=30)
 $$;
 revoke all on function private.same_version_recovery(public.incidents) from public,anon,authenticated,service_role;
 
@@ -227,3 +243,94 @@ begin
    raise warning 'Skipping invalid evaluation inputs for app %, SQLSTATE %',target_app,sqlstate;
    return '[]';
 end $$;
+
+-- Same body as 20261202000100_process_memory.sql plus why a resolved incident closed
+-- in check_resolution. A recovered close has no version and no new-version
+-- successes, so without these fields it read as "resolved, version null, 0 of 5".
+-- Fields are only added: resolution is new_version, recovered or null (open,
+-- quiet, or a close without a version such as an outside probe).
+create or replace function public.mcp_read(p_hash text,p_tool text,p_args jsonb) returns jsonb
+language plpgsql security definer set search_path='' as $$
+declare k private.ai_keys; stamp timestamptz; span interval; item uuid; issue public.incidents; data jsonb;
+begin
+ select * into k from private.ai_keys where key_hash=p_hash for update;
+ stamp:=clock_timestamp();
+ if k.id is null or k.revoked_at is not null or k.expires_at<=stamp then return '{"status":401}'; end if;
+ if (select count(*) from private.ai_access where key_id=k.id and used_at>stamp-interval '1 minute')>=60 then
+  return '{"status":429}';
+ end if;
+ if p_tool is null or p_tool not in ('initialize','notifications/initialized','server/discover','ping','tools/list','invalid',
+  'list_apps','get_status','list_incidents','get_incident','get_feature_metrics','get_server_metrics','check_resolution') then
+  p_tool:='invalid';
+ end if;
+ insert into private.ai_access values(k.id,p_tool,stamp);
+ update private.ai_keys set last_used_at=stamp where id=k.id;
+ if p_tool in ('get_feature_metrics','get_server_metrics') then
+  span:=case p_args->>'range' when '5m' then interval '5 min' when '1h' then interval '1 hour' end;
+  if span is null then return '{"status":400}'; end if;
+ end if;
+ if p_tool in ('get_incident','check_resolution','get_feature_metrics') then
+  begin
+   item:=(p_args->>(case when p_tool='get_feature_metrics' then 'feature' else 'id' end))::uuid;
+  exception when invalid_text_representation then return '{"status":400}'; end;
+ end if;
+ case p_tool
+ when 'list_apps' then
+  select jsonb_build_object('apps',jsonb_build_array(jsonb_build_object('id',id,'name',private.ai_text(name))))
+   into data from public.apps where id=k.app_id;
+ when 'get_status' then
+  with rows as (
+   select f.id,private.ai_text(f.name) name,m.fast,m.measured,m.total,
+    (select count(*) from public.incidents i where i.app_id=k.app_id and i.feature_id=f.id and i.status='open') issues
+   from private.ai_metrics(k.app_id,null,interval '1 hour') m join public.features f on f.id=m.feature_id where not f.hidden
+  ) select jsonb_build_object('open_incidents',(select count(*) from public.incidents where app_id=k.app_id and status='open'),
+   'satisfaction_percent',round(100.0*sum(fast)/nullif(sum(measured) filter(where fast is not null),0)),
+   'features',coalesce(jsonb_agg(jsonb_build_object('id',id,'name',name,'open_incidents',issues,'status',
+     case when issues>0 then 'incident' when total>0 then 'observed' else 'no_data' end) order by id),'[]')) into data from rows;
+ when 'list_incidents' then
+  select jsonb_build_object('incidents',coalesce(jsonb_agg(to_jsonb(r) order by opened_at desc,id),'[]')) into data from (
+   select i.id,i.feature_id,i.kind,i.status,i.opened_at,i.closed_at,coalesce(private.ai_text(f.name),'앱 전체') feature
+   from public.incidents i left join public.features f on f.app_id=i.app_id and f.id=i.feature_id
+   where i.app_id=k.app_id and i.status in ('open','resolved')
+   order by i.opened_at desc,i.id limit 40) r;
+ when 'get_incident','check_resolution' then
+  select * into issue from public.incidents where app_id=k.app_id and id=item;
+  if not found then return '{"status":404}'; end if;
+  if p_tool='get_incident' then data:=private.ai_incident(issue);
+  else
+   select jsonb_build_object('id',issue.id,'status',issue.status,'resolved',issue.status='resolved',
+    'version',coalesce(issue.resolved_version,p.version),'consecutive_successes',coalesce(p.consecutive_successes,0),
+    'required_successes',5,'latest_success',p.latest_success,'latest_duration_ms',p.latest_duration_ms,
+    'resolution',case when issue.status<>'resolved' then null when issue.resolved_version is not null then 'new_version'
+     when issue.metric_worst->>'resolution'='recovered' then 'recovered' end,
+    'recovered_since',case when issue.status='resolved' and issue.metric_worst->>'resolution'='recovered'
+     then issue.metric_worst->'recovered_since' end,
+    'recovered_consecutive_successes',case when issue.status='resolved' and issue.metric_worst->>'resolution'='recovered'
+     and jsonb_typeof(issue.metric_worst->'consecutive_successes')='number'
+     then issue.metric_worst->'consecutive_successes' end)
+   || private.volume_comparison(issue)
+   into data from (values(1)) seed(dummy) left join lateral private.verification_progress(issue) p on true;
+  end if;
+ when 'get_feature_metrics' then
+  if item is null then return '{"status":400}'; end if;
+  select jsonb_build_object('feature_id',m.feature_id,'range',p_args->>'range','total',m.total,'failures',m.failures,
+   'p50_ms',m.p50_ms,'p95_ms',m.p95_ms,'baseline_p50_ms',b.p50_ms,'baseline_p95_ms',b.p95_ms)
+   into data from private.ai_metrics(k.app_id,item,span) m left join public.baselines b on b.feature_id=m.feature_id;
+  if not found then return '{"status":404}'; end if;
+ when 'get_server_metrics' then
+  data:=jsonb_build_object('available',false,'range',p_args->>'range','samples','[]'::jsonb);
+  if to_regclass('public.server_minutes') is not null then
+   select jsonb_build_object('available',count(*)>0,'range',p_args->>'range',
+    'samples',coalesce(jsonb_agg(to_jsonb(r) order by bucket),'[]')) into data from (
+    select s.bucket,s.last_received,(select coalesce(jsonb_object_agg(key,value),'{}') from jsonb_each(s.resources)
+     where key in ('process_cpu_pct','system_cpu_pct','steal_pct','mem_used_pct','process_mem_mb','gc_pause_ms','event_loop_lag_ms',
+      'busy_threads','db_pool_in_use','db_pool_max') and jsonb_typeof(value)='number') resources
+    from public.server_minutes s where s.app_id=k.app_id and s.bucket between date_trunc('minute',now()-span) and now()
+    order by s.bucket desc limit 61) r;
+  end if;
+ else data:='{}';
+ end case;
+ return jsonb_build_object('status',200,'data',data);
+end $$;
+revoke all on function public.mcp_read(text,text,jsonb) from public,anon,authenticated,service_role;
+grant execute on function public.mcp_read(text,text,jsonb) to service_role;

@@ -7,13 +7,17 @@
 --   new version:   the version was first seen within 24 hours and the feature ran
 --                  20 or more requests on an earlier version within seven days;
 --   repeated:      one error name (message, else error_kind) of a 5xx answer was
---                  sampled at three or more different seconds in the last 30 minutes;
+--                  sampled at three or more different seconds in the last 30 minutes,
+--                  and those samples fall in three or more different minutes or the
+--                  first and the last are five minutes or more apart. A few seconds
+--                  of 5xx while a deploy swaps processes is a burst, not a repeat;
 --   new name:      no earlier version of the feature has a sample with that name;
 --   enough load:   the new version served 20 or more requests of the feature in
 --                  the window (3 of 15 is already 20%, so a smaller count adds nothing).
 -- 4xx answers, the mixed other (*) bucket and samples before the last closed failure
 -- incident of the feature stay out. An error the previous version already had keeps
 -- the existing share rule, so a feature that fails now and then never opens on it.
+-- A 5xx sample without a message or error_kind has no name and is not seen here.
 
 create function private.new_error_failures(target_app uuid)
 returns table(feature_id uuid,severity numeric,metric jsonb,version text,latest timestamptz)
@@ -37,6 +41,7 @@ language sql stable set search_path='' as $$
    mode() within group(order by n.http_status) http_status
   from named n group by n.feature_id,n.version,n.error_name
   having count(distinct date_trunc('second',n.at))>=3
+   and (count(distinct date_trunc('minute',n.at))>=3 or max(n.at)-min(n.at)>=interval '5 minutes')
  ), judged as (
   select r.*,w.total,w.failures,prev.version previous_version,prev.total previous_total
   from repeated r
