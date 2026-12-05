@@ -26,6 +26,8 @@ it("개인정보 보호법 기준 항목을 모두 담고 시행일은 2026-12-0
     expect(headings.some(h => h?.includes(part)), part).toBe(true);
   }
   expect(text).toContain("시행일: 2026년 12월 5일");
+  expect(text).toContain("개인정보 보호책임자: 쉽앤핑 운영자");
+  expect(text).not.toContain("[운영자 이름]");
   for (const id of [...doc.querySelectorAll("nav a")].map(a => a.getAttribute("href")!.slice(1))) {
     expect(doc.getElementById(id), id).not.toBeNull();
   }
