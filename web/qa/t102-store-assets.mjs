@@ -95,7 +95,7 @@ const screens = [
   ["01-apps", "/apps", "normal", ".app-card", "내 앱 목록"],
   ["02-problem-home", "/apps/demo", "failure", ".monitor", "문제가 생긴 앱 홈"],
   ["03-ai-prompt", "/apps/demo/issues/example", "failure", ".sp-prompt", "문제 상세의 코딩 AI 요청문"],
-  ["04-feature-flow", "/apps/demo/features/apply", "cluster", ".chart-period", "기능별 사용 흐름"],
+  ["04-feature-flow", "/apps/demo/features/apply", "cluster", ".monitor", "기능별 사용 흐름"],
 ];
 // 앱 목록은 세 가지 상태가 보이게 예시 앱 3개로 바꾼다(모두 지어낸 이름).
 const listApps = [
@@ -112,7 +112,9 @@ async function prepare(page, file) {
     const name = url.pathname.split("/").pop();
     const target = listApps.find(app => url.searchParams.get("app_id") === "eq." + app.id);
     if (name === "apps") return route.fulfill({ json: listApps.map(({ issues, last, ...app }) => app) });
-    if (name === "incidents" && target) return route.fulfill({ json: [], headers: { "content-range": "*/" + target.issues } });
+    // 다른 출처 응답이라 content-range를 읽을 수 있게 열어 준다.
+    if (name === "incidents" && target) return route.fulfill({ json: [],
+      headers: { "content-range": "*/" + target.issues, "access-control-expose-headers": "content-range" } });
     if (name === "app_versions" && target) return route.fulfill({ json: target.last ? [{ last_seen_at: target.last }] : [] });
     return route.fallback();
   });
@@ -154,16 +156,35 @@ try {
       colorScheme: "light", reducedMotion: "reduce", locale: "ko-KR", timezoneId: "Asia/Seoul", serviceWorkers: "block" });
     try {
       await tab.clock.setFixedTime(new Date(now));
+      // 픽스처의 버전 "1.0"은 형식 검사에서 가려지므로("버전 형식 확인 필요") 응답만 "1.0.0"으로 바꿔 넣는다.
+      const route = tab.route.bind(tab);
+      tab.route = (url, handler) => route(url, r => handler(new Proxy(r, { get(target, key) {
+        if (key === "fulfill") return options => target.fulfill(options?.json === undefined ? options : { ...options,
+          json: JSON.parse(JSON.stringify(options.json).replaceAll('"1.0"', '"1.0.0"').replaceAll('"1.1"', '"1.1.0"')) });
+        const value = target[key];
+        return typeof value === "function" ? value.bind(target) : value;
+      } })));
       await mockPage(tab, state, true, origin);
       await prepare(tab, file);
       await tab.goto(origin + path, { waitUntil: "domcontentloaded" });
       await tab.locator(ready).first().waitFor({ timeout: 15000 });
       await tab.evaluate(() => document.fonts.ready);
       await tab.waitForTimeout(1200);
-      if (file === "03-ai-prompt") await tab.evaluate(() => {
-        document.querySelector(".sp-prompt").scrollIntoView({ block: "start" });
-        window.scrollBy(0, -64);
+      if (file === "02-problem-home") await tab.evaluate(() => {
+        // 홈의 "열린 문제 1개" 칸과 사용 흐름 그래프가 한 화면에 오게 내린다.
+        const heading = [...document.querySelectorAll("h2")].find(h => h.textContent.trim().startsWith("열린 문제"));
+        heading.scrollIntoView({ block: "start" });
+        window.scrollBy(0, -20);
       });
+      if (file === "03-ai-prompt") {
+        // 요청문 미리 보기를 펼쳐 실제로 복사될 글이 보이게 한다.
+        await tab.locator(".sp-prompt summary").first().click();
+        await tab.waitForTimeout(400);
+        await tab.evaluate(() => {
+          document.querySelector(".sp-prompt details").scrollIntoView({ block: "start" });
+          window.scrollBy(0, -150);
+        });
+      }
       await tab.screenshot({ path: `${OUT}/screenshots/${file}.png` });
       await tab.evaluate(() => window.scrollTo(0, 0));
       await tab.screenshot({ path: `${WORK}/${file}-full.png`, fullPage: true });
