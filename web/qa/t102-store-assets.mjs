@@ -128,18 +128,26 @@ try {
   browser = await webkit.launch().catch(() => chromium.launch({ channel: "chrome" }));
   for (const dir of ["icon", "feature-graphic", "screenshots", "_work"]) await mkdir(OUT + "/" + dir, { recursive: true });
 
-  const still = async (html, width, height, path, omitBackground = false) => {
+  const still = async (html, width, height, path, omitBackground = false, fullPage = false) => {
     const tab = await browser.newPage({ viewport: { width, height }, deviceScaleFactor: 1 });
     await tab.setContent(page(html), { waitUntil: "networkidle" });
-    await tab.evaluate(() => document.fonts.ready);
-    if (!(await tab.evaluate(() => document.fonts.check('900 40px "Noto Sans KR"', "핑")))) throw Error("Noto Sans KR not loaded");
-    await tab.screenshot({ path, omitBackground, fullPage: height == null });
+    // Google Fonts는 쓰인 글자만 받으므로, 한글이 있는 장면에서만 굵기별로 불러와 확인한다.
+    if (/[가-힣]/.test(html)) {
+      const loaded = await tab.evaluate(async () => {
+        const sample = "앱이 아프면 먼저 알려줘요 핑";
+        await Promise.all(["500", "700", "800", "900"].map(w => document.fonts.load(w + ' 40px "Noto Sans KR"', sample)));
+        await document.fonts.ready;
+        return document.fonts.check('900 40px "Noto Sans KR"', sample);
+      });
+      if (!loaded) throw Error("Noto Sans KR not loaded");
+    }
+    await tab.screenshot({ path, omitBackground, fullPage });
     await tab.close();
     console.log("ok", path);
   };
   await still(`<img src="${iconPng}" width="512" height="512" style="display:block">`, 512, 512, OUT + "/icon/app-icon-512.png", true);
   for (const [, file, html] of graphics) await still(html, 1024, 500, `${OUT}/feature-graphic/${file}.png`);
-  await still(comparison, 1184, 600, OUT + "/feature-graphic/comparison.png");
+  await still(comparison, 1184, 600, OUT + "/feature-graphic/comparison.png", false, true);
 
   for (const [file, path, state, ready] of screens) {
     const tab = await browser.newPage({ viewport: { width: 360, height: 640 }, deviceScaleFactor: 3, isMobile: false,
