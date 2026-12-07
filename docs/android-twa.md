@@ -8,7 +8,7 @@
 | 시작 주소 | `https://ship-and-ping.pages.dev/apps` (대시보드. 로그인 전이면 웹이 `/login`으로 보냄) |
 | 상태 표시줄 / 스플래시 배경 | `#261b40` / `#FAF9FC` (웹 manifest `theme_color` / `background_color`) |
 | 아이콘 | `web/public`의 `icon-wordmark-192.png`(일반), `icon-wordmark-maskable-512.png`(Android 8 이상 적응형) |
-| 버전 | `versionCode 2`, `versionName 0.1.1` (`android/app/build.gradle`) |
+| 버전 | `versionCode 3`, `versionName 0.1.2` (`android/app/build.gradle`) |
 | SDK | `compileSdk`·`targetSdk` 36, `minSdk` 24 (Android 7.0 이상), Android Gradle Plugin 8.13.1, Gradle 8.14.3, JDK 17 |
 | 의존성 | `androidbrowserhelper` 2.8.0 → `androidx.browser` 1.10.0(정식판), `androidx.core` 1.17.0(compileSdk 36·AGP 8.9.1 이상 필요, 위 조합으로 충족) |
 | 서명 | Play 앱 서명. 우리는 업로드 키만 가진다. 키 파일은 **레포 밖**에 두고, 경로·비밀번호는 git이 무시하는 `android/keystore.properties`에 사용자가 직접 적는다([자동 서명](#keystoreproperties-만들기-자동-서명)). 이 파일이 없으면 서명 없는 번들을 만든다. |
@@ -18,7 +18,8 @@
 | 날짜 | 버전 | 결과 |
 |---|---|---|
 | 2026-12-05 | `versionCode 1` / `0.1.0`, `minSdk 21` | **거절**: "Play 자동 보호를 사용하려면 최소 SDK 버전이 24 이상이어야 합니다." → `minSdk 24`, `androidbrowserhelper` 2.6.2 → 2.8.0(알파 `androidx.browser` 1.9.0-alpha04 제거) |
-| | `versionCode 2` / `0.1.1`, `minSdk 24` | 다시 올릴 번들 |
+| | `versionCode 2` / `0.1.1`, `minSdk 24` | 비공개 테스트 배포. **실행 즉시 종료**([실행 즉시 종료(T109)](#실행-즉시-종료t109)) |
+| | `versionCode 3` / `0.1.2` | `ManageDataLauncherActivity` 선언. 다시 올릴 번들 |
 
 `versionCode 1`은 거절됐더라도 플레이가 번호를 기억할 수 있으므로 2부터 쓴다.
 
@@ -118,9 +119,28 @@ cd C:\work\ship-and-ping-backend\android
 
 ## 버전 올리기
 
-1. `android/app/build.gradle`의 `versionCode`를 1 올린다(플레이는 같은 번호를 다시 받지 않는다. 거절된 번들의 번호도 다시 쓰지 않는다). 사용자에게 보이는 `versionName`도 올린다(지금 `2` / `0.1.1` → 다음은 `3` / `0.1.2`). `web/assetlinks.test.ts`가 `minSdk` 24 미만·알파 의존성으로 되돌아가는 것을 막는다.
+1. `android/app/build.gradle`의 `versionCode`를 1 올린다(플레이는 같은 번호를 다시 받지 않는다. 거절된 번들의 번호도 다시 쓰지 않는다). 사용자에게 보이는 `versionName`도 올린다(지금 `3` / `0.1.2` → 다음은 `4` / `0.1.3`). `web/assetlinks.test.ts`가 `minSdk` 24 미만·알파 의존성으로 되돌아가는 것을 막는다.
 2. PR로 검토받고 병합된 main을 받은 뒤, 위 [빌드](#빌드-서명된-aab)의 `.\gradlew.bat bundleRelease`로 AAB를 만들어 같은 트랙에 새 버전으로 올린다. 올린 결과는 위 [업로드 기록](#업로드-기록)에 한 줄 적는다.
 3. 웹만 바뀐 경우 앱을 다시 올릴 필요가 없다. 앱은 웹을 그대로 연다.
+
+## 실행 즉시 종료(T109)
+
+0.1.1(`versionCode 2`)을 Play에서 받아 열면 바로 "쉽앤핑 앱에 버그가 있어 앱을 종료했습니다"가 뜨며 앱이 죽었다(2026-12-07, 삼성 휴대폰과 에뮬레이터).
+
+```
+FATAL EXCEPTION: main
+Process: com.shipandping.app
+Unable to start activity ComponentInfo{com.shipandping.app/com.google.androidbrowserhelper.trusted.LauncherActivity}
+Caused by: java.lang.IllegalArgumentException: Component class p0.d does not exist in com.shipandping.app
+  at android.app.ApplicationPackageManager.setComponentEnabledSetting
+  at com.google.androidbrowserhelper.trusted.LauncherActivity.onCreate
+```
+
+- **원인**: `androidbrowserhelper` 2.8.0의 `LauncherActivity.launchTwa()`는 매번 끝에서 `ManageDataLauncherActivity.addSiteSettingsShortcut()`을 부른다(태그 `android-browser-helper-2.8.0`, `LauncherActivity.java` 267줄). 이 메서드는 Android 7.1(API 25) 이상에서 브라우저가 사이트 설정을 지원하면 `ManageDataLauncherActivity`를 켜고, 지원하지 않으면 끈다. 어느 쪽이든 `PackageManager.setComponentEnabledSetting`을 부른다(`ManageDataLauncherActivity.java` 387·393줄). 우리 매니페스트에는 이 활동 선언이 없어 PackageManager가 `IllegalArgumentException`을 던졌다. Bubblewrap 템플릿은 이 활동을 기본으로 선언하는데, 매니페스트를 손으로 옮기면서 빠졌다.
+- **`p0.d`는 R8이 붙인 이름일 뿐이다**: 0.1.1의 `mapping.txt`에 `com.google.androidbrowserhelper.trusted.ManageDataLauncherActivity -> p0.d`가 있다. 매니페스트에 선언되지 않은 클래스라 R8이 이름을 바꿨다. R8을 끈 debug 빌드에서도 같은 호출이 같은 예외를 던질 것이다(원래 클래스 이름이 메시지에 나올 뿐). keep 규칙을 추가해도 해결되지 않는다.
+- **수정(0.1.2)**: `AndroidManifest.xml`에 Bubblewrap 템플릿과 같은 `ManageDataLauncherActivity` 선언(`exported=false`, `MANAGE_SPACE_URL` = 시작 주소)과 `application`의 `android:manageSpaceActivity`를 넣었다. 선언된 활동은 R8이 이름을 바꾸지 않는다. 덤으로 앱 정보의 "저장공간 관리"와 홈 아이콘 길게 누르기의 "사이트 설정" 바로가기가 브라우저의 사이트 설정을 연다.
+- **재발 방지 검사**: `web/assetlinks.test.ts`의 "라이브러리가 켜고 끄거나 띄우는 컴포넌트를 모두 매니페스트에 선언한다"가 라이브러리 코드에서 직접 다루는 컴포넌트 목록과 매니페스트 선언을 맞춰 본다. 고치기 전 매니페스트에서는 실패하고, 고친 뒤에는 통과한다. 라이브러리 버전을 올리면 새 소스에서 `setComponentEnabledSetting`, `new ComponentName(`, `new Intent(context, …class)`를 찾아 목록을 다시 맞춘다.
+- **기기 확인 방법**: release(R8 켬) APK를 로컬에서만 디버그 키로 서명해 설치하고 `adb shell am start -n com.shipandping.app/com.google.androidbrowserhelper.trusted.LauncherActivity` → `adb logcat -b crash -d`에 `FATAL EXCEPTION`이 없고 웹 화면이 뜨는지 본다. 크롬을 켠 상태와 `adb shell pm disable-user com.android.chrome` 상태(끝나면 `adb shell pm enable com.android.chrome`) 둘 다 확인한다. 크롬을 끄면 사이트 설정을 지원하지 않는 쪽(끄기) 경로를 탄다. 0.1.1 스택을 원래 이름으로 되돌리려면 `retrace`에 그 빌드의 `mapping.txt`를 넣는다. 업로드한 번들의 `mapping.txt`는 Play Console에도 올려 두면 비정상 종료 기록이 원래 이름으로 보인다.
 
 ## 알림(웹 푸시)
 
@@ -138,8 +158,8 @@ cd C:\work\ship-and-ping-backend\android
 | `web/assetlinks.ts` | assetlinks 검사(Pages 빌드·테스트 공용, 섞인 지문 차단) |
 | `android/app/build.gradle` | 패키지·버전·SDK·의존성, `keystore.properties`가 있을 때만 붙는 release 서명 |
 | `android/keystore.properties` | **커밋하지 않음.** 사용자가 직접 만드는 업로드 키 경로·비밀번호(레포 `.gitignore`) |
-| `android/app/src/main/AndroidManifest.xml` | 시작 활동, 시작 주소·색·스플래시, 주소 링크(`autoVerify`), 알림 위임 |
+| `android/app/src/main/AndroidManifest.xml` | 시작 활동, 시작 주소·색·스플래시, 주소 링크(`autoVerify`), 알림 위임, 사이트 설정(`ManageDataLauncherActivity`) |
 | `android/app/src/main/res/values/strings.xml` | 앱 이름, 시작 주소, 앱→사이트 자산 링크 |
 | `android/app/src/main/res/values/colors.xml` | 웹 manifest와 같은 색 |
 | `web/public/.well-known/assetlinks.json` | 사이트→앱 자산 링크(지문 두 자리) |
-| `web/assetlinks.test.ts` | assetlinks 형식·패키지, 안드로이드 설정과 웹 manifest 일치, minSdk 24 이상·알파 의존성 없음·조건부 서명 |
+| `web/assetlinks.test.ts` | assetlinks 형식·패키지, 안드로이드 설정과 웹 manifest 일치, minSdk 24 이상·알파 의존성 없음·조건부 서명, 라이브러리가 다루는 컴포넌트 선언 |

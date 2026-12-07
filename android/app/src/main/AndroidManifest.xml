@@ -8,6 +8,7 @@
         android:allowBackup="false"
         android:icon="@mipmap/ic_launcher"
         android:label="@string/appName"
+        android:manageSpaceActivity="com.google.androidbrowserhelper.trusted.ManageDataLauncherActivity"
         android:supportsRtl="true"
         android:theme="@android:style/Theme.Translucent.NoTitleBar">
 
@@ -70,6 +71,19 @@
                     android:scheme="https"
                     android:host="ship-and-ping.pages.dev" />
             </intent-filter>
+        </activity>
+
+        <!-- TWA를 띄운 뒤 LauncherActivity가 ManageDataLauncherActivity.addSiteSettingsShortcut()으로
+             이 활동을 켜거나 끈다(setComponentEnabledSetting). 선언이 없으면 IllegalArgumentException으로
+             앱이 실행 즉시 죽는다(T109, 0.1.1). Bubblewrap 템플릿과 같은 선언이다. -->
+        <activity
+            android:name="com.google.androidbrowserhelper.trusted.ManageDataLauncherActivity"
+            android:enabled="true"
+            android:excludeFromRecents="true"
+            android:exported="false">
+            <meta-data
+                android:name="android.support.customtabs.trusted.MANAGE_SPACE_URL"
+                android:value="@string/launchUrl" />
         </activity>
 
         <activity android:name="com.google.androidbrowserhelper.trusted.FocusActivity" />
