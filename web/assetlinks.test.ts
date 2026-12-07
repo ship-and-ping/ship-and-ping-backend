@@ -64,6 +64,29 @@ it.skipIf(!existsSync("../android/app/src/main/AndroidManifest.xml"))(
   },
 );
 
+// T109: androidbrowserhelper 2.8.0이 코드에서 직접 켜고 끄거나 띄우는 컴포넌트. 매니페스트에 없으면
+// PackageManager.setComponentEnabledSetting 등이 IllegalArgumentException을 던져 앱이 실행 즉시 죽는다.
+// LauncherActivity.launchTwa() 267줄 → ManageDataLauncherActivity.addSiteSettingsShortcut() 387·393줄
+// (태그 android-browser-helper-2.8.0). 라이브러리를 올리면 이 목록을 새 소스와 다시 맞춘다.
+const LIBRARY_COMPONENTS = [
+  "com.google.androidbrowserhelper.trusted.LauncherActivity",
+  "com.google.androidbrowserhelper.trusted.ManageDataLauncherActivity",
+  "com.google.androidbrowserhelper.trusted.DelegationService",
+  "com.google.androidbrowserhelper.trusted.NotificationPermissionRequestActivity",
+  "androidx.core.content.FileProvider",
+];
+
+it.skipIf(!existsSync("../android/app/src/main/AndroidManifest.xml"))(
+  "라이브러리가 켜고 끄거나 띄우는 컴포넌트를 모두 매니페스트에 선언한다(T109 실행 즉시 종료)",
+  () => {
+    const manifest = readFileSync("../android/app/src/main/AndroidManifest.xml", "utf8");
+    const declared = [...manifest.matchAll(/<(?:activity|service|provider|receiver)\s[^>]*?android:name="([^"]+)"/g)].map((m) => m[1]);
+    for (const name of LIBRARY_COMPONENTS) expect(declared).toContain(name);
+    expect(manifest).toContain('android:manageSpaceActivity="com.google.androidbrowserhelper.trusted.ManageDataLauncherActivity"');
+    expect(manifest).toMatch(/trusted\.MANAGE_SPACE_URL"\s+android:value="@string\/launchUrl"/);
+  },
+);
+
 // web/만 복사해 도는 검사(scripts/verify-local.sh)에는 android/가 없으므로 레포 전체일 때만 맞춰 본다.
 const gradle = "../android/app/build.gradle";
 const inRepo = existsSync(gradle);
@@ -77,13 +100,13 @@ it.skipIf(!inRepo)("안드로이드 앱의 패키지·사이트·시작 주소�
 });
 
 // Play 콘솔이 minSdk 21 번들을 거절했다(Play 자동 보호는 minSdk 24 이상). 다시 내려가지 않게 막는다.
-it.skipIf(!inRepo)("minSdk 24 이상, 알파가 아닌 TWA 라이브러리, 두 번째 업로드 버전", () => {
+it.skipIf(!inRepo)("minSdk 24 이상, 알파가 아닌 TWA 라이브러리, 세 번째 업로드 버전", () => {
   const text = readFileSync(gradle, "utf8");
   expect(Number(text.match(/minSdk (\d+)/)?.[1])).toBeGreaterThanOrEqual(24);
   expect(text).toContain('implementation "com.google.androidbrowserhelper:androidbrowserhelper:2.8.0"');
   expect(text).not.toMatch(/(alpha|beta|rc)\d*"/);
-  expect(Number(text.match(/versionCode (\d+)/)?.[1])).toBeGreaterThanOrEqual(2);
-  expect(text).toContain('versionName "0.1.1"');
+  expect(Number(text.match(/versionCode (\d+)/)?.[1])).toBeGreaterThanOrEqual(3);
+  expect(text).toContain('versionName "0.1.2"');
 });
 
 // keystore.properties가 있을 때만 release 서명을 쓰고, 파일 자체는 커밋되지 않는다.

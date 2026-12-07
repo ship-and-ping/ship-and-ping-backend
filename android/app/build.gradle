@@ -29,8 +29,8 @@ android {
         minSdk 24
         targetSdk 36
         // 올릴 때마다 versionCode를 1씩 올린다(docs/android-twa.md "버전 올리기").
-        versionCode 2
-        versionName "0.1.1"
+        versionCode 3
+        versionName "0.1.2"
     }
 
     signingConfigs {
