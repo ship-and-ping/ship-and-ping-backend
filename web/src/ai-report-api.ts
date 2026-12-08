@@ -3,8 +3,9 @@ import type { AiUsage, GithubConnection } from "./github-api";
 
 /**
  * AI 원인 보고서·보낸 내용·활동 기록 RPC(T111 마이그레이션 20261209000100_ai_stage_a.sql)와 화면용 정리.
- * AI가 쓴 글(summary·cause·why·next_check 등)은 믿지 않는 데이터다. 여기서는 문자열인지와 길이만 확인하고,
- * 화면은 일반 텍스트로만 그린다. 링크는 서버 값(job의 레포 이름, 보낸 파일 목록의 경로·ref)으로만 만든다.
+ * AI가 쓴 글(summary·cause·why·next_check 등)은 믿지 않는 데이터다. 여기서는 문자열인지와 길이를 확인하고
+ * 방향 제어 문자를 지우며(화면에서 한 번 더 지운다), 화면은 일반 텍스트로만 그린다.
+ * 링크는 서버 값(job의 레포 이름, 보낸 파일 목록의 경로·커밋)으로만 만든다.
  */
 
 export type AiJobStatus = "queued" | "collecting" | "collected" | "calling" | "done" | "failed" | "skipped";
@@ -14,10 +15,19 @@ export interface AiReportBody {
   confidence: "high" | "medium" | "low"; category: "fix" | "change";
   category_reason: string; next_check: string; model: string; created_at: string | null;
 }
-/** 보낸 파일 목록(ai_jobs.files)의 한 줄. 코드 내용은 없다. 모르는 칸은 비워 둔다. */
+/**
+ * 보낸 파일 목록(ai_jobs.files)의 한 줄. T112 Worker가 save_ai_collection에 넘기는 모양을 따른다:
+ * 보낸 파일은 { path, ref: 커밋 SHA 또는 "default", blob: blob SHA, reason, ranges: [[시작, 끝], ...], bytes, redactions },
+ * 보내지 않은 파일은 { path, excluded: 이유 코드 }. 코드 내용은 없다. 모르는 칸은 비워 둔다.
+ */
 export interface AiSentFile {
-  path: string; ref: string | null; sha: string | null; lines: string | null; bytes: number | null;
-  redactions: number | null; reason: string | null; excluded: string | null;
+  path: string;
+  /** 읽은 커밋 SHA(40자). null이면 레포 기본 브랜치에서 읽었다(ref "default"). */
+  commit: string | null;
+  blob: string | null;
+  /** 보낸 줄 구간. 예: "12-40, 88-120" */
+  lines: string | null;
+  bytes: number | null; redactions: number | null; reason: string | null; excluded: string | null;
 }
 export interface AiReportState {
   status: AiJobStatus; reason: string | null; repo: string | null; files: AiSentFile[];
@@ -36,12 +46,22 @@ const optText = (value: unknown, max = 200) => typeof value === "string" && valu
 const int = (value: unknown) => typeof value === "number" && Number.isInteger(value) && value >= 0 ? value : null;
 const record = (value: unknown): Record<string, unknown> =>
   value && typeof value === "object" && !Array.isArray(value) ? value as Record<string, unknown> : {};
+const hexSha = /^[0-9a-f]{40}$/;
 
-function lineRange(item: Record<string, unknown>): string | null {
-  if (typeof item.lines === "string" && /^\d{1,6}(-\d{1,6})?$/.test(item.lines)) return item.lines;
-  if (Array.isArray(item.lines) && item.lines.length === 2 && item.lines.every(n => int(n) != null)) return item.lines.join("-");
-  const start = int(item.line_start), end = int(item.line_end);
-  return start != null ? (end != null && end !== start ? start + "-" + end : String(start)) : null;
+/** 글자 방향을 바꾸는 유니코드 제어 문자(LRE·RLO·LRI·PDI 등). 파일 이름·명령을 거꾸로 보이게 꾸미는 데 쓰인다. */
+const bidiControls = /[؜‎‏‪-‮⁦-⁩]/g;
+export const stripBidi = (value: string) => value.replace(bidiControls, "");
+const aiText = (value: unknown, max: number) => stripBidi(text(value, max));
+
+function lineRanges(value: unknown): string | null {
+  if (!Array.isArray(value)) return null;
+  const parts = value.slice(0, 10).flatMap(range => {
+    if (!Array.isArray(range) || range.length !== 2) return [];
+    const [start, end] = range.map(int);
+    if (start == null || end == null || start < 1 || end < start) return [];
+    return [start === end ? String(start) : start + "-" + end];
+  });
+  return parts.length ? parts.join(", ") : null;
 }
 
 export function sentFiles(raw: unknown): AiSentFile[] {
@@ -50,9 +70,10 @@ export function sentFiles(raw: unknown): AiSentFile[] {
     const item = record(entry);
     const path = optText(item.path, 300);
     if (!path) return [];
-    const excluded = item.excluded === true ? optText(item.excluded_reason) ?? "제외" : optText(item.excluded);
-    return [{ path, ref: optText(item.ref, 100), sha: optText(item.sha ?? item.blob_sha, 64), lines: lineRange(item),
-      bytes: int(item.bytes), redactions: int(item.redactions), reason: optText(item.reason, 40), excluded }];
+    const ref = optText(item.ref, 100), blob = optText(item.blob, 64);
+    return [{ path, commit: ref && hexSha.test(ref) ? ref : null, blob: blob && hexSha.test(blob) ? blob : null,
+      lines: lineRanges(item.ranges), bytes: int(item.bytes), redactions: int(item.redactions),
+      reason: optText(item.reason, 40), excluded: optText(item.excluded, 40) }];
   });
 }
 
@@ -66,15 +87,15 @@ export function aiReportState(raw: unknown): AiReportState | null {
     created_at: optText(value.created_at, 40), called_at: optText(value.called_at, 40), finished_at: optText(value.finished_at, 40),
     payload_expires_at: optText(value.payload_expires_at, 40),
     report: report && {
-      summary: text(report.summary, 120), cause: text(report.cause, 1500),
+      summary: aiText(report.summary, 120), cause: aiText(report.cause, 1500),
       evidence: (Array.isArray(report.evidence) ? report.evidence : []).slice(0, 20).flatMap(entry => {
         const item = record(entry), file = optText(item.file, 300);
-        return file ? [{ file, line_start: int(item.line_start), line_end: int(item.line_end), why: text(item.why, 200) }] : [];
+        return file ? [{ file, line_start: int(item.line_start), line_end: int(item.line_end), why: aiText(item.why, 200) }] : [];
       }),
       confidence: report.confidence === "high" || report.confidence === "medium" ? report.confidence : "low",
       category: report.category === "fix" ? "fix" : "change",
-      category_reason: text(report.category_reason, 300), next_check: text(report.next_check, 300),
-      model: text(report.model, 80), created_at: optText(report.created_at, 40),
+      category_reason: aiText(report.category_reason, 300), next_check: aiText(report.next_check, 300),
+      model: aiText(report.model, 80), created_at: optText(report.created_at, 40),
     },
   };
 }
@@ -88,22 +109,21 @@ export function aiSentPayload(raw: unknown): AiSentPayload | null {
 }
 
 const repoName = /^[A-Za-z0-9][A-Za-z0-9-]{0,38}\/[A-Za-z0-9._-]{1,100}$/;
-const safeRef = /^(?![./-])(?!.*\.\.)[A-Za-z0-9._/-]{1,100}$/;
 
 /**
- * 근거 파일의 GitHub 주소. 근거(AI 글)의 파일 이름은 **보낸 파일 목록에 있을 때만** 쓰고, 레포 이름·경로·ref는
- * 서버가 저장한 값에서 가져온다. 모양이 맞지 않으면 링크를 만들지 않는다.
+ * 근거 파일의 GitHub 주소. 근거(AI 글)의 파일 이름은 **보낸 파일 목록에 있을 때만** 쓰고, 레포 이름·경로·커밋은
+ * 서버가 저장한 값에서 가져온다. 커밋에서 읽은 파일은 그 커밋으로, 기본 브랜치(ref "default")에서 읽은 파일은
+ * HEAD(레포 기본 브랜치)로 잇는다. 모양이 맞지 않으면 링크를 만들지 않는다.
  */
 export function evidenceLink(repo: string | null, files: AiSentFile[], evidence: AiEvidence): string | null {
   const sent = files.find(file => file.path === evidence.file && !file.excluded);
   if (!repo || !repoName.test(repo) || repo.split("/")[1].startsWith(".") || !sent) return null;
   const segments = sent.path.split("/");
   if (sent.path.startsWith("/") || segments.some(part => !part || part === "." || part === "..")) return null;
-  const ref = sent.ref && safeRef.test(sent.ref) ? sent.ref : "HEAD";
+  const ref = sent.commit ?? "HEAD";
   const start = evidence.line_start, end = evidence.line_end;
   const anchor = start ? "#L" + start + (end && end > start ? "-L" + end : "") : "";
-  return "https://github.com/" + repo + "/blob/" + ref.split("/").map(encodeURIComponent).join("/") + "/" +
-    segments.map(encodeURIComponent).join("/") + anchor;
+  return "https://github.com/" + repo + "/blob/" + ref + "/" + segments.map(encodeURIComponent).join("/") + anchor;
 }
 
 /** AI 글에서 따라 하면 위험할 수 있는 줄(셸 명령·주소). 화면에서 "실행 전에 확인" 표시를 붙인다(ADR 7.3). */

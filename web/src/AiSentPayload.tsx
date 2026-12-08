@@ -1,13 +1,13 @@
 import { useState } from "react";
 import { payloadRetentionDays } from "./github-api";
-import type { AiReportApi, AiSentFile, AiSentPayload as Payload } from "./ai-report-api";
+import { excludedReason, pickedReason } from "./ai-reasons";
+import { stripBidi, type AiReportApi, type AiSentFile, type AiSentPayload as Payload } from "./ai-report-api";
 
 /*
  * "AI에게 보낸 내용 그대로 보기"(ADR 4.2). 보관 기간 안에는 가린 뒤 실제로 보낸 사본 원문과 SHA-256을,
- * 그 뒤에는 보낸 파일 목록(경로·ref·blob SHA·줄·바이트)만 보여 준다. 원문은 <pre> 글자로만 그린다.
+ * 그 뒤에는 보낸 파일 목록(경로·커밋·blob SHA·줄 구간·바이트)만 보여 준다. 원문은 <pre> 글자로만 그린다.
  */
 
-const picked: Record<string, string> = { compare: "배포 비교", search: "코드 검색", entry: "진입 파일" };
 const day = (value: string | null) => value
   ? new Date(value).toLocaleDateString("ko-KR", { month: "long", day: "numeric", timeZone: "Asia/Seoul" }) : "";
 
@@ -15,13 +15,13 @@ function FileList({ files }: { files: AiSentFile[] }) {
   if (!files.length) return <p>보낸 파일이 없어요. 요청문만 보냈어요.</p>;
   return <ul className="ai-files" aria-label="보낸 파일 목록">
     {files.map((file, n) => <li key={n}>
-      <span className="sp-mono">{file.path}</span>
-      {file.excluded ? <small> · 보내지 않음({file.excluded})</small> : <small>
+      <span className="sp-mono">{stripBidi(file.path)}</span>
+      {file.excluded ? <small> · 보내지 않음: {excludedReason(file.excluded)}</small> : <small>
         {[file.lines && file.lines + "줄", file.bytes != null && file.bytes.toLocaleString("ko-KR") + "바이트",
-          file.redactions ? "가린 곳 " + file.redactions + "군데" : "", file.reason && (picked[file.reason] ?? file.reason) + "로 고름",
-          file.ref && "ref " + file.ref].filter(Boolean).map(part => " · " + part).join("")}
+          file.redactions ? "가린 곳 " + file.redactions + "군데" : "", file.reason && pickedReason(file.reason),
+          file.commit ? "커밋 " + file.commit.slice(0, 7) + "에서 읽음" : "기본 브랜치에서 읽음"].filter(Boolean).map(part => " · " + part).join("")}
       </small>}
-      {file.sha && <small className="sp-mono ai-sha">blob {file.sha}</small>}
+      {file.blob && <small className="sp-mono ai-sha">blob {file.blob}</small>}
     </li>)}
   </ul>;
 }

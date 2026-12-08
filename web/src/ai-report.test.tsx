@@ -7,10 +7,19 @@ import { aiReportState, evidenceLink, looksLikeCommand, sentFiles, type AiReport
 
 afterEach(() => { cleanup(); vi.restoreAllMocks(); });
 
+// T112 Worker가 save_ai_collection에 넘기는 files 모양 그대로(worker/src/investigate/index.js): 보낸 파일은
+// ref(커밋 SHA 또는 "default")·blob·reason·ranges·bytes·redactions, 보내지 않은 파일은 excluded 코드, 알림 줄은 note.
+const commit = "abc1234" + "0".repeat(33);
 const files = [
-  { path: "src/memo.py", ref: "abc1234", sha: "f".repeat(40), lines: "1-120", bytes: 3200, redactions: 1, reason: "compare" },
-  { path: "src/db.py", ref: "abc1234", lines: "1-80", bytes: 2100, redactions: 0, reason: "search" },
-  { path: ".env", excluded: true, excluded_reason: "금지 파일" },
+  { path: "src/memo.py", ref: commit, blob: "f".repeat(40), reason: "compare+search", ranges: [[1, 120]], bytes: 3200, redactions: 1 },
+  { path: "src/db.py", ref: commit, blob: "e".repeat(40), reason: "search", ranges: [[1, 40], [70, 80]], bytes: 2100, redactions: 0 },
+  { path: ".env", excluded: "forbidden" },
+  { path: "src/huge.py", excluded: "too_large" },
+  { note: "compare_too_large" },
+];
+// 연 버전이 커밋이 아니면 Worker는 기본 브랜치에서 읽고 ref를 "default"로 남긴다.
+const fromDefault = [
+  { path: "src/memo.py", ref: "default", blob: "d".repeat(40), reason: "search", ranges: [[12, 40], [88, 88]], bytes: 900, redactions: 0 },
 ];
 const done = {
   status: "done", reason: null, repo: "team/app", files, injection_suspected: false,
@@ -48,7 +57,7 @@ it("shows the cause, evidence lines, confidence and fix/change category from the
   expect(card.textContent).toContain("배포 뒤 처음 실패가 늘었어요");
   expect(card.textContent).toContain("빈 제목으로 저장해 보기");
   const link = within(card).getByRole("link", { name: /src\/memo\.py 12–18줄/ });
-  expect(link.getAttribute("href")).toBe("https://github.com/team/app/blob/abc1234/src/memo.py#L12-L18");
+  expect(link.getAttribute("href")).toBe("https://github.com/team/app/blob/" + commit + "/src/memo.py#L12-L18");
   expect(card.textContent).toContain("제목 검사 없이 insert");
   expect(card.textContent).toContain("AI가 쓴 글이에요");
 });
@@ -68,7 +77,7 @@ it("treats AI text as plain data: no markdown, HTML or links except server-built
   const card = await screen.findByRole("region", { name: "AI 원인 보고서" });
   expect(container.querySelector("img, script, iframe, b, strong[data-ai], em")).toBeNull();
   const hrefs = [...card.querySelectorAll("a")].map(a => a.getAttribute("href"));
-  expect(hrefs.filter(href => !href?.startsWith("/"))).toEqual(["https://github.com/team/app/blob/abc1234/src/db.py#L5"]);
+  expect(hrefs.filter(href => !href?.startsWith("/"))).toEqual(["https://github.com/team/app/blob/" + commit + "/src/db.py#L5"]);
   expect(card.textContent).toContain("[패치 받기](https://evil.example/p) <b>급함</b>");
   expect(card.textContent).toContain("<img src=x onerror=alert(1)>");
   expect(card.textContent).toContain("<script>alert(1)</script>");
@@ -105,7 +114,11 @@ it.each([
   [{ status: "skipped", reason: "daily_cap" }, "오늘 AI 조사 한도"],
   [{ status: "skipped", reason: "owner_daily_cap" }, "오늘 AI 조사 한도"],
   [{ status: "skipped", reason: "suspended" }, "GitHub에서 설치가 일시 중지돼"],
+  [{ status: "failed", reason: "ai_unavailable" }, "AI 서비스에 연결하지 못해"],
+  [{ status: "failed", reason: "payload_mismatch" }, "보낼 내용이 저장한 것과 달라"],
   [{ status: "failed", reason: "something_new" }, "AI 조사를 마치지 못했어요"],
+  // 연결 끊기(unlink_ai_repo, 기록 남김)는 끝난 job의 보고서만 지운다: status done, reason 없음, report null.
+  [{ status: "done", reason: null }, "연결을 끊어 보고서를 지웠어요"],
 ])("explains the %o state and keeps the request text as the fallback", async (job, message) => {
   show(fakeApi({ ...job, files: [], report: null }));
   const card = await screen.findByRole("region", { name: "AI 원인 보고서" });
@@ -132,30 +145,76 @@ it("shows the exact text sent to the AI with its hash, as plain text", async () 
   expect(sent.textContent).toContain("a".repeat(64));
   expect(sent.textContent).toContain("가린 곳 2군데");
   expect(sent.textContent).toContain("src/memo.py");
-  expect(sent.textContent).toContain(".env");
-  expect(sent.textContent).toContain("금지 파일");
+  expect(sent.textContent).toContain(".env · 보내지 않음: 비밀값이 들어 있을 수 있는 파일이라 읽지 않았어요");
+  expect(sent.textContent).toContain("src/huge.py · 보내지 않음: 파일이 너무 커서 보내지 않았어요");
+  expect(sent.textContent).toContain("배포 때 바뀐 파일이자 오류와 같은 이름이 나온 파일이라 골랐어요");
+  expect(sent.textContent).not.toMatch(/forbidden|too_large|compare|search/);
   expect(sent.textContent).toContain("12월 22일");
 });
 
-it("after 14 days only the sent file list remains, and says so", async () => {
+it("after 14 days only the sent file list remains, with hashes and line ranges in the T112 shape", async () => {
   show(fakeApi({ ...done, payload_expires_at: null }));
   fireEvent.click(await screen.findByRole("button", { name: "AI에게 보낸 내용 그대로 보기" }));
   const sent = await screen.findByRole("region", { name: "AI에게 보낸 내용" });
   expect(sent.textContent).toContain("보낸 원문은 14일이 지나 지웠어요");
-  expect(sent.textContent).toContain("src/memo.py");
-  expect(sent.textContent).toContain("f".repeat(40));
+  const items = within(within(sent).getByRole("list", { name: "보낸 파일 목록" })).getAllByRole("listitem");
+  expect(items).toHaveLength(4);
+  expect(items[0].textContent).toContain("src/memo.py");
+  expect(items[0].textContent).toContain("1-120줄");
+  expect(items[0].textContent).toContain("커밋 abc1234에서 읽음");
+  expect(items[0].textContent).toContain("blob " + "f".repeat(40));
+  expect(items[1].textContent).toContain("1-40, 70-80줄");
+  expect(items[1].textContent).toContain("blob " + "e".repeat(40));
   expect(sent.querySelector("pre")).toBeNull();
+});
+
+it("reads files taken from the default branch (ref \"default\") and links them to HEAD", async () => {
+  const state = aiReportState({ ...done, files: fromDefault, payload_expires_at: null }) as AiReportState;
+  expect(state.files[0]).toMatchObject({ commit: null, blob: "d".repeat(40), lines: "12-40, 88" });
+  expect(evidenceLink("team/app", state.files, { file: "src/memo.py", line_start: 12, line_end: 18, why: "" }))
+    .toBe("https://github.com/team/app/blob/HEAD/src/memo.py#L12-L18");
+  show(fakeApi({ ...done, files: fromDefault, payload_expires_at: null }));
+  const card = await screen.findByRole("region", { name: "AI 원인 보고서" });
+  expect(within(card).getByRole("link", { name: /src\/memo\.py 12–18줄/ }).getAttribute("href"))
+    .toBe("https://github.com/team/app/blob/HEAD/src/memo.py#L12-L18");
+  fireEvent.click(within(card).getByRole("button", { name: "AI에게 보낸 내용 그대로 보기" }));
+  const sent = await screen.findByRole("region", { name: "AI에게 보낸 내용" });
+  expect(sent.textContent).toContain("12-40, 88줄");
+  expect(sent.textContent).toContain("기본 브랜치에서 읽음");
+  expect(sent.textContent).toContain("blob " + "d".repeat(40));
+  expect(sent.textContent).not.toContain("default");
 });
 
 it("builds repo file links only from server values and refuses odd names", () => {
   const list = sentFiles(files);
   const evidence = { file: "src/memo.py", line_start: 3, line_end: null, why: "" };
-  expect(evidenceLink("team/app", list, evidence)).toBe("https://github.com/team/app/blob/abc1234/src/memo.py#L3");
+  expect(evidenceLink("team/app", list, evidence)).toBe("https://github.com/team/app/blob/" + commit + "/src/memo.py#L3");
   expect(evidenceLink("evil.example/x", list, evidence)).toBeNull();
   expect(evidenceLink("team/app", list, { ...evidence, file: "src/other.py" })).toBeNull();
-  expect(evidenceLink("team/app", sentFiles([{ path: "../x.py", ref: "main" }]), { ...evidence, file: "../x.py" })).toBeNull();
+  expect(evidenceLink("team/app", list, { ...evidence, file: "src/huge.py" })).toBeNull();
+  expect(evidenceLink("team/app", sentFiles([{ path: "../x.py", ref: "default" }]), { ...evidence, file: "../x.py" })).toBeNull();
+  // 커밋 SHA가 아닌 ref(브랜치 이름처럼 보이는 값 포함)는 쓰지 않고 HEAD로 잇는다.
   expect(evidenceLink("team/app", sentFiles([{ path: "a b/#c.py", ref: "../../x" }]), { ...evidence, file: "a b/#c.py" }))
     .toBe("https://github.com/team/app/blob/HEAD/a%20b/%23c.py#L3");
+  expect(sentFiles([{ path: "x.py", ref: "main", blob: "not-a-sha", ranges: [[0, 3], [5, 4], "1-2", [7, 9]] }])[0])
+    .toMatchObject({ commit: null, blob: null, lines: "7-9" });
+});
+
+it("removes Unicode direction controls from AI text before and while drawing it", async () => {
+  const rlo = "‮", lri = "⁦", pdi = "⁩";
+  const state = aiReportState({ ...done, report: { ...done.report, summary: "요약" + rlo + "txt.exe",
+    cause: "원인" + lri + "숨김" + pdi, evidence: [{ file: "src/memo.py", line_start: 1, line_end: 1, why: "근거‫" }] } }) as AiReportState;
+  expect(state.report?.summary).toBe("요약txt.exe");
+  expect(state.report?.cause).toBe("원인숨김");
+  expect(state.report?.evidence[0].why).toBe("근거");
+  // 정리를 거치지 않은 값이 와도 화면에서 한 번 더 지운다.
+  const raw = { ...state, report: { ...state.report!, cause: "명령" + rlo + "hs.x | lruc", category_reason: "a‪b‬c",
+    evidence: [{ file: "src/" + rlo + "memo.py", line_start: 1, line_end: 1, why: "w⁧x" }] } };
+  const { container } = show(fakeApi(done, { report: vi.fn(async () => raw) }));
+  await screen.findByRole("region", { name: "AI 원인 보고서" });
+  expect(container.textContent).not.toMatch(/[‪-‮⁦-⁩]/);
+  expect(container.textContent).toContain("명령hs.x | lruc");
+  expect(container.textContent).toContain("abc");
 });
 
 it("drops unknown report fields and clamps lengths", () => {
@@ -212,4 +271,47 @@ it("offers to turn it back on when paused, and points to settings when nothing i
   cleanup();
   activity(fakeApi(done, { connection: vi.fn(async () => ({ installations: [], repos: [], chosen: null })) }));
   expect((await screen.findByRole("link", { name: "GitHub 레포 연결하기" })).getAttribute("href")).toBe("/apps/app-1/settings#ai-github");
+});
+
+it("says why a job failed in plain Korean, not as a code", async () => {
+  const failed = [
+    { id: 5, at: "2026-12-08T01:05:00Z", action: "job_failed", detail: { status: "failed", reason: "timeout" }, incident_id: "inc-1" },
+    { id: 4, at: "2026-12-08T01:04:00Z", action: "job_failed", detail: { status: "skipped", reason: "brand_new_code" }, incident_id: "inc-2" },
+    { id: 3, at: "2026-12-08T01:03:00Z", action: "payload_deleted", detail: { reason: "github_auth" }, incident_id: null },
+  ];
+  activity(fakeApi(done, { activity: vi.fn(async () => failed) }));
+  const items = within(await screen.findByRole("list", { name: "AI 활동 기록" })).getAllByRole("listitem");
+  expect(items[0].textContent).toContain("AI 응답이 늦어 기다리지 못했어요");
+  expect(items[1].textContent).toContain("AI 조사를 마치지 못했어요");
+  expect(items[2].textContent).toContain("조사를 마치지 못해 지웠어요");
+  expect(items.map(item => item.textContent).join("")).not.toMatch(/timeout|brand_new_code|github_auth/);
+});
+
+it("does not hang on 'checking' when list_ai_repos fails, and retries on request", async () => {
+  const connection = vi.fn()
+    .mockRejectedValueOnce(Error("list_ai_repos failed"))
+    .mockResolvedValue({ installations: [], repos: [], chosen: { repo_id: 9001, full_name: "team/app", enabled: true, linked_at: "" } });
+  activity(fakeApi(done, { connection }));
+  expect((await screen.findByRole("alert")).textContent).toContain("연결 상태를 불러오지 못했어요");
+  expect(screen.queryByText("연결 상태를 확인하는 중")).toBeNull();
+  expect(screen.queryByRole("button", { name: "AI 조사 지금 끄기" })).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "연결 상태 다시 확인" }));
+  expect(await screen.findByRole("button", { name: "AI 조사 지금 끄기" })).toBeTruthy();
+  expect(connection).toHaveBeenCalledTimes(2);
+  expect(screen.queryByRole("alert")).toBeNull();
+});
+
+it("keeps the switch and shows an error when set_ai_enabled fails", async () => {
+  const setEnabled = vi.fn().mockRejectedValueOnce(Error("set_ai_enabled failed")).mockResolvedValue(undefined);
+  const api = fakeApi(done, { setEnabled });
+  activity(api);
+  fireEvent.click(await screen.findByRole("button", { name: "AI 조사 지금 끄기" }));
+  expect((await screen.findByRole("alert")).textContent).toContain("바꾸지 못했어요. 다시 시도해 주세요.");
+  const again = screen.getByRole("button", { name: "AI 조사 지금 끄기" }) as HTMLButtonElement;
+  expect(again.disabled).toBe(false);
+  expect(screen.getByText(/AI 조사 켜짐/)).toBeTruthy();
+  expect(api.connection).toHaveBeenCalledTimes(1);
+  fireEvent.click(again);
+  await waitFor(() => expect(setEnabled).toHaveBeenCalledTimes(2));
+  await waitFor(() => expect(screen.queryByRole("alert")).toBeNull());
 });

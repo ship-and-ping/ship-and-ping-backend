@@ -391,6 +391,21 @@ it("탈퇴 재시도가 제한되면 확인 대기 없이 다시 시도할 수 �
   expect(document.activeElement).toBe(screen.getByRole("button",{name:"다시 시도"}));
   expect(api.checkAccount).not.toHaveBeenCalled();
 });
+it("탈퇴를 마치면 이 탭에 남은 GitHub 설치 state와 콜백도 지운다", async () => {
+  const api = fake();
+  sessionStorage.setItem("ship-ping-github-state", JSON.stringify({ state: "s1", app: "a", user: "member" }));
+  sessionStorage.setItem("ship-ping-github-callback", JSON.stringify({ at: Date.now(), search: "code=c&state=s1" }));
+  open("/account",api);
+  fireEvent.click(await screen.findByRole("button",{name:"회원 탈퇴"}));
+  fireEvent.change(screen.getByLabelText("로그인 이메일 다시 입력"),{target:{value:"<me>@example.invalid"}});
+  fireEvent.click(screen.getByRole("button",{name:"모든 앱과 기록을 지우고 탈퇴"}));
+  await screen.findByText("탈퇴를 마쳤어요");
+  expect(api.withdraw).toHaveBeenCalledOnce();
+  expect(api.logout).toHaveBeenLastCalledWith(expect.objectContaining({accountDeleted:true}));
+  // 다음에 이 탭에서 로그인하는 사람이 탈퇴한 사람의 GitHub 연결을 이어 가지 않게 한다(T113 수정1).
+  expect(sessionStorage.getItem("ship-ping-github-state")).toBeNull();
+  expect(sessionStorage.getItem("ship-ping-github-callback")).toBeNull();
+});
 it("S11 lets the member log out after a failed withdrawal", async () => {
   const api = fake();
   vi.mocked(api.withdraw).mockResolvedValueOnce("failed");

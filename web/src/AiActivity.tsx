@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Link, useParams } from "react-router-dom";
+import { jobReason } from "./ai-reasons";
 import type { AiActivityRow, AiReportApi } from "./ai-report-api";
 import type { AiUsage, GithubConnection } from "./github-api";
 import { when } from "./incident-view";
@@ -28,9 +29,10 @@ function describe(row: AiActivityRow): { title: string; detail?: string } {
     }
     case "ai_called": return { title: "가린 내용을 AI에게 보냈어요" };
     case "report_saved": return { title: "원인 보고서를 붙였어요" };
-    case "job_failed": return { title: "조사를 마치지 못했어요", detail: typeof d.reason === "string" ? "이유: " + d.reason : undefined };
+    case "job_failed": return { title: "조사를 마치지 못했어요", detail: typeof d.reason === "string" ? jobReason(d.reason) : undefined };
     case "payload_deleted": return { title: "보낸 내용 사본을 지웠어요",
-      detail: d.reason === "expired" ? "보관 기간이 지났어요" : d.reason === "unlinked" ? "연결을 끊었어요" : undefined };
+      detail: d.reason === "expired" ? "보관 기간이 지났어요" : d.reason === "unlinked" ? "연결을 끊었어요"
+        : typeof d.reason === "string" ? "조사를 마치지 못해 지웠어요" : undefined };
     default: return { title: "기록 " + row.action };
   }
 }
@@ -41,19 +43,27 @@ export function AiActivity({ api, app }: { api: AiReportApi; app: string }) {
   const [more, setMore] = useState(false);
   const [error, setError] = useState("");
   const [link, setLink] = useState<GithubConnection>();
+  const [linkFailed, setLinkFailed] = useState(false);
   const [usage, setUsage] = useState<AiUsage>();
   const [busy, setBusy] = useState(false);
   const [revision, refresh] = useState(0);
+  const [linkRevision, refreshLink] = useState(0);
   const locked = useRef(false);
   const base = "/apps/" + encodeURIComponent(app);
   useEffect(() => {
     let active = true;
     api.activity(app).then(next => { if (active) { setRows(next); setMore(next.length >= pageSize); } })
       .catch(() => { if (active) setError("활동 기록을 불러오지 못했어요. 새로고침해 주세요."); });
-    api.connection(app).then(next => { if (active) setLink(next); }).catch(() => { /* 끄기 단추만 숨긴다 */ });
     api.usage().then(next => { if (active) setUsage(next); }).catch(() => { /* 남은 횟수는 없어도 된다 */ });
     return () => { active = false; };
   }, [api, app, revision]);
+  useEffect(() => {
+    let active = true;
+    setLinkFailed(false);
+    api.connection(app).then(next => { if (active) setLink(next); })
+      .catch(() => { if (active) { setLink(undefined); setLinkFailed(true); } });
+    return () => { active = false; };
+  }, [api, app, revision, linkRevision]);
 
   async function older() {
     const last = rows?.at(-1);
@@ -81,7 +91,10 @@ export function AiActivity({ api, app }: { api: AiReportApi; app: string }) {
   return <div className="sp-page narrow ai-activity">
     <PageHead title="AI 활동 기록" trail={[["앱 설정", base + "/settings"], ["AI 활동 기록"]]} />
     <Card title="AI 조사 상태">
-      {!link ? <p role="status">연결 상태를 확인하는 중</p> : !chosen ? <>
+      {linkFailed ? <>
+        <p role="alert">연결 상태를 불러오지 못했어요. 끄기·켜기는 상태를 확인한 뒤에 할 수 있어요.</p>
+        <button type="button" className="secondary" onClick={() => refreshLink(n => n + 1)}>연결 상태 다시 확인</button>
+      </> : !link ? <p role="status">연결 상태를 확인하는 중</p> : !chosen ? <>
         <p>이 앱에는 연결한 레포가 없어 AI가 코드를 읽지 않아요.</p>
         <Link to={base + "/settings#ai-github"}>GitHub 레포 연결하기</Link>
       </> : <>

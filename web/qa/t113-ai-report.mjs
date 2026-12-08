@@ -9,10 +9,13 @@ import { mockPage, now } from "./fixtures.mjs";
 
 const dir = resolve("../docs/design/qa/T113");
 await mkdir(dir, { recursive: true });
+// T112 Worker가 save_ai_collection에 넘기는 files 모양(ref: 커밋 SHA 또는 "default", blob, ranges, excluded 코드).
 const files = [
-  { path: "src/routes/apply.ts", ref: "9f3c2ab", sha: "4b825dc642cb6eb9a060e54bf8d69288fbee4904", lines: "1-140", bytes: 4120, redactions: 1, reason: "compare" },
-  { path: "src/db/applications.ts", ref: "9f3c2ab", sha: "1f7a7a472abf3dd9643fd615f6da379c4acb3e3a", lines: "1-96", bytes: 2870, redactions: 0, reason: "search" },
-  { path: ".env.production", excluded: true, excluded_reason: "금지 파일" },
+  { path: "src/routes/apply.ts", ref: "9f3c2ab0d1e2f3a4b5c6d7e8f90a1b2c3d4e5f60", blob: "4b825dc642cb6eb9a060e54bf8d69288fbee4904",
+    ranges: [[1, 140]], bytes: 4120, redactions: 1, reason: "compare+search" },
+  { path: "src/db/applications.ts", ref: "9f3c2ab0d1e2f3a4b5c6d7e8f90a1b2c3d4e5f60", blob: "1f7a7a472abf3dd9643fd615f6da379c4acb3e3a",
+    ranges: [[1, 60], [80, 96]], bytes: 2870, redactions: 0, reason: "search" },
+  { path: ".env.production", excluded: "forbidden" },
 ];
 const report = {
   status: "done", reason: null, repo: "ship-and-ping/moimmoa", files, injection_suspected: false,
