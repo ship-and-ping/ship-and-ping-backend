@@ -144,7 +144,11 @@ mod tests {
             let crons = triggers["crons"].as_array().unwrap();
             assert_eq!(crons.len(), 3);
             // The AI investigation schedule is handled in JS (src/entry.js) and never by Rust.
-            assert!(crons.iter().any(|value| value.as_str() == Some("*/2 * * * *")));
+            assert!(
+                crons
+                    .iter()
+                    .any(|value| value.as_str() == Some("*/2 * * * *"))
+            );
             assert_eq!(scheduled_rpc("*/2 * * * *"), None);
             let routes: BTreeMap<_, _> = crons
                 .iter()
