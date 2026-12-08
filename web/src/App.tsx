@@ -23,6 +23,7 @@ import { Notifications } from "./Notifications";
 import { Connect } from "./Connect";
 import { Account } from "./Account";
 import { AppSettings } from "./AppSettings";
+import { GithubSetup } from "./GithubSetup";
 import { InstallEntry, InstallGuide, PhoneHandoff } from "./InstallGuide";
 import { finishedSetup, PushSetup } from "./PushSetup";
 import { standalone } from "./push";
@@ -424,6 +425,9 @@ function AppRoutes({ api, ingest }: { api: Gateway; ingest: string }) {
       <Route path="/reset-password" element={<AuthPage api={api} mode="reset" issuePath={loginIssue} expired={() => setRecoveryUser(null)} recovery={!!user && recoveryUser === user}/>}/>
       <Route path="/account" element={user ? <Shell key={user} onLogout={logout}>
         <Account api={api} origin={ingest} pending={markPending} logout={logout} done={finishWithdrawal}/>
+      </Shell> : <Navigate to="/login" replace/>}/>
+      <Route path="/github/setup" element={user ? <Shell key={user} onLogout={logout}>
+        <GithubSetup api={api.github}/>
       </Shell> : <Navigate to="/login" replace/>}/>
       <Route
         path="/"

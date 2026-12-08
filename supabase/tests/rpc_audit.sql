@@ -35,6 +35,10 @@ select set_config('test.app_key',id::text,true) from app_keys where app_id=curre
 insert into private.ai_keys(app_id,key_hash) values (current_setting('test.theirs')::uuid,repeat('8',64));
 select set_config('test.ai_key',id::text,true) from private.ai_keys where app_id=current_setting('test.theirs')::uuid;
 insert into private.slack_states values (current_setting('test.theirs')::uuid,'00000000-0000-0000-0000-0000000000a1',now()+interval '10 minutes');
+-- 피해자가 GitHub 설치를 연결하고 레포를 골라 둔다.
+select link_github_installation('00000000-0000-0000-0000-000000000092',9200,'{"login":"victim","type":"User"}',
+ '[{"id":9201,"full_name":"victim/app","default_branch":"main"}]');
+insert into private.app_repos(app_id,installation_id,repo_id,full_name) values (current_setting('test.theirs')::uuid,9200,9201,'victim/app');
 
 -- 피해자가 자기 화면에서 깊게 보기 기능과 푸시 기기를 만든다.
 select set_config('request.jwt.claims',current_setting('test.victim'),true);
@@ -78,12 +82,21 @@ select throws_ok($$select set_notification_email(current_setting('test.theirs'):
 select throws_ok($$select set_push_enabled(current_setting('test.theirs')::uuid,false)$$,'42501',null,'set_push_enabled: other app denied');
 select throws_ok($$select start_slack_state(current_setting('test.theirs')::uuid)$$,'42501',null,'start_slack_state: other app denied');
 select is(consume_slack_state('00000000-0000-0000-0000-0000000000a1'),null::uuid,'consume_slack_state: other app ticket unusable');
+-- T111 AI 비서: 남의 앱 연결·끄기·끊기·활동, 남의 GitHub 설치 레포 고르기
+select throws_ok($$select list_ai_repos(current_setting('test.theirs')::uuid)$$,'42501',null,'list_ai_repos: other app denied');
+select throws_ok($$select choose_ai_repo(current_setting('test.theirs')::uuid,9201)$$,'42501',null,'choose_ai_repo: other app denied');
+select throws_ok($$select choose_ai_repo(current_setting('test.mine')::uuid,9201)$$,'P0001','repo unavailable','choose_ai_repo: victim installation repo refused');
+select throws_ok($$select set_ai_enabled(current_setting('test.theirs')::uuid,false)$$,'42501',null,'set_ai_enabled: other app denied');
+select throws_ok($$select unlink_ai_repo(current_setting('test.theirs')::uuid,true)$$,'42501',null,'unlink_ai_repo: other app denied');
+select throws_ok($$select ai_activity(current_setting('test.theirs')::uuid,null)$$,'42501',null,'ai_activity: other app denied');
 select is((select success_durations(stored) from their_bucket),'{}'::jsonb,'success_durations: other app row reads nothing');
 
 -- 사건 단위 함수: 남의 incident id는 42501
 select throws_ok($$select dismiss_incident(current_setting('test.incident')::uuid)$$,'42501',null,'dismiss_incident: other incident denied');
 select throws_ok($$select incident_prompt_context(current_setting('test.incident')::uuid)$$,'42501',null,'incident_prompt_context: other incident denied');
 select throws_ok($$select incident_verification(current_setting('test.incident')::uuid)$$,'42501',null,'incident_verification: other incident denied');
+select throws_ok($$select ai_report(current_setting('test.incident')::uuid)$$,'42501',null,'ai_report: other incident denied');
+select throws_ok($$select ai_sent_payload(current_setting('test.incident')::uuid)$$,'42501',null,'ai_sent_payload: other incident denied');
 
 -- 기기 단위 함수
 select is_empty('select id from list_push_devices()','list_push_devices: other member devices hidden');
@@ -115,11 +128,14 @@ select is((select count(*) from external_probes where app_id=current_setting('te
 select is((select count(*) from notifications where test_app=current_setting('test.theirs')::uuid or push_device=current_setting('test.device')::uuid),
  0::bigint,'no test notification queued for the victim');
 select ok(exists(select from private.slack_states where app_id=current_setting('test.theirs')::uuid),'victim slack ticket unused');
+select ok((select enabled from private.app_repos where app_id=current_setting('test.theirs')::uuid),'victim AI repo still linked and enabled');
+select ok(not exists(select from private.app_repos where app_id=current_setting('test.mine')::uuid),'attacker app has no victim repo');
 
--- 권한 목록 회귀 방지: 회원이 부를 수 있는 SECURITY DEFINER 함수는 이 25개뿐이고, 익명은 하나도 없다.
+-- 권한 목록 회귀 방지: 회원이 부를 수 있는 SECURITY DEFINER 함수는 이 33개뿐이고, 익명은 하나도 없다.
 select set_eq($$select p.proname::text from pg_proc p join pg_namespace n on n.oid=p.pronamespace
  where n.nspname='public' and p.prosecdef and has_function_privilege('authenticated',p.oid,'execute')$$,
- array['cleanup_push_target','confirm_feature_names','consume_slack_state','delete_deep_feature','demo_insights',
+ array['ai_activity','ai_report','ai_sent_payload','ai_usage','choose_ai_repo','list_ai_repos','set_ai_enabled','unlink_ai_repo',
+  'cleanup_push_target','confirm_feature_names','consume_slack_state','delete_deep_feature','demo_insights',
   'disconnect_slack','dismiss_incident','incident_prompt_context','incident_verification','issue_ai_key','issue_key',
   'list_ai_keys','list_push_devices','notification_settings','queue_test_notification','queue_test_push',
   'register_external_probe','register_push','revoke_ai_key','revoke_app_key','save_deep_feature',

@@ -194,3 +194,70 @@ select id, app_id, feature_id, kind, opened_at
 from public.incidents
 where status='open' and metric_at_open->>'source'='external';
 ```
+
+## 8. AI 비서 GitHub 앱 연결(T111) · 사람
+
+설계는 [AI 비서 A단계 ADR](adr/2026-12-08-ai-agent-stage-a.md) 1·8절. 이 장의 비밀값은 배포 필수 목록에 넣지 않는다. 없으면 GitHub 연결만 503으로 꺼지고 기존 기능은 그대로다.
+
+### 8.1 GitHub 앱 만들기 (처음 한 번)
+
+ship-and-ping 조직 → Settings → Developer settings → GitHub Apps → **New GitHub App**.
+
+| 칸 | 값 |
+|---|---|
+| GitHub App name | 예) `ShipAndPing AI`. 만든 뒤 앱 주소 `github.com/apps/{slug}`의 slug를 적어 둔다 |
+| Homepage URL | `{WEB_ORIGIN}` |
+| Callback URL | `{WEB_ORIGIN}/github/setup` |
+| Expire user authorization tokens | 켬 |
+| Request user authorization (OAuth) during installation | **켬**(설치 ID 소유 확인. 켜면 Setup URL은 쓰이지 않는다) |
+| Webhook | Active 켬. URL `{Worker 주소}/github/webhook`, Secret은 무작위 32바이트 이상(예: `openssl rand -hex 32`) |
+| Repository permissions | **Contents: Read-only, Metadata: Read-only**. 나머지는 모두 No access |
+| Account permissions | 없음 |
+| Subscribe to events | 고르지 않는다(installation·installation_repositories는 자동 전달) |
+| Where can this GitHub App be installed | 시험 레포가 모두 조직에 있으면 Only on this account, 개인 계정 레포도 있으면 Any account(허용 목록이 서버에서 막는다) |
+
+만든 뒤 **Generate a private key**로 받은 PEM을 로컬에서 PKCS#8로 바꾼다. 원본과 변환 파일 모두 레포에 넣지 않는다.
+
+```sh
+openssl pkcs8 -topk8 -nocrypt -in 받은파일.pem -out key-pkcs8.pem
+```
+
+### 8.2 값 넣기
+
+| 위치 | 이름 | 값 |
+|---|---|---|
+| Worker `ship-and-ping-ingest` 비밀값(`npx wrangler@4.168.0 secret put 이름 --env production`) | `GITHUB_APP_ID` | 앱 설정 화면의 App ID |
+| 〃 | `GITHUB_APP_CLIENT_ID`, `GITHUB_APP_CLIENT_SECRET` | 앱 설정 화면의 Client ID와 새로 만든 Client secret |
+| 〃 | `GITHUB_APP_PRIVATE_KEY` | `key-pkcs8.pem` 전체(`-----BEGIN PRIVATE KEY-----` 포함) |
+| 〃 | `GITHUB_WEBHOOK_SECRET` | 8.1의 Webhook secret |
+| `worker/wrangler.toml` `[env.production.vars]`(PR) | `GITHUB_APP_SLUG` | 8.1의 slug. 404 설치 삭제 전 `GET /app` 확인에도 쓴다 |
+| 〃 | `AI_REPO_ALLOWLIST` | 허용할 레포의 숫자 id 쉼표 목록(`gh api repos/{owner}/{repo} --jq .id`). 각 id 옆에 레포 이름 주석. 비면 모든 레포를 거절한다 |
+| GitHub 저장소 → Settings → Environments → production → **Variables** | `VITE_GITHUB_APP_SLUG` | 같은 slug. 비우면 앱 설정에 GitHub 연결 칸이 보이지 않는다 |
+
+대시보드의 Worker 일반 변수(Variables)에는 넣지 않는다. 운영 배포가 `wrangler.toml` 값으로 덮어써서 다음 배포 때 지워진다.
+
+### 8.3 적용 순서
+
+1. Supabase 마이그레이션 `20261209000100_ai_stage_a.sql` 적용(운영 승인 후). 연결된 레포가 없으면 조사 대기열은 비어 있다.
+2. 8.2의 Worker 비밀값과 `wrangler.toml` 값을 넣은 PR을 머지한 뒤 Worker 배포(3장 1번).
+3. `VITE_GITHUB_APP_SLUG`를 넣고 Pages 배포.
+4. T112 Worker(조사 Cron)는 그 뒤에 배포한다. 그 전에 쌓인 조사는 하루가 지나면 `skipped(stale)`로 끝나 체험 횟수가 돌아온다.
+
+### 8.4 확인
+
+- 앱 설정 → **AI 원인 조사 · GitHub 연결** → GitHub에 설치하기 → Only select repositories로 허용 목록의 레포 하나 선택 → 쉽앤핑으로 돌아와 레포 고르기.
+- 허용 목록에 없는 레포만 고르면 "시험 기간이라 아직 연결할 수 없어요"가 나와야 한다.
+- GitHub 앱 설정 → Advanced → Recent Deliveries에서 웹훅 응답이 200(처리) 또는 202(무시)인지 본다. 401이면 웹훅 비밀값이 다르다.
+- 연결 상태 확인(서비스 키 SQL):
+
+  ```sql
+  select installation_id, account_login, suspended_at from private.github_installations;
+  select installation_id, repo_id, full_name from private.github_installation_repos;
+  select reason, count(*) from private.ai_jobs where status in ('failed','skipped')
+    and finished_at > now() - interval '1 day' group by reason;
+  ```
+
+### 8.5 끄기
+
+- 연결만 막기: Worker 비밀값 `GITHUB_APP_CLIENT_SECRET`을 지우면 새 연결이 503이 된다. 조사까지 막으려면 `AI_REPO_ALLOWLIST`를 빈 값으로 바꾸는 PR을 배포한다(모든 레포 거절).
+- GitHub 앱 자체를 지우면 설치 삭제 웹훅이 오지 않을 수 있고, 토큰 발급도 404가 아니라 401이 되어 설치 행이 자동으로 지워지지 않는다(일괄 삭제 방지와 같은 규칙). 조사는 토큰 발급 실패로 막혀 코드는 더 나가지 않는다. 남은 연결은 회원이 "연결 끊기"로 지우거나 운영 승인 후 `delete from private.github_installations;`로 지운다(연결·조사·보낸 사본·보고서가 cascade로 함께 지워지고 문제 기록과 알림은 남는다).

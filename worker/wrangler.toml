@@ -8,6 +8,13 @@ command = "worker-build --release"
 [triggers]
 crons = ["* * * * *", "15 0 * * *"]
 
+# AI 비서(docs/adr/2026-12-08-ai-agent-stage-a.md 8절). 로컬 실행도 기본은 전부 거절이다.
+[vars]
+AI_REPO_ALLOWLIST = ""
+AI_PAID_TIER = ""
+AI_MODEL = ""
+GITHUB_APP_SLUG = ""
+
 [env.production]
 name = "ship-and-ping-ingest"
 workers_dev = true
@@ -21,6 +28,18 @@ command = ""
 [env.production.triggers]
 # UTC; match the expressions in src/cron.rs.
 crons = ["* * * * *", "15 0 * * *"]
+
+[env.production.vars]
+# AI 조사를 허용할 GitHub 레포의 숫자 id(쉼표 구분). 비었거나 숫자가 아닌 항목이 있으면 모든 레포를 거절한다.
+# id는 `gh api repos/{owner}/{repo} --jq .id`로 확인하고, 각 id 옆에 레포 이름을 주석으로 적는다(비교에는 쓰지 않는다).
+# 바꿀 때는 이 줄을 고치는 PR로 한다. 대시보드 일반 변수는 다음 배포 때 지워지므로 쓰지 않는다.
+AI_REPO_ALLOWLIST = ""
+# 정확히 "true"일 때만 허용 목록 검사를 건너뛴다. 유료 AI 등급과 개인정보 안내를 바꾼 뒤에만 PR로 넣는다.
+AI_PAID_TIER = ""
+# 조사 모델 이름. T112가 정한다.
+AI_MODEL = ""
+# GitHub 앱의 slug(앱 주소 github.com/apps/{slug}). 404 설치 삭제 전 GET /app 확인에도 쓴다.
+GITHUB_APP_SLUG = ""
 
 [env.production.secrets]
 # Mail: SMTP_USER + SMTP_PASSWORD (Gmail SMTP, preferred) or RESEND_API_KEY + MAIL_FROM. See docs/deploy.md.
