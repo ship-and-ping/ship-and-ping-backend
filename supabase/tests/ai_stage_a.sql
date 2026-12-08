@@ -197,12 +197,20 @@ select is(github_installation_event('installation','unsuspend','{"id":101,"updat
 select is(github_installation_event('installation','created','{"id":101}',null),'ignored','other actions ignored');
 
 -- 레포 선택 해제: 그 레포의 연결·조사·사본·보고서가 cascade로 지워지고 사용량은 남는다.
+-- 진행 중 job은 cascade 전에 체험을 한 번 돌려받는다.
+select set_config('test.jr',(pg_temp.job_of(pg_temp.open_incident(current_setting('test.a')))).id::text,true);
+select is((select status from private.ai_jobs where id=current_setting('test.jr')::uuid),'queued','job queued before the repo is removed');
 select is(github_installation_event('installation_repositories','added','{"id":101}','[{"id":9003,"full_name":"team/new"}]'),'added','repo added');
 select is(github_installation_event('installation_repositories','added','{"id":999}','[{"id":9004,"full_name":"x/y"}]'),'added','unknown installation adds nothing');
 select ok(not exists(select from private.github_installation_repos where installation_id=999),'no row for an unlinked installation');
 select is(github_installation_event('installation_repositories','removed','{"id":101}','[{"id":9001}]'),'removed','repo removed');
 select ok(not exists(select from private.app_repos where app_id=current_setting('test.a')::uuid),'link removed with the repo');
 select ok(not exists(select from private.ai_jobs where repo_id=9001),'jobs removed with the repo');
+select is((select count(*) from private.ai_usage where job_id=current_setting('test.jr')::uuid and kind='trial_refund'),1::bigint,
+ 'in-progress job removed by the webhook is refunded once');
+select is(github_installation_event('installation_repositories','removed','{"id":101}','[{"id":9001}]'),'removed','repeated removal is harmless');
+select is((select count(*) from private.ai_usage where job_id=current_setting('test.jr')::uuid and kind='trial_refund'),1::bigint,
+ 'repeated removal does not refund again');
 select ok(not exists(select from private.ai_reports where job_id=current_setting('test.j3')::uuid),'reports removed with the repo');
 select ok(exists(select from private.ai_activity where app_id=current_setting('test.a')::uuid and action='repo_unlinked'),'unlink noted');
 select is(pg_temp.usage(current_setting('test.a'),'trial_hold')>0,true,'usage survives the cascade');
@@ -220,7 +228,47 @@ select throws_ok($$select fail_ai_job(current_setting('test.j8')::uuid,'uninstal
 select ok(fail_ai_job(current_setting('test.j8')::uuid,'uninstalled',404,true),'verified 404 accepted');
 select ok(not exists(select from private.github_installations where installation_id=101),'verified 404 removes the installation');
 select ok(not exists(select from private.ai_jobs where id=current_setting('test.j8')::uuid),'job removed by cascade');
+select ok(exists(select from private.ai_usage where job_id=current_setting('test.j8')::uuid and kind='trial_refund'),
+ 'verified 404 refunds the in-progress job');
 select ok(exists(select from private.github_installations where installation_id=202),'other installations untouched');
+
+-- 다시 연결 때 GitHub 목록에서 빠진 레포: 행·연결·조사가 지워지고 진행 중 job은 돌려받는다.
+select link_github_installation(current_setting('test.a')::uuid,106,'{"login":"team","type":"Organization"}',
+ '[{"id":9006,"full_name":"team/one"},{"id":9007,"full_name":"team/two"}]');
+select set_config('request.jwt.claims',current_setting('test.session_a'),true);
+set local role authenticated;
+select lives_ok($$select choose_ai_repo(current_setting('test.a')::uuid,9006)$$,'repo 9006 chosen');
+reset role;
+select set_config('test.j9',(pg_temp.job_of(pg_temp.open_incident(current_setting('test.a')))).id::text,true);
+select is((select status from private.ai_jobs where id=current_setting('test.j9')::uuid),'queued','job queued on 9006');
+select set_config('test.unlinked',(select count(*) from private.ai_activity
+ where app_id=current_setting('test.a')::uuid and action='repo_unlinked')::text,true);
+select is((link_github_installation(current_setting('test.a')::uuid,106,'{"login":"team","type":"Organization"}',
+ '[{"id":9007,"full_name":"team/two"}]'))->>'repos','1','relink keeps only the repos GitHub still lists');
+select ok(not exists(select from private.github_installation_repos where installation_id=106 and repo_id=9006),'missing repo row removed');
+select ok(not exists(select from private.app_repos where app_id=current_setting('test.a')::uuid),'link to the missing repo removed');
+select ok(not exists(select from private.ai_jobs where id=current_setting('test.j9')::uuid),'job on the missing repo removed');
+select is((select count(*) from private.ai_usage where job_id=current_setting('test.j9')::uuid and kind='trial_refund'),1::bigint,
+ 'relink refunds the removed in-progress job');
+select is((select count(*) from private.ai_activity where app_id=current_setting('test.a')::uuid and action='repo_unlinked'),
+ current_setting('test.unlinked')::bigint+1,'relink notes the unlink once');
+
+-- 설치 삭제 웹훅: 설치·레포·연결·조사가 지워지고 진행 중 job은 돌려받는다. 두 번째는 unknown.
+select set_config('request.jwt.claims',current_setting('test.session_a'),true);
+set local role authenticated;
+select lives_ok($$select choose_ai_repo(current_setting('test.a')::uuid,9007)$$,'repo 9007 chosen');
+reset role;
+select set_config('test.j10',(pg_temp.job_of(pg_temp.open_incident(current_setting('test.a')))).id::text,true);
+select is((select status from private.ai_jobs where id=current_setting('test.j10')::uuid),'queued','job queued on 9007');
+select is(github_installation_event('installation','deleted','{"id":106}',null),'deleted','installation deleted');
+select ok(not exists(select from private.github_installations where installation_id=106)
+ and not exists(select from private.github_installation_repos where installation_id=106),'installation and repo rows removed');
+select ok(not exists(select from private.app_repos where app_id=current_setting('test.a')::uuid),'link removed with the installation');
+select ok(not exists(select from private.ai_jobs where id=current_setting('test.j10')::uuid),'job removed with the installation');
+select is((select count(*) from private.ai_usage where job_id=current_setting('test.j10')::uuid and kind='trial_refund'),1::bigint,
+ 'deleted installation refunds the in-progress job');
+select is(github_installation_event('installation','deleted','{"id":106}',null),'unknown','second delete is unknown');
+select ok(exists(select from private.github_installations where installation_id=202),'deleting one installation leaves others');
 
 -- 매일 정리: 만료 사본, 2일 지난 enqueue·call. trial 기록은 남긴다.
 insert into private.ai_usage(owner_id,kind,at) values (current_setting('test.b')::uuid,'enqueue',now()-interval '3 days'),
@@ -235,7 +283,40 @@ select set_config('request.jwt.claims',current_setting('test.session_a'),true);
 set local role authenticated;
 select lives_ok($$select choose_ai_repo(current_setting('test.a')::uuid,9005)$$,'repo re-chosen');
 select throws_ok($$select unlink_ai_repo(current_setting('test.b')::uuid,true)$$,'42501',null,'unlink other app denied');
+reset role;
+
+-- 연결 끊기(기록은 남김, 사용자 결정 2026-12-08): 보낸 사본과 보고서는 지우고, 조사 상태·활동 기록·문제·알림은 남긴다.
+select set_config('test.i11',pg_temp.open_incident(current_setting('test.a'))::text,true);
+select set_config('test.j11',(claim_ai_job('collect'))->>'id',true);
+select ok(save_ai_collection(current_setting('test.j11')::uuid,'[]','body-11',pg_temp.digest('body-11'),0,false),'eleventh collection saved');
+select ok((claim_ai_job('call'))->>'id'=current_setting('test.j11'),'eleventh job calling');
+select ok(start_ai_call(current_setting('test.j11')::uuid,'a1'),'eleventh call recorded');
+select ok(finish_ai_job(current_setting('test.j11')::uuid,'{"summary":"s","cause":"c","confidence":"low","category":"fix"}','{}'),'eleventh report saved');
+select ok(exists(select from private.ai_payloads where job_id=current_setting('test.j11')::uuid)
+ and exists(select from private.ai_reports where job_id=current_setting('test.j11')::uuid),'payload and report exist before unlink');
+select set_config('request.jwt.claims',current_setting('test.session_a'),true);
+set local role authenticated;
+select lives_ok($$select unlink_ai_repo(current_setting('test.a')::uuid,false)$$,'unlink keeping records');
+select is((ai_report(current_setting('test.i11')::uuid))->'report','null'::jsonb,'report no longer readable after unlink');
+select ok(ai_sent_payload(current_setting('test.i11')::uuid) is null,'sent payload no longer readable after unlink');
+select is((ai_report(current_setting('test.i11')::uuid))->>'status','done','job status kept');
+select ok(exists(select from jsonb_array_elements(ai_activity(current_setting('test.a')::uuid,null)) x where x->>'action'='repo_unlinked'),
+ 'activity kept with the unlink noted');
+reset role;
+select ok(not exists(select from private.ai_payloads where job_id=current_setting('test.j11')::uuid),'payload deleted on unlink');
+select ok(not exists(select from private.ai_reports where job_id=current_setting('test.j11')::uuid),'report deleted on unlink');
+select ok(exists(select from private.ai_activity where job_id=current_setting('test.j11')::uuid and action='payload_deleted'
+ and detail->>'reason'='unlinked'),'payload deletion noted');
+select ok(exists(select from incidents where id=current_setting('test.i11')::uuid)
+ and exists(select from notifications where incident_id=current_setting('test.i11')::uuid and event='ai_report'),'incident and notifications kept');
+select ok(exists(select from private.github_installation_repos where installation_id=105),'installation rows stay until removed on GitHub');
+
+-- 연결 끊기 + 기록 지우기: 조사 이력과 활동 기록까지 지운다.
+select set_config('request.jwt.claims',current_setting('test.session_a'),true);
+set local role authenticated;
+select lives_ok($$select choose_ai_repo(current_setting('test.a')::uuid,9005)$$,'repo chosen again');
 select lives_ok($$select unlink_ai_repo(current_setting('test.a')::uuid,true)$$,'unlink with records');
+select ok(ai_report(current_setting('test.i11')::uuid) is null,'job history erased');
 select is(jsonb_array_length(ai_activity(current_setting('test.a')::uuid,null)),0,'records cleared');
 select is((list_ai_repos(current_setting('test.a')::uuid))->'chosen','null'::jsonb,'no repo chosen');
 reset role;

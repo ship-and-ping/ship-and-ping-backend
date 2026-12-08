@@ -95,7 +95,7 @@
 | 레포 선택 해제(`installation_repositories.removed`) | 그 `github_installation_repos` 행을 지운다 → 그 레포의 `app_repos`·조사·사본·보고서가 cascade로 지워진다 |
 | 쉽앤핑에서 "AI 조사 끄기" | `app_repos.enabled=false`. 진행 중 조사는 다음 `claim_ai_job`에서 `skipped(reason='disabled')`가 된다 |
 | 쉽앤핑에서 레포를 다른 것으로 바꾸기 | 옛 레포의 진행 중 조사는 `claim_ai_job`에서 `skipped(reason='repo_changed')`가 되고 그 사본을 지운다 |
-| 쉽앤핑에서 "연결 끊기·기록 지우기" | 그 앱의 `app_repos`·조사·보낸 내용·보고서·활동 기록을 지운다. GitHub 쪽 설치는 사용자가 GitHub에서 지운다(안내 링크) |
+| 쉽앤핑에서 "연결 끊기" | 그 앱의 `app_repos`와 보낸 사본·보고서를 언제나 지운다(사용자 결정 2026-12-08: 끊으면 보고서도 삭제, 문제 기록·알림은 유지). "기록도 지우기"를 고르면 조사 이력(상태·읽은 파일 목록)과 활동 기록까지 지운다. 설치 행은 남고, GitHub 쪽 설치는 사용자가 GitHub에서 지운다(안내 링크) |
 
 보고서도 함께 지우는 이유: 접근을 거둔 레포의 코드에서 나온 글(원인 설명·근거 경로)을 남기지 않는 쪽이 명세의 "연결을 끊으면 기록을 지울 수 있다"보다 안전하고, 스키마 cascade 하나로 보장할 수 있다. 상태별로 남기고 지우는 것을 나누면 정리 함수에 조건이 생기고 빠뜨릴 여지가 생긴다.
 
@@ -311,7 +311,7 @@ Gemini `responseMimeType: application/json` + `responseSchema`로 받고, 서버
 
 - **`private.ai_usage`**: `owner_id`(쉽앤핑 계정 id), `at`, `kind`(`trial_hold`·`trial_refund`·`enqueue`·`call`), `job_id`만 둔다. `job_id`는 **외래 키가 아닌 값**이라 job이 지워져도 행이 남고, 앱·설치·레포·문제를 가리키는 열은 없어 **그쪽 cascade로 지워지지 않는다**. 코드·레포 이름·경로·문제 내용은 들어가지 않는다.
 - **지워지는 때**: 계정 탈퇴(`auth.users` cascade, 개인정보 원칙)와 `cleanup_daily`가 2일 지난 `enqueue`·`call` 행을 지울 때뿐이다(일일 한도에는 오늘 행만 필요하다). `trial_hold`·`trial_refund`는 계정이 있는 동안 남는다.
-- **돌려주기(`trial_refund`)는 함수 안에서만, job 하나에 한 번**: `fail_ai_job`·`claim_ai_job`·`start_ai_call`·`unlink_ai_repo`는 모두 내부 함수 `private.ai_end_job`으로 끝낸다. 이 함수는 `UPDATE ai_jobs … WHERE status IN ('queued','collecting','collected','calling') RETURNING`으로 **진행 중 → 끝 전이가 실제로 일어났을 때만** 그 job의 `trial_hold`가 있으면 `trial_refund`(같은 `job_id`)를 쓴다. 이미 `done`·`failed`·`skipped`인 job은 전이가 없어 돌려주지 않고, `trial_refund`에는 `job_id` 부분 unique 색인이 있어 두 번 쓰일 수 없다. cascade로 job이 지워질 때와 확인된 404(`uninstalled`)로 설치를 지울 때는 돌려주지 않는다. 그래서 진행 중에 설치를 지우면 그 1회는 쓴 것으로 남는다(재설치로 횟수를 되돌리는 길을 막는 쪽을 택했다).
+- **돌려주기(`trial_refund`)는 함수 안에서만, job 하나에 한 번**: `fail_ai_job`·`claim_ai_job`·`start_ai_call`·`unlink_ai_repo`는 모두 내부 함수 `private.ai_end_job`으로 끝낸다. 이 함수는 `UPDATE ai_jobs … WHERE status IN ('queued','collecting','collected','calling') RETURNING`으로 **진행 중 → 끝 전이가 실제로 일어났을 때만** 그 job의 `trial_hold`가 있으면 `trial_refund`(같은 `job_id`)를 쓴다. 이미 `done`·`failed`·`skipped`인 job은 전이가 없어 돌려주지 않고, `trial_refund`에는 `job_id` 부분 unique 색인이 있어 두 번 쓰일 수 없다. 설치·레포 행을 지워 job이 cascade로 사라지는 경로(웹훅 `deleted`·`removed`, 다시 연결 때 빠진 레포, 확인된 404 `uninstalled`)는 지우기 바로 앞에서 `private.ai_release_repos`가 **진행 중인** job의 `trial_hold`에만 `trial_refund`를 한 번 쓴다(같은 부분 unique 색인). 끝난 job(`done` 등)은 돌려주지 않으므로 재설치로 이미 쓴 횟수를 되돌릴 수 없고, 진행 중에 설치를 지워도 체험이 영구히 줄지 않는다(T111 수정1에서 바꿈. 처음에는 cascade 경로에서 돌려주지 않았다).
 - 기록은 트리거·RPC 안에서만 쓴다. 웹 RPC에는 이 테이블 쓰기 경로가 없고, `ai_usage()`(남은 체험)는 합계만 돌려준다.
 
 - 50회는 Gemini 무료 등급의 하루 요청 한도보다 충분히 낮게 잡은 값이다. 무료 등급 숫자는 Google이 자주 바꾸므로 코드에 박지 않고 `private.ai_settings`(한 행) `daily_call_cap`·`owner_daily_cap`·`trial_limit`에 두어 SQL로 바꾼다. T112가 구현 시점의 공식 무료 등급 한도를 `worker/README.md`에 날짜와 함께 적는다.
@@ -433,7 +433,8 @@ A단계에서 서버(Worker)가 하는 외부 행동은 아래 목록뿐이고, 
 - **CPU 10ms·Cron 실행 시간**은 구현 뒤 실측해야 확정된다(2.2). 넘으면 합계 상한을 낮춘다.
 - **코드 검색 한계**: 기본 브랜치만 색인하고, 새로 만든 레포는 색인이 늦을 수 있다. 그때는 배포 비교 파일만으로 조사한다.
 - **64KB를 넘는 웹훅**: 레포가 아주 많은 설치의 `installation.deleted`는 413으로 버려진다. 차단은 호출 직전 토큰 확인이 하지만, 그 설치에 조사가 더 생기지 않으면 `github_installations`·`github_installation_repos` 행(레포 이름·id, 코드 없음)이 남을 수 있다. 보낸 사본은 14일 만료로 지워진다.
-- **레포 선택 해제 웹훅이 빠지면**: 422·`repo_mismatch`에서 행을 지우지 않으므로, `installation_repositories.removed`가 오지 않으면 그 `github_installation_repos`·`app_repos` 행(레포 이름·id, 코드 없음)과 지난 보고서가 남는다. 차단은 매 호출 토큰 확인이 하므로 코드는 더 나가지 않는다. 사용자는 "연결 끊기·기록 지우기"로 지울 수 있다.
+- **레포 선택 해제 웹훅이 빠지면**: 422·`repo_mismatch`에서 행을 지우지 않으므로, `installation_repositories.removed`가 오지 않으면 그 `github_installation_repos`·`app_repos` 행(레포 이름·id, 코드 없음)과 지난 보고서가 남는다. 차단은 매 호출 토큰 확인이 하므로 코드는 더 나가지 않는다. 사용자는 "연결 끊기"로 연결과 지난 보고서를 지울 수 있다(설치 행은 GitHub에서 설치를 지워야 사라진다).
+- **조직 설치는 그 조직 구성원 누구나 자기 쉽앤핑 계정에 연결할 수 있다.** 소유 확인(1.3)은 로그인한 GitHub 사용자가 그 설치에 접근할 수 있는지(`GET /user/installations`)만 보므로, 조직 관리자가 아닌 구성원도 먼저 연결하면 그 설치의 레포 목록을 자기 계정에서 고를 수 있다. 설치 하나에 계정 하나라 다른 구성원은 거절되고(`other_account`), 관리자는 GitHub에서 설치를 지우고 다시 설치해 되찾는다. A단계는 허용 목록(8)으로 쉽앤핑 팀 레포만 다루므로 받아들인다. 허용 목록을 풀 때 조직 설치는 관리자 역할 확인(`GET /orgs/{org}/memberships/{user}`의 `role=admin`)을 더할지 다시 본다.
 - **사용량 기록과 탈퇴**: `ai_usage`는 계정 탈퇴 때 지워지므로, 탈퇴 후 새로 가입하면 체험 3회가 다시 생긴다. 새 계정은 새 이메일 확인을 거치므로 A단계(허용 목록 시험)에서는 받아들인다. 허용 목록을 풀 때 다시 본다.
 
 ## 남은 일
@@ -476,7 +477,9 @@ T111이 먼저 머지되고, T112와 T113은 그 뒤 **병렬**로 진행한다.
 
 ## T111 구현 메모
 
-표에 없던 파일 중 T111이 손댄 것: `web/src/data.ts`(`Gateway.github` 한 칸), `web/.env.example`(`VITE_GITHUB_APP_SLUG`), `web/qa/t111-github.mjs`·`web/package.json`(`qa:t111` 화면 캡처), `.github/workflows/worker.yml`(`github.test.mjs` 실행 줄). T112·T113은 이 파일들을 고칠 필요가 없다.
+표에 없던 파일 중 T111이 손댄 것: `web/src/data.ts`(`Gateway.github` 한 칸), `web/.env.example`(`VITE_GITHUB_APP_SLUG`), `web/qa/t111-github.mjs`·`web/package.json`(`qa:t111` 화면 캡처), `.github/workflows/worker.yml`(`github.test.mjs` 실행 줄), `.github/workflows/deploy.yml`(Pages 빌드의 `VITE_GITHUB_APP_SLUG` 한 줄), `web/src/AuthPage.tsx`(로그아웃 상태로 설치 콜백에 왔을 때 로그인 안내 한 줄), `web/vite.config.ts`(테스트에서만 마이그레이션을 `?raw`로 읽는 허용 경로), `web/src/onboarding.test.tsx`(로그인 뒤 콜백 이어 가기 테스트). T112·T113은 이 파일들을 고칠 필요가 없다.
+
+T111 수정1(PR #98 검수): 연결 끊기는 플래그와 상관없이 보낸 사본·보고서를 지운다(플래그는 조사 이력·활동 기록만). 설치·레포 행을 지우는 경로는 진행 중 job의 체험을 한 번 돌려준다(6). 로그아웃 상태로 `/github/setup`에 오면 code·state를 이 탭에 10분 맡기고 로그인 뒤 이어 간다.
 
 T112가 부를 자리(이미 있는 함수):
 

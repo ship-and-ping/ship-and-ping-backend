@@ -43,6 +43,8 @@ try {
       const panel = page.locator("#ai-github");
       await panel.getByRole(name === "install" ? "button" : name === "choose" ? "combobox" : "heading", {
         name: name === "install" ? "GitHub에 설치하기" : name === "choose" ? "레포" : "연결한 레포" }).waitFor({ timeout: 12000 });
+      // 칸만 찍는다. 390px의 고정 머리줄·아래 탭바가 칸 위에 겹쳐 버튼을 가리지 않게 숨긴다.
+      await page.addStyleTag({ content: ".sp-phead, .sp-tabbar { visibility: hidden !important; }" });
       await panel.screenshot({ path: resolve(dir, `${name}-${width}.png`) });
       await page.close();
     }
@@ -50,7 +52,7 @@ try {
     await mockPage(page, "normal", true, origin);
     await page.goto(origin + "/github/setup?code=qa&installation_id=55&state=forged", { waitUntil: "domcontentloaded" });
     await page.getByRole("alert").waitFor({ timeout: 12000 });
-    await page.screenshot({ path: resolve(dir, `setup-refused-${width}.png`) });
+    await page.screenshot({ path: resolve(dir, `setup-refused-${width}.png`), fullPage: true });
     await page.close();
   }
 } finally {

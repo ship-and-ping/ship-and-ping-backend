@@ -169,6 +169,17 @@ it("홈 화면 앱에서도 알림에서 들어온 문제를 설치 안내보다
     await waitFor(()=>expect(screen.getByTestId("path").textContent).toBe(issuePath));
   } finally { home.mockRestore(); sessionStorage.removeItem("ship-ping-login-issue"); }
 });
+it("로그아웃 상태로 GitHub 설치에서 돌아오면 로그인 뒤 연결을 이어 간다", async () => {
+  try {
+    openWithPath("/github/setup?code=abc&installation_id=55&setup_action=install&state=s1", fake(null));
+    await waitFor(()=>expect(screen.getByTestId("path").textContent).toBe("/login"));
+    expect(screen.getByText("GitHub 연결을 마치려면 로그인해 주세요.")).toBeTruthy();
+    cleanup();
+    openWithPath("/login", fake());
+    await waitFor(()=>expect(screen.getByTestId("path").textContent).toBe("/github/setup"));
+    expect(sessionStorage.getItem("ship-ping-github-callback")).toBeNull();
+  } finally { sessionStorage.removeItem("ship-ping-github-callback"); }
+});
 function LocationProbe() {
   return <span data-testid="path">{useLocation().pathname}</span>;
 }

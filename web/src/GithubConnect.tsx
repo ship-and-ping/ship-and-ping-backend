@@ -117,13 +117,14 @@ export function GithubConnect({ app, api }: { app: string; api: GithubApi }) {
         <button type="button" className="secondary" disabled={busy} onClick={install}>다시 연결</button>
       </div>
       <h3>연결 끊기</h3>
-      <p>끊으면 새 문제를 조사하지 않아요. 문제 기록과 알림은 그대로 남아요.</p>
+      <p>끊으면 새 문제를 조사하지 않고, AI에게 보낸 내용과 AI 보고서는 지워져요. 문제 기록과 알림은 그대로 남아요.</p>
       <label className="check">
         <input type="checkbox" checked={eraseRecords} onChange={e => setEraseRecords(e.target.checked)} disabled={busy} />
-        이 앱의 AI 조사·보낸 내용·보고서·활동 기록도 지우기
+        이 앱의 AI 조사 이력과 활동 기록도 지우기
       </label>
       <button type="button" className="secondary danger" disabled={busy} onClick={() => {
-        if (window.confirm(eraseRecords ? "연결을 끊고 AI 기록을 지울까요? 되돌릴 수 없어요." : "연결을 끊을까요?"))
+        if (window.confirm(eraseRecords ? "연결을 끊고 AI 보고서·보낸 내용·조사 이력·활동 기록을 지울까요? 되돌릴 수 없어요."
+          : "연결을 끊고 AI 보고서와 보낸 내용을 지울까요? 되돌릴 수 없어요."))
           void change(() => api.unlink(app, eraseRecords), "GitHub 연결을 끊었어요.");
       }}>연결 끊기</button>
       <p>GitHub 쪽 설치는 <a href={githubInstallationsPage} target="_blank" rel="noreferrer">GitHub 설정 → Installed GitHub Apps</a>에서 직접 지워 주세요. GitHub에서 지우면 그 레포의 조사·보낸 내용·보고서가 바로 함께 지워져요.</p>

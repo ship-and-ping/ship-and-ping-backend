@@ -1,9 +1,37 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 
-/** 가린 사본 보관 기간(일). DB의 private.ai_payload_retention()과 같은 값이다(사용자 승인 2026-12-08). */
+/**
+ * 가린 사본 보관 기간(일). DB의 private.ai_payload_retention()과 같은 값이다(사용자 승인 2026-12-08).
+ * github-connect.test.tsx가 마이그레이션을 읽어 둘이 같은지 확인한다.
+ */
 export const payloadRetentionDays = 14;
 export const githubInstallationsPage = "https://github.com/settings/installations";
 const stateKey = "ship-ping-github-state";
+const callbackKey = "ship-ping-github-callback";
+// GitHub의 사용자 인증 code는 10분 안에 써야 한다.
+const callbackLife = 10 * 60_000;
+const callbackFields = ["code", "installation_id", "setup_action", "state"];
+
+/** 로그아웃 상태로 설치 콜백에 오면 이 탭에 잠깐 맡겨 두고, 로그인 뒤 githubCallbackPath로 이어 간다. */
+export function saveGithubCallback(search: string, storage: Storage = sessionStorage) {
+  const args = new URLSearchParams(search), kept = new URLSearchParams();
+  for (const name of callbackFields) { const value = args.get(name); if (value) kept.set(name, value); }
+  try { storage.setItem(callbackKey, JSON.stringify({ at: Date.now(), search: kept.toString() })); } catch { /* 이어 가지 못하면 다시 시작 안내 */ }
+}
+
+/** 맡겨 둔 콜백이 10분 안이고 code·state가 있으면 이어 갈 주소. 지우지는 않는다(GithubSetup이 지운다). */
+export function githubCallbackPath(storage: Storage = sessionStorage): string | null {
+  try {
+    const saved = JSON.parse(storage.getItem(callbackKey) ?? "null") as { at?: unknown; search?: unknown } | null;
+    if (typeof saved?.at !== "number" || typeof saved.search !== "string" || Date.now() - saved.at > callbackLife) return null;
+    const args = new URLSearchParams(saved.search);
+    return args.get("code") && args.get("state") ? "/github/setup?" + saved.search : null;
+  } catch { return null; }
+}
+
+export function clearGithubCallback(storage: Storage = sessionStorage) {
+  try { storage.removeItem(callbackKey); } catch { /* 저장소를 못 쓰면 남은 것도 없다 */ }
+}
 
 export interface GithubRepo { installation_id: number; repo_id: number; full_name: string }
 export interface GithubConnection {

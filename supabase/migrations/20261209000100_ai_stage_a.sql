@@ -161,11 +161,18 @@ create function private.ai_call_room() returns boolean language sql stable set s
   < (select daily_call_cap from private.ai_settings)
 $$;
 
--- 연결이 끊기는 앱마다 경로·개수 없이 한 줄만 남긴다. repos가 null이면 설치 전체.
-create function private.ai_note_unlinked(installation bigint, repos bigint[]) returns void language sql set search_path='' as $$
+-- 설치·레포 행을 지우기 바로 앞에서 부른다(웹훅 deleted·removed, 다시 연결 때 빠진 레포, 확인된 404).
+-- 연결이 끊기는 앱마다 경로·개수 없이 한 줄만 남기고, cascade로 사라질 진행 중 job의 체험을 한 번 돌려준다.
+-- 끝난 job(done 등)은 돌려주지 않으므로 다시 설치해도 이미 쓴 횟수는 돌아오지 않는다. repos가 null이면 설치 전체.
+create function private.ai_release_repos(installation bigint, repos bigint[]) returns void language sql set search_path='' as $$
  insert into private.ai_activity(app_id,action)
  select app_id,'repo_unlinked' from private.app_repos
- where installation_id=installation and (repos is null or repo_id=any(repos))
+ where installation_id=installation and (repos is null or repo_id=any(repos));
+ insert into private.ai_usage(owner_id,kind,job_id)
+ select u.owner_id,'trial_refund',u.job_id from private.ai_jobs j join private.ai_usage u on u.job_id=j.id and u.kind='trial_hold'
+ where j.installation_id=installation and (repos is null or j.repo_id=any(repos))
+  and j.status in ('queued','collecting','collected','calling')
+ on conflict do nothing;
 $$;
 
 -- 진행 중 → 끝(failed·skipped) 전이가 실제로 일어난 때만 돌려주기를 한 번 쓴다.
@@ -267,7 +274,7 @@ begin
  returning owner_id into holder;
  if holder is null then raise exception 'installation linked to another account' using errcode='42501'; end if;
  ids:=array(select (r->>'id')::bigint from jsonb_array_elements(p_repos) r);
- perform private.ai_note_unlinked(p_installation,array(select repo_id from private.github_installation_repos
+ perform private.ai_release_repos(p_installation,array(select repo_id from private.github_installation_repos
   where installation_id=p_installation and repo_id<>all(ids)));
  delete from private.github_installation_repos where installation_id=p_installation and repo_id<>all(ids);
  insert into private.github_installation_repos as gr(installation_id,repo_id,full_name,default_branch)
@@ -290,7 +297,7 @@ declare inst bigint:=(p_installation->>'id')::bigint; stamp timestamptz:=(p_inst
 begin
  if inst is null then raise exception 'invalid installation' using errcode='22023'; end if;
  if p_event='installation' and p_action='deleted' then
-  perform private.ai_note_unlinked(inst,null);
+  perform private.ai_release_repos(inst,null);
   delete from private.github_installations where installation_id=inst;
   return case when found then 'deleted' else 'unknown' end;
  elsif p_event='installation' and p_action in ('suspend','unsuspend') then
@@ -306,7 +313,7 @@ begin
   return 'added';
  elsif p_event='installation_repositories' and p_action='removed' then
   ids:=array(select (r->>'id')::bigint from jsonb_array_elements(coalesce(p_repos,'[]')) r);
-  perform private.ai_note_unlinked(inst,ids);
+  perform private.ai_release_repos(inst,ids);
   delete from private.github_installation_repos where installation_id=inst and repo_id=any(ids);
   return 'removed';
  end if;
@@ -438,8 +445,9 @@ begin
  select * into j from private.ai_jobs where id=p_job and status in ('collecting','calling') for update;
  if not found then return false; end if;
  if p_reason='uninstalled' then
-  -- cascade로 job이 지워지므로 돌려주지 않는다(재설치로 횟수를 되돌리지 못하게, ADR 6).
-  perform private.ai_note_unlinked(j.installation_id,null);
+  -- 설치를 지우면 이 job도 cascade로 사라진다. 그 전에 ai_release_repos가 진행 중 job(이 job 포함)의 체험을
+  -- 한 번 돌려준다. 끝난 job은 돌려주지 않으므로 다시 설치해도 쓴 횟수는 돌아오지 않는다(ADR 6).
+  perform private.ai_release_repos(j.installation_id,null);
   delete from private.github_installations where installation_id=j.installation_id;
   return true;
  end if;
@@ -503,7 +511,9 @@ begin
  end if;
 end $$;
 
--- 연결 끊기. p_delete_records면 그 앱의 조사·보낸 내용·보고서·활동 기록까지 지운다.
+-- 연결 끊기(사용자 결정 2026-12-08). 끊으면 언제나 그 앱의 보낸 사본과 AI 보고서를 지운다(접근을 거둔 코드에서
+-- 나온 글을 남기지 않는다). 문제 기록과 알림은 남는다. p_delete_records는 조사 이력(상태·읽은 파일 목록)과
+-- 활동 기록에만 쓴다: 참이면 그것까지 지우고, 거짓이면 남기고 끊었다는 줄을 더한다.
 -- GitHub 쪽 설치는 사용자가 GitHub에서 지운다. 진행 중 조사는 먼저 skipped로 끝내 체험 횟수를 돌려준다.
 create function public.unlink_ai_repo(p_app uuid, p_delete_records boolean) returns void
 language plpgsql security definer set search_path='' as $$
@@ -518,6 +528,9 @@ begin
   delete from private.ai_jobs where app_id=p_app;
   delete from private.ai_activity where app_id=p_app;
  else
+  with gone as (delete from private.ai_payloads p using private.ai_jobs j where p.job_id=j.id and j.app_id=p_app returning p.job_id)
+  insert into private.ai_activity(app_id,job_id,action,detail) select p_app,gone.job_id,'payload_deleted','{"reason":"unlinked"}' from gone;
+  delete from private.ai_reports r using private.ai_jobs j where r.job_id=j.id and j.app_id=p_app;
   insert into private.ai_activity(app_id,action) values (p_app,'repo_unlinked');
  end if;
 end $$;
@@ -590,7 +603,7 @@ begin
 end $$;
 
 revoke all on function private.ai_payload_retention(),private.ai_lock_owner(uuid),private.ai_lock_global(),private.ai_call_room(),
- private.ai_note_unlinked(bigint,bigint[]),private.ai_end_job(uuid,text,text,integer),private.ai_job_problem(private.ai_jobs),
+ private.ai_release_repos(bigint,bigint[]),private.ai_end_job(uuid,text,text,integer),private.ai_job_problem(private.ai_jobs),
  private.enqueue_ai_job(),private.owned_incident(uuid),private.cleanup_daily(),private.cleanup_before_ai_stage_a()
  from public,anon,authenticated,service_role;
 revoke all on function public.link_github_installation(uuid,bigint,jsonb,jsonb),public.github_installation_event(text,text,jsonb,jsonb),

@@ -241,7 +241,7 @@ openssl pkcs8 -topk8 -nocrypt -in 받은파일.pem -out key-pkcs8.pem
 1. Supabase 마이그레이션 `20261209000100_ai_stage_a.sql` 적용(운영 승인 후). 연결된 레포가 없으면 조사 대기열은 비어 있다.
 2. 8.2의 Worker 비밀값과 `wrangler.toml` 값을 넣은 PR을 머지한 뒤 Worker 배포(3장 1번).
 3. `VITE_GITHUB_APP_SLUG`를 넣고 Pages 배포.
-4. T112 Worker(조사 Cron)는 그 뒤에 배포한다. 그 전에 쌓인 조사는 하루가 지나면 `skipped(stale)`로 끝나 체험 횟수가 돌아온다.
+4. T112 Worker(조사 Cron)는 그 뒤에 배포한다. 그 전에 쌓인 조사는 `queued`로 남아 체험 횟수를 붙잡는다. `skipped(stale)`로 끝내는 것은 `claim_ai_job`이므로, T112 Worker가 배포되어 `claim_ai_job`을 부르기 시작한 뒤에야 하루 넘게 쌓인 조사가 `skipped(stale)`가 되고 체험 횟수가 돌아온다.
 
 ### 8.4 확인
 
@@ -260,4 +260,4 @@ openssl pkcs8 -topk8 -nocrypt -in 받은파일.pem -out key-pkcs8.pem
 ### 8.5 끄기
 
 - 연결만 막기: Worker 비밀값 `GITHUB_APP_CLIENT_SECRET`을 지우면 새 연결이 503이 된다. 조사까지 막으려면 `AI_REPO_ALLOWLIST`를 빈 값으로 바꾸는 PR을 배포한다(모든 레포 거절).
-- GitHub 앱 자체를 지우면 설치 삭제 웹훅이 오지 않을 수 있고, 토큰 발급도 404가 아니라 401이 되어 설치 행이 자동으로 지워지지 않는다(일괄 삭제 방지와 같은 규칙). 조사는 토큰 발급 실패로 막혀 코드는 더 나가지 않는다. 남은 연결은 회원이 "연결 끊기"로 지우거나 운영 승인 후 `delete from private.github_installations;`로 지운다(연결·조사·보낸 사본·보고서가 cascade로 함께 지워지고 문제 기록과 알림은 남는다).
+- GitHub 앱 자체를 지우면 설치 삭제 웹훅이 오지 않을 수 있고, 토큰 발급도 404가 아니라 401이 되어 설치 행이 자동으로 지워지지 않는다(일괄 삭제 방지와 같은 규칙). 조사는 토큰 발급 실패로 막혀 코드는 더 나가지 않는다. 회원의 "연결 끊기"는 그 앱의 연결(`app_repos`)과 보낸 사본·AI 보고서를 지우고, "기록도 지우기"를 고르면 조사 이력·활동 기록까지 지운다. 설치 행(`github_installations`·`github_installation_repos`, 계정 이름·레포 이름·id)은 남는다. 설치 행까지 지우려면 운영 승인 후 한 트랜잭션에서 `select private.ai_release_repos(installation_id, null) from private.github_installations;`(끊긴 앱마다 활동 한 줄, 진행 중 조사의 체험 횟수 돌려주기) 다음 `delete from private.github_installations;`를 실행한다. 설치·레포·연결·조사·보낸 사본·보고서가 cascade로 함께 지워지고 문제 기록과 알림은 남는다.

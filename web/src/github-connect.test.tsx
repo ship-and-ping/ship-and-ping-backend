@@ -3,7 +3,9 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-li
 import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
 import { GithubConnect } from "./GithubConnect";
 import { GithubSetup } from "./GithubSetup";
-import { githubConnect, takeGithubState, type GithubApi, type GithubConnection } from "./github-api";
+import { githubCallbackPath, githubConnect, payloadRetentionDays, saveGithubCallback, takeGithubState, type GithubApi,
+  type GithubConnection } from "./github-api";
+import migration from "../../supabase/migrations/20261209000100_ai_stage_a.sql?raw";
 
 afterEach(() => { cleanup(); vi.restoreAllMocks(); sessionStorage.clear(); });
 beforeEach(() => sessionStorage.clear());
@@ -57,12 +59,28 @@ it("pauses and disconnects a linked repo, erasing records by default after confi
   fireEvent.click(await screen.findByRole("button", { name: "AI 조사 끄기" }));
   await waitFor(() => expect(api.setEnabled).toHaveBeenCalledWith("app-1", false));
   const disconnect = await screen.findByRole("button", { name: "연결 끊기" });
+  expect(screen.getByText(/AI에게 보낸 내용과 AI 보고서는 지워져요/).textContent).toContain("문제 기록과 알림은 그대로 남아요");
   fireEvent.click(disconnect);
   expect(api.unlink).not.toHaveBeenCalled();
   fireEvent.click(disconnect);
   await waitFor(() => expect(api.unlink).toHaveBeenCalledWith("app-1", true));
   const guide = screen.getByRole("link", { name: /Installed GitHub Apps/ });
   expect(guide.getAttribute("href")).toBe("https://github.com/settings/installations");
+});
+
+it("shows the same payload retention as the database", () => {
+  const db = /function private\.ai_payload_retention\(\)[^$]*\$\$\s*select interval '(\d+) days'/.exec(migration);
+  expect(db?.[1]).toBe(String(payloadRetentionDays));
+});
+
+it("keeps a logged-out GitHub callback for ten minutes so login can resume it", () => {
+  const now = vi.spyOn(Date, "now").mockReturnValue(1_000_000);
+  saveGithubCallback("?code=abc&installation_id=55&state=s1&other=x");
+  expect(githubCallbackPath()).toBe("/github/setup?code=abc&installation_id=55&state=s1");
+  now.mockReturnValue(1_000_000 + 10 * 60_000 + 1);
+  expect(githubCallbackPath()).toBeNull();
+  saveGithubCallback("?state=s1");
+  expect(githubCallbackPath()).toBeNull();
 });
 
 it("stores the install state per tab and accepts it only once", () => {
@@ -91,6 +109,15 @@ it("links the installation when the state matches, then returns to the app setti
   setup(api, "?code=abc&installation_id=55&setup_action=install&state=s1");
   await waitFor(() => expect(api.link).toHaveBeenCalledWith("abc", "55"));
   await waitFor(() => expect(screen.getByLabelText("where").textContent).toBe("/apps/app-1/settings#ai-github"));
+});
+
+it("clears a resumed callback once the setup page reads it", async () => {
+  sessionStorage.setItem("ship-ping-github-state", JSON.stringify({ state: "s1", app: "app-1" }));
+  saveGithubCallback("?code=abc&installation_id=55&state=s1");
+  const api = fakeApi(installed);
+  setup(api, "?code=abc&installation_id=55&state=s1");
+  await waitFor(() => expect(api.link).toHaveBeenCalledWith("abc", "55"));
+  expect(githubCallbackPath()).toBeNull();
 });
 
 it("refuses a callback whose state was not started in this tab", async () => {
