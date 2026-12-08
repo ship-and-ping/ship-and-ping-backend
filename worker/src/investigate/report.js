@@ -1,7 +1,8 @@
 // T112 응답 검사(docs/adr/2026-12-08-ai-agent-stage-a.md 5.2). AI 응답은 저장·화면 표시에만 쓰이고
 // 어떤 요청도 일으키지 않는다. 여기서는 알려진 칸만 골라 길이를 자르고 근거를 보낸 범위 안으로 좁힌다.
 
-const control = /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f-\u009f  ‪-‮⁦-⁩]/g;
+// 줄 구분(U+2028·U+2029)과 양방향 제어 문자는 원문자로 두면 소스가 깨지므로 \u{…} 이스케이프로 쓴다(u 플래그).
+const control = /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f-\u009f\u{2028}\u{2029}\u{202a}-\u{202e}\u{2066}-\u{2069}]/gu;
 const text = (value, limit, { oneLine = false } = {}) => {
   if (typeof value !== "string") return null;
   let out = value.replace(control, "");
