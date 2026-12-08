@@ -197,10 +197,272 @@ test("unquoted YAML · properties · .env secrets are masked; code assignments a
     assert.equal(out.text.split("\n").length, 3, line);
   }
   for (const kept of [
-    "password: ${DB_PASSWORD}", "token: $GITHUB_TOKEN", "password:", "token: true", "token: null", "password: |",
-    "password = get_password()", "api_key = os.environ[\"API_KEY\"]", "self.token = request.token",
-    "  password: process.env.DB_PASSWORD,", "    password=password,", "token_type: bearer is fine here",
+    "password: ${DB_PASSWORD}", "password:", "token: null", "password: |",
+    "api_key = os.environ[\"API_KEY\"]", "  password: process.env.DB_PASSWORD,",
     "content-type: json", "def check_password(user):", "const token = load();", "token-type: bearer",
+  ]) {
+    assert.equal(redact(kept).text, kept, kept);
+  }
+});
+
+test("T115: brackets, $, #, spaces inside unquoted secret values no longer keep them; only code shapes stay", () => {
+  // 값 어디에든 괄호가 있거나 , ;로 끝난다고, $로 시작한다고 남기던 예외가 너무 넓었다(T115).
+  // # 은 비밀 키 값의 일부로 보고, 공백이 든 값도 줄 끝까지 가린다.
+  const masked = [
+    ["DB_PASSWORD=" + "Xy7{k9>q", ["Xy7", "k9>q"]],
+    ["password: " + "$ecret", ["$ecret"]],
+    ["password: " + "abc#def", ["abc", "def"]],
+    ["password: " + "abc #def", ["abc", "def"]],
+    ["password: " + "my pass phrase", ["my pass", "phrase"]],
+    ["token_type: " + "bearer is fine here", ["bearer", "fine"]],
+    ["api_key: " + "ab(cd)ef", ["ab(cd)ef", "cd"]],
+    ["secret: " + "[abc]", ["abc"]],
+    ["password: " + "hunter2,", ["hunter2"]],
+    ["password=" + "hunter2;", ["hunter2"]],
+    ["password: " + "${DB_PASSWORD:-fallbackPw}", ["fallbackPw"]],
+    ["password = os.getenv(\"DB_PASSWORD\", \"" + "dfltPw9" + "\")", ["dfltPw9"]],
+    ["password: " + "f(x) ? leakA : g(y)", ["leakA"]],
+    ["token = " + "data[\"tokenVal\"]", ["tokenVal"]],
+    ["password: " + "\"q\" + suffixPw", ["suffixPw"]],
+  ];
+  for (const [line, leaks] of masked) {
+    const source = "first: 1\n" + line + "\r\nlast: 2";
+    const out = redact(source);
+    for (const leak of leaks) assert.ok(!out.text.includes(leak), line + " → " + out.text);
+    assert.ok(out.text.includes("[가림:값]"), line);
+    assert.equal(out.text.split("\n").length, 3, line);
+    assert.ok(out.text.includes("\r\nlast: 2"), "line ending kept: " + line);
+  }
+  for (const kept of [
+    "token = os.getenv(\"GITHUB_TOKEN\")", "password = os.environ.get(\"DB_PASSWORD\");",
+    "api_key = os.environ[\"API_KEY\"]", "api_key = os.environ['API_KEY']", "  password: process.env.DB_PASSWORD,",
+    "password: ${DB_PASSWORD}", "password: \"\"", "password:  ",
+  ]) {
+    assert.equal(redact(kept).text, kept, kept);
+  }
+});
+
+// T115 수정1: 비밀 이름 키의 값은 기본으로 줄 끝까지 가리고, 값 전체가 정해진 환경 변수 참조·빈 값·null일 때만 남긴다.
+const maskedOnce = (line, leaks) => {
+  const source = "first: 1\n" + line + "\r\nlast: 2";
+  const out = redact(source);
+  for (const leak of leaks) assert.ok(!out.text.includes(leak), line + " → " + out.text);
+  assert.ok(out.text.includes("[가림:값]"), line + " → " + out.text);
+  assert.equal(out.text.split("\n").length, 3, line);
+  assert.ok(out.text.endsWith("\r\nlast: 2"), "line ending kept: " + line);
+  return out;
+};
+
+test("T115 fix1: secret values are masked by default; dotted names, calls, $NAME, same-as-key and trailing comments no longer keep them", () => {
+  for (const [line, leaks] of [
+    ["password: " + "Hello.World2024", ["Hello", "World2024"]],
+    ["password: " + "P$ss.w0rd", ["P$ss", "w0rd"]],
+    ["password: " + "$ecret.Pass", ["$ecret", "Pass"]],
+    ["token: " + "Foo.Bar", ["Foo", "Bar"]],
+    ["password: " + "Pass(word)", ["Pass(", "(word)"]],
+    ["api_key = " + "f(hunter2)", ["hunter2"]],
+    ["password: " + "password", [": password"]],
+    ["    password=" + "password,", ["=password"]],
+    ["password: " + "$UPERSECRET", ["UPERSECRET"]],
+    ["token: " + "$GITHUB_TOKEN", ["$GITHUB"]],
+    ["password = " + "get_password() # real: hunter2", ["hunter2", "get_password"]],
+    ["SECRET_HEADER = " + "getSecret()", ["getSecret"]],
+    ["self.token = " + "request.token", ["request"]],
+    ["password: " + "${db.password}", ["db.password"]],
+    ["password: " + "hashPassword(req.body.password),", ["hashPassword"]],
+    ["token: " + "null # unset", ["unset"]],
+    ["token: " + "true", ["true"]],
+    ["token: " + "[]", ["[]"]],
+    ["password = " + "process.env.DB_PASSWORD || \"fallbackPw\"", ["fallbackPw"]],
+    ["password = " + "os.getenv(\"DB_PASSWORD\") or \"fallbackPw\"", ["fallbackPw"]],
+    ["password = " + "os.getenv(\"db_password\")", ["db_password"]],
+    ["password: " + "\"${DB_PASSWORD:-fallbackPw}\"", ["fallbackPw"]],
+    ["password: " + "\"pre-${DB_PASSWORD}\"", ["pre-"]],
+  ]) maskedOnce(line, leaks);
+  // 값 전체가 정확히 참조·빈 값·null이면 남긴다(끝의 , ; 하나는 떼고 본다).
+  for (const kept of [
+    "password: process.env.DB_PASSWORD", "password: process.env[\"DB_PASSWORD\"],", "password: process.env['DB_PASSWORD'];",
+    "password = os.environ[\"DB_PASSWORD\"]", "password = os.environ.get(\"DB_PASSWORD\")", "token = os.getenv('GH_TOKEN_2')",
+    "password = System.getenv(\"DB_PASSWORD\");", "password = ENV[\"DB_PASSWORD\"]", "password: ${DB_PASSWORD}",
+    "password: \"${DB_PASSWORD}\"", "password:", "password: ''", "password: null", "password = None", "token: undefined,",
+    "  \"password\": \"\",",
+  ]) {
+    assert.equal(redact("a: 1\n" + kept + "\nb: 2").text, "a: 1\n" + kept + "\nb: 2", kept);
+  }
+});
+
+test("T115 fix1: YAML block scalars and multi-line quoted secret values are masked on every line, line count kept", () => {
+  const cases = [
+    ["db:\n  password: |\n    line-one-pw\n    line-two-pw\n\n    line-three-pw\n  user: app", ["line-one-pw", "line-two-pw", "line-three-pw"],
+      "db:\n  password: |\n    [가림:값]\n    [가림:값]\n\n    [가림:값]\n  user: app"],
+    ["password: >-\n  folded-one\n  folded-two\nnext: 1", ["folded-one", "folded-two"],
+      "password: >-\n  [가림:값]\n  [가림:값]\nnext: 1"],
+    ["- private_key: |+\n    keyline-a\n- other: 1", ["keyline-a"], "- private_key: |+\n    [가림:값]\n- other: 1"],
+    ["password: | # note-pw\n  blockline-b\nx: 1", ["note-pw", "blockline-b"], null],
+    ["password: \"first-part\n  second-part\n  third-part\" # after\nx: 1", ["first-part", "second-part", "third-part"],
+      "password: [가림:값]\n  [가림:값]\n  [가림:값]\" # after\nx: 1"],
+    ["token: 'it''s\n  still-secret'\nx: 1", ["still-secret", "it''s"], null],
+    ["password = \"\"\"triple-a\ntriple-b\"\"\"\nx = 1", ["triple-a", "triple-b"], null],
+    ["password: plain-start\n  plain-continued\nx: 1", ["plain-start", "plain-continued"], "password: [가림:값]\n  [가림:값]\nx: 1"],
+    ["password: |\r\n  crlf-pw\r\nx: 1", ["crlf-pw"], "password: |\r\n  [가림:값]\r\nx: 1"],
+  ];
+  for (const [source, leaks, expected] of cases) {
+    const out = redact(source);
+    for (const leak of leaks) assert.ok(!out.text.includes(leak), JSON.stringify(source) + " → " + JSON.stringify(out.text));
+    assert.equal(out.text.split("\n").length, source.split("\n").length, "line count: " + JSON.stringify(source));
+    if (expected) assert.equal(out.text, expected);
+    assert.equal(out.count, 1, "one secret value: " + JSON.stringify(source));
+  }
+  // 비밀이 아닌 키의 블록, 같은 들여쓰기의 다음 키는 그대로.
+  for (const kept of ["description: |\n  some text\n  more text\nx: 1", "password: ${DB_PASSWORD}\n  note: kept\n"]) {
+    assert.equal(redact(kept).text, kept);
+  }
+  // 보낼 구간이 블록 중간에서 시작해도(여는 줄이 구간 밖) 이어지는 줄은 가린다.
+  const body = Array.from({ length: 300 }, (_, i) => (i === 250 ? "  save_memo-ref" : "  block-secret-" + i));
+  const file = ["password: |", ...body, "x: 1"].join("\n");
+  const picked = redactedRanges(file, ["save_memo"], 2000);
+  assert.ok(picked);
+  assert.ok(picked.ranges[0][0] > 1, "the opening line is outside the chosen range");
+  const sent = picked.lines.join("\n");
+  assert.ok(!sent.includes("block-secret") && !sent.includes("save_memo-ref"), sent);
+  assert.ok(sent.includes("  [가림:값]"));
+  assert.equal(picked.lines.length, 302);
+  assert.ok(picked.count >= 1);
+});
+
+test("T115 fix2: an empty secret value at line start masks the more-indented lines after it", () => {
+  const cases = [
+    ["password:\n  " + "hunter2" + "\nuser: app", "password:\n  [가림:값]\nuser: app"],
+    ["password:\n  \"" + "hunter2" + "\"\nuser: app", "password:\n  [가림:값]\nuser: app"],
+    ["passwords:\n  admin: " + "hunter2" + "\n  ops: " + "hunter3" + "\nuser: app", "passwords:\n  [가림:값]\n  [가림:값]\nuser: app"],
+    ["db:\n  password:\n\n    " + "hunter2" + "\n  user: app", "db:\n  password:\n\n    [가림:값]\n  user: app"],
+    ["- token:\n    " + "hunter2" + "\n- user: app", "- token:\n    [가림:값]\n- user: app"],
+    ["password:\r\n  " + "hunter2" + "\r\nuser: app", "password:\r\n  [가림:값]\r\nuser: app"],
+  ];
+  for (const [source, expected] of cases) {
+    const out = redact(source);
+    assert.equal(out.text, expected, JSON.stringify(source));
+    assert.equal(out.count, 1, "one secret value: " + JSON.stringify(source));
+  }
+  // 빈 값 뒤에 바로 같은 들여쓰기(또는 덜 들여쓴) 키가 오면 아무것도 가리지 않는다.
+  for (const kept of ["password:\nuser: app", "db:\n  password:\n  user: app\nport: 1", "password:\n\nuser: app"]) {
+    const out = redact(kept);
+    assert.equal(out.text, kept);
+    assert.equal(out.count, 0);
+  }
+});
+
+test("T115 fix3: an empty secret value masks a same-indent YAML list and skips comment lines", () => {
+  const cases = [
+    ["passwords:\n- " + "hunter2" + "\nuser: a", "passwords:\n[가림:값]\nuser: a"],
+    ["tokens:\n- " + "abc123" + "\n- " + "def456" + "\nuser: a", "tokens:\n[가림:값]\n[가림:값]\nuser: a"],
+    ["db:\n  tokens:\n  - " + "abc123" + "\n  -\n    " + "def456" + "\n  user: a", "db:\n  tokens:\n  [가림:값]\n  [가림:값]\n    [가림:값]\n  user: a"],
+    ["tokens:\r\n- " + "abc123" + "\r\nuser: a", "tokens:\r\n[가림:값]\r\nuser: a"],
+    ["password:\n# note\n  " + "hunter2" + "\nuser: a", "password:\n# note\n  [가림:값]\nuser: a"],
+    ["db:\n  password:\n# note\n  # more\n    " + "hunter2" + "\n  user: a", "db:\n  password:\n# note\n  # more\n    [가림:값]\n  user: a"],
+    ["passwords:\n# note\n- " + "hunter2" + "\nuser: a", "passwords:\n# note\n[가림:값]\nuser: a"],
+  ];
+  for (const [source, expected] of cases) {
+    const out = redact(source);
+    assert.equal(out.text, expected, JSON.stringify(source));
+    assert.equal(out.count, 1, "one secret value: " + JSON.stringify(source));
+  }
+  // 목록이 아닌 같은 들여쓰기 줄, 덜 들여쓴 목록, 주석 뒤 같은 들여쓰기 키는 남긴다.
+  for (const kept of ["password:\n-x: 1\nuser: a", "db:\n  password:\n- user: a", "password:\n# note\nuser: a", "password: |\n# note\nuser: a"]) {
+    const out = redact(kept);
+    assert.equal(out.text, kept);
+    assert.equal(out.count, 0);
+  }
+});
+
+test("T115 fix4: a YAML-empty value (comment, anchor, tag) after a secret key carries like an empty value", () => {
+  const cases = [
+    // 주석·앵커·태그만 있는 값은 값 자리를 가리고 센다(T115 수정5: &·!로 시작하는 실제 비밀값일 수 있다).
+    ["passwords: # rotated monthly\n- " + "hunter2" + "\nuser: a", "passwords: [가림:값]\n[가림:값]\nuser: a"],
+    ["password: # note\n# c\n  " + "hunter2" + "\nuser: a", "password: [가림:값]\n# c\n  [가림:값]\nuser: a"],
+    ["passwords: &pw\n- " + "hunter2" + "\nuser: a", "passwords: [가림:값]\n[가림:값]\nuser: a"],
+    ["token: !secret\n  " + "abc123" + "\nuser: a", "token: [가림:값]\n  [가림:값]\nuser: a"],
+    ["password: &pw !!str # c\n# d\n- " + "hunter2" + "\nuser: a", "password: [가림:값]\n# d\n[가림:값]\nuser: a"],
+    ["db:\n  password: !secret &pw\n  - " + "hunter2" + "\n  user: a", "db:\n  password: [가림:값]\n  [가림:값]\n  user: a"],
+  ];
+  for (const [source, expected] of cases) {
+    const out = redact(source);
+    assert.equal(out.text, expected, JSON.stringify(source));
+    assert.equal(out.count, 1, "one secret value: " + JSON.stringify(source));
+  }
+  // 값이 뒤따르는 앵커·태그, = 뒤 #(.env 값), 붙여 쓴 :#는 평소처럼 그 줄의 값이다.
+  for (const [source, expected] of [
+    ["token: !secret " + "abc123" + "\nuser: a", "token: [가림:값]\nuser: a"],
+    ["password: &pw " + "hunter2" + "\nuser: a", "password: [가림:값]\nuser: a"],
+    ["PASSWORD=#" + "hunter2" + "\nUSER=a", "PASSWORD=[가림:값]\nUSER=a"],
+  ]) assert.equal(redact(source).text, expected, JSON.stringify(source));
+  // 뒤에 같은 들여쓰기 형제 키만 와도 앵커·태그 값 자리는 가리고(T115 수정5) 형제 키는 남긴다.
+  for (const [source, expected] of [
+    ["passwords: &pw\nuser: a", "passwords: [가림:값]\nuser: a"],
+    ["token: !secret\n# c\nuser: a", "token: [가림:값]\n# c\nuser: a"],
+  ]) {
+    const out = redact(source);
+    assert.equal(out.text, expected, JSON.stringify(source));
+    assert.equal(out.count, 1, JSON.stringify(source));
+  }
+});
+
+test("T115 fix5: a secret value that starts with & or ! is masked, not kept as a YAML anchor or tag", () => {
+  for (const [source, expected, leaks] of [
+    ["password: !" + "hunter2" + "\nuser: a", "password: [가림:값]\nuser: a", ["hunter2"]],
+    ["PASSWORD: &" + "Xy9kL2" + "\nUSER: a", "PASSWORD: [가림:값]\nUSER: a", ["Xy9kL2"]],
+    ["password:!" + "abc9" + "\nuser=a", "password:[가림:값]\nuser=a", ["abc9"]],
+    // 앵커·태그 뒤 여는 따옴표가 이 줄에서 닫히지 않으면 열 0의 이어지는 줄도 가린다.
+    ["password: &a \"" + "hun" + "\nter2\"\nuser: a", "password: [가림:값]\n[가림:값]\"\nuser: a", ["hun", "ter2"]],
+    ["token: !!str '" + "qwe" + "\nrty'\nuser: a", "token: [가림:값]\n[가림:값]'\nuser: a", ["qwe", "rty"]],
+  ]) {
+    const out = redact(source);
+    assert.equal(out.text, expected, JSON.stringify(source));
+    assert.equal(out.count, 1, JSON.stringify(source));
+    for (const leak of leaks) assert.ok(!out.text.includes(leak), leak);
+  }
+  // 보낼 구간이 앵커 값 줄을 포함하거나 그 뒤 주석 줄에서 시작해도 하나로 센다.
+  const near = redactedRanges("PASSWORD: &" + "Xy9kL2" + "\ndef save_memo(): pass\nuser: a", ["save_memo"], 2000);
+  assert.ok(near);
+  assert.equal(near.lines[0], "PASSWORD: [가림:값]");
+  assert.equal(near.count, 1);
+  const lines = ["passwords: &pw", ...Array.from({ length: 199 }, (_, i) => "# note " + i), "- " + "hunter2-save_memo", "user: a"];
+  const far = redactedRanges(lines.join("\n"), ["save_memo"], 2000);
+  assert.ok(far);
+  assert.ok(far.ranges[0][0] > 1, "range starts after the anchor line");
+  assert.equal(far.lines[200], "[가림:값]");
+  assert.equal(far.lines[201], "user: a");
+  assert.equal(far.count, 1);
+});
+
+test("T115 fix4: a range that starts on a comment line inside an empty secret value counts the carried lines", () => {
+  // 0번 줄 빈 값 키, 1~199번 주석, 200번 줄이 이어지는 값. 구간은 주석 줄에서 시작한다.
+  const lines = ["password:", ...Array.from({ length: 199 }, (_, i) => "# note " + i), "  " + "hunter2-save_memo", "user: a"];
+  const picked = redactedRanges(lines.join("\n"), ["save_memo"], 2000);
+  assert.ok(picked);
+  assert.ok(picked.ranges[0][0] > 1 && picked.ranges[0][0] <= 200, "range starts on a comment line");
+  assert.equal(picked.lines[200], "  [가림:값]");
+  assert.equal(picked.count, 1);
+});
+
+test("T115 fix1: secret pairs that do not start the line (Dockerfile ENV, flow lists, command-line flags) are masked", () => {
+  for (const [line, leaks] of [
+    ["ENV DB_PASSWORD=" + "dockerPw1", ["dockerPw1"]],
+    ["ENV DB_PASSWORD " + "dockerPw2 more", ["dockerPw2", "more"]],
+    ["ARG GITHUB_TOKEN=" + "argTok3", ["argTok3"]],
+    ["ENV APP=web DB_PASSWORD=" + "dockerPw4", ["dockerPw4"]],
+    ["environment: [DB_PASSWORD=" + "flowPw5, OTHER=1]", ["flowPw5"]],
+    ["environment: [\"A=1\", \"DB_PASSWORD=" + "flowPw6\"]", ["flowPw6"]],
+    ["creds: {user: app, password: " + "flowPw7}", ["flowPw7"]],
+    ["mysql -u root --password=" + "cliPw8 app", ["cliPw8"]],
+    ["gh auth login --token " + "cliTok9 --hostname x", ["cliTok9"]],
+    ["docker run -e DB_PASSWORD=" + "cliPw10 image", ["cliPw10"]],
+    ["run --api-key \"" + "cli key 11\"", ["cli key 11"]],
+    ["  command: [\"--secret=" + "cliSec12\"]", ["cliSec12"]],
+  ]) maskedOnce(line, leaks);
+  for (const kept of [
+    "if password == other:", "x = a.password::b", "const token = load();", "run --token-file path/to/file",
+    "ENV APP_ENV=production","{\"password\":\"\",\"user\":\"app\"}", "fn f(a: i32) -> Token {",
   ]) {
     assert.equal(redact(kept).text, kept, kept);
   }
@@ -277,6 +539,23 @@ test("worst-case long lines redact in linear time", t => {
     "email local part, no domain": fill("a.b+c%"),
     "base64-ish": fill("QUJDREVGR0hJSktMTU5PUFFSU1RVVldYWVo0123+/="),
     "unclosed quotes": fill("password=\"x\\"),
+    "secret key, long spaces": fill("password: a" + " ".repeat(990) + "#"),
+    "secret key, call-like value": fill("token: f(" + "a,".repeat(400)),
+    // T115 수정1: 줄 어디서나 짝을 찾고 여러 줄 값을 이어 가린다.
+    "secret words split by spaces": fill("token "),
+    "flow pairs, no secret value": fill(",token==x"),
+    "flags without values": fill("--token=="),
+    "block scalar, long body": "password: |\n" + ("    " + "z".repeat(MAX_LINE - 4) + "\n").repeat(Math.floor(size / MAX_LINE)),
+    "unclosed quote, escapes": "password: \"" + fill("\\x"),
+    // T115 수정2: 빈 값 뒤 더 들여쓴 줄을 이어 가린다.
+    "empty value, long indented body": "password:\n" + ("    " + "z".repeat(MAX_LINE - 4) + "\n").repeat(Math.floor(size / MAX_LINE)),
+    "empty values repeated": fill("password:\n"),
+    // T115 수정3: 빈 값 뒤 같은 들여쓰기 목록을 이어 가리고 주석 줄은 건너뛴다.
+    "empty value, long same-indent list": "tokens:\n" + ("- " + "z".repeat(MAX_LINE - 2) + "\n").repeat(Math.floor(size / MAX_LINE)),
+    "empty value, comments then list": "password:\n" + ("# " + "token ".repeat(330) + "\n- x\n").repeat(Math.floor(size / MAX_LINE)),
+    // T115 수정4: 앵커·태그·주석만 있는 값도 빈 값이다.
+    "secret key, many anchors then text": fill("password: " + "&a !t ".repeat(160) + "x\n"),
+    "secret key, anchors then comment": fill("token: " + "&a ".repeat(320) + "# c\n"),
   };
   for (const [name, input] of Object.entries(inputs)) {
     redact(input);

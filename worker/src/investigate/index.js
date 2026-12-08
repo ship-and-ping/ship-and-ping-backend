@@ -5,7 +5,7 @@
 // 코드·토큰·레포 이름은 로그에 남기지 않는다.
 import { allowedRepo, installationToken, tokenFailure } from "../github.js";
 import { LIMITS, byteLength, chooseRanges, forbiddenPath, rankCandidates, searchTerms } from "./select.js";
-import { hasPrivateKey, redact } from "./redact.js";
+import { hasPrivateKey, maskSecretLines, redact } from "./redact.js";
 import { PROMPT_VERSION, REPORT_SCHEMA, SYSTEM, buildPayload } from "./prompt.js";
 import { checkReport } from "./report.js";
 import { chooseModel } from "./model/index.js";
@@ -163,11 +163,25 @@ export function redactedRanges(text, terms, limit) {
   const ranges = chooseRanges(raw, terms, limit).map(([start, end]) => [start, end]);
   const lines = new Array(raw.length).fill("");
   let count = 0;
+  // 여러 줄 비밀 값(T115 수정1): 구간이 블록 스칼라·여러 줄 따옴표 값의 중간에서 시작하면 여는 줄이 구간 밖이라
+  // 구간만 가려서는 이어지는 줄을 알 수 없다. 파일 전체에서 앞 줄 때문에 가릴 줄을 먼저 찾아 그 줄을 바꿔 둔다.
+  // 비밀 단어가 든 줄만 짝을 찾으므로 파일 전체를 훑어도 싸다.
+  const multi = maskSecretLines(raw);
   for (const [start, end] of ranges) {
-    const clean = redact(raw.slice(start - 1, end).join("\n"));
+    const slice = raw.slice(start - 1, end).map((line, i) => (multi.carried[start - 1 + i] ? multi.lines[start - 1 + i] : line));
+    const clean = redact(slice.join("\n"));
     const cleanLines = clean.text.split("\n");
     if (cleanLines.length !== end - start + 1) return null; // 가리기는 줄 수를 바꾸지 않는다. 바뀌면 보내지 않는다.
-    count += clean.count;
+    // 구간 밖에서 연 값의 이어지는 줄이 구간에 있으면 하나로 센다. 구간이 빈 값과 그 값 사이 주석 줄에서 시작할 수
+    // 있어(T115 수정4) 첫 줄만 보지 않고, 구간 안 첫 이어지는 줄이 구간 앞에서 연 값인지 본다.
+    let opened = 0;
+    for (let i = start - 1; i < end; i++) {
+      if (multi.carried[i]) {
+        opened = multi.carried[i] < start ? 1 : 0;
+        break;
+      }
+    }
+    count += clean.count + opened;
     cleanLines.forEach((line, i) => { lines[start - 1 + i] = line; });
   }
   const size = ([start, end]) => lines.slice(start - 1, end).reduce((sum, line) => sum + byteLength(line) + 1, 0);

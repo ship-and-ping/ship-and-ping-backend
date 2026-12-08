@@ -191,7 +191,7 @@ Cron */2 (실행마다 한 단계)
 
 - 1과 2에 같이 나온 파일이 먼저, 그다음 1, 그다음 2 순이다. 동점이면 경로 단서와 이름이 더 많이 겹치는 파일.
 - 레포 전체 트리(`git/trees?recursive=1`)는 받지 않는다. 큰 레포는 응답이 수 MB라 CPU 10ms 안에서 파싱할 수 없다.
-- 파일 내용은 연 버전이 커밋 SHA면 그 커밋(`ref`)에서, 아니면 기본 브랜치에서 읽는다(`GET /repos/{o}/{r}/contents/{path}?ref=…`, `Accept: application/vnd.github.raw`). 코드 검색은 기본 브랜치만 색인하므로, 기본 브랜치에 없는 새 파일은 1에서만 잡힌다는 한계를 보고서 목록에 적는다.
+- 파일 내용은 연 버전이 커밋 SHA면 그 커밋(`ref`)에서, 아니면 기본 브랜치에서 읽는다(`GET /repos/{o}/{r}/contents/{path}?ref=…`, `Accept: application/vnd.github+json`). raw(`application/vnd.github.raw`)는 심볼릭 링크면 대상 파일 내용을 그대로 줘서 경로 검사를 비켜 가므로 쓰지 않는다. JSON 응답의 `type`이 `file`이고 응답 `path`가 요청한 경로와 같을 때만 base64를 풀어 쓰고, 링크·하위 모듈·다른 경로로 풀린 파일은 "제외: 바로가기"(`symlink`)로 목록에 남긴다(T112 수정1, `worker/src/investigate/index.js` `fileContent`). 코드 검색은 기본 브랜치만 색인하므로, 기본 브랜치에 없는 새 파일은 1에서만 잡힌다는 한계를 보고서 목록에 적는다.
 
 ### 3.2 상한
 
@@ -199,7 +199,7 @@ Cron */2 (실행마다 한 단계)
 |---|---|---|
 | 파일 수 | 최대 8개 | 서브요청 예산(①이 최대 16) |
 | 배포 비교 응답 | 받는 본문 256KB. 넘으면 읽기를 멈추고 비교를 버린 뒤 검색(2)만 쓴다. 목록에 "배포 비교가 너무 커서 생략" | compare 응답에는 파일마다 `patch`가 들어 있어 수 MB가 될 수 있고, 그러면 CPU 10ms 안에서 파싱할 수 없다(트리를 받지 않는 이유와 같다). `Content-Length`가 있으면 받기 전에 판단하고, 없으면 스트림으로 세며 받는다 |
-| 파일 받기 | 받는 본문 128KB. 넘으면 읽기를 멈추고 그 파일을 "제외: 너무 큼"으로 목록에 남긴다 | 40KB를 넘는 파일도 전체를 받아야 자를 수 있으므로 받는 크기에도 상한을 둔다 |
+| 파일 받기 | 파일 내용 128KB. contents JSON은 base64(4/3)·60자마다 줄바꿈·JSON 칸 몫을 더해 받는 본문을 약 182KB(`CONTENTS_JSON_BYTES` = 185,868바이트)까지 받고, 넘으면 읽기를 멈춘다. 받은 뒤 base64를 풀어 128KB(`LIMITS.fetchBytes`)를 다시 본다. 어느 쪽이든 넘으면 그 파일을 "제외: 너무 큼"으로 목록에 남긴다 | 40KB를 넘는 파일도 전체를 받아야 자를 수 있으므로 받는 크기에도 상한을 둔다 |
 | 파일당 | 40KB. 넘으면(128KB 이하) 단서가 맞은 줄 앞뒤 80줄 구간(최대 3구간)만 | 전체를 보내지 않는다는 원칙, CPU |
 | 합계(코드) | 60KB | ① CPU 10ms와 보낸 내용 사본 크기. 약 2만 토큰이라 무료 등급 분당 토큰 한도 안 |
 | 요청문 | `buildIssuePrompt` 결과 그대로(이미 4KB 안팎) | 사용자가 보는 요청문과 같게 |
@@ -232,7 +232,10 @@ Cron */2 (실행마다 한 단계)
 `worker/src/investigate/redact.js`가 맡는다.
 
 - **옮겨 오는 것**(`ingest.rs` `PRIVATE`·`SHORT_KEY`와 같은 뜻): `authorization`·`cookie`·`set-cookie` 헤더 값, `Bearer`·`Basic` 값, `sp_pub_`·`sp_srv_`·`sb_secret_`·`sb_publishable_`·`eyJ…`(JWT), `sk_`·`pk_`·`rk_` + 16자 이상, 이메일 주소.
-- **코드용으로 더하는 것**: 개인 키 블록 전체, `AKIA`/`ASIA` + 16자(AWS), `ghp_`·`gho_`·`ghs_`·`ghu_`·`github_pat_`(GitHub), `AIza` + 35자(Google), `xox[abpr]-`(Slack 토큰), `hooks.slack.com/services/…`(Slack webhook), `sk-` + 20자 이상(OpenAI·Anthropic 형식), `postgres(ql)://user:비밀번호@`·`mysql://`·`mongodb(+srv)://`·`redis://`의 비밀번호 부분, 이름에 `password|passwd|secret|token|api[_-]?key|private[_-]?key|client[_-]?secret`이 들어간 대입·키 값의 **문자열 리터럴**(`= "…"`, `: '…'`). 리터럴이 비었거나 `process.env.X`·`os.environ[...]`·`${...}` 같은 참조면 가리지 않는다(원인 분석에 필요하고 비밀이 아니다).
+- **코드용으로 더하는 것**: 개인 키 블록 전체, `AKIA`/`ASIA` + 16자(AWS), `ghp_`·`gho_`·`ghs_`·`ghu_`·`github_pat_`(GitHub), `AIza` + 35자(Google), `xox[abpr]-`(Slack 토큰), `hooks.slack.com/services/…`(Slack webhook), `sk-` + 20자 이상(OpenAI·Anthropic 형식), `postgres(ql)://user:비밀번호@`·`mysql://`·`mongodb(+srv)://`·`redis://`의 비밀번호 부분, 이름에 `password|passwd|secret|token|api[_-]?key|private[_-]?key|client[_-]?secret`이 들어간 대입·키 값의 **문자열 리터럴**(`= "…"`, `: '…'`). 리터럴이 비었거나 값 전체가 `${NAME}`(대문자·숫자·`_`)이면 가리지 않는다(`"${X:-기본값}"`·`"pre-${X}"`는 가린다).
+- **따옴표 없는 값은 기본 가림, 아주 좁은 허용**(T112 수정1, T115, T115 수정1): 비밀 이름 키의 값은 **줄 끝까지** 가린다(`#` 뒤 주석·공백이 든 부분 포함). 예외를 하나씩 늘리는 방식(점 이름·호출·`$VAR`·키와 같은 이름)은 비밀 값이 그 모양을 띠면 그대로 새서 버렸다(`password: Hello.World2024`, `Pass(word)`, `$UPERSECRET`). 남기는 것은 값 전체(끝의 `,`·`;` 하나만 떼고)가 정확히 다음일 때뿐이다: `process.env.NAME`, `process.env["NAME"]`, `os.environ["NAME"]`, `os.environ.get("NAME")`, `os.getenv("NAME")`, `System.getenv("NAME")`, `ENV["NAME"]`, `${NAME}`(기본값 없는 형태, NAME은 대문자·숫자·`_`), 빈 값(`""`·`''` 포함), `null`·`None`·`undefined`. 그 밖(점 이름, 임의 함수 호출, `$NAME`, `true`, 키와 같은 이름, 코드 뒤 주석)은 모두 가린다.
+  - **짝을 찾는 자리**: 줄 처음(공백, `export`, YAML 목록의 `- `, 여는 따옴표 뒤)의 `키 = 값`·`키: 값`, Dockerfile `ENV 키=값`·`ENV 키 값`·`ARG 키=값`, `[`·`,`·`{` 뒤(`environment: [DB_PASSWORD=x]`, `{password: x}`), 공백 뒤 붙여 쓴 `키=값`(`docker run -e DB_PASSWORD=x`), 명령줄 `--키=값`·`--키 값`(`--password`, `--api-key`, `--token`). `==`·`::` 같은 연산자, 공백을 둔 `const token = load()` 같은 코드 대입은 짝이 아니다(따옴표 리터럴은 위 규칙이 따로 가린다).
+  - **여러 줄 값**: YAML 블록 스칼라(`|`, `>`, `|-`, `>+`, `|2` …)는 표시 줄을 남기고 키보다 더 들여쓴 이어지는 줄을 모두 `[가림:값]`으로 바꾼다(빈 줄은 그대로, 줄 수 유지). 줄 처음의 짝을 가렸으면 더 들여쓴 다음 줄도 같은 값으로 보고 가린다(YAML 여러 줄 일반 값, properties 이어 쓰기). 이 줄에서 닫히지 않은 따옴표 값(`"`, `'`, `` ` ``, `"""`, `'''`)은 닫는 따옴표가 나올 때까지 이어지는 줄을 가린다. 보낼 구간만 가리는 ①단계는 여는 줄이 구간 밖일 수 있어 파일 전체에서 "앞 줄 때문에 가릴 줄"을 먼저 찾는다(비밀 단어가 든 줄만 짝을 찾아 싸다).
 - 가린 자리는 `[가림:종류]`(예: `[가림:키]`)로 바꾸고 줄 수는 그대로 둔다. 보고서의 줄 번호가 원본과 맞아야 한다.
 - 이메일은 코드 속 예시 주소도 가린다(수집 규칙과 같은 개인정보 원칙).
 - **어긋남 방지**: Rust와 JS가 같은 비밀값 모양을 지켜야 하므로 T112는 시험용 가짜 값 목록 `worker/tests/secret-shapes.json`을 만들어 JS 테스트에서 모두 가려지는지 확인한다. Rust 수집 테스트에 같은 파일을 붙이는 것은 수집 쪽 동작을 바꾸는 일이라 이번 범위에서 하지 않고, 남은 위험에 적는다.
