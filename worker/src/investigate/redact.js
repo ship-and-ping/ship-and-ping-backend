@@ -120,7 +120,9 @@ function maskPairs(body) {
     if (context === "space" && !flag && separator !== "=") continue;
     const value = body.slice(valueAt).trimEnd();
     const column = at - head[2].length;
-    if (start && BLOCK.test(value)) return { line: body, counted: false, state: { indent: column, counted: false } };
+    // 블록 스칼라 표시, 줄 처음의 빈 값(T115 수정2: 다음 줄의 더 들여쓴 값·중첩 맵이 값이다)은 이 줄을 남기고
+    // 키보다 더 들여쓴 이어지는 줄을 모두 가린다. 빈 중첩 맵을 통째로 가리는 건 과하게 가리는 쪽이라 괜찮다.
+    if (start && (value === "" || BLOCK.test(value))) return { line: body, counted: false, state: { indent: column, counted: false } };
     if (!start && QUOTED_KEPT_TOKEN.test(value)) continue;
     if (isKeptValue(value)) return { line: body, counted: false, state: null };
     const quote = openQuote(value);

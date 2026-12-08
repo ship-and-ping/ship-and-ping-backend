@@ -330,6 +330,28 @@ test("T115 fix1: YAML block scalars and multi-line quoted secret values are mask
   assert.ok(picked.count >= 1);
 });
 
+test("T115 fix2: an empty secret value at line start masks the more-indented lines after it", () => {
+  const cases = [
+    ["password:\n  " + "hunter2" + "\nuser: app", "password:\n  [가림:값]\nuser: app"],
+    ["password:\n  \"" + "hunter2" + "\"\nuser: app", "password:\n  [가림:값]\nuser: app"],
+    ["passwords:\n  admin: " + "hunter2" + "\n  ops: " + "hunter3" + "\nuser: app", "passwords:\n  [가림:값]\n  [가림:값]\nuser: app"],
+    ["db:\n  password:\n\n    " + "hunter2" + "\n  user: app", "db:\n  password:\n\n    [가림:값]\n  user: app"],
+    ["- token:\n    " + "hunter2" + "\n- user: app", "- token:\n    [가림:값]\n- user: app"],
+    ["password:\r\n  " + "hunter2" + "\r\nuser: app", "password:\r\n  [가림:값]\r\nuser: app"],
+  ];
+  for (const [source, expected] of cases) {
+    const out = redact(source);
+    assert.equal(out.text, expected, JSON.stringify(source));
+    assert.equal(out.count, 1, "one secret value: " + JSON.stringify(source));
+  }
+  // 빈 값 뒤에 바로 같은 들여쓰기(또는 덜 들여쓴) 키가 오면 아무것도 가리지 않는다.
+  for (const kept of ["password:\nuser: app", "db:\n  password:\n  user: app\nport: 1", "password:\n\nuser: app"]) {
+    const out = redact(kept);
+    assert.equal(out.text, kept);
+    assert.equal(out.count, 0);
+  }
+});
+
 test("T115 fix1: secret pairs that do not start the line (Dockerfile ENV, flow lists, command-line flags) are masked", () => {
   for (const [line, leaks] of [
     ["ENV DB_PASSWORD=" + "dockerPw1", ["dockerPw1"]],
@@ -432,6 +454,9 @@ test("worst-case long lines redact in linear time", t => {
     "flags without values": fill("--token=="),
     "block scalar, long body": "password: |\n" + ("    " + "z".repeat(MAX_LINE - 4) + "\n").repeat(Math.floor(size / MAX_LINE)),
     "unclosed quote, escapes": "password: \"" + fill("\\x"),
+    // T115 수정2: 빈 값 뒤 더 들여쓴 줄을 이어 가린다.
+    "empty value, long indented body": "password:\n" + ("    " + "z".repeat(MAX_LINE - 4) + "\n").repeat(Math.floor(size / MAX_LINE)),
+    "empty values repeated": fill("password:\n"),
   };
   for (const [name, input] of Object.entries(inputs)) {
     redact(input);
