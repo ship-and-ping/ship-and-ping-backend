@@ -45,6 +45,8 @@ const excludedReasons: Record<string, string> = {
   unreadable: "파일을 읽지 못했어요",
   binary: "글자 파일이 아니라 보내지 않았어요",
   total_limit: "보낼 수 있는 양을 넘어 보내지 않았어요",
+  // T112 Worker는 링크·하위 모듈·다른 경로로 풀린 파일을 읽지 않는다(index.js fileContent).
+  symlink: "바로가기 파일이라 보내지 않았어요",
 };
 export const excludedReason = (code: string) => excludedReasons[code] ?? "보내지 않았어요";
 

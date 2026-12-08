@@ -199,8 +199,47 @@ test("unquoted YAML · properties · .env secrets are masked; code assignments a
   for (const kept of [
     "password: ${DB_PASSWORD}", "token: $GITHUB_TOKEN", "password:", "token: true", "token: null", "password: |",
     "password = get_password()", "api_key = os.environ[\"API_KEY\"]", "self.token = request.token",
-    "  password: process.env.DB_PASSWORD,", "    password=password,", "token_type: bearer is fine here",
+    "  password: process.env.DB_PASSWORD,", "    password=password,",
     "content-type: json", "def check_password(user):", "const token = load();", "token-type: bearer",
+  ]) {
+    assert.equal(redact(kept).text, kept, kept);
+  }
+});
+
+test("T115: brackets, $, #, spaces inside unquoted secret values no longer keep them; only code shapes stay", () => {
+  // 값 어디에든 괄호가 있거나 , ;로 끝난다고, $로 시작한다고 남기던 예외가 너무 넓었다(T115).
+  // # 은 비밀 키 값의 일부로 보고, 공백이 든 값도 줄 끝까지 가린다.
+  const masked = [
+    ["DB_PASSWORD=" + "Xy7{k9>q", ["Xy7", "k9>q"]],
+    ["password: " + "$ecret", ["$ecret"]],
+    ["password: " + "abc#def", ["abc", "def"]],
+    ["password: " + "abc #def", ["abc", "def"]],
+    ["password: " + "my pass phrase", ["my pass", "phrase"]],
+    ["token_type: " + "bearer is fine here", ["bearer", "fine"]],
+    ["api_key: " + "ab(cd)ef", ["ab(cd)ef", "cd"]],
+    ["secret: " + "[abc]", ["abc"]],
+    ["password: " + "hunter2,", ["hunter2"]],
+    ["password=" + "hunter2;", ["hunter2"]],
+    ["password: " + "${DB_PASSWORD:-fallbackPw}", ["fallbackPw"]],
+    ["password = os.getenv(\"DB_PASSWORD\", \"" + "dfltPw9" + "\")", ["dfltPw9"]],
+    ["password: " + "f(x) ? leakA : g(y)", ["leakA"]],
+    ["token = " + "data[\"tokenVal\"]", ["tokenVal"]],
+    ["password: " + "\"q\" + suffixPw", ["suffixPw"]],
+  ];
+  for (const [line, leaks] of masked) {
+    const source = "first: 1\n" + line + "\r\nlast: 2";
+    const out = redact(source);
+    for (const leak of leaks) assert.ok(!out.text.includes(leak), line + " → " + out.text);
+    assert.ok(out.text.includes("[가림:값]"), line);
+    assert.equal(out.text.split("\n").length, 3, line);
+    assert.ok(out.text.includes("\r\nlast: 2"), "line ending kept: " + line);
+  }
+  for (const kept of [
+    "password = get_password()", "SECRET_HEADER = getSecret()", "password: hashPassword(req.body.password),",
+    "token = os.getenv(\"GITHUB_TOKEN\")", "password = os.environ.get(\"DB_PASSWORD\");",
+    "api_key = os.environ[\"API_KEY\"]", "api_key = os.environ['API_KEY']", "  password: process.env.DB_PASSWORD,",
+    "password: ${DB_PASSWORD}", "password: ${db.password}", "token: $GITHUB_TOKEN", "    password=password,",
+    "self.token = request.token", "password: \"\"", "token: []", "token: null # unset", "password:  ",
   ]) {
     assert.equal(redact(kept).text, kept, kept);
   }
@@ -277,6 +316,8 @@ test("worst-case long lines redact in linear time", t => {
     "email local part, no domain": fill("a.b+c%"),
     "base64-ish": fill("QUJDREVGR0hJSktMTU5PUFFSU1RVVldYWVo0123+/="),
     "unclosed quotes": fill("password=\"x\\"),
+    "secret key, long spaces": fill("password: a" + " ".repeat(990) + "#"),
+    "secret key, call-like value": fill("token: f(" + "a,".repeat(400)),
   };
   for (const [name, input] of Object.entries(inputs)) {
     redact(input);

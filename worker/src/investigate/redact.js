@@ -31,12 +31,30 @@ export function isSecretName(key) {
 // 키 덩어리. 덩어리 첫 글자에서만 시작한다(중간에서 다시 시작하지 않게).
 const KEY = "(?<![A-Za-z0-9_.$-])([A-Za-z0-9_.$-]+)";
 
-// 따옴표 없는 설정 값(T112 수정1): YAML·properties·.env·docker-compose처럼 줄이 "키 = 값" / "키: 값"뿐일 때.
-// 줄 처음(공백, export, YAML 목록의 "- ")에서만 시작하고 값은 공백·따옴표·# 없는 한 덩어리 + 줄 끝(뒤 주석 허용).
-// 코드 대입(getSecret(), os.environ[...], process.env.X, 끝의 , ;)·참조(${...}, $X)·빈 값·true/false/null은 남긴다.
-const UNQUOTED = /^([ \t]*(?:export[ \t]+)?(?:-[ \t]+)?["']?)([A-Za-z0-9_.$-]+)(["']?[ \t]*(?:=|:)[ \t]*)([^\s"'`#]+)(?=[ \t]*(?:#[^\r\n]*)?\r?$)/gm;
-const CODE_VALUE = /[()[\]{}<>]|[,;]$|^\$|^(?:true|false|null|none|nil|undefined|~|\|-?|>-?)$/i;
-const DOTTED_NAME = /^[A-Za-z_$][\w$]*(?:\.[A-Za-z_$][\w$]*)+$/;
+// 따옴표 없는 설정 값(T112 수정1, T115): YAML·properties·.env·docker-compose처럼 줄이 "키 = 값" / "키: 값"으로 시작할 때.
+// 줄 처음(공백, export, YAML 목록의 "- ")에서만 시작하고 값은 줄 끝까지 전부다(공백·#·따옴표 포함).
+// 애매하면 가린다(T115): 비밀 키의 값은 # 뒤도 값의 일부로 보고, 공백이 든 값도 줄 끝까지 가린다.
+// 남기는 것은 값 전체가 아래 코드 모양일 때뿐이다(isCodeValue). 줄바꿈(\r 포함)은 건드리지 않는다.
+const UNQUOTED = /^([ \t]*(?:export[ \t]+)?(?:-[ \t]+)?["']?)([A-Za-z0-9_.$-]+)(["']?[ \t]*(?:=|:)[ \t]*)(\S(?:[^\r\n]*\S)?)/gm;
+// 코드 모양(값 전체가 맞아야 한다. 끝의 , ; 하나와 공백 뒤 # 주석은 떼고 본다).
+const NAME = "[A-Za-z_$][\\w$]*";
+const PATH = `${NAME}(?:\\.${NAME})*`;
+const ENV_NAME = "[A-Z_][A-Z0-9_]*";
+const KEEP_LITERAL = /^(?:true|false|null|none|nil|undefined|~|\|-?|>-?|""|''|\[\]|\{\})$/i;
+const DOTTED_NAME = new RegExp(`^${NAME}(?:\\.${NAME})+$`);
+// 호출: 식별자(점 이름) 뒤 ( … ). 인자에 따옴표 문자열은 첫 인자의 환경 변수 이름("DB_PASSWORD")만 허용한다
+// (os.getenv("X", "기본값")의 기본값은 비밀일 수 있다). 괄호는 한 단계만.
+const CALL = new RegExp(`^${PATH}\\((?:(?:"${ENV_NAME}"|'${ENV_NAME}')(?:[ \\t]*,[^()"'\`]*)?|[^()"'\`]*)\\)$`);
+// 환경 변수 참조: os.environ["X"]·process.env.X(점 이름)·${VAR}·${a.b}(기본값 :- 은 비밀일 수 있어 가린다)·$VAR(대문자).
+const SUBSCRIPT = new RegExp(`^${PATH}\\[(?:"${ENV_NAME}"|'${ENV_NAME}')\\]$`);
+const REFERENCE = new RegExp(`^(?:\\$\\{[A-Za-z_][\\w.]*\\}|\\$${ENV_NAME})$`);
+const MASK_ONLY = /^(["'`]?)\[가림:[^\]]*\]\1$/;
+function isCodeValue(key, raw) {
+  // 뒤돌아보기: 공백 덩어리의 첫 글자에서만 시작한다(긴 공백 줄에서 제곱 시간이 되지 않게).
+  const value = raw.replace(/(?<![ \t])[ \t]+#.*$/, "").replace(/[,;]$/, "");
+  return value === key || KEEP_LITERAL.test(value) || DOTTED_NAME.test(value) || CALL.test(value)
+    || SUBSCRIPT.test(value) || REFERENCE.test(value) || MASK_ONLY.test(value);
+}
 
 const RULES = [
   ["주소", /\bhooks\.slack\.com\/services\/[A-Za-z0-9/_-]+/g],
@@ -100,7 +118,7 @@ export function redact(input) {
   });
   // 이름: 값(따옴표 없음, 설정 파일 모양의 한 줄).
   text = text.replace(UNQUOTED, (all, head, key, separator, value) => {
-    if (!isSecretName(key) || CODE_VALUE.test(value) || DOTTED_NAME.test(value)) return all;
+    if (!isSecretName(key) || isCodeValue(key, value)) return all;
     count++;
     return head + key + separator + mark("값");
   });

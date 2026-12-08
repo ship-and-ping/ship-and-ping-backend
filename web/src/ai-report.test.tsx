@@ -3,6 +3,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-li
 import { MemoryRouter } from "react-router-dom";
 import { AiReport } from "./AiReport";
 import { AiActivity } from "./AiActivity";
+import { excludedReason } from "./ai-reasons";
 import { aiReportState, evidenceLink, looksLikeCommand, sentFiles, type AiReportApi, type AiReportState } from "./ai-report-api";
 
 afterEach(() => { cleanup(); vi.restoreAllMocks(); });
@@ -216,6 +217,11 @@ it("shows collection limits (files[].note) in plain Korean instead of dropping t
   show(fakeApi({ ...done, files: files.slice(0, 2) }));
   await screen.findByRole("region", { name: "AI 원인 보고서" });
   expect(screen.queryByRole("region", { name: "수집 한계" })).toBeNull();
+});
+
+it("explains symlink exclusions (files[].excluded = symlink) in plain Korean", () => {
+  expect(excludedReason("symlink")).toBe("바로가기 파일이라 보내지 않았어요");
+  expect(excludedReason("something_new")).toBe("보내지 않았어요");
 });
 
 it("says the read version is unknown for refs that are neither \"default\" nor a SHA, and makes no link", async () => {
