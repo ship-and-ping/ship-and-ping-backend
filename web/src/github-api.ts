@@ -50,14 +50,23 @@ function randomState() {
   return Array.from(crypto.getRandomValues(new Uint8Array(16)), b => b.toString(16).padStart(2, "0")).join("");
 }
 
-/** 연결 시작 때 넣은 state(무작위 값 + 앱 ID)를 한 번만 꺼낸다. 맞지 않으면 null. */
-export function takeGithubState(state: string | null, storage: Storage = sessionStorage): string | null {
-  let saved: { state?: unknown; app?: unknown } | null = null;
+/** 로그아웃·탈퇴 때 이 탭에 남은 설치 state와 맡겨 둔 콜백을 지운다. 다음 사람이 이어 가지 못하게 한다. */
+export function clearGithubSession(storage: Storage = sessionStorage) {
+  try { storage.removeItem(stateKey); storage.removeItem(callbackKey); } catch { /* 저장소를 못 쓰면 남은 것도 없다 */ }
+}
+
+/**
+ * 연결 시작 때 넣은 state(무작위 값 + 앱 ID + 시작한 쉽앤핑 사용자 ID)를 한 번만 꺼낸다.
+ * 값이 다르거나 지금 로그인한 사용자가 시작한 사람이 아니면 null.
+ */
+export function takeGithubState(state: string | null, user: string | null, storage: Storage = sessionStorage): string | null {
+  let saved: { state?: unknown; app?: unknown; user?: unknown } | null = null;
   try {
     saved = JSON.parse(storage.getItem(stateKey) ?? "null");
     storage.removeItem(stateKey);
   } catch { return null; }
   if (!state || typeof saved?.state !== "string" || saved.state !== state || typeof saved.app !== "string") return null;
+  if (!user || saved.user !== user) return null;
   return saved.app;
 }
 
@@ -68,10 +77,13 @@ export function githubConnect(client: SupabaseClient, origin: string, slug: stri
     return data as T;
   }
   return {
-    /** GitHub 설치 화면 주소. state는 이 탭의 sessionStorage에만 둔다. */
-    installUrl(app: string, storage: Storage = sessionStorage) {
+    /** GitHub 설치 화면 주소. state는 시작한 사용자 ID와 함께 이 탭의 sessionStorage에만 둔다. */
+    async installUrl(app: string, storage: Storage = sessionStorage) {
+      const { data } = await client.auth.getSession();
+      const user = data.session?.user.id;
+      if (!user) throw Error("login_required");
       const state = randomState();
-      storage.setItem(stateKey, JSON.stringify({ state, app }));
+      storage.setItem(stateKey, JSON.stringify({ state, app, user }));
       return `https://github.com/apps/${encodeURIComponent(slug)}/installations/new?state=${state}`;
     },
     async link(code: string, installationId: string): Promise<{ repos: number }> {

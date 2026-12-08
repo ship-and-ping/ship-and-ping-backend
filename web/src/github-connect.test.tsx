@@ -3,7 +3,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-li
 import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
 import { GithubConnect } from "./GithubConnect";
 import { GithubSetup } from "./GithubSetup";
-import { githubCallbackPath, githubConnect, payloadRetentionDays, saveGithubCallback, takeGithubState, type GithubApi,
+import { clearGithubSession, githubCallbackPath, githubConnect, payloadRetentionDays, saveGithubCallback, takeGithubState, type GithubApi,
   type GithubConnection } from "./github-api";
 import migration from "../../supabase/migrations/20261209000100_ai_stage_a.sql?raw";
 
@@ -17,7 +17,7 @@ const installed: GithubConnection = {
 };
 function fakeApi(connection: GithubConnection, overrides: Partial<GithubApi> = {}): GithubApi {
   return {
-    installUrl: vi.fn(() => "https://github.com/apps/test/installations/new?state=x"),
+    installUrl: vi.fn(async () => "https://github.com/apps/test/installations/new?state=x"),
     link: vi.fn(async () => ({ repos: 1 })),
     connection: vi.fn(async () => connection),
     choose: vi.fn(async () => undefined),
@@ -83,36 +83,65 @@ it("keeps a logged-out GitHub callback for ten minutes so login can resume it", 
   expect(githubCallbackPath()).toBeNull();
 });
 
-it("stores the install state per tab and accepts it only once", () => {
-  const api = githubConnect({} as never, "https://worker.test", "ship-and-ping-ai");
-  const url = new URL(api.installUrl("app-1"));
+const signedIn = (id: string | null) => ({ auth: { getSession: async () => ({ data: { session: id ? { user: { id } } : null } }) } }) as never;
+
+it("stores the install state per tab and accepts it only once", async () => {
+  const api = githubConnect(signedIn("u1"), "https://worker.test", "ship-and-ping-ai");
+  const url = new URL(await api.installUrl("app-1"));
   expect(url.origin + url.pathname).toBe("https://github.com/apps/ship-and-ping-ai/installations/new");
   const state = url.searchParams.get("state");
   expect(state).toMatch(/^[0-9a-f]{32}$/);
-  expect(takeGithubState("wrong")).toBeNull();
-  api.installUrl("app-1");
+  expect(takeGithubState("wrong", "u1")).toBeNull();
+  await api.installUrl("app-1");
   const fresh = JSON.parse(sessionStorage.getItem("ship-ping-github-state")!).state;
-  expect(takeGithubState(fresh)).toBe("app-1");
-  expect(takeGithubState(fresh)).toBeNull();
+  expect(takeGithubState(fresh, "u1")).toBe("app-1");
+  expect(takeGithubState(fresh, "u1")).toBeNull();
+});
+
+it("binds the install state to the Ship & Ping user who started it", async () => {
+  const api = githubConnect(signedIn("u1"), "https://worker.test", "ship-and-ping-ai");
+  const state = new URL(await api.installUrl("app-1")).searchParams.get("state");
+  expect(JSON.parse(sessionStorage.getItem("ship-ping-github-state")!).user).toBe("u1");
+  expect(takeGithubState(state, "u2")).toBeNull();
+  expect(sessionStorage.getItem("ship-ping-github-state")).toBeNull();
+  await expect(githubConnect(signedIn(null), "https://worker.test", "x").installUrl("app-1")).rejects.toThrow("login_required");
+});
+
+it("refuses a resumed callback when a different user logs in on the tab", async () => {
+  const api = fakeApi(installed);
+  sessionStorage.setItem("ship-ping-github-state", JSON.stringify({ state: "s1", app: "app-1", user: "u1" }));
+  saveGithubCallback("?code=abc&installation_id=55&state=s1");
+  setup(api, "?code=abc&installation_id=55&state=s1", "u2");
+  expect((await screen.findByRole("alert")).textContent).toContain("연결 요청을 확인할 수 없어요");
+  expect(api.link).not.toHaveBeenCalled();
+  expect(githubCallbackPath()).toBeNull();
+});
+
+it("forgets the kept callback and install state on logout", () => {
+  sessionStorage.setItem("ship-ping-github-state", JSON.stringify({ state: "s1", app: "app-1", user: "u1" }));
+  saveGithubCallback("?code=abc&installation_id=55&state=s1");
+  clearGithubSession();
+  expect(sessionStorage.getItem("ship-ping-github-state")).toBeNull();
+  expect(sessionStorage.getItem("ship-ping-github-callback")).toBeNull();
 });
 
 function Where() { const { pathname, search, hash } = useLocation(); return <output aria-label="where">{pathname + search + hash}</output>; }
-function setup(api: GithubApi | undefined, query: string) {
+function setup(api: GithubApi | undefined, query: string, user = "u1") {
   render(<MemoryRouter initialEntries={["/github/setup" + query]}>
-    <Routes><Route path="*" element={<><GithubSetup api={api} /><Where /></>} /></Routes>
+    <Routes><Route path="*" element={<><GithubSetup api={api} user={user} /><Where /></>} /></Routes>
   </MemoryRouter>);
 }
 
 it("links the installation when the state matches, then returns to the app settings", async () => {
   const api = fakeApi(installed);
-  sessionStorage.setItem("ship-ping-github-state", JSON.stringify({ state: "s1", app: "app-1" }));
+  sessionStorage.setItem("ship-ping-github-state", JSON.stringify({ state: "s1", app: "app-1", user: "u1" }));
   setup(api, "?code=abc&installation_id=55&setup_action=install&state=s1");
   await waitFor(() => expect(api.link).toHaveBeenCalledWith("abc", "55"));
   await waitFor(() => expect(screen.getByLabelText("where").textContent).toBe("/apps/app-1/settings#ai-github"));
 });
 
 it("clears a resumed callback once the setup page reads it", async () => {
-  sessionStorage.setItem("ship-ping-github-state", JSON.stringify({ state: "s1", app: "app-1" }));
+  sessionStorage.setItem("ship-ping-github-state", JSON.stringify({ state: "s1", app: "app-1", user: "u1" }));
   saveGithubCallback("?code=abc&installation_id=55&state=s1");
   const api = fakeApi(installed);
   setup(api, "?code=abc&installation_id=55&state=s1");
@@ -122,7 +151,7 @@ it("clears a resumed callback once the setup page reads it", async () => {
 
 it("refuses a callback whose state was not started in this tab", async () => {
   const api = fakeApi(installed);
-  sessionStorage.setItem("ship-ping-github-state", JSON.stringify({ state: "s1", app: "app-1" }));
+  sessionStorage.setItem("ship-ping-github-state", JSON.stringify({ state: "s1", app: "app-1", user: "u1" }));
   setup(api, "?code=abc&installation_id=55&state=forged");
   expect((await screen.findByRole("alert")).textContent).toContain("연결 요청을 확인할 수 없어요");
   expect(api.link).not.toHaveBeenCalled();
@@ -130,11 +159,11 @@ it("refuses a callback whose state was not started in this tab", async () => {
 });
 
 it("explains the free-tier allow list and other-account refusals", async () => {
-  sessionStorage.setItem("ship-ping-github-state", JSON.stringify({ state: "s1", app: "app-1" }));
+  sessionStorage.setItem("ship-ping-github-state", JSON.stringify({ state: "s1", app: "app-1", user: "u1" }));
   setup(fakeApi(installed, { link: vi.fn(async () => { throw Error("not_allowed"); }) }), "?code=abc&installation_id=55&state=s1");
   expect((await screen.findByRole("alert")).textContent).toContain("쉽앤핑 팀의 레포만");
   cleanup();
-  sessionStorage.setItem("ship-ping-github-state", JSON.stringify({ state: "s2", app: "app-1" }));
+  sessionStorage.setItem("ship-ping-github-state", JSON.stringify({ state: "s2", app: "app-1", user: "u1" }));
   setup(fakeApi(installed, { link: vi.fn(async () => { throw Error("other_account"); }) }), "?code=abc&installation_id=55&state=s2");
   expect((await screen.findByRole("alert")).textContent).toContain("다른 쉽앤핑 계정");
 });
