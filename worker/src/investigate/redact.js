@@ -51,15 +51,16 @@ const QUOTED_KEPT_TOKEN = new RegExp(`^(["'\`])(?:\\[가림:[^\\]]*\\]|[ \\t]*|\
 const BLOCK = /^[|>][1-9+-]{0,2}$/;
 // YAML 노드 속성(앵커 &a, 태그 !t) 이어 쓰기. 줄 처음에 고정하고 $가 없어 되돌아가지 않는다(선형).
 const NODE_PROPS = /^(?:[&!][^ \t]*[ \t]+)*(?:[&!][^ \t]*)?/;
-// T115 수정4: 키: 뒤 값 자리가 YAML에서 빈 노드인지. 앵커·태그만이면 "props", (속성 뒤) 주석만이면 "comment".
+// 키: 뒤 값 앞의 앵커·태그 길이. = 같은 다른 구분자(.env)에서는 &·!도 값이라 0이다.
+const propsLength = (value, separator) => (separator.trim() === ":" ? NODE_PROPS.exec(value)[0].length : 0);
+// T115 수정4: 키: 뒤 값 자리가 YAML에서 빈 노드(앵커·태그만, 또는 속성 뒤 주석만)인지.
 // 주석은 앞에 공백이 있어야 하고(:#·=#는 값이다), = 같은 다른 구분자(.env)에서는 #도 값으로 본다.
-function yamlEmpty(value, separator) {
-  if (separator.trim() !== ":") return null;
-  const props = NODE_PROPS.exec(value)[0];
-  if (props.length === value.length) return "props";
-  if (value[props.length] !== "#") return null;
-  const before = props.length ? value[props.length - 1] : separator[separator.length - 1];
-  return before === " " || before === "\t" ? "comment" : null;
+function yamlEmpty(value, separator, props) {
+  if (separator.trim() !== ":") return false;
+  if (props === value.length) return true;
+  if (value[props] !== "#") return false;
+  const before = props ? value[props - 1] : separator[separator.length - 1];
+  return before === " " || before === "\t";
 }
 const isKeptValue = value => {
   const v = value.endsWith(",") || value.endsWith(";") ? value.slice(0, -1) : value;
@@ -136,16 +137,17 @@ function maskPairs(body) {
     // 키보다 더 들여쓴 이어지는 줄을 모두 가린다. 빈 중첩 맵을 통째로 가리는 건 과하게 가리는 쪽이라 괜찮다.
     // 빈 값(empty)만 T115 수정3: 같은 들여쓰기의 YAML 목록(- 값)도 값이고, 주석 줄은 값을 끝내지 않는다.
     if (start && (value === "" || BLOCK.test(value))) return { line: body, counted: false, state: { indent: column, counted: false, empty: value === "" } };
-    // T115 수정4: 앵커·태그·주석만 있는 값도 빈 값과 같이 이어 간다. 주석은 실수로 쓴 값이 있을 수 있어 가리고 센다.
-    const node = start ? yamlEmpty(value, separator) : null;
-    if (node) {
-      const comment = node === "comment";
-      return { line: comment ? body.slice(0, valueAt) + mark("값") : body, counted: comment,
-        state: { indent: column, counted: comment, empty: true } };
+    // T115 수정4: 앵커·태그·주석만 있는 값도 빈 값과 같이 이어 간다.
+    // T115 수정5: 값 자리는 가리고 센다. 주석에는 실수로 쓴 값이, &·!로 시작하는 한 덩어리는 실제 비밀값
+    // (password: !hunter2)일 수 있다(애매하면 가린다).
+    const props = start ? propsLength(value, separator) : 0;
+    if (start && yamlEmpty(value, separator, props)) {
+      return { line: body.slice(0, valueAt) + mark("값"), counted: true, state: { indent: column, counted: true, empty: true } };
     }
     if (!start && QUOTED_KEPT_TOKEN.test(value)) continue;
     if (isKeptValue(value)) return { line: body, counted: false, state: null };
-    const quote = openQuote(value);
+    // 앵커·태그 뒤 여는 따옴표(password: &a "hun)도 이어지는 줄을 가린다(T115 수정5).
+    const quote = openQuote(value.slice(props));
     return {
       line: body.slice(0, valueAt) + mark("값"),
       counted: !MASK_START.test(value),
