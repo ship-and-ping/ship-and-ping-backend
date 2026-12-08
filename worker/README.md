@@ -67,3 +67,59 @@ SUPABASE_URL과 SUPABASE_SECRET_KEY가 모두 비어 있고 INGEST_DRY_RUN=true�
 슬랙 앱에 Worker의 `/v1/slack/callback` HTTPS 주소를 등록한다. S9에서 로그인을 확인하고 연결을 시작하면 해당 탭과 회원 앱에 10분간 유효한 일회용 state가 생긴다. 연결 정보는 Vault에 저장한다.
 
 매분 판정 후 최대 10개를 선점한다. 슬랙 메시지는 같은 워크스페이스·채널 단위로 합친다. 폐기된 연결은 다음 발송부터 로그인 이메일로 대신 보낸다. 이메일은 UTC 하루 전체 90회·회원당 20회까지 발송을 시도하고, 초과분은 다음 UTC 자정(한국 오전 9시)부터 수신자별로 모아 보낸다. 메일 비밀값이나 발신 주소가 없으면 이력에 ‘설정 필요’를 기록한다.
+
+## AI 조사 실행기
+
+결정과 이유는 [AI 비서 A단계 ADR](../docs/adr/2026-12-08-ai-agent-stage-a.md)에 있다. 코드는 [src/investigate/](src/investigate/)(JS)이고, [src/entry.js](src/entry.js)의 `scheduled`가 Cron `*/2 * * * *`만 이 실행기로 보낸다. 나머지 Cron은 그대로 Rust([src/cron.rs](src/cron.rs))가 맡는다.
+
+| 파일 | 하는 일 |
+|---|---|
+| `index.js` | 실행마다 한 단계: `claim_ai_job('call')`이 있으면 ② AI 호출, 없으면 `claim_ai_job('collect')`로 ① 수집 |
+| `select.js` | 금지 파일 목록, 검색어 뽑기, 후보 순서(배포 비교와 검색에 같이 나온 파일 → 비교 → 검색, 스택 진입 경로는 가중치), 줄 구간 고르기와 상한 |
+| `redact.js` | 비밀값 가리기(`[가림:종류]`, 줄 수 유지). 시험 값 목록은 [tests/secret-shapes.json](tests/secret-shapes.json) |
+| `prompt.js` | 고정 지시문(`PROMPT_VERSION`), 응답 형식, 무작위 16자 경계로 감싼 사용자 몫 |
+| `report.js` | 응답 검사: 알려진 칸만, 길이 자르기, 근거는 보낸 파일·줄 구간 안만(없으면 확신도 low) |
+| `model/index.js`, `model/gemini.js` | 교체 가능한 AI 호출 `{ name, model, investigate({ system, user, schema, timeoutMs }) }`. 도구 선언·코드 실행·검색 연결 없음 |
+| `issue.js` | 대시보드·MCP와 같은 요청문(`web/src/issue-prompt.ts` `buildIssuePrompt`)과 주입 문장 검사(`isStrong`)를 entry.js에 넘긴다 |
+
+### 단계와 예산
+
+| 단계 | 순서 | 서브요청(최대) |
+|---|---|---|
+| ① 수집 | 잡기 → 허용 목록 → 설치 토큰(레포 하나·읽기, 응답 id 확인) → `ai_runner_context` → 배포 비교 1 → 코드 검색 최대 3 → 파일 최대 8 → 금지 파일·개인 키 제외 → 가리기 → `save_ai_collection` | 잡기 2 + 토큰 1(404면 `GET /app` 1) + 문맥 1 + 비교 1 + 검색 3 + 파일 8 + 저장 1 = 18 |
+| ② AI 호출 | 잡기 → 허용 목록 → 사본 해시 확인 → 설치 토큰으로 접근 확인(GitHub는 읽지 않음) → `start_ai_call`(전체 하루 한도) → 저장된 사본 그대로 Gemini → 응답 검사 → `finish_ai_job` 또는 `fail_ai_job` | 잡기 1 + 토큰 1(+1) + 호출 기록 1 + AI 1 + 끝 1 = 6 |
+
+- **벽시계**: 실행 하나를 25초 안에 끝내도록 잡는다. RPC·GitHub 요청은 각각 5초, AI 호출은 20초에서 남은 시간(끝 RPC 3초 몫을 뺀 값)만큼으로 줄인다. 남은 시간이 5초가 안 되면 `start_ai_call`도 부르지 않고 다음 회차로 미룬다(하루 호출 수를 쓰지 않는다). ①은 예산 끝 8초 안쪽이면 더 읽지 않고 모은 것만 저장한다(목록에 `time_limit`). Cloudflare 공식 한도(2026-12-08 확인)는 Cron 실행의 벽시계가 15분, 무료 등급 CPU가 실행당 10ms라 벽시계가 아니라 CPU가 빠듯한 쪽이다.
+- **CPU 추정**: ①의 CPU는 JSON 파싱(검색 응답 64KB 상한 ×3, 비교 응답 256KB 상한), 60KB 가리기(정규식 14개), SHA-256 한 번, 앱 JWT 서명(WebCrypto, 네이티브)이다. 가리기 시간은 `tests/investigate.test.mjs`의 "redacting 60KB" 시험이 CI 로그에 `redact 60KB: …ms`로 남긴다. 10ms를 넘는 것이 운영 Metrics(T114)에서 보이면 `select.js`의 `LIMITS.totalBytes`·`compareBytes`를 낮춘다. ②는 응답 파싱·검사뿐이라 1ms 안팎으로 본다.
+- **재시도**: GitHub 5xx·네트워크 오류, RPC 오류, 시간 부족은 아무것도 끝내지 않고 잠금(`locked_until` 3분)이 지나면 다시 잡힌다(단계마다 두 번까지, DB가 센다). Gemini 429는 첫 시도에서만 다음 회차로 미룬다.
+
+### 실패 이유(`ai_jobs.reason`)
+
+| 이유 | 때 | 사본 |
+|---|---|---|
+| `not_allowed`(skipped) | `AI_REPO_ALLOWLIST`에 없거나 목록이 비었거나 형식이 틀림. `AI_PAID_TIER`가 정확히 `"true"`일 때만 목록을 건너뛴다 | 지움 |
+| `uninstalled` | 토큰 발급 404이고 `GET /app`이 우리 앱(id·slug)일 때. 설치 행을 지워 cascade로 정리 | 지움 |
+| `github_auth`·`github_forbidden`·`github_config`·`repo_mismatch` | 토큰 발급 401·403·422(또는 확인 안 된 404), 응답 레포가 job과 다름 | 지움 |
+| `payload_mismatch` | 저장된 사본의 SHA-256이 다름 | 지움 |
+| `timeout`·`rate_limited`·`ai_http`·`ai_unavailable`·`blocked`·`bad_response` | Gemini 호출 뒤 실패(시간 초과, 429 두 번째, HTTP 오류, 연결 실패, 안전 차단, 형식 오류) | 남김(보낸 내용 보기, 14일) |
+
+실패해도 문제 화면과 MCP의 요청문은 그대로라 기존 기능은 영향이 없다. 로그에는 `ai_token_error status=… reason=… job=…`, `ai_call_error reason=… status=… job=…`, `ai_runner_error stage=… where=… status=…` 한 줄만 남고 코드·토큰·레포 이름은 남지 않는다.
+
+**운영자 확인**(Supabase SQL Editor):
+
+```sql
+select reason, count(*) from private.ai_jobs
+where status = 'failed' and finished_at > now() - interval '1 day' group by reason;
+```
+
+`github_auth`가 여럿이면 원인별로 이 순서로 본다. ① Cloudflare 비밀값 `GITHUB_APP_ID`가 GitHub 앱 설정의 App ID와 같은가 ② `GITHUB_APP_PRIVATE_KEY`가 PKCS#8(`-----BEGIN PRIVATE KEY-----`)인가(PKCS#1 `BEGIN RSA PRIVATE KEY`면 `openssl pkcs8 -topk8 -nocrypt`로 바꿔 다시 넣는다) ③ `wrangler.toml` `GITHUB_APP_SLUG`가 앱 주소의 slug와 같은가(다르면 404가 `github_auth`로 남는다) ④ 앱 권한이 Contents·Metadata 읽기인가(422 `github_config`). 서버 시각 오차는 앱 JWT가 60초 앞에서 시작해 흡수한다.
+
+### 모델과 무료 등급
+
+- `AI_PROVIDER`는 기본 `gemini`이고 지금은 이것만 있다. 모델은 `AI_MODEL`(`wrangler.toml` `[env.production.vars]`, T111 선언)이 비면 `gemini-flash-latest`를 쓴다. 이 이름은 Google이 최신 Flash 모델로 옮겨 주는 별칭이라, 모델 세대가 바뀌어도 코드를 고치지 않는다. 특정 모델로 고정하려면 `AI_MODEL`에 이름(예: Google AI Studio 모델 목록의 Flash 계열 이름)을 넣는 PR을 낸다. 이름 형식이 이상하면 기본값으로 돌아간다.
+- 무료 등급 한도(분당 요청·분당 입력 토큰·하루 요청)는 모델마다 다르고 Google이 자주 바꾼다. 2026-12-08 공식 문서([rate limits](https://ai.google.dev/gemini-api/docs/rate-limits))는 수치를 AI Studio 화면에서 보도록 안내해, 이 문서에는 숫자를 적지 않는다. 쉽앤핑 쪽 상한은 하루 50회(`private.ai_settings.daily_call_cap`)이고 한 번에 약 2만 토큰(코드 60KB)을 보낸다. 배포 전에 AI Studio의 Flash 무료 등급 하루 요청 수가 50보다 충분히 큰지 확인한다.
+- 키는 Cloudflare 비밀값 `GEMINI_API_KEY`를 헤더 `x-goog-api-key`로만 보낸다. 이 값이 없으면(또는 GitHub 앱 비밀값이 없으면) 실행기는 아무 job도 잡지 않는다.
+
+### 알림 한 줄
+
+`finish_ai_job`이 넣은 `ai_report` 알림은 Slack·푸시로만 나간다. 문구는 "AI 원인 보고: {요약}"이고 요약은 [src/notify.rs](src/notify.rs) `ai_summary`가 한 줄·120자로 자르고 이메일을 가리고 주소 모양(`scheme://…`, `www.…`, `이름.도메인/…`)을 `[주소 생략]`으로, Slack 제어 문자 `<`·`>`·`&`를 비슷한 글자로 바꾼다. 요약은 `claim_notification_payloads`가 `ai_summary`로 붙인다(마이그레이션 `20261210000100_ai_runner_context.sql`).

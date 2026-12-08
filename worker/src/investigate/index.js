@@ -1,0 +1,275 @@
+// T112 AI 조사 실행기(docs/adr/2026-12-08-ai-agent-stage-a.md 2·3·5·7절).
+// Cron */2 실행마다 한 단계만 한다: 이미 모은 조사가 있으면 ② AI 호출, 없으면 ① 수집.
+// 이 파일이 만드는 외부 요청은 Supabase RPC, github.js의 설치 토큰·GET /app, 아래 githubRead의 세 가지 읽기
+// (배포 비교·코드 검색·파일 읽기), model/*.js의 AI 호출뿐이다. AI 응답으로 다음 요청을 만들지 않는다.
+// 코드·토큰·레포 이름은 로그에 남기지 않는다.
+import { allowedRepo, installationToken, tokenFailure } from "../github.js";
+import { LIMITS, byteLength, chooseRanges, forbiddenPath, rankCandidates, searchTerms } from "./select.js";
+import { hasPrivateKey, redact } from "./redact.js";
+import { PROMPT_VERSION, REPORT_SCHEMA, SYSTEM, buildPayload } from "./prompt.js";
+import { checkReport } from "./report.js";
+import { chooseModel } from "./model/index.js";
+
+export const INVESTIGATE_CRON = "*/2 * * * *";
+
+const RUN_BUDGET_MS = 25_000;  // 실행 하나의 벽시계 예산(RPC·토큰 5초씩 + AI 20초가 겹치지 않게)
+const AI_TIMEOUT_MS = 20_000;
+const FINISH_MARGIN_MS = 3_000; // AI 뒤 finish/fail RPC를 부를 시간
+const PAYLOAD_MAX_BYTES = 98_304; // private.ai_payloads.body 상한과 같다
+const step = () => AbortSignal.timeout(5000);
+const githubApi = "https://api.github.com";
+const sha = value => typeof value === "string" && /^[0-9a-f]{7,40}$/i.test(value);
+
+class RunnerError extends Error {
+  constructor(where, status) {
+    super(`${where} ${status}`);
+    this.where = where;
+    this.status = status;
+  }
+}
+
+async function rpc(env, name, args) {
+  const response = await fetch(new URL("/rest/v1/rpc/" + name, env.SUPABASE_URL), {
+    method: "POST", redirect: "error", signal: step(),
+    headers: { apikey: env.SUPABASE_SECRET_KEY, "Content-Type": "application/json" },
+    body: JSON.stringify(args),
+  });
+  if (!response.ok) throw new RunnerError("rpc=" + name, response.status);
+  return response.json();
+}
+
+const ready = env => ["SUPABASE_URL", "SUPABASE_SECRET_KEY", "GITHUB_APP_ID", "GITHUB_APP_PRIVATE_KEY", "GEMINI_API_KEY"]
+  .every(name => typeof env?.[name] === "string" && env[name].trim());
+
+/** 받는 본문을 limit 바이트에서 끊는다(ADR 3.2). 넘으면 { tooLarge: true }. */
+async function readCapped(response, limit) {
+  const declared = Number(response.headers.get("Content-Length"));
+  if (Number.isFinite(declared) && declared > limit) {
+    await response.body?.cancel().catch(() => {});
+    return { tooLarge: true };
+  }
+  const reader = response.body?.getReader();
+  if (!reader) return { text: "" };
+  const decoder = new TextDecoder("utf-8", { fatal: false });
+  let size = 0, text = "";
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    size += value.byteLength;
+    if (size > limit) {
+      await reader.cancel().catch(() => {});
+      return { tooLarge: true };
+    }
+    text += decoder.decode(value, { stream: true });
+  }
+  return { text: text + decoder.decode() };
+}
+
+/** 설치 토큰으로 그 레포 하나만 읽는다. {o}/{r}는 토큰 응답의 full_name(ADR 7.1). */
+function githubRead(token, fullName) {
+  const get = async (path, accept, limit) => {
+    let response;
+    try {
+      response = await fetch(githubApi + path, {
+        redirect: "error", signal: step(),
+        headers: { Accept: accept, "X-GitHub-Api-Version": "2022-11-28", "User-Agent": "ship-and-ping", Authorization: "Bearer " + token },
+      });
+    } catch {
+      return { ok: false, status: 0 };
+    }
+    if (response.status !== 200) {
+      await response.body?.cancel().catch(() => {});
+      return { ok: false, status: response.status };
+    }
+    const body = await readCapped(response, limit).catch(() => null);
+    if (!body) return { ok: false, status: 0 };
+    return body.tooLarge ? { ok: false, tooLarge: true } : { ok: true, text: body.text, etag: response.headers.get("ETag") };
+  };
+  const json = async (path, limit) => {
+    const result = await get(path, "application/vnd.github+json", limit);
+    if (!result.ok) return result;
+    try { return { ok: true, data: JSON.parse(result.text) }; } catch { return { ok: false, status: 0 }; }
+  };
+  const repo = "/repos/" + fullName;
+  return {
+    // 1. 배포 비교: SHA는 16진수 7~40자만.
+    compare: (base, head) => json(`${repo}/compare/${base}...${head}`, LIMITS.compareBytes),
+    // 2. 코드 검색: 검색어는 searchTerms가 영문·숫자·_·-·/ 40자로 거른 값이고 repo는 토큰 응답의 이름이다.
+    search: term => json(`/search/code?q=${encodeURIComponent(term + " repo:" + fullName)}&per_page=10`, 64 * 1024),
+    // 3. 파일 읽기: 금지 목록·경로 모양을 통과한 경로만.
+    file: (path, ref) => {
+      if (forbiddenPath(path)) return { ok: false, status: 0 };
+      const encoded = path.split("/").map(encodeURIComponent).join("/");
+      return get(`${repo}/contents/${encoded}${ref ? "?ref=" + ref : ""}`, "application/vnd.github.raw", LIMITS.fetchBytes);
+    },
+  };
+}
+
+/** ①·② 공통: 그 레포 하나·읽기로 좁힌 설치 토큰. 실패면 fail_ai_job(재시도 대상이면 아무것도 안 함) 후 null. */
+async function repoToken(env, job) {
+  const token = await installationToken(env, job.installation_id, job.repo_id);
+  if (token.ok && /^[A-Za-z0-9_.-]{1,100}\/[A-Za-z0-9_.-]{1,100}$/.test(token.fullName)) return token;
+  const failure = token.ok ? { reason: "repo_mismatch", http_status: 201, app_verified: false, retry: false }
+    : await tokenFailure(env, token);
+  console.error(`ai_token_error status=${failure.http_status ?? 0} reason=${failure.reason} job=${job.id}`);
+  if (!failure.retry) {
+    await rpc(env, "fail_ai_job", { p_job: job.id, p_reason: failure.reason, p_http_status: failure.http_status,
+      p_app_verified: failure.app_verified });
+  }
+  return null;
+}
+
+const fail = (env, job, reason) => rpc(env, "fail_ai_job", { p_job: job.id, p_reason: reason });
+
+async function sha256(text) {
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
+  return Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, "0")).join("");
+}
+
+// ① 수집: 허용 목록 → 토큰 → 비교/검색/파일 → 금지 파일·개인 키 제외 → 가리기 → 사본 저장.
+async function collect(env, deps, job, run) {
+  // GitHub 읽기는 하나에 최대 5초. 예산 끝 8초(읽기 하나 + 저장 RPC) 안쪽이면 더 읽지 않고 모은 것만 저장한다.
+  const late = () => run.deadline - run.now() < 8_000;
+  if (!allowedRepo(job.repo_id, env)) return fail(env, job, "not_allowed");
+  const token = await repoToken(env, job);
+  if (!token) return;
+  const context = await rpc(env, "ai_runner_context", { p_job: job.id });
+  if (!context?.incident) return; // 그사이 끝난 job
+  const incident = context.incident;
+  const terms = searchTerms(incident);
+  const github = githubRead(token.token, token.fullName);
+  const notes = [];
+
+  let compared = [];
+  const previous = context.previous_version, opened = context.opened_version;
+  if (sha(previous) && sha(opened) && previous !== opened) {
+    const result = await github.compare(previous, opened);
+    if (result.tooLarge) notes.push({ note: "compare_too_large" });
+    else if (result.ok && Array.isArray(result.data?.files)) {
+      compared = result.data.files.filter(file => file?.status !== "removed" && typeof file?.filename === "string")
+        .map(file => file.filename);
+    }
+  }
+  const searched = [];
+  for (const term of terms) {
+    if (late()) break;
+    const result = await github.search(term);
+    if (!result.ok) continue;
+    for (const item of Array.isArray(result.data?.items) ? result.data.items : []) {
+      if (typeof item?.path === "string") searched.push(item.path);
+    }
+  }
+  const { ranked, excluded } = rankCandidates({ compared, searched, terms, profile: context.profile });
+  // 연 버전이 커밋이면 그 커밋에서, 아니면 GitHub 기본 브랜치에서 읽는다(ref 없음).
+  const ref = sha(opened) ? opened : null;
+
+  const sent = [];
+  let used = 0, fetched = 0, redactions = 0;
+  for (const candidate of ranked) {
+    if (fetched >= LIMITS.files || LIMITS.totalBytes - used < 512) break;
+    if (late()) {
+      notes.push({ note: "time_limit" });
+      break;
+    }
+    fetched++;
+    const result = await github.file(candidate.path, ref);
+    if (!result.ok) {
+      excluded.push({ path: candidate.path, excluded: result.tooLarge ? "too_large" : result.status === 404 ? "not_found" : "unreadable" });
+      continue;
+    }
+    if (hasPrivateKey(result.text)) {
+      excluded.push({ path: candidate.path, excluded: "private_key" });
+      continue;
+    }
+    if (result.text.includes("\u0000")) {
+      excluded.push({ path: candidate.path, excluded: "binary" });
+      continue;
+    }
+    const clean = redact(result.text);
+    const lines = clean.text.split("\n");
+    if (lines.length > 1 && lines[lines.length - 1] === "") lines.pop();
+    const ranges = chooseRanges(lines, terms, Math.min(LIMITS.fileBytes, LIMITS.totalBytes - used));
+    if (!ranges.length) {
+      excluded.push({ path: candidate.path, excluded: "total_limit" });
+      continue;
+    }
+    const bytes = ranges.reduce((sum, [start, end]) =>
+      sum + lines.slice(start - 1, end).reduce((size, line) => size + byteLength(line) + 1, 0), 0);
+    used += bytes;
+    redactions += clean.count;
+    const blob = /^(?:W\/)?"([0-9a-f]{40})"$/.exec(result.etag ?? "")?.[1] ?? null;
+    sent.push({ path: candidate.path, ref: ref ?? "default", blob, reason: candidate.reason, ranges, bytes, redactions: clean.count, lines });
+  }
+
+  let issue = "";
+  try { issue = String(deps.issuePrompt(incident) ?? ""); } catch { issue = ""; }
+  const cleanIssue = redact(issue);
+  redactions += cleanIssue.count;
+  let { body } = buildPayload({ issue: cleanIssue.text, files: sent });
+  while (byteLength(body) > PAYLOAD_MAX_BYTES && sent.length) {
+    const dropped = sent.pop();
+    excluded.push({ path: dropped.path, excluded: "total_limit" });
+    ({ body } = buildPayload({ issue: cleanIssue.text, files: sent }));
+  }
+  const sentText = sent.map(file => file.ranges.map(([start, end]) => file.lines.slice(start - 1, end).join("\n")).join("\n")).join("\n");
+  const injection = Boolean(deps.isStrong?.(issue) || deps.isStrong?.(sentText));
+  const files = [...sent.map(({ lines, ...file }) => file), ...excluded, ...notes].slice(0, LIMITS.listed);
+  await rpc(env, "save_ai_collection", { p_job: job.id, p_files: files, p_body: body, p_sha256: await sha256(body),
+    p_redactions: redactions, p_injection: injection });
+}
+
+// ② AI 호출: 허용 목록 → 토큰으로 접근 확인 → start_ai_call(한도) → 저장된 사본 그대로 → 응답 검사 → 보고서.
+async function call(env, deps, job, model, run) {
+  if (!allowedRepo(job.repo_id, env)) return fail(env, job, "not_allowed");
+  if (typeof job.body !== "string" || job.sha256 !== await sha256(job.body)) return fail(env, job, "payload_mismatch");
+  const token = await repoToken(env, job);
+  if (!token) return; // 토큰은 접근 확인으로만 쓰고 GitHub를 읽지 않는다.
+  const left = run.deadline - run.now() - FINISH_MARGIN_MS;
+  const aiTimeout = deps.aiTimeoutMs ?? AI_TIMEOUT_MS;
+  if (left < Math.min(5_000, aiTimeout)) {
+    console.error(`ai_runner_deferred stage=call job=${job.id}`);
+    return; // 잠금이 풀리면 다음 회차에 다시 잡힌다. 아직 호출 기록을 쓰지 않았다.
+  }
+  if (await rpc(env, "start_ai_call", { p_job: job.id, p_prompt_version: PROMPT_VERSION }) !== true) return;
+  const result = await model.investigate({ system: SYSTEM, user: job.body, schema: REPORT_SCHEMA, timeoutMs: Math.min(aiTimeout, left) });
+  if (!result.ok) {
+    console.error(`ai_call_error reason=${result.reason} status=${result.status ?? 0} job=${job.id}`);
+    if (result.reason === "rate_limited" && (job.attempts ?? 0) < 2) return; // 429는 한 번만 다음 회차에 다시
+    return fail(env, job, result.reason);
+  }
+  const report = checkReport(result.text, Array.isArray(job.files) ? job.files : []);
+  if (!report) {
+    console.error(`ai_call_error reason=bad_response job=${job.id}`);
+    return fail(env, job, "bad_response");
+  }
+  await rpc(env, "finish_ai_job", { p_job: job.id, p_report: report, p_usage: result.usage });
+}
+
+/**
+ * 2분 Cron 한 번. deps.issuePrompt(incident)는 대시보드·MCP와 같은 요청문(buildIssuePrompt)을, deps.isStrong은
+ * issue-prompt.ts의 주입 문장 검사를 준다(entry.js가 넘긴다). 시험은 now·aiTimeoutMs·runBudgetMs를 바꿀 수 있다.
+ */
+export async function runInvestigation(env, deps) {
+  const now = deps.now ?? Date.now;
+  const run = { now, deadline: now() + (deps.runBudgetMs ?? RUN_BUDGET_MS) };
+  if (!ready(env)) return "off";
+  const model = chooseModel(env);
+  if (!model) return "off";
+  let stage = "call";
+  try {
+    const job = await rpc(env, "claim_ai_job", { p_stage: "call" });
+    if (job) {
+      await call(env, deps, job, model, run);
+      return stage;
+    }
+    stage = "collect";
+    const next = await rpc(env, "claim_ai_job", { p_stage: "collect" });
+    if (!next) return "idle";
+    await collect(env, deps, next, run);
+    return stage;
+  } catch (error) {
+    // 잠금(locked_until)이 지나면 다음 회차에 다시 잡힌다. 코드·토큰은 찍지 않는다.
+    console.error(`ai_runner_error stage=${stage} where=${error?.where ?? error?.name ?? "unknown"} status=${error?.status ?? 0}`);
+    return "error";
+  }
+}

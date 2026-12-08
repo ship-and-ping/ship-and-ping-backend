@@ -1,0 +1,47 @@
+// T112 응답 검사(docs/adr/2026-12-08-ai-agent-stage-a.md 5.2). AI 응답은 저장·화면 표시에만 쓰이고
+// 어떤 요청도 일으키지 않는다. 여기서는 알려진 칸만 골라 길이를 자르고 근거를 보낸 범위 안으로 좁힌다.
+
+const control = /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f-\u009f  ‪-‮⁦-⁩]/g;
+const text = (value, limit, { oneLine = false } = {}) => {
+  if (typeof value !== "string") return null;
+  let out = value.replace(control, "");
+  if (oneLine) out = out.replace(/\s+/g, " ");
+  return Array.from(out.trim()).slice(0, limit).join("");
+};
+
+/**
+ * @param raw AI가 준 JSON 문자열
+ * @param files 보낸 파일 목록(save_ai_collection의 files 중 excluded가 아닌 것: { path, ranges })
+ * @returns 저장할 보고서, 또는 형식이 틀리면 null(→ failed(bad_response))
+ */
+export function checkReport(raw, files) {
+  let data;
+  try { data = JSON.parse(raw); } catch { return null; }
+  if (!data || typeof data !== "object" || Array.isArray(data)) return null;
+  const summary = text(data.summary, 120, { oneLine: true });
+  const cause = text(data.cause, 1500);
+  if (!summary || cause == null || !Array.isArray(data.evidence)) return null;
+  if (!["high", "medium", "low"].includes(data.confidence)) return null;
+  if (!["fix", "change", "unknown"].includes(data.category)) return null;
+
+  const sent = new Map(files.filter(file => file && !file.excluded && typeof file.path === "string")
+    .map(file => [file.path, Array.isArray(file.ranges) ? file.ranges : []]));
+  const evidence = [];
+  for (const item of data.evidence.slice(0, 40)) {
+    const ranges = sent.get(item?.file);
+    const start = item?.line_start, end = item?.line_end;
+    if (!ranges || !Number.isSafeInteger(start) || !Number.isSafeInteger(end) || start < 1 || end < start) continue;
+    if (!ranges.some(([from, to]) => start >= from && end <= to)) continue;
+    evidence.push({ file: item.file, line_start: start, line_end: end, why: text(item.why, 200, { oneLine: true }) ?? "" });
+    if (evidence.length === 20) break;
+  }
+  return {
+    summary, cause, evidence,
+    // 근거가 하나도 남지 않으면 지어낸 응답일 수 있어 확신도를 낮춘다.
+    confidence: evidence.length ? data.confidence : "low",
+    // 명세: 확신하지 못하면 기능 변경. A단계는 표시만 한다.
+    category: data.category === "fix" ? "fix" : "change",
+    category_reason: text(data.category_reason, 300) ?? "",
+    next_check: text(data.next_check, 300) ?? "",
+  };
+}
