@@ -13,7 +13,8 @@ const pair = await crypto.subtle.generateKey(
   { name: "RSASSA-PKCS1-v1_5", modulusLength: 2048, publicExponent: new Uint8Array([1, 0, 1]), hash: "SHA-256" },
   true, ["sign", "verify"]);
 const pkcs8 = Buffer.from(await crypto.subtle.exportKey("pkcs8", pair.privateKey)).toString("base64");
-const pem = "-----BEGIN PRIVATE KEY-----\n" + pkcs8.match(/.{1,64}/g).join("\n") + "\n-----END PRIVATE KEY-----\n";
+// PEM 머리·꼬리도 조각으로 이어 붙인다(비밀값 스캐너가 아래 keyBlock까지 한 키로 묶어 보지 않게).
+const pem = "-----BEGIN " + "PRIVATE KEY-----\n" + pkcs8.match(/.{1,64}/g).join("\n") + "\n-----END " + "PRIVATE KEY-----\n";
 const shapes = JSON.parse(readFileSync(new URL("./secret-shapes.json", import.meta.url), "utf8"));
 const join = shape => shape.parts.join("");
 // 개인 키 블록 모양도 이어 붙여 만든다(비밀값 스캐너가 시험 값을 실제 키로 보지 않게).
@@ -162,7 +163,7 @@ test("every shared secret shape is redacted, line count kept; env references sta
     const source = "line one\nconst x = 1; " + value + "\nline three";
     const out = redact(source);
     assert.ok(out.count >= 1, "counted: " + shape.kind);
-    assert.ok(!out.text.includes(shape.secret ?? value), "masked: " + shape.kind + " → " + out.text);
+    assert.ok(!out.text.includes(shape.masked ?? value), "masked: " + shape.kind + " → " + out.text);
     assert.match(out.text, /\[가림:[^\]]+\]/, shape.kind);
     assert.equal(out.text.split("\n").length, 3, "line count: " + shape.kind);
   }
