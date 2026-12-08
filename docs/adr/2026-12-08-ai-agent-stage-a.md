@@ -493,3 +493,10 @@ T112가 부를 자리(이미 있는 함수):
 - `github_installation_repos.default_branch`는 비어 있을 수 있다(웹훅 `added`에는 기본 브랜치가 없다). 비면 `ref` 없이 읽어 GitHub 기본 브랜치를 쓴다.
 - `ai_jobs.reason`은 값 목록 대신 모양(`^[a-z_]{1,40}$`)만 검사한다. T112가 이유를 늘려도 마이그레이션을 고치지 않는다.
 - 웹 RPC: `list_ai_repos(app)`은 `{installations, repos, chosen}`을, `ai_report(incident)`는 job 상태·이유·파일 목록·보고서를, `ai_sent_payload(incident)`는 보관 기간 안의 사본을, `ai_activity(app, before)`는 최근 50줄을, `ai_usage()`는 체험 합계를 돌려준다(T113).
+
+## T113 구현 메모
+
+- 표 밖에 손댄 파일: `web/src/data.ts`(`Gateway.aiReport` 한 칸, GitHub slug가 있는 빌드에서만), `web/src/styles/ai-report.css`, `web/qa/t113-ai-report.mjs`·`web/package.json`(`qa:t113`), T111 검수 nit로 `web/src/github-api.ts`·`GithubSetup.tsx`·`GithubConnect.tsx`·`github-connect.test.tsx`·`onboarding.test.tsx`.
+- **AI 글 표시**: 모든 AI 칸은 React 글자로만 그린다(마크다운·HTML 해석 없음, 글 속 주소를 링크로 바꾸지 않음). 링크는 `evidenceLink` 하나뿐이고, 근거의 파일 이름이 `ai_jobs.files`(서버가 보낸 목록, 제외 아님)에 있을 때만 `https://github.com/{job 레포}/blob/{목록의 ref 또는 HEAD}/{목록의 경로}#L…`로 만든다. 레포 이름·ref·경로 모양이 맞지 않으면 링크 없이 글자로 둔다. 명령·주소처럼 보이는 줄(`looksLikeCommand`)에는 "AI가 쓴 명령이에요. 실행 전에 확인하세요."를 붙인다(7.3).
+- **`ai_jobs.files` 칸**: T112 전이라 `path`만 필수로 보고 `ref`·`sha`(또는 `blob_sha`)·`lines`(`"1-120"`, `[1,120]` 또는 `line_start`·`line_end`)·`bytes`·`redactions`·`reason`(`compare`·`search`·`entry`)·`excluded`(문자열 이유 또는 `true` + `excluded_reason`)는 있으면 보여 준다. T112가 다른 이름을 쓰면 `ai-report-api.ts`의 `sentFiles`만 고친다.
+- **콜백 사용자 묶기(T111 nit)**: `installUrl`이 세션의 사용자 id를 state 기록에 함께 넣고, `GithubSetup`은 지금 로그인한 사용자와 같을 때만 앱 id를 꺼낸다. 로그아웃·탈퇴(`App.tsx`)는 `clearGithubSession`으로 state·콜백 키를 지운다.

@@ -4,6 +4,8 @@ import { Link, Navigate, useLocation, useNavigate, useParams } from "react-route
 import { Copy } from "./Connect";
 import { InstallBanner } from "./InstallGuide";
 import { status, StatusBadge, Timeline } from "./IncidentSummary";
+import { AiReport } from "./AiReport";
+import type { AiReportApi } from "./ai-report-api";
 import type { Gateway } from "./data";
 import { Hero, CurrentAppName } from "./Layout";
 import { Chart } from "./Chart";
@@ -179,6 +181,7 @@ function MonitorPage({
           data={data}
           feature={selected}
           issue={incident}
+          ai={api.aiReport}
           dismiss={async () => {
             await api.dismiss(incident.id);
             retry();
@@ -626,12 +629,14 @@ function Issue({
   data,
   feature: f,
   issue: i,
+  ai,
   dismiss,
 }: {
   app: AppRef; base: string; stale: ReactNode;
   data: Monitor;
   feature: Feature;
   issue: Incident;
+  ai?: AiReportApi;
   dismiss: () => Promise<void>;
 }) {
   const [feedback, setFeedback] = useState(""),
@@ -753,6 +758,8 @@ function Issue({
               </ol>
             </div>
           </section>
+          {/* 앱 전체 수신 끊김(silent)은 코드 조사를 하지 않는다(ADR 2.3). 보고서가 없어도 아래 요청문은 그대로다. */}
+          {ai && i.kind !== "silent" && <AiReport api={ai} app={app.id} incident={i.id} />}
           {f.kind === "deep" && <Card title="문제 감지 구간부터의 결과"><Outcomes stats={summarize(data.stats.filter(r => r.feature_id === f.id && Date.parse(r.bucket) <= Date.parse(i.closed_at ?? new Date(data.now).toISOString())))} /></Card>}
           <Card title="코딩 AI에 맡기기" className="sp-prompt">
             <p>

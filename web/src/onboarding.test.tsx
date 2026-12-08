@@ -402,8 +402,13 @@ it("S11 lets the member log out after a failed withdrawal", async () => {
   fireEvent.click(screen.getByRole("button",{name:"모든 앱과 기록을 지우고 탈퇴"}));
   await screen.findByRole("button",{name:"다시 시도"});
   vi.mocked(api.logout).mockImplementationOnce(async () => emit(null));
+  sessionStorage.setItem("ship-ping-github-state", JSON.stringify({ state: "s1", app: "a", user: "member" }));
+  sessionStorage.setItem("ship-ping-github-callback", JSON.stringify({ at: Date.now(), search: "code=c&state=s1" }));
   fireEvent.click(screen.getByRole("button",{name:"로그아웃"}));
   await screen.findByText("로그아웃했어요");
+  // 다음에 이 탭에서 로그인하는 사람이 앞 사람의 GitHub 연결을 이어 가지 않게 지운다(T113, T111 검수 nit).
+  expect(sessionStorage.getItem("ship-ping-github-state")).toBeNull();
+  expect(sessionStorage.getItem("ship-ping-github-callback")).toBeNull();
 });
 it.each([false,true])("로그아웃 실패 시 계정 화면을 유지하고 선택한 방법으로 마친다 (기기만 %s)", async deviceOnly => {
   const api = fake();

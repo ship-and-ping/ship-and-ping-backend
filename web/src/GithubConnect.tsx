@@ -73,7 +73,10 @@ export function GithubConnect({ app, api }: { app: string; api: GithubApi }) {
     }
   }
   const chosen = state?.chosen;
-  const install = () => { location.assign(api.installUrl(app)); };
+  const install = () => {
+    api.installUrl(app).then(url => location.assign(url))
+      .catch(() => setError("로그인 상태를 확인하지 못했어요. 다시 로그인한 뒤 시도해 주세요."));
+  };
   return <section className="panel" id="ai-github" aria-labelledby="ai-github-title">
     <h2 id="ai-github-title">AI 원인 조사 · GitHub 연결</h2>
     <p>문제가 열리면 쉽앤핑이 고른 레포의 관련 코드를 AI에게 보내고, 원인 보고서를 문제 화면에 붙여 드려요.</p>
