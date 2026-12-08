@@ -377,13 +377,13 @@ test("T115 fix3: an empty secret value masks a same-indent YAML list and skips c
 
 test("T115 fix4: a YAML-empty value (comment, anchor, tag) after a secret key carries like an empty value", () => {
   const cases = [
-    // 주석이 붙은 빈 값은 주석까지 가린다(주석 안 실수한 값도 남지 않게). 앵커·태그만이면 그 줄은 남긴다.
+    // 주석·앵커·태그만 있는 값은 값 자리를 가리고 센다(T115 수정5: &·!로 시작하는 실제 비밀값일 수 있다).
     ["passwords: # rotated monthly\n- " + "hunter2" + "\nuser: a", "passwords: [가림:값]\n[가림:값]\nuser: a"],
     ["password: # note\n# c\n  " + "hunter2" + "\nuser: a", "password: [가림:값]\n# c\n  [가림:값]\nuser: a"],
-    ["passwords: &pw\n- " + "hunter2" + "\nuser: a", "passwords: &pw\n[가림:값]\nuser: a"],
-    ["token: !secret\n  " + "abc123" + "\nuser: a", "token: !secret\n  [가림:값]\nuser: a"],
+    ["passwords: &pw\n- " + "hunter2" + "\nuser: a", "passwords: [가림:값]\n[가림:값]\nuser: a"],
+    ["token: !secret\n  " + "abc123" + "\nuser: a", "token: [가림:값]\n  [가림:값]\nuser: a"],
     ["password: &pw !!str # c\n# d\n- " + "hunter2" + "\nuser: a", "password: [가림:값]\n# d\n[가림:값]\nuser: a"],
-    ["db:\n  password: !secret &pw\n  - " + "hunter2" + "\n  user: a", "db:\n  password: !secret &pw\n  [가림:값]\n  user: a"],
+    ["db:\n  password: !secret &pw\n  - " + "hunter2" + "\n  user: a", "db:\n  password: [가림:값]\n  [가림:값]\n  user: a"],
   ];
   for (const [source, expected] of cases) {
     const out = redact(source);
@@ -396,12 +396,43 @@ test("T115 fix4: a YAML-empty value (comment, anchor, tag) after a secret key ca
     ["password: &pw " + "hunter2" + "\nuser: a", "password: [가림:값]\nuser: a"],
     ["PASSWORD=#" + "hunter2" + "\nUSER=a", "PASSWORD=[가림:값]\nUSER=a"],
   ]) assert.equal(redact(source).text, expected, JSON.stringify(source));
-  // 뒤에 같은 들여쓰기 형제 키만 오면 앵커·태그 줄은 그대로 남는다.
-  for (const kept of ["passwords: &pw\nuser: a", "token: !secret\n# c\nuser: a"]) {
-    const out = redact(kept);
-    assert.equal(out.text, kept);
-    assert.equal(out.count, 0);
+  // 뒤에 같은 들여쓰기 형제 키만 와도 앵커·태그 값 자리는 가리고(T115 수정5) 형제 키는 남긴다.
+  for (const [source, expected] of [
+    ["passwords: &pw\nuser: a", "passwords: [가림:값]\nuser: a"],
+    ["token: !secret\n# c\nuser: a", "token: [가림:값]\n# c\nuser: a"],
+  ]) {
+    const out = redact(source);
+    assert.equal(out.text, expected, JSON.stringify(source));
+    assert.equal(out.count, 1, JSON.stringify(source));
   }
+});
+
+test("T115 fix5: a secret value that starts with & or ! is masked, not kept as a YAML anchor or tag", () => {
+  for (const [source, expected, leaks] of [
+    ["password: !" + "hunter2" + "\nuser: a", "password: [가림:값]\nuser: a", ["hunter2"]],
+    ["PASSWORD: &" + "Xy9kL2" + "\nUSER: a", "PASSWORD: [가림:값]\nUSER: a", ["Xy9kL2"]],
+    ["password:!" + "abc9" + "\nuser=a", "password:[가림:값]\nuser=a", ["abc9"]],
+    // 앵커·태그 뒤 여는 따옴표가 이 줄에서 닫히지 않으면 열 0의 이어지는 줄도 가린다.
+    ["password: &a \"" + "hun" + "\nter2\"\nuser: a", "password: [가림:값]\n[가림:값]\"\nuser: a", ["hun", "ter2"]],
+    ["token: !!str '" + "qwe" + "\nrty'\nuser: a", "token: [가림:값]\n[가림:값]'\nuser: a", ["qwe", "rty"]],
+  ]) {
+    const out = redact(source);
+    assert.equal(out.text, expected, JSON.stringify(source));
+    assert.equal(out.count, 1, JSON.stringify(source));
+    for (const leak of leaks) assert.ok(!out.text.includes(leak), leak);
+  }
+  // 보낼 구간이 앵커 값 줄을 포함하거나 그 뒤 주석 줄에서 시작해도 하나로 센다.
+  const near = redactedRanges("PASSWORD: &" + "Xy9kL2" + "\ndef save_memo(): pass\nuser: a", ["save_memo"], 2000);
+  assert.ok(near);
+  assert.equal(near.lines[0], "PASSWORD: [가림:값]");
+  assert.equal(near.count, 1);
+  const lines = ["passwords: &pw", ...Array.from({ length: 199 }, (_, i) => "# note " + i), "- " + "hunter2-save_memo", "user: a"];
+  const far = redactedRanges(lines.join("\n"), ["save_memo"], 2000);
+  assert.ok(far);
+  assert.ok(far.ranges[0][0] > 1, "range starts after the anchor line");
+  assert.equal(far.lines[200], "[가림:값]");
+  assert.equal(far.lines[201], "user: a");
+  assert.equal(far.count, 1);
 });
 
 test("T115 fix4: a range that starts on a comment line inside an empty secret value counts the carried lines", () => {
