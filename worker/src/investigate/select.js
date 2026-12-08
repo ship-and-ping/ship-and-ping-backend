@@ -36,7 +36,7 @@ const FORBIDDEN_NAME_PATTERNS = [
 
 // 역슬래시·따옴표·꺾쇠, 제어 문자, 방향 제어 문자(U+202E 등)·줄 구분자·BOM. 방향 문자를 막아 목록·근거에
 // 저장된 경로가 화면에서 뒤집혀 보이지 않게 한다(T112 수정1, T113 화면 처리와 겹으로).
-const BAD_PATH_CHARS = /[\\"<>\u0000-\u001f\u007f-\u009f؜‎‏  ‪-‮⁦-⁩﻿]/;
+const BAD_PATH_CHARS = /[\\"<>\u0000-\u001f\u007f-\u{9f}\u{61c}\u{200e}\u{200f}\u{2028}\u{2029}\u{202a}-\u{202e}\u{2066}-\u{2069}\u{feff}]/u;
 
 /** 참이면 읽지 않는다. 경로 모양이 이상해도(.., 절대 경로, 역슬래시, 따옴표, 제어 문자) 참. */
 export function forbiddenPath(path) {

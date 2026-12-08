@@ -159,7 +159,8 @@ test("forbidden files are refused by path before reading", () => {
     "../etc/passwd", "/etc/passwd", "a/../b.py", "a\\b.py", "a/./b.py", "",
     // T112 수정1: *.env 이름, 방향 제어 문자·줄 구분자·BOM이 든 경로
     "prod.env", "config/app.env", "deploy/Staging.ENV",
-    "app/‮yp.memo", "app/me⁦mo.py", "app/‏memo.py", "app/؜x.py", "a b.py", "﻿main.py", "a\u0085b.py"]) {
+    "app/\u{202e}yp.memo", "app/me\u{2066}mo.py", "app/\u{200f}memo.py", "app/\u{61c}x.py", "a\u{2028}b.py", "\u{feff}main.py",
+    "a\u{85}b.py"]) {
     assert.equal(forbiddenPath(path), true, JSON.stringify(path));
   }
   for (const path of ["app/env.py", "src/environment.ts", "app/memo.py","src/routes/memo.ts", "app/api/memos/route.ts", "supabase/migrations/001_init.sql",
@@ -170,7 +171,7 @@ test("forbidden files are refused by path before reading", () => {
 
 test("paths with direction marks are neither read nor stored in the file list", () => {
   const { ranked, excluded } = rankCandidates({
-    compared: ["app/‮yp.memo", "app/memo.py"], searched: ["app/me⁦mo.py", ".env"], terms: [] });
+    compared: ["app/\u{202e}yp.memo", "app/memo.py"], searched: ["app/me\u{2066}mo.py", ".env"], terms: [] });
   assert.deepEqual(ranked.map(entry => entry.path), ["app/memo.py"]);
   assert.deepEqual(excluded, [{ path: ".env", excluded: "forbidden" }], "odd paths are dropped, not listed");
 });
