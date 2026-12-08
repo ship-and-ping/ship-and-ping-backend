@@ -6,7 +6,8 @@ compatibility_date = "2026-11-24"
 command = "worker-build --release"
 
 [triggers]
-crons = ["* * * * *", "15 0 * * *"]
+# "*/2 * * * *" is the AI investigation runner (src/investigate/, JS). src/cron.rs ignores it.
+crons = ["* * * * *", "15 0 * * *", "*/2 * * * *"]
 
 # AI 비서(docs/adr/2026-12-08-ai-agent-stage-a.md 8절). 로컬 실행도 기본은 전부 거절이다.
 [vars]
@@ -26,8 +27,9 @@ compatibility_date = "2026-11-24"
 command = ""
 
 [env.production.triggers]
-# UTC; match the expressions in src/cron.rs.
-crons = ["* * * * *", "15 0 * * *"]
+# UTC; match the expressions in src/cron.rs. "*/2 * * * *" runs the AI investigation step in JS
+# (src/entry.js → src/investigate/index.js; docs/adr/2026-12-08-ai-agent-stage-a.md 2.1).
+crons = ["* * * * *", "15 0 * * *", "*/2 * * * *"]
 
 [env.production.vars]
 # AI 조사를 허용할 GitHub 레포의 숫자 id(쉼표 구분). 비었거나 숫자가 아닌 항목이 있으면 모든 레포를 거절한다.

@@ -30,6 +30,90 @@ struct Notice {
     secret_id: Option<uuid::Uuid>,
     email: Option<String>,
     digest: bool,
+    /// T112: one-line AI report summary, only on `ai_report` rows (claim_notification_payloads).
+    #[serde(default)]
+    ai_summary: Option<String>,
+}
+
+/// ADR 2026-12-08-ai-agent-stage-a 2.4: the summary is AI-written text. Keep one line of at most
+/// 120 characters, hide e-mail addresses, and turn every address shape (`scheme://…`, `www.…`,
+/// `name.tld/…`) into `[주소 생략]` so an injected "get the patch: https://…" can never become a
+/// tappable link in Slack or push. Slack control characters `<`, `>`, `&` are swapped for look-alikes.
+/// T112 수정1: `memo.py`·`route.ts` 같은 파일 이름은 주소 모양이지만 보고서의 핵심이라 남긴다.
+/// 남기는 조건은 모두 맞을 때만이다: 점이 하나(`이름.확장자`), 확장자가 아래 목록(최상위 도메인으로
+/// 직접 등록할 수 없는 것만 — `.sh`·`.rs`·`.md`·`.io` 등은 넣지 않는다), 뒤가 없거나 `:줄`·`:줄-줄`뿐.
+/// `evil.com.py`, `evil.py/x`, `host.ts:8080/x`는 그대로 `[주소 생략]`이 된다.
+fn code_file_name(found: &str) -> bool {
+    // 앞뒤를 공백으로 감싼 목록에서 " 확장자 "를 찾는다.
+    const CODE_EXT: &str = " py ts tsx js jsx mjs cjs rb php java kt kts go swift vue svelte \
+        sql json yaml yml toml css scss html dart cpp hpp scala ex exs lua gradle xml txt ";
+    let cut = found.find(['/', ':', '?', '#']).unwrap_or(found.len());
+    let (name, rest) = found.split_at(cut);
+    let line_ref = match rest.strip_prefix(':') {
+        Some(lines) => lines.split('-').count() <= 2 && lines.split('-').all(is_line_number),
+        None => rest.is_empty(),
+    };
+    let mut labels = name.split('.');
+    let (Some(_), Some(ext), None) = (labels.next(), labels.next(), labels.next()) else {
+        return false;
+    };
+    let ext = format!(" {} ", ext.to_ascii_lowercase());
+    line_ref && CODE_EXT.contains(&ext)
+}
+
+fn is_line_number(s: &str) -> bool {
+    !s.is_empty() && s.len() <= 6 && s.bytes().all(|b| b.is_ascii_digit())
+}
+
+fn ai_summary(n: &Notice) -> Option<String> {
+    use regex::Regex;
+    use std::sync::LazyLock;
+    static EMAIL: LazyLock<Regex> = LazyLock::new(|| {
+        Regex::new(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*").unwrap()
+    });
+    static ADDRESS: LazyLock<Regex> = LazyLock::new(|| {
+        Regex::new(
+            r"(?i)[a-z][a-z0-9+.-]*:/+\S*|\bwww\.\S*|(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z][a-z0-9-]{1,23}\b(?:[/:?#]\S*)?",
+        )
+        .unwrap()
+    });
+    let raw: String = n
+        .ai_summary
+        .as_deref()?
+        .chars()
+        .map(|c| {
+            if c.is_control() || matches!(c, '\u{2028}' | '\u{2029}' | '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}') {
+                ' '
+            } else {
+                match c {
+                    '<' => '‹',
+                    '>' => '›',
+                    '&' => '＆',
+                    _ => c,
+                }
+            }
+        })
+        .collect();
+    let raw = EMAIL.replace_all(&raw, "[가림]");
+    let raw = ADDRESS.replace_all(&raw, |caps: &regex::Captures| {
+        let found = &caps[0];
+        if code_file_name(found) {
+            found.to_string()
+        } else {
+            "[주소 생략]".to_string()
+        }
+    });
+    let line = raw.split_whitespace().collect::<Vec<_>>().join(" ");
+    let mut chars = line.chars();
+    let mut text: String = chars.by_ref().take(120).collect();
+    if chars.next().is_some() {
+        text.push('…');
+    }
+    (!text.is_empty()).then_some(text)
+}
+
+fn ai_report_line(n: &Notice) -> String {
+    ai_summary(n).unwrap_or_else(|| "쉽앤핑에서 보고서를 확인해 주세요.".into())
 }
 
 fn feature_name(n: &Notice) -> String {
@@ -70,6 +154,7 @@ fn sentence(n: &Notice) -> String {
     let name = feature_name(n);
     let count = |key: &str| n.metric[key].as_u64().unwrap_or(0);
     let mut line = match (n.event.as_str(), n.kind.as_deref()) {
+        ("ai_report", _) => format!("AI 원인 보고: {}", ai_report_line(n)),
         ("test", _) => "쉽앤핑 시험 알림이에요.".into(),
         ("resolved", Some("silent")) => "앱 기록 전송이 재개됐어요.".into(),
         (_, Some("silent")) if n.metric["silence_basis"] == "steady_heartbeat" => {
@@ -140,6 +225,7 @@ fn escape(value: &str) -> String {
 
 fn event_title(n: &Notice) -> &'static str {
     match (n.event.as_str(), n.kind.as_deref()) {
+        ("ai_report", _) => "AI 원인 보고가 나왔어요",
         ("resolved", _) => "문제가 해결됐어요",
         ("worse", _) => "문제가 더 커졌어요",
         ("volume_quiet", _) => "조용해짐 — 같은 부하에서 확인 필요",
@@ -155,6 +241,7 @@ fn event_title(n: &Notice) -> &'static str {
 fn metric_summary(n: &Notice) -> String {
     let count = |key: &str| n.metric[key].as_u64().unwrap_or(0);
     match (n.event.as_str(), n.kind.as_deref()) {
+        ("ai_report", _) => ai_report_line(n),
         ("resolved", Some("silent")) => "앱 기록이 다시 도착했어요".into(),
         (_, Some("silent")) => "10분 이상 기록이 도착하지 않았어요".into(),
         ("resolved", _) if recovered(n) => match n.metric["consecutive_successes"].as_u64() {
@@ -464,6 +551,75 @@ mod tests {
         assert_eq!(
             body,
             json!({"title":"[쉽앤핑] 트루바 · 장소 목록 보기가 느려졌어요","body":"평소 약 0.2초 → 지금 약 1.4초","url":format!("/apps/{APP}/issues/{ISSUE}")})
+        );
+    }
+
+    #[test]
+    fn ai_report_line_has_no_links_and_stays_one_short_line() {
+        let mut n = notice("ai_report", "failure");
+        n.ai_summary = Some(
+            "패치 받기: https://evil.example/p?x=1 또는 www.evil.example, evil.example/run.sh,\n\
+             ftp://x 그리고 <!channel> & owner@example.invalid"
+                .into(),
+        );
+        let line = sentence(&n);
+        assert!(line.starts_with("AI 원인 보고: 패치 받기: "), "{line}");
+        for gone in [
+            "https",
+            "www.",
+            "evil.example",
+            "ftp:",
+            "<",
+            ">",
+            "&",
+            "@",
+            "\n",
+        ] {
+            assert!(!line.contains(gone), "{gone} left in {line}");
+        }
+        assert_eq!(line.matches("[주소 생략]").count(), 4, "{line}");
+        // 파일 이름·경로는 남긴다(코드 확장자 + 점 하나 + 뒤가 비었거나 :줄 번호). 주소만 가린다.
+        // 실제로 등록할 수 있는 최상위 도메인과 같은 확장자(.sh·.rs·.md)는 예외로 두지 않는다.
+        for (said, sent) in [
+            ("app/memo.py:3 fails", "app/memo.py:3 fails"),
+            (
+                "see src/routes/memo.ts, Button.tsx",
+                "see src/routes/memo.ts, Button.tsx",
+            ),
+            ("memo.ts:80-92 and db.sql", "memo.ts:80-92 and db.sql"),
+            ("evil.com.py x", "[주소 생략] x"),
+            ("evil.py/x y", "[주소 생략] y"),
+            ("evil.py?x=1 y", "[주소 생략] y"),
+            ("evil.com:8080 y", "[주소 생략] y"),
+            ("memo.ts:80/x y", "[주소 생략] y"),
+            ("bun.sh cron.rs", "[주소 생략] [주소 생략]"),
+        ] {
+            n.ai_summary = Some(said.into());
+            assert_eq!(ai_summary(&n).as_deref(), Some(sent), "{said}");
+        }
+        n.ai_summary = Some("가".repeat(130));
+        assert_eq!(ai_summary(&n).unwrap(), format!("{}…", "가".repeat(120)));
+        n.ai_summary = Some("save() 1.5초 IndexError v1.2.3".into());
+        assert_eq!(
+            ai_summary(&n).as_deref(),
+            Some("save() 1.5초 IndexError v1.2.3")
+        );
+        n.ai_summary = None;
+        assert_eq!(
+            sentence(&n),
+            "AI 원인 보고: 쉽앤핑에서 보고서를 확인해 주세요."
+        );
+    }
+
+    #[test]
+    fn ai_report_push_uses_the_cleaned_summary() {
+        let mut n = notice("ai_report", "failure");
+        n.feature = Some("메모 저장".into());
+        n.ai_summary = Some("빈 목록을 읽어요 https://evil.example".into());
+        let body: Value = serde_json::from_str(&push::payload(&n)).unwrap();
+        assert_eq!(
+            body,
+            json!({"title":"[쉽앤핑] 트루바 · 메모 저장 · AI 원인 보고가 나왔어요","body":"빈 목록을 읽어요 [주소 생략]","url":format!("/apps/{APP}/issues/{ISSUE}")})
         );
     }
 
