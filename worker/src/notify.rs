@@ -582,7 +582,10 @@ mod tests {
         // 실제로 등록할 수 있는 최상위 도메인과 같은 확장자(.sh·.rs·.md)는 예외로 두지 않는다.
         for (said, sent) in [
             ("app/memo.py:3 fails", "app/memo.py:3 fails"),
-            ("see src/routes/memo.ts, Button.tsx", "see src/routes/memo.ts, Button.tsx"),
+            (
+                "see src/routes/memo.ts, Button.tsx",
+                "see src/routes/memo.ts, Button.tsx",
+            ),
             ("memo.ts:80-92 and db.sql", "memo.ts:80-92 and db.sql"),
             ("evil.com.py x", "[주소 생략] x"),
             ("evil.py/x y", "[주소 생략] y"),
