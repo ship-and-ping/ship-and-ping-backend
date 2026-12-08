@@ -197,9 +197,8 @@ test("unquoted YAML · properties · .env secrets are masked; code assignments a
     assert.equal(out.text.split("\n").length, 3, line);
   }
   for (const kept of [
-    "password: ${DB_PASSWORD}", "token: $GITHUB_TOKEN", "password:", "token: true", "token: null", "password: |",
-    "password = get_password()", "api_key = os.environ[\"API_KEY\"]", "self.token = request.token",
-    "  password: process.env.DB_PASSWORD,", "    password=password,",
+    "password: ${DB_PASSWORD}", "password:", "token: null", "password: |",
+    "api_key = os.environ[\"API_KEY\"]", "  password: process.env.DB_PASSWORD,",
     "content-type: json", "def check_password(user):", "const token = load();", "token-type: bearer",
   ]) {
     assert.equal(redact(kept).text, kept, kept);
@@ -235,11 +234,120 @@ test("T115: brackets, $, #, spaces inside unquoted secret values no longer keep 
     assert.ok(out.text.includes("\r\nlast: 2"), "line ending kept: " + line);
   }
   for (const kept of [
-    "password = get_password()", "SECRET_HEADER = getSecret()", "password: hashPassword(req.body.password),",
     "token = os.getenv(\"GITHUB_TOKEN\")", "password = os.environ.get(\"DB_PASSWORD\");",
     "api_key = os.environ[\"API_KEY\"]", "api_key = os.environ['API_KEY']", "  password: process.env.DB_PASSWORD,",
-    "password: ${DB_PASSWORD}", "password: ${db.password}", "token: $GITHUB_TOKEN", "    password=password,",
-    "self.token = request.token", "password: \"\"", "token: []", "token: null # unset", "password:  ",
+    "password: ${DB_PASSWORD}", "password: \"\"", "password:  ",
+  ]) {
+    assert.equal(redact(kept).text, kept, kept);
+  }
+});
+
+// T115 수정1: 비밀 이름 키의 값은 기본으로 줄 끝까지 가리고, 값 전체가 정해진 환경 변수 참조·빈 값·null일 때만 남긴다.
+const maskedOnce = (line, leaks) => {
+  const source = "first: 1\n" + line + "\r\nlast: 2";
+  const out = redact(source);
+  for (const leak of leaks) assert.ok(!out.text.includes(leak), line + " → " + out.text);
+  assert.ok(out.text.includes("[가림:값]"), line + " → " + out.text);
+  assert.equal(out.text.split("\n").length, 3, line);
+  assert.ok(out.text.endsWith("\r\nlast: 2"), "line ending kept: " + line);
+  return out;
+};
+
+test("T115 fix1: secret values are masked by default; dotted names, calls, $NAME, same-as-key and trailing comments no longer keep them", () => {
+  for (const [line, leaks] of [
+    ["password: " + "Hello.World2024", ["Hello", "World2024"]],
+    ["password: " + "P$ss.w0rd", ["P$ss", "w0rd"]],
+    ["password: " + "$ecret.Pass", ["$ecret", "Pass"]],
+    ["token: " + "Foo.Bar", ["Foo", "Bar"]],
+    ["password: " + "Pass(word)", ["Pass(", "(word)"]],
+    ["api_key = " + "f(hunter2)", ["hunter2"]],
+    ["password: " + "password", [": password"]],
+    ["    password=" + "password,", ["=password"]],
+    ["password: " + "$UPERSECRET", ["UPERSECRET"]],
+    ["token: " + "$GITHUB_TOKEN", ["$GITHUB"]],
+    ["password = " + "get_password() # real: hunter2", ["hunter2", "get_password"]],
+    ["SECRET_HEADER = " + "getSecret()", ["getSecret"]],
+    ["self.token = " + "request.token", ["request"]],
+    ["password: " + "${db.password}", ["db.password"]],
+    ["password: " + "hashPassword(req.body.password),", ["hashPassword"]],
+    ["token: " + "null # unset", ["unset"]],
+    ["token: " + "true", ["true"]],
+    ["token: " + "[]", ["[]"]],
+    ["password = " + "process.env.DB_PASSWORD || \"fallbackPw\"", ["fallbackPw"]],
+    ["password = " + "os.getenv(\"DB_PASSWORD\") or \"fallbackPw\"", ["fallbackPw"]],
+    ["password = " + "os.getenv(\"db_password\")", ["db_password"]],
+    ["password: " + "\"${DB_PASSWORD:-fallbackPw}\"", ["fallbackPw"]],
+    ["password: " + "\"pre-${DB_PASSWORD}\"", ["pre-"]],
+  ]) maskedOnce(line, leaks);
+  // 값 전체가 정확히 참조·빈 값·null이면 남긴다(끝의 , ; 하나는 떼고 본다).
+  for (const kept of [
+    "password: process.env.DB_PASSWORD", "password: process.env[\"DB_PASSWORD\"],", "password: process.env['DB_PASSWORD'];",
+    "password = os.environ[\"DB_PASSWORD\"]", "password = os.environ.get(\"DB_PASSWORD\")", "token = os.getenv('GH_TOKEN_2')",
+    "password = System.getenv(\"DB_PASSWORD\");", "password = ENV[\"DB_PASSWORD\"]", "password: ${DB_PASSWORD}",
+    "password: \"${DB_PASSWORD}\"", "password:", "password: ''", "password: null", "password = None", "token: undefined,",
+    "  \"password\": \"\",",
+  ]) {
+    assert.equal(redact("a: 1\n" + kept + "\nb: 2").text, "a: 1\n" + kept + "\nb: 2", kept);
+  }
+});
+
+test("T115 fix1: YAML block scalars and multi-line quoted secret values are masked on every line, line count kept", () => {
+  const cases = [
+    ["db:\n  password: |\n    line-one-pw\n    line-two-pw\n\n    line-three-pw\n  user: app", ["line-one-pw", "line-two-pw", "line-three-pw"],
+      "db:\n  password: |\n    [가림:값]\n    [가림:값]\n\n    [가림:값]\n  user: app"],
+    ["password: >-\n  folded-one\n  folded-two\nnext: 1", ["folded-one", "folded-two"],
+      "password: >-\n  [가림:값]\n  [가림:값]\nnext: 1"],
+    ["- private_key: |+\n    keyline-a\n- other: 1", ["keyline-a"], "- private_key: |+\n    [가림:값]\n- other: 1"],
+    ["password: | # note-pw\n  blockline-b\nx: 1", ["note-pw", "blockline-b"], null],
+    ["password: \"first-part\n  second-part\n  third-part\" # after\nx: 1", ["first-part", "second-part", "third-part"],
+      "password: [가림:값]\n  [가림:값]\n  [가림:값]\" # after\nx: 1"],
+    ["token: 'it''s\n  still-secret'\nx: 1", ["still-secret", "it''s"], null],
+    ["password = \"\"\"triple-a\ntriple-b\"\"\"\nx = 1", ["triple-a", "triple-b"], null],
+    ["password: plain-start\n  plain-continued\nx: 1", ["plain-start", "plain-continued"], "password: [가림:값]\n  [가림:값]\nx: 1"],
+    ["password: |\r\n  crlf-pw\r\nx: 1", ["crlf-pw"], "password: |\r\n  [가림:값]\r\nx: 1"],
+  ];
+  for (const [source, leaks, expected] of cases) {
+    const out = redact(source);
+    for (const leak of leaks) assert.ok(!out.text.includes(leak), JSON.stringify(source) + " → " + JSON.stringify(out.text));
+    assert.equal(out.text.split("\n").length, source.split("\n").length, "line count: " + JSON.stringify(source));
+    if (expected) assert.equal(out.text, expected);
+    assert.equal(out.count, 1, "one secret value: " + JSON.stringify(source));
+  }
+  // 비밀이 아닌 키의 블록, 같은 들여쓰기의 다음 키는 그대로.
+  for (const kept of ["description: |\n  some text\n  more text\nx: 1", "password: ${DB_PASSWORD}\n  note: kept\n"]) {
+    assert.equal(redact(kept).text, kept);
+  }
+  // 보낼 구간이 블록 중간에서 시작해도(여는 줄이 구간 밖) 이어지는 줄은 가린다.
+  const body = Array.from({ length: 300 }, (_, i) => (i === 250 ? "  save_memo-ref" : "  block-secret-" + i));
+  const file = ["password: |", ...body, "x: 1"].join("\n");
+  const picked = redactedRanges(file, ["save_memo"], 2000);
+  assert.ok(picked);
+  assert.ok(picked.ranges[0][0] > 1, "the opening line is outside the chosen range");
+  const sent = picked.lines.join("\n");
+  assert.ok(!sent.includes("block-secret") && !sent.includes("save_memo-ref"), sent);
+  assert.ok(sent.includes("  [가림:값]"));
+  assert.equal(picked.lines.length, 302);
+  assert.ok(picked.count >= 1);
+});
+
+test("T115 fix1: secret pairs that do not start the line (Dockerfile ENV, flow lists, command-line flags) are masked", () => {
+  for (const [line, leaks] of [
+    ["ENV DB_PASSWORD=" + "dockerPw1", ["dockerPw1"]],
+    ["ENV DB_PASSWORD " + "dockerPw2 more", ["dockerPw2", "more"]],
+    ["ARG GITHUB_TOKEN=" + "argTok3", ["argTok3"]],
+    ["ENV APP=web DB_PASSWORD=" + "dockerPw4", ["dockerPw4"]],
+    ["environment: [DB_PASSWORD=" + "flowPw5, OTHER=1]", ["flowPw5"]],
+    ["environment: [\"A=1\", \"DB_PASSWORD=" + "flowPw6\"]", ["flowPw6"]],
+    ["creds: {user: app, password: " + "flowPw7}", ["flowPw7"]],
+    ["mysql -u root --password=" + "cliPw8 app", ["cliPw8"]],
+    ["gh auth login --token " + "cliTok9 --hostname x", ["cliTok9"]],
+    ["docker run -e DB_PASSWORD=" + "cliPw10 image", ["cliPw10"]],
+    ["run --api-key \"" + "cli key 11\"", ["cli key 11"]],
+    ["  command: [\"--secret=" + "cliSec12\"]", ["cliSec12"]],
+  ]) maskedOnce(line, leaks);
+  for (const kept of [
+    "if password == other:", "x = a.password::b", "const token = load();", "run --token-file path/to/file",
+    "ENV APP_ENV=production","{\"password\":\"\",\"user\":\"app\"}", "fn f(a: i32) -> Token {",
   ]) {
     assert.equal(redact(kept).text, kept, kept);
   }
@@ -318,6 +426,12 @@ test("worst-case long lines redact in linear time", t => {
     "unclosed quotes": fill("password=\"x\\"),
     "secret key, long spaces": fill("password: a" + " ".repeat(990) + "#"),
     "secret key, call-like value": fill("token: f(" + "a,".repeat(400)),
+    // T115 수정1: 줄 어디서나 짝을 찾고 여러 줄 값을 이어 가린다.
+    "secret words split by spaces": fill("token "),
+    "flow pairs, no secret value": fill(",token==x"),
+    "flags without values": fill("--token=="),
+    "block scalar, long body": "password: |\n" + ("    " + "z".repeat(MAX_LINE - 4) + "\n").repeat(Math.floor(size / MAX_LINE)),
+    "unclosed quote, escapes": "password: \"" + fill("\\x"),
   };
   for (const [name, input] of Object.entries(inputs)) {
     redact(input);

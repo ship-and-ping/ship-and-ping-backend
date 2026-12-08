@@ -31,29 +31,149 @@ export function isSecretName(key) {
 // 키 덩어리. 덩어리 첫 글자에서만 시작한다(중간에서 다시 시작하지 않게).
 const KEY = "(?<![A-Za-z0-9_.$-])([A-Za-z0-9_.$-]+)";
 
-// 따옴표 없는 설정 값(T112 수정1, T115): YAML·properties·.env·docker-compose처럼 줄이 "키 = 값" / "키: 값"으로 시작할 때.
-// 줄 처음(공백, export, YAML 목록의 "- ")에서만 시작하고 값은 줄 끝까지 전부다(공백·#·따옴표 포함).
-// 애매하면 가린다(T115): 비밀 키의 값은 # 뒤도 값의 일부로 보고, 공백이 든 값도 줄 끝까지 가린다.
-// 남기는 것은 값 전체가 아래 코드 모양일 때뿐이다(isCodeValue). 줄바꿈(\r 포함)은 건드리지 않는다.
-const UNQUOTED = /^([ \t]*(?:export[ \t]+)?(?:-[ \t]+)?["']?)([A-Za-z0-9_.$-]+)(["']?[ \t]*(?:=|:)[ \t]*)(\S(?:[^\r\n]*\S)?)/gm;
-// 코드 모양(값 전체가 맞아야 한다. 끝의 , ; 하나와 공백 뒤 # 주석은 떼고 본다).
-const NAME = "[A-Za-z_$][\\w$]*";
-const PATH = `${NAME}(?:\\.${NAME})*`;
+// 비밀 이름 키의 값(T112 수정1, T115, T115 수정1): 기본으로 줄 끝까지 가리고, 값 전체가 아래 KEEP_VALUE일 때만 남긴다.
+// 예외를 하나씩 늘리던 방식(점 이름·호출·$VAR·키와 같은 이름 …)은 비밀 값이 그 모양을 띠면 그대로 샜다(T115 수정1).
+// 남기는 것: process.env.NAME·process.env["NAME"]·os.environ["NAME"]·os.environ.get("NAME")·os.getenv("NAME")·
+// System.getenv("NAME")·ENV["NAME"]·${NAME}(NAME은 대문자·숫자·_, 기본값 없음), 빈 값, null·None·undefined.
+// 끝의 , ; 하나는 떼고 본다. 뒤에 주석이 붙으면 가린다(주석에 값이 들어 있을 수 있다).
 const ENV_NAME = "[A-Z_][A-Z0-9_]*";
-const KEEP_LITERAL = /^(?:true|false|null|none|nil|undefined|~|\|-?|>-?|""|''|\[\]|\{\})$/i;
-const DOTTED_NAME = new RegExp(`^${NAME}(?:\\.${NAME})+$`);
-// 호출: 식별자(점 이름) 뒤 ( … ). 인자에 따옴표 문자열은 첫 인자의 환경 변수 이름("DB_PASSWORD")만 허용한다
-// (os.getenv("X", "기본값")의 기본값은 비밀일 수 있다). 괄호는 한 단계만.
-const CALL = new RegExp(`^${PATH}\\((?:(?:"${ENV_NAME}"|'${ENV_NAME}')(?:[ \\t]*,[^()"'\`]*)?|[^()"'\`]*)\\)$`);
-// 환경 변수 참조: os.environ["X"]·process.env.X(점 이름)·${VAR}·${a.b}(기본값 :- 은 비밀일 수 있어 가린다)·$VAR(대문자).
-const SUBSCRIPT = new RegExp(`^${PATH}\\[(?:"${ENV_NAME}"|'${ENV_NAME}')\\]$`);
-const REFERENCE = new RegExp(`^(?:\\$\\{[A-Za-z_][\\w.]*\\}|\\$${ENV_NAME})$`);
+const ENV_ARG = `(?:"${ENV_NAME}"|'${ENV_NAME}')`;
+const KEEP_VALUE = new RegExp(`^(?:|null|NULL|Null|None|undefined|process\\.env\\.${ENV_NAME}|process\\.env\\[${ENV_ARG}\\]`
+  + `|os\\.environ\\[${ENV_ARG}\\]|os\\.environ\\.get\\(${ENV_ARG}\\)|os\\.getenv\\(${ENV_ARG}\\)|System\\.getenv\\(${ENV_ARG}\\)`
+  + `|ENV\\[${ENV_ARG}\\]|\\$\\{${ENV_NAME}\\}|(["'\`])(?:[ \\t]*|\\$\\{${ENV_NAME}\\})\\1)$`);
+const EXACT_REFERENCE = new RegExp(`^\\$\\{${ENV_NAME}\\}$`);
+// 이미 가린 자리(앞 규칙·따옴표 값). 값 전체가 이것이면 남기고, 이것으로 시작하면 다시 가려도 다시 세지 않는다.
 const MASK_ONLY = /^(["'`]?)\[가림:[^\]]*\]\1$/;
-function isCodeValue(key, raw) {
-  // 뒤돌아보기: 공백 덩어리의 첫 글자에서만 시작한다(긴 공백 줄에서 제곱 시간이 되지 않게).
-  const value = raw.replace(/(?<![ \t])[ \t]+#.*$/, "").replace(/[,;]$/, "");
-  return value === key || KEEP_LITERAL.test(value) || DOTTED_NAME.test(value) || CALL.test(value)
-    || SUBSCRIPT.test(value) || REFERENCE.test(value) || MASK_ONLY.test(value);
+const MASK_START = /^["'`]?\[가림:/;
+// 줄 처음이 아닌 짝에서 값이 닫힌 따옴표 하나(빈 값·${NAME}·이미 가린 자리)로 시작하면 그 짝은 두고 다음 짝을 본다.
+const QUOTED_KEPT_TOKEN = new RegExp(`^(["'\`])(?:\\[가림:[^\\]]*\\]|[ \\t]*|\\$\\{${ENV_NAME}\\})\\1`);
+// YAML 블록 스칼라 표시(|, >, |-, >+, |2 …). 이 줄은 남기고 더 들여쓴 이어지는 줄을 가린다.
+const BLOCK = /^[|>][1-9+-]{0,2}$/;
+const isKeptValue = value => {
+  const v = value.endsWith(",") || value.endsWith(";") ? value.slice(0, -1) : value;
+  return KEEP_VALUE.test(v) || MASK_ONLY.test(v);
+};
+
+// 짝을 찾는 자리(T115 수정1). 덩어리 첫 글자에서만 시작해 한 줄을 한 번 훑는다(선형).
+// ① 줄 처음(공백, export·ENV·ARG, YAML 목록의 "- ", 여는 따옴표 뒤): 키 = 값, 키: 값, Dockerfile ENV 키 값
+// ② [ , { 뒤(흐름 목록·객체: environment: [DB_PASSWORD=x], {password: x})
+// ③ 공백 뒤 붙여 쓴 키=값(docker -e DB_PASSWORD=x, ENV A=1 B_TOKEN=x)
+// ④ 명령줄 --키=값, --키 값(--password, --api-key, --token)
+// 값은 줄 끝까지 가린다(애매하면 가린다). ==·:: 같은 연산자는 짝이 아니다.
+const HEAD = /^[ \t]*(?:(export|ENV|ARG)[ \t]+)?(?:-[ \t]+)?(["']?)/;
+const PAIR = /(?<![A-Za-z0-9_.$-])([A-Za-z0-9_.$-]+)(["']?)([ \t]*(?::=|=>|=|:)[ \t]*|[ \t]+)/g;
+// 비밀 단어가 없는 줄은 짝을 찾지 않는다(SECRET_WORDS와 같은 단어).
+const SECRET_HINT = /password|passwd|secret|token|api[_-]?key|private[_-]?key/i;
+
+const leadingSpace = text => {
+  let i = 0;
+  while (i < text.length && (text[i] === " " || text[i] === "\t")) i++;
+  return i;
+};
+// 여는 따옴표 뒤 닫는 따옴표의 위치. \ 다음 글자와 '' 두 개는 건너뛴다. 없으면 -1.
+function closeIndex(text, from, quote) {
+  if (quote.length === 3) return text.indexOf(quote, from);
+  for (let i = from; i < text.length; i++) {
+    if (text[i] === "\\") i++;
+    else if (text[i] === quote) {
+      if (quote === "'" && text[i + 1] === "'") i++;
+      else return i;
+    }
+  }
+  return -1;
+}
+// 값이 따옴표로 열리고 이 줄에서 닫히지 않으면 그 따옴표("""·''' 포함).
+function openQuote(value) {
+  const triple = value.slice(0, 3);
+  if (triple === '"""' || triple === "'''") return value.indexOf(triple, 3) < 0 ? triple : null;
+  const quote = value[0];
+  if (quote !== '"' && quote !== "'" && quote !== "`") return null;
+  return closeIndex(value, 1, quote) < 0 ? quote : null;
+}
+
+/**
+ * 한 줄에서 비밀 짝을 찾아 값 자리를 줄 끝까지 가린다. 여러 줄 값이면 다음 줄 상태를 돌려준다.
+ * @returns {{ line: string, counted: boolean, state: object | null }}
+ */
+function maskPairs(body) {
+  const head = HEAD.exec(body);
+  const headLen = head[0].length;
+  for (const match of body.matchAll(PAIR)) {
+    const [all, key, , separator] = match;
+    if (!isSecretName(key)) continue;
+    const at = match.index, valueAt = at + all.length;
+    const spaced = !/[=:]/.test(separator);
+    if (!spaced && (body[valueAt] === "=" || body[valueAt] === ":")) continue; // ==, ===, ::
+    const flag = key.startsWith("--");
+    const start = at === headLen;
+    let context = "start";
+    if (!start) {
+      let before = at - 1;
+      if (body[before] === '"' || body[before] === "'") before--;
+      const direct = body[before];
+      while (before >= 0 && (body[before] === " " || body[before] === "\t")) before--;
+      if (body[before] === "[" || body[before] === "," || body[before] === "{") context = "flow";
+      else if (direct === " " || direct === "\t") context = "space";
+      else continue;
+    }
+    if (spaced && !flag && !(start && head[1] === "ENV")) continue;
+    if (context === "space" && !flag && separator !== "=") continue;
+    const value = body.slice(valueAt).trimEnd();
+    const column = at - head[2].length;
+    if (start && BLOCK.test(value)) return { line: body, counted: false, state: { indent: column, counted: false } };
+    if (!start && QUOTED_KEPT_TOKEN.test(value)) continue;
+    if (isKeptValue(value)) return { line: body, counted: false, state: null };
+    const quote = openQuote(value);
+    return {
+      line: body.slice(0, valueAt) + mark("값"),
+      counted: !MASK_START.test(value),
+      // 줄 처음의 짝은 더 들여쓴 다음 줄도 같은 값으로 본다(YAML 여러 줄 일반 값, properties 이어 쓰기).
+      state: quote ? { quote } : start ? { indent: column, counted: true } : null,
+    };
+  }
+  return { line: body, counted: false, state: null };
+}
+
+/**
+ * 비밀 이름 키의 값을 줄 단위로 가린다. 여러 줄 값(블록 스칼라, 닫히지 않은 따옴표, 더 들여쓴 이어지는 줄)은
+ * 이어지는 줄을 들여쓰기만 남기고 [가림:값]으로 바꾼다. 줄 수와 줄바꿈(\r)은 그대로다.
+ * @param {string[]} input 줄 목록(바꾸지 않는다)
+ * @returns {{ lines: string[], count: number, carried: Uint8Array }} carried: 앞 줄 때문에 가린 줄
+ */
+export function maskSecretLines(input) {
+  const lines = input.slice();
+  const carried = new Uint8Array(lines.length);
+  let count = 0;
+  let state = null;
+  for (let n = 0; n < lines.length; n++) {
+    const cr = lines[n].endsWith("\r") ? "\r" : "";
+    const body = cr ? lines[n].slice(0, -1) : lines[n];
+    const lead = leadingSpace(body);
+    if (state?.quote) {
+      const close = closeIndex(body, 0, state.quote);
+      lines[n] = body.slice(0, lead) + mark("값") + (close < 0 ? "" : body.slice(close)) + cr;
+      carried[n] = 1;
+      if (close >= 0) state = null;
+      continue;
+    }
+    if (state) {
+      if (lead === body.length) continue; // 블록 안의 빈 줄
+      if (lead > state.indent) {
+        lines[n] = body.slice(0, lead) + mark("값") + cr;
+        carried[n] = 1;
+        if (!state.counted) count++;
+        state.counted = true;
+        continue;
+      }
+      state = null;
+    }
+    if (!SECRET_HINT.test(body)) continue;
+    const result = maskPairs(body);
+    lines[n] = result.line + cr;
+    if (result.counted) count++;
+    state = result.state;
+  }
+  return { lines, count, carried };
 }
 
 const RULES = [
@@ -110,17 +230,14 @@ export function redact(input) {
       return match[1] + mark(kind);
     });
   }
-  // 이름 = "값": 이미 가린 값, 빈 값, 참조(${...})는 남긴다.
+  // 이름 = "값": 이미 가린 값, 빈 값, 값 전체가 ${NAME}이면 남긴다("${X:-기본값}"·"pre-${X}"는 가린다).
   text = text.replace(QUOTED, (all, key, separator, quote, value) => {
-    if (!isSecretName(key) || !value.trim() || value.includes("${") || value.startsWith("[가림:")) return all;
+    if (!isSecretName(key) || !value.trim() || EXACT_REFERENCE.test(value) || value.startsWith("[가림:")) return all;
     count++;
     return key + separator + quote + mark("값") + quote;
   });
-  // 이름: 값(따옴표 없음, 설정 파일 모양의 한 줄).
-  text = text.replace(UNQUOTED, (all, head, key, separator, value) => {
-    if (!isSecretName(key) || isCodeValue(key, value)) return all;
-    count++;
-    return head + key + separator + mark("값");
-  });
-  return { text, count };
+  // 이름: 값(따옴표 없음·여러 줄 값·줄 처음이 아닌 짝). 줄 단위라 선형이다.
+  const masked = maskSecretLines(text.split("\n"));
+  count += masked.count;
+  return { text: masked.lines.join("\n"), count };
 }
