@@ -24,7 +24,8 @@ import { Connect } from "./Connect";
 import { Account } from "./Account";
 import { AppSettings } from "./AppSettings";
 import { GithubSetup, GithubSetupLogin } from "./GithubSetup";
-import { githubCallbackPath } from "./github-api";
+import { clearGithubSession, githubCallbackPath } from "./github-api";
+import { AiActivityRoute } from "./AiActivity";
 import { InstallEntry, InstallGuide, PhoneHandoff } from "./InstallGuide";
 import { finishedSetup, PushSetup } from "./PushSetup";
 import { standalone } from "./push";
@@ -368,6 +369,7 @@ function AppRoutes({ api, ingest }: { api: Gateway; ingest: string }) {
   const markPending = useCallback((active: boolean) => { deleting.current = active; }, []);
   async function logout(deviceOnly = false) {
     await api.logout({deviceOnly});
+    clearGithubSession();
     setLoginIssue(null);
     deleting.current = false;
     issued.current = null;
@@ -379,6 +381,7 @@ function AppRoutes({ api, ingest }: { api: Gateway; ingest: string }) {
   }
   const finishWithdrawal = useCallback(async (result: "done" | "unauthorized" | "login_required" = "done", deviceOnly = false) => {
     await api.logout({accountDeleted: result === "done", deviceOnly});
+    clearGithubSession();
     setLoginIssue(null);
     deleting.current=false; issued.current=null;
     const notices = {
@@ -431,7 +434,7 @@ function AppRoutes({ api, ingest }: { api: Gateway; ingest: string }) {
         <Account api={api} origin={ingest} pending={markPending} logout={logout} done={finishWithdrawal}/>
       </Shell> : <Navigate to="/login" replace/>}/>
       <Route path="/github/setup" element={user ? <Shell key={user} onLogout={logout}>
-        <GithubSetup api={api.github}/>
+        <GithubSetup api={api.github} user={user}/>
       </Shell> : <GithubSetupLogin/>}/>
       <Route
         path="/"
@@ -487,6 +490,7 @@ function AppRoutes({ api, ingest }: { api: Gateway; ingest: string }) {
                 <Route path=":id/features" element={<MonitorRoute api={api} view="features" />} />
                 <Route path=":id/server" element={<MonitorRoute api={api} view="server" />} />
                 <Route path=":id/probes" element={<Probes api={api} />} />
+                <Route path=":id/ai-activity" element={<AiActivityRoute api={api.aiReport} />} />
                 <Route path=":id/more" element={<More onLogout={logout} />} />
                 <Route path=":id/features/deep/:tracking" element={<DeepPage api={api} ingest={ingest} />} />
                 <Route

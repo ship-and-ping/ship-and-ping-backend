@@ -286,6 +286,11 @@ function Settings({ api, id }: { api: Gateway; id: string }) {
           </section>
           {api.aiKeys && <AiConnection app={id} api={api.aiKeys} />}
           {api.github && <GithubConnect app={id} api={api.github} />}
+          {api.aiReport && <section className="panel" aria-labelledby="ai-activity-title">
+            <h2 id="ai-activity-title">AI 활동 기록</h2>
+            <p>AI가 읽은 파일, AI에게 보낸 때, 붙인 보고서를 모두 기록해요. 여기서 AI 조사를 바로 끌 수도 있어요.</p>
+            <Link to={"/apps/" + encodeURIComponent(id) + "/ai-activity"}>AI 활동 기록 보기</Link>
+          </section>}
           <section className="panel">
             <h2>앱 삭제</h2>
             <p>모든 기록이 바로 지워지고 되돌릴 수 없어요.</p>

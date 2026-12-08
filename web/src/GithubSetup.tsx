@@ -28,7 +28,7 @@ export function GithubSetupLogin() {
  * GitHub 설치 콜백(Callback URL = {WEB_ORIGIN}/github/setup). 설치 중 사용자 인증을 켜 두어
  * code·installation_id·state가 함께 온다. state를 확인한 뒤 Worker가 설치 소유를 확인하고 저장한다(ADR 1.3).
  */
-export function GithubSetup({ api }: { api?: GithubApi }) {
+export function GithubSetup({ api, user }: { api?: GithubApi; user: string }) {
   const { search } = useLocation();
   const navigate = useNavigate();
   const showToast = useToast();
@@ -43,7 +43,8 @@ export function GithubSetup({ api }: { api?: GithubApi }) {
     navigate("/github/setup", { replace: true });
     clearGithubCallback();
     if (!api) { setProblem(messages.not_configured); return; }
-    const target = takeGithubState(args.get("state"));
+    // 설치를 시작한 쉽앤핑 사용자와 지금 로그인한 사용자가 같아야 한다(로그아웃 뒤 다른 사람이 이어 가는 것을 막는다).
+    const target = takeGithubState(args.get("state"), user);
     setApp(target);
     if (!target) { setProblem(messages.state); return; }
     const code = args.get("code"), installation = args.get("installation_id");
@@ -56,7 +57,7 @@ export function GithubSetup({ api }: { api?: GithubApi }) {
       const key = error instanceof Error ? error.message : "";
       setProblem(messages[key] ?? fallback);
     });
-  }, [api, navigate, search, showToast]);
+  }, [api, navigate, search, showToast, user]);
   return <div className="sp-page narrow">
     <PageHead title="GitHub 연결" trail={[["GitHub 연결"]]} />
     {problem ? <div role="alert">
