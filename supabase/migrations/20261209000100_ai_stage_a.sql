@@ -415,7 +415,7 @@ begin
  update private.ai_jobs set status='done',finished_at=now(),locked_until=null where id=j.id;
  -- 푸시·Slack만. 메일 한도는 문제 알림 몫으로 남긴다.
  insert into public.notifications(incident_id,channel,event,sent_at,ok,push_device)
- select j.incident_id,'slack','ai_report',null,null,null from public.alert_channels c
+ select j.incident_id,'slack','ai_report',null::timestamptz,null::boolean,null::uuid from public.alert_channels c
  where c.app_id=j.app_id and c.slack_webhook_secret_id is not null and not c.broken
  union all
  select j.incident_id,'push','ai_report',null,null,p.id from public.push_subscriptions p
