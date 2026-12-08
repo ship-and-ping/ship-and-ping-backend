@@ -122,7 +122,8 @@ function maskPairs(body) {
     const column = at - head[2].length;
     // 블록 스칼라 표시, 줄 처음의 빈 값(T115 수정2: 다음 줄의 더 들여쓴 값·중첩 맵이 값이다)은 이 줄을 남기고
     // 키보다 더 들여쓴 이어지는 줄을 모두 가린다. 빈 중첩 맵을 통째로 가리는 건 과하게 가리는 쪽이라 괜찮다.
-    if (start && (value === "" || BLOCK.test(value))) return { line: body, counted: false, state: { indent: column, counted: false } };
+    // 빈 값(empty)만 T115 수정3: 같은 들여쓰기의 YAML 목록(- 값)도 값이고, 주석 줄은 값을 끝내지 않는다.
+    if (start && (value === "" || BLOCK.test(value))) return { line: body, counted: false, state: { indent: column, counted: false, empty: value === "" } };
     if (!start && QUOTED_KEPT_TOKEN.test(value)) continue;
     if (isKeptValue(value)) return { line: body, counted: false, state: null };
     const quote = openQuote(value);
@@ -158,22 +159,31 @@ export function maskSecretLines(input) {
       if (close >= 0) state = null;
       continue;
     }
+    let resume = null;
     if (state) {
       if (lead === body.length) continue; // 블록 안의 빈 줄
-      if (lead > state.indent) {
+      // 빈 값 뒤 같은 들여쓰기의 YAML 목록 항목("- 값", "-" 단독)도 그 값이다.
+      const listItem = state.empty && lead === state.indent && body[lead] === "-"
+        && (lead + 1 === body.length || body[lead + 1] === " " || body[lead + 1] === "\t");
+      if (lead > state.indent || listItem) {
         lines[n] = body.slice(0, lead) + mark("값") + cr;
         carried[n] = 1;
         if (!state.counted) count++;
         state.counted = true;
         continue;
       }
+      // 빈 값 뒤 덜·같이 들여쓴 주석 줄은 값을 끝내지 않는다. 주석 줄 자체는 아래에서 평소대로 본다.
+      if (state.empty && body[lead] === "#") resume = state;
       state = null;
     }
-    if (!SECRET_HINT.test(body)) continue;
+    if (!SECRET_HINT.test(body)) {
+      state = resume;
+      continue;
+    }
     const result = maskPairs(body);
     lines[n] = result.line + cr;
     if (result.counted) count++;
-    state = result.state;
+    state = resume ?? result.state;
   }
   return { lines, count, carried };
 }

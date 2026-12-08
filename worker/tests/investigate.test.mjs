@@ -352,6 +352,29 @@ test("T115 fix2: an empty secret value at line start masks the more-indented lin
   }
 });
 
+test("T115 fix3: an empty secret value masks a same-indent YAML list and skips comment lines", () => {
+  const cases = [
+    ["passwords:\n- " + "hunter2" + "\nuser: a", "passwords:\n[가림:값]\nuser: a"],
+    ["tokens:\n- " + "abc123" + "\n- " + "def456" + "\nuser: a", "tokens:\n[가림:값]\n[가림:값]\nuser: a"],
+    ["db:\n  tokens:\n  - " + "abc123" + "\n  -\n    " + "def456" + "\n  user: a", "db:\n  tokens:\n  [가림:값]\n  [가림:값]\n    [가림:값]\n  user: a"],
+    ["tokens:\r\n- " + "abc123" + "\r\nuser: a", "tokens:\r\n[가림:값]\r\nuser: a"],
+    ["password:\n# note\n  " + "hunter2" + "\nuser: a", "password:\n# note\n  [가림:값]\nuser: a"],
+    ["db:\n  password:\n# note\n  # more\n    " + "hunter2" + "\n  user: a", "db:\n  password:\n# note\n  # more\n    [가림:값]\n  user: a"],
+    ["passwords:\n# note\n- " + "hunter2" + "\nuser: a", "passwords:\n# note\n[가림:값]\nuser: a"],
+  ];
+  for (const [source, expected] of cases) {
+    const out = redact(source);
+    assert.equal(out.text, expected, JSON.stringify(source));
+    assert.equal(out.count, 1, "one secret value: " + JSON.stringify(source));
+  }
+  // 목록이 아닌 같은 들여쓰기 줄, 덜 들여쓴 목록, 주석 뒤 같은 들여쓰기 키는 남긴다.
+  for (const kept of ["password:\n-x: 1\nuser: a", "db:\n  password:\n- user: a", "password:\n# note\nuser: a", "password: |\n# note\nuser: a"]) {
+    const out = redact(kept);
+    assert.equal(out.text, kept);
+    assert.equal(out.count, 0);
+  }
+});
+
 test("T115 fix1: secret pairs that do not start the line (Dockerfile ENV, flow lists, command-line flags) are masked", () => {
   for (const [line, leaks] of [
     ["ENV DB_PASSWORD=" + "dockerPw1", ["dockerPw1"]],
@@ -457,6 +480,9 @@ test("worst-case long lines redact in linear time", t => {
     // T115 수정2: 빈 값 뒤 더 들여쓴 줄을 이어 가린다.
     "empty value, long indented body": "password:\n" + ("    " + "z".repeat(MAX_LINE - 4) + "\n").repeat(Math.floor(size / MAX_LINE)),
     "empty values repeated": fill("password:\n"),
+    // T115 수정3: 빈 값 뒤 같은 들여쓰기 목록을 이어 가리고 주석 줄은 건너뛴다.
+    "empty value, long same-indent list": "tokens:\n" + ("- " + "z".repeat(MAX_LINE - 2) + "\n").repeat(Math.floor(size / MAX_LINE)),
+    "empty value, comments then list": "password:\n" + ("# " + "token ".repeat(330) + "\n- x\n").repeat(Math.floor(size / MAX_LINE)),
   };
   for (const [name, input] of Object.entries(inputs)) {
     redact(input);
