@@ -97,12 +97,37 @@ function githubRead(token, fullName) {
     // 2. 코드 검색: 검색어는 searchTerms가 영문·숫자·_·-·/ 40자로 거른 값이고 repo는 토큰 응답의 이름이다.
     search: term => json(`/search/code?q=${encodeURIComponent(term + " repo:" + fullName)}&per_page=10`, 64 * 1024),
     // 3. 파일 읽기: 금지 목록·경로 모양을 통과한 경로만.
-    file: (path, ref) => {
+    // raw 응답은 심볼릭 링크면 대상 파일 내용을 그대로 줘서(app/settings.py -> ../.env) 경로 검사를 비켜 간다.
+    // 그래서 JSON으로 받아 type === "file"이고 응답 path가 요청한 경로와 같을 때만 쓴다(T112 수정1).
+    // GitHub는 링크 대상이 일반 파일이면 대상 파일을 대상의 path로 돌려주고, 아니면 type "symlink"를 준다.
+    file: async (path, ref) => {
       if (forbiddenPath(path)) return { ok: false, status: 0 };
       const encoded = path.split("/").map(encodeURIComponent).join("/");
-      return get(`${repo}/contents/${encoded}${ref ? "?ref=" + ref : ""}`, "application/vnd.github.raw", LIMITS.fetchBytes);
+      const result = await json(`${repo}/contents/${encoded}${ref ? "?ref=" + ref : ""}`, CONTENTS_JSON_BYTES);
+      if (!result.ok) return result;
+      return fileContent(result.data, path);
     },
   };
+}
+
+// base64(4/3)와 GitHub가 60자마다 넣는 줄바꿈, JSON 칸 몫을 더한 받는 상한. 풀고 나서 fetchBytes를 다시 본다.
+const CONTENTS_JSON_BYTES = Math.ceil(LIMITS.fetchBytes * 4 / 3 * 61 / 60) + 8 * 1024;
+
+/** contents JSON 응답 → { ok, text, blob } 또는 제외 이유. 링크·폴더·다른 경로는 { ok: false, symlink: true }. */
+export function fileContent(data, path) {
+  if (data?.type === "symlink" || data?.type === "submodule" || (data?.type === "file" && data.path !== path)) {
+    return { ok: false, symlink: true };
+  }
+  if (data?.type !== "file" || data.encoding !== "base64" || typeof data.content !== "string") return { ok: false, status: 0 };
+  let bytes;
+  try {
+    bytes = Uint8Array.from(atob(data.content.replace(/\s/g, "")), char => char.charCodeAt(0));
+  } catch {
+    return { ok: false, status: 0 };
+  }
+  if (bytes.byteLength > LIMITS.fetchBytes) return { ok: false, tooLarge: true };
+  const blob = typeof data.sha === "string" && /^[0-9a-f]{40}$/.test(data.sha) ? data.sha : null;
+  return { ok: true, text: new TextDecoder("utf-8", { fatal: false }).decode(bytes), blob };
 }
 
 /** ①·② 공통: 그 레포 하나·읽기로 좁힌 설치 토큰. 실패면 fail_ai_job(재시도 대상이면 아무것도 안 함) 후 null. */
@@ -124,6 +149,37 @@ const fail = (env, job, reason) => rpc(env, "fail_ai_job", { p_job: job.id, p_re
 async function sha256(text) {
   const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
   return Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, "0")).join("");
+}
+
+/**
+ * 보낼 구간을 원문 줄로 고른 뒤 그 줄만 가린다(T112 수정1, CPU: 가리기 대상이 파일 전체 최대 128KB×8이 아니라
+ * 보내는 60KB 안팎). 개인 키 검사는 이 앞에서 파일 전체로 한다. 가린 자리가 원문보다 길 수 있어 가린 뒤 크기가
+ * limit를 넘으면 마지막 구간 끝 줄부터 뺀다. 고르지 않은 줄은 빈 문자열이라 원문이 남지 않는다.
+ * @returns {{ ranges: number[][], lines: string[], bytes: number, count: number } | null}
+ */
+export function redactedRanges(text, terms, limit) {
+  const raw = text.split("\n");
+  if (raw.length > 1 && raw[raw.length - 1] === "") raw.pop();
+  const ranges = chooseRanges(raw, terms, limit).map(([start, end]) => [start, end]);
+  const lines = new Array(raw.length).fill("");
+  let count = 0;
+  for (const [start, end] of ranges) {
+    const clean = redact(raw.slice(start - 1, end).join("\n"));
+    const cleanLines = clean.text.split("\n");
+    if (cleanLines.length !== end - start + 1) return null; // 가리기는 줄 수를 바꾸지 않는다. 바뀌면 보내지 않는다.
+    count += clean.count;
+    cleanLines.forEach((line, i) => { lines[start - 1 + i] = line; });
+  }
+  const size = ([start, end]) => lines.slice(start - 1, end).reduce((sum, line) => sum + byteLength(line) + 1, 0);
+  let bytes = ranges.reduce((sum, range) => sum + size(range), 0);
+  while (ranges.length && bytes > limit) {
+    const last = ranges[ranges.length - 1];
+    bytes -= byteLength(lines[last[1] - 1]) + 1;
+    lines[last[1] - 1] = "";
+    if (last[1] > last[0]) last[1]--;
+    else ranges.pop();
+  }
+  return ranges.length ? { ranges, lines, bytes, count } : null;
 }
 
 // ① 수집: 허용 목록 → 토큰 → 비교/검색/파일 → 금지 파일·개인 키 제외 → 가리기 → 사본 저장.
@@ -174,7 +230,8 @@ async function collect(env, deps, job, run) {
     fetched++;
     const result = await github.file(candidate.path, ref);
     if (!result.ok) {
-      excluded.push({ path: candidate.path, excluded: result.tooLarge ? "too_large" : result.status === 404 ? "not_found" : "unreadable" });
+      excluded.push({ path: candidate.path,
+        excluded: result.symlink ? "symlink" : result.tooLarge ? "too_large" : result.status === 404 ? "not_found" : "unreadable" });
       continue;
     }
     if (hasPrivateKey(result.text)) {
@@ -185,20 +242,15 @@ async function collect(env, deps, job, run) {
       excluded.push({ path: candidate.path, excluded: "binary" });
       continue;
     }
-    const clean = redact(result.text);
-    const lines = clean.text.split("\n");
-    if (lines.length > 1 && lines[lines.length - 1] === "") lines.pop();
-    const ranges = chooseRanges(lines, terms, Math.min(LIMITS.fileBytes, LIMITS.totalBytes - used));
-    if (!ranges.length) {
+    const picked = redactedRanges(result.text, terms, Math.min(LIMITS.fileBytes, LIMITS.totalBytes - used));
+    if (!picked) {
       excluded.push({ path: candidate.path, excluded: "total_limit" });
       continue;
     }
-    const bytes = ranges.reduce((sum, [start, end]) =>
-      sum + lines.slice(start - 1, end).reduce((size, line) => size + byteLength(line) + 1, 0), 0);
+    const { ranges, lines, bytes, count } = picked;
     used += bytes;
-    redactions += clean.count;
-    const blob = /^(?:W\/)?"([0-9a-f]{40})"$/.exec(result.etag ?? "")?.[1] ?? null;
-    sent.push({ path: candidate.path, ref: ref ?? "default", blob, reason: candidate.reason, ranges, bytes, redactions: clean.count, lines });
+    redactions += count;
+    sent.push({ path: candidate.path, ref: ref ?? "default", blob: result.blob, reason: candidate.reason, ranges, bytes, redactions: count, lines });
   }
 
   let issue = "";

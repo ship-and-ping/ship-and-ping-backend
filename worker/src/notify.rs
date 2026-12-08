@@ -39,6 +39,32 @@ struct Notice {
 /// 120 characters, hide e-mail addresses, and turn every address shape (`scheme://…`, `www.…`,
 /// `name.tld/…`) into `[주소 생략]` so an injected "get the patch: https://…" can never become a
 /// tappable link in Slack or push. Slack control characters `<`, `>`, `&` are swapped for look-alikes.
+/// T112 수정1: `memo.py`·`route.ts` 같은 파일 이름은 주소 모양이지만 보고서의 핵심이라 남긴다.
+/// 남기는 조건은 모두 맞을 때만이다: 점이 하나(`이름.확장자`), 확장자가 아래 목록(최상위 도메인으로
+/// 직접 등록할 수 없는 것만 — `.sh`·`.rs`·`.md`·`.io` 등은 넣지 않는다), 뒤가 없거나 `:줄`·`:줄-줄`뿐.
+/// `evil.com.py`, `evil.py/x`, `host.ts:8080/x`는 그대로 `[주소 생략]`이 된다.
+fn code_file_name(found: &str) -> bool {
+    // 앞뒤를 공백으로 감싼 목록에서 " 확장자 "를 찾는다.
+    const CODE_EXT: &str = " py ts tsx js jsx mjs cjs rb php java kt kts go swift vue svelte \
+        sql json yaml yml toml css scss html dart cpp hpp scala ex exs lua gradle xml txt ";
+    let cut = found.find(['/', ':', '?', '#']).unwrap_or(found.len());
+    let (name, rest) = found.split_at(cut);
+    let line_ref = match rest.strip_prefix(':') {
+        Some(lines) => lines.split('-').count() <= 2 && lines.split('-').all(is_line_number),
+        None => rest.is_empty(),
+    };
+    let mut labels = name.split('.');
+    let (Some(_), Some(ext), None) = (labels.next(), labels.next(), labels.next()) else {
+        return false;
+    };
+    let ext = format!(" {} ", ext.to_ascii_lowercase());
+    line_ref && CODE_EXT.contains(&ext)
+}
+
+fn is_line_number(s: &str) -> bool {
+    !s.is_empty() && s.len() <= 6 && s.bytes().all(|b| b.is_ascii_digit())
+}
+
 fn ai_summary(n: &Notice) -> Option<String> {
     use regex::Regex;
     use std::sync::LazyLock;
@@ -69,7 +95,14 @@ fn ai_summary(n: &Notice) -> Option<String> {
         })
         .collect();
     let raw = EMAIL.replace_all(&raw, "[가림]");
-    let raw = ADDRESS.replace_all(&raw, "[주소 생략]");
+    let raw = ADDRESS.replace_all(&raw, |caps: &regex::Captures| {
+        let found = &caps[0];
+        if code_file_name(found) {
+            found.to_string()
+        } else {
+            "[주소 생략]".to_string()
+        }
+    });
     let line = raw.split_whitespace().collect::<Vec<_>>().join(" ");
     let mut chars = line.chars();
     let mut text: String = chars.by_ref().take(120).collect();
@@ -545,6 +578,22 @@ mod tests {
             assert!(!line.contains(gone), "{gone} left in {line}");
         }
         assert_eq!(line.matches("[주소 생략]").count(), 4, "{line}");
+        // 파일 이름·경로는 남긴다(코드 확장자 + 점 하나 + 뒤가 비었거나 :줄 번호). 주소만 가린다.
+        // 실제로 등록할 수 있는 최상위 도메인과 같은 확장자(.sh·.rs·.md)는 예외로 두지 않는다.
+        for (said, sent) in [
+            ("app/memo.py:3 fails", "app/memo.py:3 fails"),
+            ("see src/routes/memo.ts, Button.tsx", "see src/routes/memo.ts, Button.tsx"),
+            ("memo.ts:80-92 and db.sql", "memo.ts:80-92 and db.sql"),
+            ("evil.com.py x", "[주소 생략] x"),
+            ("evil.py/x y", "[주소 생략] y"),
+            ("evil.py?x=1 y", "[주소 생략] y"),
+            ("evil.com:8080 y", "[주소 생략] y"),
+            ("memo.ts:80/x y", "[주소 생략] y"),
+            ("bun.sh cron.rs", "[주소 생략] [주소 생략]"),
+        ] {
+            n.ai_summary = Some(said.into());
+            assert_eq!(ai_summary(&n).as_deref(), Some(sent), "{said}");
+        }
         n.ai_summary = Some("가".repeat(130));
         assert_eq!(ai_summary(&n).unwrap(), format!("{}…", "가".repeat(120)));
         n.ai_summary = Some("save() 1.5초 IndexError v1.2.3".into());

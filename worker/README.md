@@ -76,7 +76,7 @@ SUPABASE_URL과 SUPABASE_SECRET_KEY가 모두 비어 있고 INGEST_DRY_RUN=true�
 |---|---|
 | `index.js` | 실행마다 한 단계: `claim_ai_job('call')`이 있으면 ② AI 호출, 없으면 `claim_ai_job('collect')`로 ① 수집 |
 | `select.js` | 금지 파일 목록, 검색어 뽑기, 후보 순서(배포 비교와 검색에 같이 나온 파일 → 비교 → 검색, 스택 진입 경로는 가중치), 줄 구간 고르기와 상한 |
-| `redact.js` | 비밀값 가리기(`[가림:종류]`, 줄 수 유지). 시험 값 목록은 [tests/secret-shapes.json](tests/secret-shapes.json) |
+| `redact.js` | 비밀값 가리기(`[가림:종류]`, 줄 수 유지). 따옴표 값(`password = "…"`)과 설정 파일 모양의 따옴표 없는 값(YAML `password: x`, properties·`.env` `API_KEY=x`, `export`, compose `- X_TOKEN=x`)을 가리고, 코드 대입(`getSecret()`, `os.environ[…]`, `process.env.X`, 끝의 `,`·`;`)과 참조(`${…}`, `$X`)는 남긴다. 2000자가 넘는 줄은 통째로 `[가림:긴 줄]`. 시험 값 목록은 [tests/secret-shapes.json](tests/secret-shapes.json) |
 | `prompt.js` | 고정 지시문(`PROMPT_VERSION`), 응답 형식, 무작위 16자 경계로 감싼 사용자 몫 |
 | `report.js` | 응답 검사: 알려진 칸만, 길이 자르기, 근거는 보낸 파일·줄 구간 안만(없으면 확신도 low) |
 | `model/index.js`, `model/gemini.js` | 교체 가능한 AI 호출 `{ name, model, investigate({ system, user, schema, timeoutMs }) }`. 도구 선언·코드 실행·검색 연결 없음 |
@@ -86,11 +86,11 @@ SUPABASE_URL과 SUPABASE_SECRET_KEY가 모두 비어 있고 INGEST_DRY_RUN=true�
 
 | 단계 | 순서 | 서브요청(최대) |
 |---|---|---|
-| ① 수집 | 잡기 → 허용 목록 → 설치 토큰(레포 하나·읽기, 응답 id 확인) → `ai_runner_context` → 배포 비교 1 → 코드 검색 최대 3 → 파일 최대 8 → 금지 파일·개인 키 제외 → 가리기 → `save_ai_collection` | 잡기 2 + 토큰 1(404면 `GET /app` 1) + 문맥 1 + 비교 1 + 검색 3 + 파일 8 + 저장 1 = 18 |
-| ② AI 호출 | 잡기 → 허용 목록 → 사본 해시 확인 → 설치 토큰으로 접근 확인(GitHub는 읽지 않음) → `start_ai_call`(전체 하루 한도) → 저장된 사본 그대로 Gemini → 응답 검사 → `finish_ai_job` 또는 `fail_ai_job` | 잡기 1 + 토큰 1(+1) + 호출 기록 1 + AI 1 + 끝 1 = 6 |
+| ① 수집 | 잡기 → 허용 목록 → 설치 토큰(레포 하나·읽기, 응답 id 확인) → `ai_runner_context` → 배포 비교 1 → 코드 검색 최대 3 → 파일 최대 8(contents JSON, 일반 파일이고 응답 경로가 같을 때만 — 심볼릭 링크는 `symlink`로 제외) → 금지 파일·개인 키 제외 → 보낼 줄 고르기 → 그 줄만 가리기 → `save_ai_collection` | 잡기 2 + 토큰 1 + 문맥 1 + 비교 1 + 검색 3 + 파일 8 + 저장 1 = 17. 토큰이 404면 `GET /app` 1 + `fail_ai_job` 1로 그 자리에서 끝나 5 |
+| ② AI 호출 | 잡기 → 허용 목록 → 사본 해시 확인 → 설치 토큰으로 접근 확인(GitHub는 읽지 않음) → `start_ai_call`(전체 하루 한도) → 저장된 사본 그대로 Gemini → 응답 검사 → `finish_ai_job` 또는 `fail_ai_job` | 잡기 1 + 토큰 1 + 호출 기록 1 + AI 1 + 끝 1 = 5. 토큰이 404면 `GET /app` 1 + `fail_ai_job` 1로 끝나 4 |
 
 - **벽시계**: 실행 하나를 25초 안에 끝내도록 잡는다. RPC·GitHub 요청은 각각 5초, AI 호출은 20초에서 남은 시간(끝 RPC 3초 몫을 뺀 값)만큼으로 줄인다. 남은 시간이 5초가 안 되면 `start_ai_call`도 부르지 않고 다음 회차로 미룬다(하루 호출 수를 쓰지 않는다). ①은 예산 끝 8초 안쪽이면 더 읽지 않고 모은 것만 저장한다(목록에 `time_limit`). Cloudflare 공식 한도(2026-12-08 확인)는 Cron 실행의 벽시계가 15분, 무료 등급 CPU가 실행당 10ms라 벽시계가 아니라 CPU가 빠듯한 쪽이다.
-- **CPU 추정**: ①의 CPU는 JSON 파싱(검색 응답 64KB 상한 ×3, 비교 응답 256KB 상한), 60KB 가리기(정규식 14개), SHA-256 한 번, 앱 JWT 서명(WebCrypto, 네이티브)이다. 가리기 시간은 `tests/investigate.test.mjs`의 "redacting 60KB" 시험이 CI 로그에 `redact 60KB: …ms`로 남긴다. 10ms를 넘는 것이 운영 Metrics(T114)에서 보이면 `select.js`의 `LIMITS.totalBytes`·`compareBytes`를 낮춘다. ②는 응답 파싱·검사뿐이라 1ms 안팎으로 본다.
+- **CPU 추정**: ①의 CPU는 JSON 파싱(검색 응답 64KB 상한 ×3, 비교 응답 256KB 상한, 파일 응답 최대 8개 × 약 180KB base64), 파일마다 개인 키 머리 검사와 줄 고르기(받은 파일 전체, 단순 검색), 가리기(보낼 줄만 — 합계 60KB 안팎, 정규식 16개), SHA-256 한 번, 앱 JWT 서명(WebCrypto, 네이티브)이다. 처음 구현은 받은 파일 전체(최대 128KB × 8)를 가렸고, 이메일·이름=값 정규식이 `@` 없는 긴 한 줄에서 줄 길이의 제곱으로 늘 수 있었다. 수정1에서 ① 보낼 줄을 먼저 고른 뒤 그 줄만 가리고, ② 2000자를 넘는 줄은 통째로 `[가림:긴 줄]`로 바꾸고, ③ 그 두 정규식이 글자 덩어리 첫 글자에서만 시작하게 해(뒤돌아보기) 시작 위치마다 덩어리를 한 번만 훑게 했다(선형). CI 로그에 `redact 60KB: …ms`와 최악 입력 8가지(128KB 한 줄, `@` 없는 2000자 줄, 비밀 단어 반복, 닫히지 않은 따옴표 등)의 `redact worst-case …: …ms`가 남고 시험은 각각 50ms 미만을 확인한다. 10ms를 넘는 것이 운영 Metrics(T114)에서 보이면 `select.js`의 `LIMITS.totalBytes`·`compareBytes`를 낮춘다. ②는 응답 파싱·검사뿐이라 1ms 안팎으로 본다.
 - **재시도**: GitHub 5xx·네트워크 오류, RPC 오류, 시간 부족은 아무것도 끝내지 않고 잠금(`locked_until` 3분)이 지나면 다시 잡힌다(단계마다 두 번까지, DB가 센다). Gemini 429는 첫 시도에서만 다음 회차로 미룬다.
 
 ### 실패 이유(`ai_jobs.reason`)
@@ -122,4 +122,4 @@ where status = 'failed' and finished_at > now() - interval '1 day' group by reas
 
 ### 알림 한 줄
 
-`finish_ai_job`이 넣은 `ai_report` 알림은 Slack·푸시로만 나간다. 문구는 "AI 원인 보고: {요약}"이고 요약은 [src/notify.rs](src/notify.rs) `ai_summary`가 한 줄·120자로 자르고 이메일을 가리고 주소 모양(`scheme://…`, `www.…`, `이름.도메인/…`)을 `[주소 생략]`으로, Slack 제어 문자 `<`·`>`·`&`를 비슷한 글자로 바꾼다. 요약은 `claim_notification_payloads`가 `ai_summary`로 붙인다(마이그레이션 `20261210000100_ai_runner_context.sql`).
+`finish_ai_job`이 넣은 `ai_report` 알림은 Slack·푸시로만 나간다. 문구는 "AI 원인 보고: {요약}"이고 요약은 [src/notify.rs](src/notify.rs) `ai_summary`가 한 줄·120자로 자르고 이메일을 가리고 주소 모양(`scheme://…`, `www.…`, `이름.도메인/…`)을 `[주소 생략]`으로 바꾼다. 단 `memo.py`·`app/route.ts:12` 같은 파일 이름은 남긴다(점 하나 + 최상위 도메인으로 직접 등록할 수 없는 코드 확장자 + 뒤가 없거나 `:줄`일 때만. `.sh`·`.rs`·`.md`는 실제 도메인이 될 수 있어 그대로 가린다). Slack 제어 문자 `<`·`>`·`&`를 비슷한 글자로 바꾼다. 요약은 `claim_notification_payloads`가 `ai_summary`로 붙인다(마이그레이션 `20261210000100_ai_runner_context.sql`).

@@ -22,6 +22,7 @@ const FORBIDDEN_NAMES = new Set([
 ]);
 const FORBIDDEN_NAME_PATTERNS = [
   /^\.env\./,                                                   // .env.example도 포함(실제 값이 흔하다)
+  /\.env$/,                                                     // prod.env·config.env(T112 수정1)
   /\.(pem|key|p8|p12|pfx|jks|keystore|crt|cer|der|gpg|asc)$/,   // 키·인증서
   /^id_(rsa|dsa|ecdsa|ed25519)/,
   /^credentials/, /secret/, /credential/,
@@ -33,10 +34,14 @@ const FORBIDDEN_NAME_PATTERNS = [
   /\.(png|jpe?g|gif|webp|bmp|ico|tiff?|svg|pdf|zip|gz|tgz|tar|rar|7z|bz2|xz|woff2?|ttf|otf|eot|mp3|mp4|mov|wav|webm|avi|so|dll|dylib|exe|bin|class|jar|wasm|pyc|o|a)$/,
 ];
 
+// 역슬래시·따옴표·꺾쇠, 제어 문자, 방향 제어 문자(U+202E 등)·줄 구분자·BOM. 방향 문자를 막아 목록·근거에
+// 저장된 경로가 화면에서 뒤집혀 보이지 않게 한다(T112 수정1, T113 화면 처리와 겹으로).
+const BAD_PATH_CHARS = /[\\"<>\u0000-\u001f\u007f-\u009f؜‎‏  ‪-‮⁦-⁩﻿]/;
+
 /** 참이면 읽지 않는다. 경로 모양이 이상해도(.., 절대 경로, 역슬래시, 따옴표, 제어 문자) 참. */
 export function forbiddenPath(path) {
   if (typeof path !== "string" || !path || path.length > 300) return true;
-  if (/[\\"<>\u0000-\u001f\u007f]/.test(path) || path.startsWith("/")) return true;
+  if (BAD_PATH_CHARS.test(path) || path.startsWith("/")) return true;
   const lower = path.toLowerCase();
   const parts = lower.split("/");
   if (parts.some(part => part === "" || part === "." || part === "..")) return true;
@@ -95,7 +100,9 @@ export function rankCandidates({ compared = [], searched = [], terms = [], profi
   const excluded = [];
   const note = (path, source) => {
     if (forbiddenPath(path)) {
-      if (!excluded.some(item => item.path === path) && typeof path === "string" && path && path.length <= 300) {
+      // 모양이 이상한 경로(방향 문자 등)는 목록에도 남기지 않는다.
+      if (typeof path === "string" && path && path.length <= 300 && !BAD_PATH_CHARS.test(path)
+        && !excluded.some(item => item.path === path)) {
         excluded.push({ path, excluded: "forbidden" });
       }
       return;

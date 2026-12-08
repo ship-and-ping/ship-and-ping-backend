@@ -1,12 +1,12 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test, beforeEach, afterEach } from "node:test";
-import { forbiddenPath, searchTerms, LIMITS } from "../src/investigate/select.js";
-import { redact, hasPrivateKey } from "../src/investigate/redact.js";
+import { forbiddenPath, rankCandidates, searchTerms, LIMITS } from "../src/investigate/select.js";
+import { redact, hasPrivateKey, MAX_LINE } from "../src/investigate/redact.js";
 import { buildPayload, SYSTEM, PROMPT_VERSION } from "../src/investigate/prompt.js";
 import { checkReport } from "../src/investigate/report.js";
 import { chooseModel } from "../src/investigate/model/index.js";
-import { runInvestigation, INVESTIGATE_CRON } from "../src/investigate/index.js";
+import { runInvestigation, INVESTIGATE_CRON, fileContent, redactedRanges } from "../src/investigate/index.js";
 
 // GitHub·Gemini·Supabase는 모두 가짜 서버다. 시험용 키는 실행마다 새로 만든다. 실제 비밀값은 어디에도 없다.
 const pair = await crypto.subtle.generateKey(
@@ -43,6 +43,12 @@ let world;
 let calls;
 const rpc = name => calls.filter(c => c.url === "https://db.test/rest/v1/rpc/" + name);
 const hosts = new Set(["db.test", "api.github.com", "generativelanguage.googleapis.com"]);
+
+// GitHub contents API 응답(type file, base64를 60자마다 줄바꿈).
+function contentsJson(path, text) {
+  return { type: "file", path, sha: "c".repeat(40), encoding: "base64",
+    content: Buffer.from(text).toString("base64").replace(/.{60}/g, "$&\n") };
+}
 
 function sentFiles(body) {
   return [...body.matchAll(/파일 path="([^"]+)"/g)].map(m => m[1]);
@@ -95,7 +101,9 @@ beforeEach(() => {
     if (path.startsWith("/repos/team/app/contents/")) {
       const file = decodeURIComponent(path.slice("/repos/team/app/contents/".length));
       if (!(file in world.files)) return new Response("missing", { status: 404 });
-      return new Response(world.files[file], { headers: { ETag: '"' + "c".repeat(40) + '"' } });
+      // contents JSON 모양. 글자면 그 경로의 일반 파일, 객체면 그대로(링크·다른 경로 응답 시험).
+      const entry = world.files[file];
+      return Response.json(typeof entry === "string" ? contentsJson(file, entry) : entry);
     }
     throw new Error("unexpected github path " + path);
   };
@@ -148,13 +156,80 @@ test("forbidden files are refused by path before reading", () => {
     "vercel.json", "netlify.toml", "fly.toml", "app.yaml", "Dockerfile", "docker/Dockerfile.prod", "node_modules/x/index.js",
     "vendor/lib.php", "dist/app.js", "build/main.js", ".next/server.js", "app.min.js", "app.js.map", "Cargo.lock",
     "package-lock.json", "pnpm-lock.yaml", "logo.png", "font.woff2", "release.zip",
-    "../etc/passwd", "/etc/passwd", "a/../b.py", "a\\b.py", "a/./b.py", ""]) {
-    assert.equal(forbiddenPath(path), true, path);
+    "../etc/passwd", "/etc/passwd", "a/../b.py", "a\\b.py", "a/./b.py", "",
+    // T112 수정1: *.env 이름, 방향 제어 문자·줄 구분자·BOM이 든 경로
+    "prod.env", "config/app.env", "deploy/Staging.ENV",
+    "app/‮yp.memo", "app/me⁦mo.py", "app/‏memo.py", "app/؜x.py", "a b.py", "﻿main.py", "a\u0085b.py"]) {
+    assert.equal(forbiddenPath(path), true, JSON.stringify(path));
   }
-  for (const path of ["app/memo.py", "src/routes/memo.ts", "app/api/memos/route.ts", "supabase/migrations/001_init.sql",
+  for (const path of ["app/env.py", "src/environment.ts", "app/memo.py","src/routes/memo.ts", "app/api/memos/route.ts", "supabase/migrations/001_init.sql",
     "main.py", "routers/memos.py", "README.md", "src/components/Token.tsx".replace("Token", "Button")]) {
     assert.equal(forbiddenPath(path), false, path);
   }
+});
+
+test("paths with direction marks are neither read nor stored in the file list", () => {
+  const { ranked, excluded } = rankCandidates({
+    compared: ["app/‮yp.memo", "app/memo.py"], searched: ["app/me⁦mo.py", ".env"], terms: [] });
+  assert.deepEqual(ranked.map(entry => entry.path), ["app/memo.py"]);
+  assert.deepEqual(excluded, [{ path: ".env", excluded: "forbidden" }], "odd paths are dropped, not listed");
+});
+
+test("unquoted YAML · properties · .env secrets are masked; code assignments are kept", () => {
+  const masked = [
+    ["password: " + "hunter2", "hunter2"],
+    ["  db_password: " + "s3cr3t-Val # prod", "s3cr3t-Val"],
+    ["api_key=" + "xyz789abc", "xyz789abc"],
+    ["SECRET_TOKEN=" + "tok_live_1234", "tok_live_1234"],
+    ["export GITHUB_TOKEN=" + "abc.def-123", "abc.def-123"],
+    ["spring.datasource.password=" + "pr0dPass!", "pr0dPass!"],
+    ["      - POSTGRES_PASSWORD=" + "compose-pw", "compose-pw"],
+    ["\"client_secret\": " + "raw-value-9", "raw-value-9"],
+    ["AUTH_TOKEN = " + "abcdef\r", "abcdef"],
+  ];
+  for (const [line, value] of masked) {
+    const source = "first: 1\n" + line + "\nlast: 2";
+    const out = redact(source);
+    assert.ok(!out.text.includes(value), line + " → " + out.text);
+    assert.ok(out.text.includes("[가림:값]"), line);
+    assert.equal(out.count, 1, line);
+    assert.equal(out.text.split("\n").length, 3, line);
+  }
+  for (const kept of [
+    "password: ${DB_PASSWORD}", "token: $GITHUB_TOKEN", "password:", "token: true", "token: null", "password: |",
+    "password = get_password()", "api_key = os.environ[\"API_KEY\"]", "self.token = request.token",
+    "  password: process.env.DB_PASSWORD,", "    password=password,", "token_type: bearer is fine here",
+    "content-type: json", "def check_password(user):", "const token = load();", "token-type: bearer",
+  ]) {
+    assert.equal(redact(kept).text, kept, kept);
+  }
+});
+
+test("symlinks are never read through, even when GitHub resolves them to the target file", async () => {
+  world.compare = { files: [] };
+  world.search = { items: [{ path: "app/settings.py" }, { path: "app/link.py" }, { path: "app/memo.py" }] };
+  const leak = "DB_PASSWORD=" + "linked-secret-1";
+  // 링크 대상이 일반 파일이면 GitHub는 대상 파일을 대상의 path로 돌려준다.
+  world.files["app/settings.py"] = contentsJson(".env", leak);
+  // 대상이 레포 밖·폴더면 type symlink.
+  world.files["app/link.py"] = { type: "symlink", path: "app/link.py", target: "../.env", sha: "d".repeat(40) };
+  const saved = await collected();
+  assert.deepEqual(saved.p_files.find(f => f.path === "app/settings.py"), { path: "app/settings.py", excluded: "symlink" });
+  assert.deepEqual(saved.p_files.find(f => f.path === "app/link.py"), { path: "app/link.py", excluded: "symlink" });
+  assert.deepEqual(sentFiles(saved.p_body), ["app/memo.py"]);
+  assert.ok(!saved.p_body.includes("linked-secret-1"));
+  assert.ok(!saved.p_body.includes("DB_PASSWORD"));
+});
+
+test("fileContent: only a plain file at the requested path is used", () => {
+  assert.deepEqual(fileContent(contentsJson("a.py", "x = 1\n"), "a.py"), { ok: true, text: "x = 1\n", blob: "c".repeat(40) });
+  assert.equal(fileContent(contentsJson(".env", "X=1"), "a.py").symlink, true);
+  assert.equal(fileContent({ type: "symlink", path: "a.py", target: "b" }, "a.py").symlink, true);
+  assert.equal(fileContent({ type: "submodule", path: "a.py" }, "a.py").symlink, true);
+  assert.equal(fileContent([{ type: "file", path: "a.py/x" }], "a.py").ok, false, "a directory listing");
+  assert.equal(fileContent({ type: "file", path: "a.py", encoding: "none", content: "" }, "a.py").ok, false);
+  const big = fileContent(contentsJson("a.py", "y".repeat(LIMITS.fetchBytes + 1)), "a.py");
+  assert.equal(big.tooLarge, true, "decoded size is checked again");
 });
 
 test("every shared secret shape is redacted, line count kept; env references stay", () => {
@@ -186,6 +261,56 @@ test("redacting 60KB of code stays cheap (CPU estimate for stage ①)", t => {
   assert.ok(ms < 200, "far below the Cron budget even on a slow CI runner");
 });
 
+// T112 수정1: 긴 한 줄에서 정규식이 제곱 시간이 되던 입력(@ 없는 긴 글자 덩어리, 비밀 단어 반복 등).
+// 고치기 전에는 MAX_LINE 줄 하나에 수백만 단계(덩어리 길이²)였다. 파일 하나 최대 128KB로 잰다.
+test("worst-case long lines redact in linear time", t => {
+  const size = LIMITS.fetchBytes;
+  const fill = unit => (unit.repeat(Math.ceil(MAX_LINE / unit.length)).slice(0, MAX_LINE) + "\n")
+    .repeat(Math.ceil(size / (MAX_LINE + 1))).slice(0, size);
+  const inputs = {
+    "one 128KB line": "a".repeat(size),
+    "identifier run, no @": fill("a"),
+    "dots and dashes": fill("x.y-"),
+    "secret word repeated": fill("token"),
+    "secret word + separator": fill("password="),
+    "email local part, no domain": fill("a.b+c%"),
+    "base64-ish": fill("QUJDREVGR0hJSktMTU5PUFFSU1RVVldYWVo0123+/="),
+    "unclosed quotes": fill("password=\"x\\"),
+  };
+  for (const [name, input] of Object.entries(inputs)) {
+    redact(input);
+    const start = performance.now();
+    const out = redact(input);
+    const ms = performance.now() - start;
+    t.diagnostic(`redact worst-case ${name} (${(input.length / 1024).toFixed(0)}KB): ${ms.toFixed(2)}ms`);
+    assert.equal(out.text.split("\n").length, input.split("\n").length, name + ": line count kept");
+    assert.ok(ms < 50, `${name}: ${ms.toFixed(1)}ms`);
+  }
+  // 상한을 넘는 줄은 통째로 가린다. 상한 안의 줄은 그대로 본다.
+  assert.equal(redact("ok\n" + "b".repeat(MAX_LINE + 1) + "\nok").text, "ok\n[가림:긴 줄]\nok");
+  assert.equal(redact("b".repeat(MAX_LINE)).text, "b".repeat(MAX_LINE));
+});
+
+test("only the chosen lines are redacted; growth from masks is trimmed to the limit", () => {
+  const secretLine = "password: " + "pw";
+  const text = Array.from({ length: 400 }, (_, i) => (i === 200 ? "def save_memo(): pass" : secretLine)).join("\n") + "\n";
+  const limit = 2000;
+  const picked = redactedRanges(text, ["save_memo"], limit);
+  assert.ok(picked, "something is sent");
+  assert.ok(picked.bytes <= limit, "bytes after masking stay within the limit: " + picked.bytes);
+  const [[start, end]] = picked.ranges;
+  assert.ok(start <= 201 && end >= 201);
+  assert.equal(picked.lines[200], "def save_memo(): pass");
+  assert.equal(picked.lines.length, 400, "original line numbers kept");
+  for (let i = 0; i < picked.lines.length; i++) {
+    if (i + 1 < start || i + 1 > picked.ranges.at(-1)[1]) assert.equal(picked.lines[i], "", "unsent lines are blank, raw never kept");
+    else if (i !== 200) assert.equal(picked.lines[i], "password: [가림:값]");
+  }
+  const sentBytes = picked.ranges.reduce((sum, [a, b]) =>
+    sum + picked.lines.slice(a - 1, b).reduce((s, line) => s + Buffer.byteLength(line) + 1, 0), 0);
+  assert.equal(picked.bytes, sentBytes);
+});
+
 test("search terms keep only short identifiers from the incident", () => {
   const terms = searchTerms(context.incident);
   assert.ok(terms.includes("memos"));
@@ -214,7 +339,8 @@ test("stage ① reads compare + search files, skips forbidden ones, stores the r
   assert.ok(!calls.some(c => c.url.includes("deploy/old.py")), "removed file never requested");
   const contents = calls.filter(c => c.url.includes("/contents/"));
   assert.ok(contents.every(c => c.full.includes("ref=" + SHA_OPEN)), "files read at the opened commit");
-  assert.ok(contents.every(c => c.headers.get("accept") === "application/vnd.github.raw"));
+  assert.ok(contents.every(c => c.headers.get("accept") === "application/vnd.github+json"), "JSON, so symlinks are visible");
+  assert.equal(files.find(f => f.path === "app/memo.py").blob, "c".repeat(40), "blob SHA from the contents response");
   assert.ok(contents.every(c => c.url.startsWith("https://api.github.com/repos/team/app/")),
     "repo path comes from the token response, not the stored name");
   const compare = calls.find(c => c.url.includes("/compare/"));
