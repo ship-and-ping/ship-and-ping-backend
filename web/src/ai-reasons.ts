@@ -48,6 +48,13 @@ const excludedReasons: Record<string, string> = {
 };
 export const excludedReason = (code: string) => excludedReasons[code] ?? "보내지 않았어요";
 
+/** 수집 한계(files[].note). T112 Worker가 다 모으지 못했을 때 남긴다(ADR 3.2·3.3, 2.2). */
+const collectionNotes: Record<string, string> = {
+  compare_too_large: "배포 사이에 바뀐 파일이 너무 많아 바뀐 파일 목록은 쓰지 못했어요. 오류에 나온 이름으로만 파일을 골랐어요.",
+  time_limit: "정해진 시간 안에 다 읽지 못해 그때까지 읽은 파일만 보냈어요.",
+};
+export const collectionNote = (code: string) => collectionNotes[code] ?? "일부 파일은 다 살펴보지 못했어요.";
+
 /** 파일을 고른 이유(files[].reason: compare, search, compare+search). */
 const pickedReasons: Record<string, string> = { compare: "배포 때 바뀐 파일", search: "오류와 같은 이름이 나온 파일" };
 export function pickedReason(code: string): string {

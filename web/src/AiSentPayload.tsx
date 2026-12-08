@@ -19,7 +19,8 @@ function FileList({ files }: { files: AiSentFile[] }) {
       {file.excluded ? <small> · 보내지 않음: {excludedReason(file.excluded)}</small> : <small>
         {[file.lines && file.lines + "줄", file.bytes != null && file.bytes.toLocaleString("ko-KR") + "바이트",
           file.redactions ? "가린 곳 " + file.redactions + "군데" : "", file.reason && pickedReason(file.reason),
-          file.commit ? "커밋 " + file.commit.slice(0, 7) + "에서 읽음" : "기본 브랜치에서 읽음"].filter(Boolean).map(part => " · " + part).join("")}
+          file.source === "commit" && file.commit ? "커밋 " + file.commit.slice(0, 7) + "에서 읽음"
+            : file.source === "default" ? "기본 브랜치에서 읽음" : "읽은 버전을 알 수 없음"].filter(Boolean).map(part => " · " + part).join("")}
       </small>}
       {file.blob && <small className="sp-mono ai-sha">blob {file.blob}</small>}
     </li>)}

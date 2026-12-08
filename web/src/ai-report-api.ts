@@ -18,12 +18,15 @@ export interface AiReportBody {
 /**
  * 보낸 파일 목록(ai_jobs.files)의 한 줄. T112 Worker가 save_ai_collection에 넘기는 모양을 따른다:
  * 보낸 파일은 { path, ref: 커밋 SHA 또는 "default", blob: blob SHA, reason, ranges: [[시작, 끝], ...], bytes, redactions },
- * 보내지 않은 파일은 { path, excluded: 이유 코드 }. 코드 내용은 없다. 모르는 칸은 비워 둔다.
+ * 보내지 않은 파일은 { path, excluded: 이유 코드 }, 수집 한계 알림은 { note: 코드 }(path 없음, sentNotes가 따로 모은다).
+ * 코드 내용은 없다. 모르는 칸은 비워 둔다.
  */
 export interface AiSentFile {
   path: string;
-  /** 읽은 커밋 SHA(40자). null이면 레포 기본 브랜치에서 읽었다(ref "default"). */
+  /** 읽은 커밋 SHA(T112 sha()와 같은 7~40자 16진수). source가 "commit"일 때만 있다. */
   commit: string | null;
+  /** 어디서 읽었나: 커밋(ref가 SHA), 기본 브랜치(ref "default"), 알 수 없음(그 밖의 ref·ref 없음 — 링크를 만들지 않는다). */
+  source: "commit" | "default" | "unknown";
   blob: string | null;
   /** 보낸 줄 구간. 예: "12-40, 88-120" */
   lines: string | null;
@@ -31,6 +34,8 @@ export interface AiSentFile {
 }
 export interface AiReportState {
   status: AiJobStatus; reason: string | null; repo: string | null; files: AiSentFile[];
+  /** 수집 한계 알림 코드(files[].note: compare_too_large, time_limit 등). */
+  notes: string[];
   injection_suspected: boolean; created_at: string | null; called_at: string | null; finished_at: string | null;
   payload_expires_at: string | null; report: AiReportBody | null;
 }
@@ -46,7 +51,10 @@ const optText = (value: unknown, max = 200) => typeof value === "string" && valu
 const int = (value: unknown) => typeof value === "number" && Number.isInteger(value) && value >= 0 ? value : null;
 const record = (value: unknown): Record<string, unknown> =>
   value && typeof value === "object" && !Array.isArray(value) ? value as Record<string, unknown> : {};
-const hexSha = /^[0-9a-f]{40}$/;
+/** 커밋 SHA: T112 Worker의 sha()(worker/src/investigate/index.js)와 같게 7~40자, 대소문자 무관. */
+const commitSha = /^[0-9a-f]{7,40}$/i;
+/** blob SHA: T112가 ETag에서 40자만 꺼내 저장한다. */
+const blobSha = /^[0-9a-f]{40}$/;
 
 /** 글자 방향을 바꾸는 유니코드 제어 문자(LRE·RLO·LRI·PDI 등). 파일 이름·명령을 거꾸로 보이게 꾸미는 데 쓰인다. */
 const bidiControls = /[؜‎‏‪-‮⁦-⁩]/g;
@@ -71,10 +79,23 @@ export function sentFiles(raw: unknown): AiSentFile[] {
     const path = optText(item.path, 300);
     if (!path) return [];
     const ref = optText(item.ref, 100), blob = optText(item.blob, 64);
-    return [{ path, commit: ref && hexSha.test(ref) ? ref : null, blob: blob && hexSha.test(blob) ? blob : null,
+    const commit = ref && commitSha.test(ref) ? ref : null;
+    return [{ path, commit, source: commit ? "commit" as const : ref === "default" ? "default" as const : "unknown" as const,
+      blob: blob && blobSha.test(blob) ? blob : null,
       lines: lineRanges(item.ranges), bytes: int(item.bytes), redactions: int(item.redactions),
       reason: optText(item.reason, 40), excluded: optText(item.excluded, 40) }];
   });
+}
+
+/** files 안의 수집 한계 알림({ note: 코드 }). 같은 코드는 한 번만. */
+export function sentNotes(raw: unknown): string[] {
+  if (!Array.isArray(raw)) return [];
+  const codes = raw.slice(0, 40).flatMap(entry => {
+    const item = record(entry);
+    const note = item.path == null ? optText(item.note, 40) : null;
+    return note ? [note] : [];
+  });
+  return [...new Set(codes)];
 }
 
 export function aiReportState(raw: unknown): AiReportState | null {
@@ -83,7 +104,7 @@ export function aiReportState(raw: unknown): AiReportState | null {
   const report = value.report == null ? null : record(value.report);
   return {
     status: value.status as AiJobStatus, reason: optText(value.reason, 40), repo: optText(value.repo, 200),
-    files: sentFiles(value.files), injection_suspected: value.injection_suspected === true,
+    files: sentFiles(value.files), notes: sentNotes(value.files), injection_suspected: value.injection_suspected === true,
     created_at: optText(value.created_at, 40), called_at: optText(value.called_at, 40), finished_at: optText(value.finished_at, 40),
     payload_expires_at: optText(value.payload_expires_at, 40),
     report: report && {
@@ -113,14 +134,15 @@ const repoName = /^[A-Za-z0-9][A-Za-z0-9-]{0,38}\/[A-Za-z0-9._-]{1,100}$/;
 /**
  * 근거 파일의 GitHub 주소. 근거(AI 글)의 파일 이름은 **보낸 파일 목록에 있을 때만** 쓰고, 레포 이름·경로·커밋은
  * 서버가 저장한 값에서 가져온다. 커밋에서 읽은 파일은 그 커밋으로, 기본 브랜치(ref "default")에서 읽은 파일은
- * HEAD(레포 기본 브랜치)로 잇는다. 모양이 맞지 않으면 링크를 만들지 않는다.
+ * HEAD(레포 기본 브랜치)로 잇는다. 읽은 버전을 알 수 없거나 모양이 맞지 않으면 링크를 만들지 않는다.
  */
 export function evidenceLink(repo: string | null, files: AiSentFile[], evidence: AiEvidence): string | null {
   const sent = files.find(file => file.path === evidence.file && !file.excluded);
   if (!repo || !repoName.test(repo) || repo.split("/")[1].startsWith(".") || !sent) return null;
   const segments = sent.path.split("/");
   if (sent.path.startsWith("/") || segments.some(part => !part || part === "." || part === "..")) return null;
-  const ref = sent.commit ?? "HEAD";
+  const ref = sent.source === "commit" ? sent.commit : sent.source === "default" ? "HEAD" : null;
+  if (!ref) return null;
   const start = evidence.line_start, end = evidence.line_end;
   const anchor = start ? "#L" + start + (end && end > start ? "-L" + end : "") : "";
   return "https://github.com/" + repo + "/blob/" + ref + "/" + segments.map(encodeURIComponent).join("/") + anchor;

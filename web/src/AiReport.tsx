@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
-import { jobReason } from "./ai-reasons";
+import { collectionNote, jobReason } from "./ai-reasons";
 import { evidenceLink, looksLikeCommand, stripBidi, type AiEvidence, type AiReportApi, type AiReportState } from "./ai-report-api";
 import { AiSentPayload } from "./AiSentPayload";
 import { Card, StatePill } from "./ui";
@@ -44,7 +44,8 @@ function Evidence({ state }: { state: AiReportState }) {
       return <li key={n}>
         {href ? <a className="sp-mono" href={href} target="_blank" rel="noreferrer noopener">{label}</a>
           : <span className="sp-mono">{label}</span>}
-        {!href && <small> · 보낸 파일 목록에 없어 링크를 만들지 않았어요</small>}
+        {!href && <small> · {state.files.some(file => file.path === item.file && !file.excluded && file.source === "unknown")
+          ? "읽은 버전을 알 수 없어 링크를 만들지 않았어요" : "보낸 파일 목록에 없어 링크를 만들지 않았어요"}</small>}
         {item.why && <AiText value={item.why} />}
       </li>;
     })}
@@ -101,6 +102,8 @@ export function AiReport({ api, app, incident }: { api: AiReportApi; app: string
         {report.next_check && <section aria-label="확인할 것"><h3>사람이 확인할 것</h3><AiText value={report.next_check} /></section>}
         <p className="ai-muted">{finished.repo && <>레포 <span className="sp-mono">{finished.repo}</span> · </>}
           {report.model && <>모델 {stripBidi(report.model)} · </>}파일 {finished.files.filter(f => !f.excluded).length}개를 보냈어요</p>
+        {finished.notes.length > 0 && <section aria-label="수집 한계" className="sp-note"><h3>수집 한계</h3>
+          <ul>{finished.notes.map(code => <li key={code}>{collectionNote(code)}</li>)}</ul></section>}
         <AiSentPayload api={api} incident={incident} files={finished.files} kept={!!finished.payload_expires_at} />
       </>}
   </Card>;

@@ -185,6 +185,56 @@ it("reads files taken from the default branch (ref \"default\") and links them t
   expect(sent.textContent).not.toContain("default");
 });
 
+it("accepts short commit SHAs (7-40 hex, like T112 sha()) and links evidence to that SHA", async () => {
+  const short = [
+    { path: "src/memo.py", ref: "ABC1234", blob: "f".repeat(40), reason: "search", ranges: [[1, 20]], bytes: 400, redactions: 0 },
+    { path: "src/db.py", ref: "0123456789abcdef", blob: null, reason: "compare", ranges: [[3, 3]], bytes: 50, redactions: 0 },
+  ];
+  expect(sentFiles(short).map(file => [file.commit, file.source])).toEqual([["ABC1234", "commit"], ["0123456789abcdef", "commit"]]);
+  expect(sentFiles([{ path: "x.py", ref: "abc123" }, { path: "y.py", ref: "a".repeat(41) }]).map(file => file.commit)).toEqual([null, null]);
+  show(fakeApi({ ...done, files: short, payload_expires_at: null }));
+  const card = await screen.findByRole("region", { name: "AI 원인 보고서" });
+  expect(within(card).getByRole("link", { name: /src\/memo\.py 12–18줄/ }).getAttribute("href"))
+    .toBe("https://github.com/team/app/blob/ABC1234/src/memo.py#L12-L18");
+  fireEvent.click(within(card).getByRole("button", { name: "AI에게 보낸 내용 그대로 보기" }));
+  const items = within(await screen.findByRole("list", { name: "보낸 파일 목록" })).getAllByRole("listitem");
+  expect(items[0].textContent).toContain("커밋 ABC1234에서 읽음");
+  expect(items[1].textContent).toContain("커밋 0123456에서 읽음");
+});
+
+it("shows collection limits (files[].note) in plain Korean instead of dropping them", async () => {
+  const state = aiReportState({ ...done, files: [...files, { note: "time_limit" }, { note: "something_new" }, { note: 3 }] }) as AiReportState;
+  expect(state.notes).toEqual(["compare_too_large", "time_limit", "something_new"]);
+  expect(state.files.map(file => file.path)).toEqual(["src/memo.py", "src/db.py", ".env", "src/huge.py"]);
+  show(fakeApi({ ...done, files: [...files, { note: "time_limit" }, { note: "something_new" }] }));
+  const limits = await screen.findByRole("region", { name: "수집 한계" });
+  expect(limits.textContent).toContain("배포 사이에 바뀐 파일이 너무 많아");
+  expect(limits.textContent).toContain("정해진 시간 안에 다 읽지 못해");
+  expect(limits.textContent).toContain("일부 파일은 다 살펴보지 못했어요");
+  expect(limits.textContent).not.toMatch(/compare_too_large|time_limit|something_new/);
+  cleanup();
+  show(fakeApi({ ...done, files: files.slice(0, 2) }));
+  await screen.findByRole("region", { name: "AI 원인 보고서" });
+  expect(screen.queryByRole("region", { name: "수집 한계" })).toBeNull();
+});
+
+it("says the read version is unknown for refs that are neither \"default\" nor a SHA, and makes no link", async () => {
+  const odd = [{ path: "src/memo.py", ref: "main", blob: "f".repeat(40), reason: "search", ranges: [[1, 20]], bytes: 400, redactions: 0 }];
+  const list = sentFiles(odd);
+  expect(list[0]).toMatchObject({ commit: null, source: "unknown" });
+  expect(sentFiles([{ path: "x.py" }])[0].source).toBe("unknown");
+  expect(evidenceLink("team/app", list, { file: "src/memo.py", line_start: 12, line_end: 18, why: "" })).toBeNull();
+  show(fakeApi({ ...done, files: odd, payload_expires_at: null }));
+  const card = await screen.findByRole("region", { name: "AI 원인 보고서" });
+  expect(within(card).queryByRole("link", { name: /src\/memo\.py/ })).toBeNull();
+  expect(card.textContent).toContain("src/memo.py 12–18줄");
+  fireEvent.click(within(card).getByRole("button", { name: "AI에게 보낸 내용 그대로 보기" }));
+  const sent = await screen.findByRole("region", { name: "AI에게 보낸 내용" });
+  expect(sent.textContent).toContain("읽은 버전을 알 수 없음");
+  expect(sent.textContent).not.toContain("기본 브랜치에서 읽음");
+  expect(sent.textContent).not.toContain("main");
+});
+
 it("builds repo file links only from server values and refuses odd names", () => {
   const list = sentFiles(files);
   const evidence = { file: "src/memo.py", line_start: 3, line_end: null, why: "" };
@@ -193,8 +243,9 @@ it("builds repo file links only from server values and refuses odd names", () =>
   expect(evidenceLink("team/app", list, { ...evidence, file: "src/other.py" })).toBeNull();
   expect(evidenceLink("team/app", list, { ...evidence, file: "src/huge.py" })).toBeNull();
   expect(evidenceLink("team/app", sentFiles([{ path: "../x.py", ref: "default" }]), { ...evidence, file: "../x.py" })).toBeNull();
-  // 커밋 SHA가 아닌 ref(브랜치 이름처럼 보이는 값 포함)는 쓰지 않고 HEAD로 잇는다.
-  expect(evidenceLink("team/app", sentFiles([{ path: "a b/#c.py", ref: "../../x" }]), { ...evidence, file: "a b/#c.py" }))
+  // 커밋 SHA도 "default"도 아닌 ref(브랜치 이름처럼 보이는 값 포함)는 쓰지 않고 링크도 만들지 않는다.
+  expect(evidenceLink("team/app", sentFiles([{ path: "a b/#c.py", ref: "../../x" }]), { ...evidence, file: "a b/#c.py" })).toBeNull();
+  expect(evidenceLink("team/app", sentFiles([{ path: "a b/#c.py", ref: "default" }]), { ...evidence, file: "a b/#c.py" }))
     .toBe("https://github.com/team/app/blob/HEAD/a%20b/%23c.py#L3");
   expect(sentFiles([{ path: "x.py", ref: "main", blob: "not-a-sha", ranges: [[0, 3], [5, 4], "1-2", [7, 9]] }])[0])
     .toMatchObject({ commit: null, blob: null, lines: "7-9" });
