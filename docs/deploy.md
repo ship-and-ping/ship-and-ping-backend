@@ -234,6 +234,8 @@ openssl pkcs8 -topk8 -nocrypt -in 받은파일.pem -out key-pkcs8.pem
 | 〃 | `AI_REPO_ALLOWLIST` | 허용할 레포의 숫자 id 쉼표 목록(`gh api repos/{owner}/{repo} --jq .id`). 각 id 옆에 레포 이름 주석. 비면 모든 레포를 거절한다 |
 | GitHub 저장소 → Settings → Environments → production → **Variables** | `VITE_GITHUB_APP_SLUG` | 같은 slug. 비우면 앱 설정에 GitHub 연결 칸이 보이지 않는다 |
 
+지금 운영 값(T117): `GITHUB_APP_SLUG = "shipandping-ai"`, `AI_REPO_ALLOWLIST = "1469897518"`(ship-and-ping/ship-and-ping-backend), `AI_MODEL`은 비워 둬 기본값 `gemini-flash-latest`, `AI_PAID_TIER`는 비워 둠(무료 등급이라 허용 목록 검사 유지). `VITE_GITHUB_APP_SLUG`도 `shipandping-ai`.
+
 대시보드의 Worker 일반 변수(Variables)에는 넣지 않는다. 운영 배포가 `wrangler.toml` 값으로 덮어써서 다음 배포 때 지워진다.
 
 ### 8.3 적용 순서
