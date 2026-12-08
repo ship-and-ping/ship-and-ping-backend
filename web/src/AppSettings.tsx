@@ -4,6 +4,7 @@ import { CurrentAppName } from "./Layout";
 import { Copy } from "./Connect";
 import { PageHead } from "./ui";
 import { AiConnection } from "./AiConnection";
+import { GithubConnect } from "./GithubConnect";
 import { OriginLockPanel } from "./OriginLock";
 import { useToast } from "./Toast";
 import { displayText, sanitizeRoute } from "./normalize";
@@ -284,6 +285,7 @@ function Settings({ api, id }: { api: Gateway; id: string }) {
             </div>
           </section>
           {api.aiKeys && <AiConnection app={id} api={api.aiKeys} />}
+          {api.github && <GithubConnect app={id} api={api.github} />}
           <section className="panel">
             <h2>앱 삭제</h2>
             <p>모든 기록이 바로 지워지고 되돌릴 수 없어요.</p>

@@ -199,7 +199,7 @@ export function AuthForm({ api, mode, saved, expired, issuePath }: { api: Gatewa
   </form>;
 }
 
-export function AuthPage({ api, mode, recovery = false, expired, issuePath }: { api: Gateway; mode: Exclude<Mode,"account">; recovery?: boolean; expired?: () => void; issuePath?: string | null }) {
+export function AuthPage({ api, mode, recovery = false, expired, issuePath, githubResume = false }: { api: Gateway; mode: Exclude<Mode,"account">; recovery?: boolean; expired?: () => void; issuePath?: string | null; githubResume?: boolean }) {
   return <>
     <a className="skip" href="#main">본문으로 가기</a><PublicBar/>
     <main id="main" className={"public auth-page" + (mode === "login" ? " login-page" : "")}>
@@ -210,6 +210,7 @@ export function AuthPage({ api, mode, recovery = false, expired, issuePath }: { 
           {mode === "login" && standalone() && <OtpLogin api={api}/>}
           {mode === "login" && <h2>로그인</h2>}
           {mode === "login" && issuePath && <p>알림에서 온 문제를 열려면 로그인해 주세요.</p>}
+          {mode === "login" && !issuePath && githubResume && <p>GitHub 연결을 마치려면 로그인해 주세요.</p>}
           {mode === "reset" && !recovery ? <p role="alert">링크가 만료됐거나 이미 사용됐어요. 새 링크를 받아 주세요.</p>
             : <AuthForm key={mode} api={api} mode={mode} expired={expired} issuePath={issuePath}/>}
           {mode === "reset" && <p><Link to="/forgot-password">재설정 메일 다시 받기</Link></p>}

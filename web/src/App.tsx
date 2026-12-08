@@ -23,6 +23,8 @@ import { Notifications } from "./Notifications";
 import { Connect } from "./Connect";
 import { Account } from "./Account";
 import { AppSettings } from "./AppSettings";
+import { GithubSetup, GithubSetupLogin } from "./GithubSetup";
+import { githubCallbackPath } from "./github-api";
 import { InstallEntry, InstallGuide, PhoneHandoff } from "./InstallGuide";
 import { finishedSetup, PushSetup } from "./PushSetup";
 import { standalone } from "./push";
@@ -410,7 +412,10 @@ function AppRoutes({ api, ingest }: { api: Gateway; ingest: string }) {
     );
   if (user === undefined)
     return <main role="status">로그인 상태를 확인하는 중</main>;
+  // 로그아웃 상태로 GitHub 설치에서 돌아왔다면 로그인 뒤 그 연결을 이어 간다(GithubSetupLogin).
+  const githubResume = githubCallbackPath();
   const afterLogin = loginIssue ? <Navigate replace to={loginIssue}/> :
+    githubResume ? <Navigate replace to={githubResume}/> :
     user && standalone() && !finishedSetup(user) ? <Navigate replace to="/phone-setup"/> : <AfterLogin api={api}/>;
   return (
     <Routes>
@@ -425,13 +430,16 @@ function AppRoutes({ api, ingest }: { api: Gateway; ingest: string }) {
       <Route path="/account" element={user ? <Shell key={user} onLogout={logout}>
         <Account api={api} origin={ingest} pending={markPending} logout={logout} done={finishWithdrawal}/>
       </Shell> : <Navigate to="/login" replace/>}/>
+      <Route path="/github/setup" element={user ? <Shell key={user} onLogout={logout}>
+        <GithubSetup api={api.github}/>
+      </Shell> : <GithubSetupLogin/>}/>
       <Route
         path="/"
         element={user ? <Navigate replace to="/apps" /> : <Landing />}
       />
       <Route
         path="/login"
-        element={user ? afterLogin : <AuthPage api={api} mode="login" issuePath={loginIssue}/>}
+        element={user ? afterLogin : <AuthPage api={api} mode="login" issuePath={loginIssue} githubResume={!!githubResume}/>}
       />
       <Route
         path="/apps/*"

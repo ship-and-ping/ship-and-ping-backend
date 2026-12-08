@@ -1,5 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { aiKeys } from "./ai-keys";
+import { githubConnect, type GithubApi } from "./github-api";
 import { loginRequests, type LoginRequest } from "./login-requests";
 
 import { loadMonitor, type Monitor } from "./monitor-data";
@@ -57,6 +58,8 @@ export interface Gateway {
   };
   profiles?: ReturnType<typeof profileAccess>;
   aiKeys?: ReturnType<typeof aiKeys>;
+  /** AI 원인 조사용 GitHub 앱 연결. 앱 slug(VITE_GITHUB_APP_SLUG)가 없는 빌드에서는 비어 있다. */
+  github?: GithubApi;
   account(): Promise<{ email: string; joined: string; method: string; hasPassword?: boolean }>;
   withdraw(origin: string): Promise<"done" | "failed" | "limited" | "unknown" | "unauthorized" | "login_required">;
   checkAccount(): Promise<"exists" | "deleted" | "unknown">;
@@ -307,6 +310,8 @@ export function gateway(client: SupabaseClient, origin?: string): Gateway {
       },
     },
     aiKeys: origin ? aiKeys(client, origin) : undefined,
+    github: origin && import.meta.env.VITE_GITHUB_APP_SLUG
+      ? githubConnect(client, origin, import.meta.env.VITE_GITHUB_APP_SLUG) : undefined,
     withPushRegistration(action) {
       return withPushLock(async () => {
         try {
