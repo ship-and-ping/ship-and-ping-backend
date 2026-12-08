@@ -49,6 +49,18 @@ const MASK_START = /^["'`]?\[가림:/;
 const QUOTED_KEPT_TOKEN = new RegExp(`^(["'\`])(?:\\[가림:[^\\]]*\\]|[ \\t]*|\\$\\{${ENV_NAME}\\})\\1`);
 // YAML 블록 스칼라 표시(|, >, |-, >+, |2 …). 이 줄은 남기고 더 들여쓴 이어지는 줄을 가린다.
 const BLOCK = /^[|>][1-9+-]{0,2}$/;
+// YAML 노드 속성(앵커 &a, 태그 !t) 이어 쓰기. 줄 처음에 고정하고 $가 없어 되돌아가지 않는다(선형).
+const NODE_PROPS = /^(?:[&!][^ \t]*[ \t]+)*(?:[&!][^ \t]*)?/;
+// T115 수정4: 키: 뒤 값 자리가 YAML에서 빈 노드인지. 앵커·태그만이면 "props", (속성 뒤) 주석만이면 "comment".
+// 주석은 앞에 공백이 있어야 하고(:#·=#는 값이다), = 같은 다른 구분자(.env)에서는 #도 값으로 본다.
+function yamlEmpty(value, separator) {
+  if (separator.trim() !== ":") return null;
+  const props = NODE_PROPS.exec(value)[0];
+  if (props.length === value.length) return "props";
+  if (value[props.length] !== "#") return null;
+  const before = props.length ? value[props.length - 1] : separator[separator.length - 1];
+  return before === " " || before === "\t" ? "comment" : null;
+}
 const isKeptValue = value => {
   const v = value.endsWith(",") || value.endsWith(";") ? value.slice(0, -1) : value;
   return KEEP_VALUE.test(v) || MASK_ONLY.test(v);
@@ -124,6 +136,13 @@ function maskPairs(body) {
     // 키보다 더 들여쓴 이어지는 줄을 모두 가린다. 빈 중첩 맵을 통째로 가리는 건 과하게 가리는 쪽이라 괜찮다.
     // 빈 값(empty)만 T115 수정3: 같은 들여쓰기의 YAML 목록(- 값)도 값이고, 주석 줄은 값을 끝내지 않는다.
     if (start && (value === "" || BLOCK.test(value))) return { line: body, counted: false, state: { indent: column, counted: false, empty: value === "" } };
+    // T115 수정4: 앵커·태그·주석만 있는 값도 빈 값과 같이 이어 간다. 주석은 실수로 쓴 값이 있을 수 있어 가리고 센다.
+    const node = start ? yamlEmpty(value, separator) : null;
+    if (node) {
+      const comment = node === "comment";
+      return { line: comment ? body.slice(0, valueAt) + mark("값") : body, counted: comment,
+        state: { indent: column, counted: comment, empty: true } };
+    }
     if (!start && QUOTED_KEPT_TOKEN.test(value)) continue;
     if (isKeptValue(value)) return { line: body, counted: false, state: null };
     const quote = openQuote(value);
@@ -141,11 +160,12 @@ function maskPairs(body) {
  * 비밀 이름 키의 값을 줄 단위로 가린다. 여러 줄 값(블록 스칼라, 닫히지 않은 따옴표, 더 들여쓴 이어지는 줄)은
  * 이어지는 줄을 들여쓰기만 남기고 [가림:값]으로 바꾼다. 줄 수와 줄바꿈(\r)은 그대로다.
  * @param {string[]} input 줄 목록(바꾸지 않는다)
- * @returns {{ lines: string[], count: number, carried: Uint8Array }} carried: 앞 줄 때문에 가린 줄
+ * @returns {{ lines: string[], count: number, carried: Int32Array }} carried: 앞 줄 때문에 가린 줄이면
+ *   그 값을 연 줄의 번호(1부터), 아니면 0
  */
 export function maskSecretLines(input) {
   const lines = input.slice();
-  const carried = new Uint8Array(lines.length);
+  const carried = new Int32Array(lines.length);
   let count = 0;
   let state = null;
   for (let n = 0; n < lines.length; n++) {
@@ -155,7 +175,7 @@ export function maskSecretLines(input) {
     if (state?.quote) {
       const close = closeIndex(body, 0, state.quote);
       lines[n] = body.slice(0, lead) + mark("값") + (close < 0 ? "" : body.slice(close)) + cr;
-      carried[n] = 1;
+      carried[n] = state.from;
       if (close >= 0) state = null;
       continue;
     }
@@ -167,7 +187,7 @@ export function maskSecretLines(input) {
         && (lead + 1 === body.length || body[lead + 1] === " " || body[lead + 1] === "\t");
       if (lead > state.indent || listItem) {
         lines[n] = body.slice(0, lead) + mark("값") + cr;
-        carried[n] = 1;
+        carried[n] = state.from;
         if (!state.counted) count++;
         state.counted = true;
         continue;
@@ -183,6 +203,7 @@ export function maskSecretLines(input) {
     const result = maskPairs(body);
     lines[n] = result.line + cr;
     if (result.counted) count++;
+    if (result.state) result.state.from = n + 1;
     state = resume ?? result.state;
   }
   return { lines, count, carried };

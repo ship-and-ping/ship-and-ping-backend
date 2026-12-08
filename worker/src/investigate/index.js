@@ -172,7 +172,16 @@ export function redactedRanges(text, terms, limit) {
     const clean = redact(slice.join("\n"));
     const cleanLines = clean.text.split("\n");
     if (cleanLines.length !== end - start + 1) return null; // 가리기는 줄 수를 바꾸지 않는다. 바뀌면 보내지 않는다.
-    count += clean.count + (multi.carried[start - 1] ? 1 : 0);
+    // 구간 밖에서 연 값의 이어지는 줄이 구간에 있으면 하나로 센다. 구간이 빈 값과 그 값 사이 주석 줄에서 시작할 수
+    // 있어(T115 수정4) 첫 줄만 보지 않고, 구간 안 첫 이어지는 줄이 구간 앞에서 연 값인지 본다.
+    let opened = 0;
+    for (let i = start - 1; i < end; i++) {
+      if (multi.carried[i]) {
+        opened = multi.carried[i] < start ? 1 : 0;
+        break;
+      }
+    }
+    count += clean.count + opened;
     cleanLines.forEach((line, i) => { lines[start - 1 + i] = line; });
   }
   const size = ([start, end]) => lines.slice(start - 1, end).reduce((sum, line) => sum + byteLength(line) + 1, 0);
