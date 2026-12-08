@@ -375,6 +375,45 @@ test("T115 fix3: an empty secret value masks a same-indent YAML list and skips c
   }
 });
 
+test("T115 fix4: a YAML-empty value (comment, anchor, tag) after a secret key carries like an empty value", () => {
+  const cases = [
+    // 주석이 붙은 빈 값은 주석까지 가린다(주석 안 실수한 값도 남지 않게). 앵커·태그만이면 그 줄은 남긴다.
+    ["passwords: # rotated monthly\n- " + "hunter2" + "\nuser: a", "passwords: [가림:값]\n[가림:값]\nuser: a"],
+    ["password: # note\n# c\n  " + "hunter2" + "\nuser: a", "password: [가림:값]\n# c\n  [가림:값]\nuser: a"],
+    ["passwords: &pw\n- " + "hunter2" + "\nuser: a", "passwords: &pw\n[가림:값]\nuser: a"],
+    ["token: !secret\n  " + "abc123" + "\nuser: a", "token: !secret\n  [가림:값]\nuser: a"],
+    ["password: &pw !!str # c\n# d\n- " + "hunter2" + "\nuser: a", "password: [가림:값]\n# d\n[가림:값]\nuser: a"],
+    ["db:\n  password: !secret &pw\n  - " + "hunter2" + "\n  user: a", "db:\n  password: !secret &pw\n  [가림:값]\n  user: a"],
+  ];
+  for (const [source, expected] of cases) {
+    const out = redact(source);
+    assert.equal(out.text, expected, JSON.stringify(source));
+    assert.equal(out.count, 1, "one secret value: " + JSON.stringify(source));
+  }
+  // 값이 뒤따르는 앵커·태그, = 뒤 #(.env 값), 붙여 쓴 :#는 평소처럼 그 줄의 값이다.
+  for (const [source, expected] of [
+    ["token: !secret " + "abc123" + "\nuser: a", "token: [가림:값]\nuser: a"],
+    ["password: &pw " + "hunter2" + "\nuser: a", "password: [가림:값]\nuser: a"],
+    ["PASSWORD=#" + "hunter2" + "\nUSER=a", "PASSWORD=[가림:값]\nUSER=a"],
+  ]) assert.equal(redact(source).text, expected, JSON.stringify(source));
+  // 뒤에 같은 들여쓰기 형제 키만 오면 앵커·태그 줄은 그대로 남는다.
+  for (const kept of ["passwords: &pw\nuser: a", "token: !secret\n# c\nuser: a"]) {
+    const out = redact(kept);
+    assert.equal(out.text, kept);
+    assert.equal(out.count, 0);
+  }
+});
+
+test("T115 fix4: a range that starts on a comment line inside an empty secret value counts the carried lines", () => {
+  // 0번 줄 빈 값 키, 1~199번 주석, 200번 줄이 이어지는 값. 구간은 주석 줄에서 시작한다.
+  const lines = ["password:", ...Array.from({ length: 199 }, (_, i) => "# note " + i), "  " + "hunter2-save_memo", "user: a"];
+  const picked = redactedRanges(lines.join("\n"), ["save_memo"], 2000);
+  assert.ok(picked);
+  assert.ok(picked.ranges[0][0] > 1 && picked.ranges[0][0] <= 200, "range starts on a comment line");
+  assert.equal(picked.lines[200], "  [가림:값]");
+  assert.equal(picked.count, 1);
+});
+
 test("T115 fix1: secret pairs that do not start the line (Dockerfile ENV, flow lists, command-line flags) are masked", () => {
   for (const [line, leaks] of [
     ["ENV DB_PASSWORD=" + "dockerPw1", ["dockerPw1"]],
@@ -483,6 +522,9 @@ test("worst-case long lines redact in linear time", t => {
     // T115 수정3: 빈 값 뒤 같은 들여쓰기 목록을 이어 가리고 주석 줄은 건너뛴다.
     "empty value, long same-indent list": "tokens:\n" + ("- " + "z".repeat(MAX_LINE - 2) + "\n").repeat(Math.floor(size / MAX_LINE)),
     "empty value, comments then list": "password:\n" + ("# " + "token ".repeat(330) + "\n- x\n").repeat(Math.floor(size / MAX_LINE)),
+    // T115 수정4: 앵커·태그·주석만 있는 값도 빈 값이다.
+    "secret key, many anchors then text": fill("password: " + "&a !t ".repeat(160) + "x\n"),
+    "secret key, anchors then comment": fill("token: " + "&a ".repeat(320) + "# c\n"),
   };
   for (const [name, input] of Object.entries(inputs)) {
     redact(input);
