@@ -13,7 +13,9 @@ select set_config('test.a','00000000-0000-4000-a000-00000000a111',true);
 select set_config('test.b','00000000-0000-4000-b000-00000000b111',true);
 select set_config('test.session_a',jsonb_build_object('sub',current_setting('test.a'),'role','authenticated')::text,true);
 select set_config('test.session_b',jsonb_build_object('sub',current_setting('test.b'),'role','authenticated')::text,true);
+-- 같은 기능·종류에 열린 문제는 하나뿐이라(incidents_one_open), 새로 열기 전에 앞의 열린 문제를 닫는다.
 create function pg_temp.open_incident(app text, kind text default 'failure') returns uuid language sql as $$
+ update incidents set status='resolved',closed_at=now() where feature_id=app::uuid and incidents.kind=open_incident.kind and status='open';
  insert into incidents(app_id,feature_id,kind,status,opened_at,opened_version)
  values (app::uuid,case when kind='silent' then null else app::uuid end,kind,'open',now(),'v1') returning id
 $$;
