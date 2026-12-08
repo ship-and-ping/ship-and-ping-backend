@@ -20,7 +20,7 @@
 | 3 | 파일 고르기 | 배포 비교(이전 버전…연 버전) 변경 파일 → 코드 검색(경로·오류 이름·기능 이름) → 스택별 진입 파일 순. 최대 8개, 파일당 40KB, 합계 60KB. 금지 파일은 경로로 먼저 거르고 내용에 개인 키가 보이면 파일째 뺀다 |
 | 4 | 비밀값 가리기·보낸 내용 | 수집 정규식(`ingest.rs` `PRIVATE`·`SHORT_KEY`)과 같은 모양 + 코드용 모양을 JS 모듈로. 가리기 전 원문은 어디에도 저장하지 않는다. **가린 뒤 보낸 사본만 14일** 보관해 "AI에게 보낸 내용 그대로 보기"로 보여 주고, 그 뒤에는 목록(파일·줄·해시)만 남긴다 |
 | 5 | AI 호출 | `worker/src/investigate/model/` 인터페이스 하나 + Gemini 구현. 구조화 JSON(원인·근거 파일·줄·확신도·고장 수리/기능 변경). 20초 초과·실패·형식 오류면 보고서 없이 끝내고 기존 요청문이 그대로 남는다 |
-| 6 | 한도 | 계정당 체험 3회(완료 + 진행 중 조사 기준), 계정당 하루 20회, 전체 하루 AI 호출 50회(UTC), 넘으면 대기열에 넣지 않고 기존 방식 |
+| 6 | 한도 | 계정당 체험 3회(완료 + 진행 중 조사 기준), 계정당 하루 20회, 전체 하루 AI 호출 50회(UTC), 넘으면 대기열에 넣지 않고 기존 방식. 세는 곳은 cascade로 지워지는 `ai_jobs`가 아니라 **지워지지 않는 사용량 기록 `private.ai_usage`**(계정 id·시각·종류만)라 재설치·앱 삭제·문제 정리로 초기화되지 않는다 |
 | 7 | 행동 목록·주입 대비 | AI는 도구가 없다. 한 번 보내고 글(JSON)만 받는다. 서버가 하는 일도 GitHub 읽기 3종·Gemini 호출·DB 저장뿐이며 AI 응답으로 다음 요청을 만들지 않는다. 코드·기록은 매 요청 무작위 경계로 감싼 데이터 칸에 넣는다 |
 | 8 | 무료 등급 | `worker/wrangler.toml` `[env.production.vars]`의 `AI_REPO_ALLOWLIST`(우리 앱 레포의 `repo_id` 목록)에 있는 레포만 연결·조사한다. 변수가 없거나 비면 전부 거절한다. `AI_PAID_TIER`가 정확히 `"true"`가 될 때까지 서버가 거절한다. 대시보드 변수는 쓰지 않는다 |
 | 9 | DB·작업 경계 | 모두 `private` 스키마 테이블 + 소유자 확인 RPC(기존 `ai_keys` 형식). 마이그레이션은 T111이 하나로 만들고 T112·T113은 고치지 않는다. T112는 Worker, T113은 웹만 맡는다(맨 끝 표) |
@@ -71,7 +71,7 @@
 - **`/v1/github/link`는 Worker**. 이유: OAuth Client secret과 앱 비밀 키가 Cloudflare 비밀값에만 있다. Worker는 Supabase `/auth/v1/user`로 세션을 확인하고(지금 `login_api.rs`가 하는 방식), `code` 교환·`/user/installations` 확인·허용 목록(8) 확인을 마친 뒤 서비스 키 RPC로 설치를 저장한다.
 - **웹훅(Webhook URL)은 Worker `/github/webhook`**. `X-Hub-Signature-256`을 웹훅 비밀값(HMAC-SHA256)으로 상수 시간 비교한다. 서명이 틀리면 401, 본문은 64KB 상한. 처리하는 이벤트는 `installation`(`deleted`·`suspend`·`unsuspend`)과 `installation_repositories`(`added`·`removed`)뿐이고 나머지는 202로 무시한다. 두 이벤트는 GitHub 앱에 항상 전달되므로 따로 구독할 것이 없다.
   - **중복·순서 뒤바뀜**: `suspend`/`unsuspend`는 "켜고 끄기"가 아니라 본문의 `installation.suspended_at` 값을 그대로 저장하고, 본문 `installation.updated_at`이 저장된 `github_updated_at`보다 새로울 때만 반영한다. 같은 요청이 다시 오거나(`X-GitHub-Delivery` 중복) 순서가 바뀌어 와도 상태가 틀어지지 않는다. `added`·`removed`는 행 추가·삭제라 다시 와도 결과가 같다.
-  - **64KB를 넘는 본문**: `installation.deleted` 본문에는 레포 목록이 들어 있어 레포가 수백 개면 64KB를 넘어 413이 된다. 상한은 올리지 않는다(fetch 처리도 CPU 10ms 안에서 파싱해야 한다). 이 경우 정리는 1.5의 "호출 직전 다시 확인"이 맡는다. GitHub는 413을 자동 재전송하지 않으므로 그 설치 행은 다음 조사 시도 때 토큰 발급 실패로 지워진다.
+  - **64KB를 넘는 본문**: `installation.deleted` 본문에는 레포 목록이 들어 있어 레포가 수백 개면 64KB를 넘어 413이 된다. 상한은 올리지 않는다(fetch 처리도 CPU 10ms 안에서 파싱해야 한다). 이 경우 정리는 1.5의 "호출 직전 다시 확인"이 맡는다. GitHub는 413을 자동 재전송하지 않으므로 그 설치 행은 다음 조사 시도 때 토큰 발급 404로 지워진다.
 - 라우팅은 `worker/src/entry.js`에서 `/mcp`처럼 JS로 가로챈다. 앱 JWT(RS256)와 HMAC은 WebCrypto로 처리하므로 Rust 쪽 의존성을 늘리지 않는다.
 
 ### 1.4 설치 토큰 발급
@@ -102,7 +102,19 @@
 **웹훅이 빠져도 보내지 않는다** — 매 단계 두 겹으로 다시 확인한다.
 
 1. **DB 확인(`claim_ai_job`)**: job을 잠그기 전에 매번 `app_repos`가 있고 그 `(installation_id, repo_id)`가 job과 같으며, `enabled=true`, `github_installation_repos` 행이 있고, 설치가 있고 `suspended_at`이 비었는지 join으로 확인한다. 하나라도 아니면 그 job을 `skipped(reason)`로 바꾸고 사본을 지운 뒤 다음 job을 본다. ①·② 모두 같다.
-2. **GitHub 확인(설치 토큰)**: ①은 수집 전에, ②는 **Gemini를 부르기 직전에** 그 레포로 좁힌 설치 토큰을 새로 받는다(1.4). ②는 GitHub를 읽지 않지만 이 확인은 한다. 발급이 401·403·404·422이거나 응답 `repositories`에 job의 `repo_id`가 없으면 **Gemini에 보내지 않고**, `fail_ai_job(job, 'uninstalled')`이 그 사본을 지운다. 404·401(설치 없음)이면 같은 RPC가 `github_installations` 행도 지워 웹훅 `deleted`와 같은 cascade 정리를 한다. 422(레포가 설치에서 빠짐)면 그 `github_installation_repos` 행만 지운다. 5xx·네트워크 오류는 지우지 않고 다음 회차에 다시 한다(`attempts`).
+2. **GitHub 확인(설치 토큰)**: ①은 수집 전에, ②는 **Gemini를 부르기 직전에** 그 레포로 좁힌 설치 토큰을 새로 받는다(1.4). ②는 GitHub를 읽지 않지만 이 확인은 한다. 발급이 성공(201)하고 응답 `repositories`가 job의 `repo_id` 하나일 때만 다음으로 간다. 그 밖에는 모두 **Gemini에 보내지 않고 그 사본을 지운다**. 설치·연결 행을 지우는지는 응답 코드로 나눈다.
+
+   | 발급 결과 | 뜻 | 처리 |
+   |---|---|---|
+   | **404** | GitHub에 그 설치가 없다(앱 삭제) | `fail_ai_job(job, 'uninstalled')`이 `github_installations` 행을 지운다 → 웹훅 `deleted`와 같은 cascade 정리. **설치 행을 지우는 것은 이 경우뿐이다** |
+   | 401 | 앱 JWT가 틀렸다(앱 비밀 키 교체·`GITHUB_APP_ID` 오류·시계 오차). 우리 설정 문제이고 모든 설치에서 같이 난다 | `fail_ai_job(job, 'github_auth')`. job만 `failed`, 설치·레포·연결·보고서는 그대로 |
+   | 403 | 설치 일시 중지 또는 GitHub 쪽 제한 | `fail_ai_job(job, 'github_forbidden')`. 지우지 않는다. 중지라면 웹훅 `suspend`가 상태를 맞춘다 |
+   | 422 | 요청 권한·레포가 설치 권한과 맞지 않다(앱 권한 설정 변경, 레포가 설치에서 빠짐) | `fail_ai_job(job, 'github_config')`. 지우지 않는다. 레포가 빠진 경우의 행 정리는 웹훅 `removed`가 맡는다 |
+   | 201인데 `repositories`가 job의 `repo_id` 하나가 아님 | 1.4 | `fail_ai_job(job, 'repo_mismatch')`. 지우지 않는다 |
+   | 5xx·네트워크 오류·시간 초과 | 일시 장애 | 지우지 않고 사본도 두며 다음 회차에 다시 한다(`attempts`, 2.2) |
+
+   - **설정 실수 하나로 사용자 연결·보고서가 지워지면 안 된다.** 401·422는 키 교체·권한 수정 같은 운영 실수로 모든 사용자에게 한꺼번에 날 수 있어, 이를 "설치 없음"으로 보고 지우면 연결과 보고서가 전부 사라진다. 그래서 GitHub가 "그 설치가 없다"고 답한 404만 지운다. 404가 아닌 실패에서는 보내지 않는 것으로 차단이 이미 이뤄지므로 지울 필요가 없다.
+   - **운영자에게 보이게**: 404가 아닌 실패는 job을 지우지 않고 `failed`와 `reason`으로 남기고(사용자 화면에는 "GitHub 연결 설정 문제로 조사하지 못했어요"), Worker가 `console.error`로 `ai_token_error status=401 reason=github_auth job=<id>` 한 줄을 남긴다(토큰·코드·레포 이름 없음, Workers Logs에서 검색). `ai_activity`에도 `job_failed`(`detail`: 상태 코드·이유)를 남긴다. 운영자는 `select reason, count(*) from private.ai_jobs where status = 'failed' and finished_at > now() - interval '1 day' group by reason`로 확인한다(지금은 운영자 알림 통로가 없어 새로 만들지 않는다). T112가 `worker/README.md`에 이 조회와 원인별 확인 순서(앱 ID·비밀 키 PKCS#8·서버 시각·앱 권한)를 적고, T114 시험 체크리스트에 넣는다.
 
 그래서 GitHub에서 앱을 지운 순간부터 쉽앤핑은 그 레포의 코드를 읽지도, 이미 저장된 사본을 AI에 보내지도 못한다. 웹훅은 정리를 앞당길 뿐, 차단의 근거가 아니다.
 
@@ -281,19 +293,26 @@ Gemini `responseMimeType: application/json` + `responseSchema`로 받고, 서버
 
 - 시간 제한 20초(2.2), HTTP 오류, 429, 형식 오류, 안전 차단(`finishReason`이 `STOP`이 아님) → `failed`와 이유를 저장한다. 보고서·알림 한 줄은 없다.
 - 문제 화면과 MCP `get_incident`는 지금처럼 원인 요청문을 보여 준다. 즉 **후퇴는 "아무것도 덧붙이지 않는 것"** 이라 기존 기능이 AI 실패에 영향받지 않는다.
-- 실패한 조사는 체험 횟수에 세지 않는다(6). 전체 일일 호출 수에는 센다(실제로 Gemini를 불렀으므로).
+- 실패한 조사는 체험 횟수에 세지 않는다(`trial_refund`, 6). 전체 일일 호출 수에는 센다(`call` 행은 돌려주지 않는다. 실제로 Gemini를 불렀으므로).
 
 ## 6. 한도
 
 | 한도 | 값 | 기준 | 넘으면 |
 |---|---|---|---|
-| 체험 | **계정당 3회** | `done` + 진행 중(`queued`·`collecting`·`collected`·`calling`) job 수. `failed`·`skipped`는 세지 않는다. `private.ai_grants`로 계정별 추가 허용 | 대기열에 넣지 않고 "무료 체험 3회를 다 썼어요" 안내. 구독은 범위 밖이라 A단계는 안내까지만. 진행 중을 세는 이유: 문제가 동시에 여럿 열리면 `done`만 셀 때 queued가 3회를 넘는다 |
-| 계정당 일일 | **20회(UTC 하루)** | 그 계정 앱들의 job 중 `created_at`이 오늘인 행 수(상태 무관) | 대기열에 넣지 않음. `ai_grants`로 체험을 늘린 계정 하나가 전체 50회를 다 쓰지 못하게 한다 |
-| 전체 일일 | **AI 호출 50회(UTC 하루)** | `ai_jobs.called_at`이 오늘인 행 수 | 대기열에 넣지 않음. 이미 `collected`인 것은 다음 날까지 기다리지 않고 `skipped(reason='daily_cap')` |
+| 체험 | **계정당 3회** | `ai_usage`에서 그 계정의 `trial_hold` 수 − `trial_refund` 수. 대기열에 넣을 때 `trial_hold`를 쓰고, job이 `failed`·`skipped`로 끝나면 `trial_refund`를 쓴다. 그래서 `done` + 진행 중(`queued`·`collecting`·`collected`·`calling`)만 세는 뜻은 그대로다. `private.ai_grants`로 계정별 추가 허용 | 대기열에 넣지 않고 "무료 체험 3회를 다 썼어요" 안내. 구독은 범위 밖이라 A단계는 안내까지만. 진행 중을 세는 이유: 문제가 동시에 여럿 열리면 `done`만 셀 때 queued가 3회를 넘는다 |
+| 계정당 일일 | **20회(UTC 하루)** | `ai_usage`에서 그 계정의 `enqueue` 중 `at`이 오늘인 행 수(job 결과 무관) | 대기열에 넣지 않음. `ai_grants`로 체험을 늘린 계정 하나가 전체 50회를 다 쓰지 못하게 한다 |
+| 전체 일일 | **AI 호출 50회(UTC 하루)** | `ai_usage`에서 모든 계정의 `call` 중 `at`이 오늘인 행 수. ②가 Gemini를 부르기 직전(`claim_ai_job`이 `calling`으로 잠글 때) 쓴다 | 대기열에 넣지 않음. 이미 `collected`인 것은 다음 날까지 기다리지 않고 `skipped(reason='daily_cap')` |
 | 동시 | 실행마다 한 단계 | Cron 구조 | — |
 
+**왜 `ai_jobs`로 세지 않는가**: `ai_jobs`는 설치 삭제·레포 선택 해제·앱 삭제·문제 삭제 때 cascade로 지워진다(1.5). 이것으로 세면 체험 3회를 쓴 뒤 GitHub 앱을 지우고 다시 설치하거나 앱을 새로 만들면 횟수가 0으로 돌아가고, 하루 50회도 그날 지워진 job만큼 다시 열린다. 그래서 한도는 별도 사용량 기록으로 센다.
+
+- **`private.ai_usage`**: `owner_id`(쉽앤핑 계정 id), `at`, `kind`(`trial_hold`·`trial_refund`·`enqueue`·`call`)만 둔다. 앱·설치·레포·job·문제를 가리키는 열이 없고 그 테이블들에 외래 키도 없어 **그쪽 cascade로 지워지지 않는다**. 코드·레포 이름·경로·문제 내용은 들어가지 않는다.
+- **지워지는 때**: 계정 탈퇴(`auth.users` cascade, 개인정보 원칙)와 `cleanup_daily`가 2일 지난 `enqueue`·`call` 행을 지울 때뿐이다(일일 한도에는 오늘 행만 필요하다). `trial_hold`·`trial_refund`는 계정이 있는 동안 남는다.
+- **돌려주기(`trial_refund`)는 함수 안에서만**: `fail_ai_job`과 `claim_ai_job`이 job을 `failed`·`skipped`로 바꿀 때 같은 트랜잭션에서 한 줄 쓴다. cascade로 job이 지워질 때는 돌려주지 않는다. 그래서 진행 중에 설치를 지우면 그 1회는 쓴 것으로 남는다(재설치로 횟수를 되돌리는 길을 막는 쪽을 택했다).
+- 기록은 트리거·RPC 안에서만 쓴다. 웹 RPC에는 이 테이블 쓰기 경로가 없고, `ai_usage()`(남은 체험)는 합계만 돌려준다.
+
 - 50회는 Gemini 무료 등급의 하루 요청 한도보다 충분히 낮게 잡은 값이다. 무료 등급 숫자는 Google이 자주 바꾸므로 코드에 박지 않고 `private.ai_settings`(한 행) `daily_call_cap`·`owner_daily_cap`·`trial_limit`에 두어 SQL로 바꾼다. T112가 구현 시점의 공식 무료 등급 한도를 `worker/README.md`에 날짜와 함께 적는다.
-- 확인은 두 곳에서 한다: 대기열에 넣을 때(트리거)와 ②에서 Gemini를 부르기 직전(`claim_ai_job`이 잠그면서 다시 센다). 두 Cron 실행이 겹쳐도 DB 잠금 안에서 세므로 50을 넘지 않는다.
+- 확인은 두 곳에서 한다: 대기열에 넣을 때(트리거, `trial_hold`·`enqueue`를 쓰기 전)와 ②에서 Gemini를 부르기 직전(`claim_ai_job`이 잠그면서 `call`을 세고 쓴다). 세기와 쓰기는 같은 트랜잭션에서 `pg_advisory_xact_lock`(계정 한도는 계정 id, 전체 한도는 고정 키)을 잡고 하므로 두 Cron 실행이나 동시에 열린 문제가 겹쳐도 한도를 넘지 않는다.
 - 시험 단계 계정(우리 계정)은 `ai_grants`로 체험 횟수를 늘려 T114 시험 ①~④와 재시도를 할 수 있게 한다.
 
 ## 7. 행동 목록 강제와 프롬프트 주입 대비
@@ -316,7 +335,7 @@ A단계에서 서버(Worker)가 하는 외부 행동은 아래 목록뿐이고, 
 | AI 호출 | `model/*.js` | 도구 없음, 한 번 |
 | 저장 | 서비스 키 RPC `save_ai_collection`·`finish_ai_job` | DB가 job 상태 전이를 검사 |
 
-- `githubGet`은 `{o}/{r}`를 job에 저장된 레포로만 채운다. 응답 본문(코드·AI 글)에서 주소·경로를 꺼내 다음 요청을 만드는 코드 경로가 없다. **AI 응답은 저장과 화면 표시에만 쓰이고 어떤 요청도 일으키지 않는다.**
+- `githubGet`은 `{o}/{r}`를 **이번 실행에서 받은 설치 토큰 응답의 `repositories[0].full_name`**으로만 채운다(1.4: 그 `id`가 job의 `repo_id`와 같음을 확인한 값). job·`app_repos`에 저장된 `full_name`은 화면 표시용이라 주소 조립에 쓰지 않는다. 응답 본문(코드·AI 글)에서 주소·경로를 꺼내 다음 요청을 만드는 코드 경로가 없다. **AI 응답은 저장과 화면 표시에만 쓰이고 어떤 요청도 일으키지 않는다.**
 - AI에게 비밀값이 없다: 프롬프트에는 가린 코드와 이미 가려진 기록만 있고, 키·토큰·DB 주소는 들어가지 않는다. 주입이 성공해도 빼낼 것이 없고, 빼낼 통로(도구·외부 요청)도 없다. 남는 위험은 **보고서 글이 사람을 속이는 것**(7.3)이다.
 - 이 표의 함수 외에 GitHub·외부 주소로 나가는 `fetch`가 `worker/src/investigate/`에 없는지 T112 테스트가 확인한다(가짜 `fetch`로 허용 주소만 받는다).
 
@@ -370,7 +389,8 @@ A단계에서 서버(Worker)가 하는 외부 행동은 아래 목록뿐이고, 
 | `private.app_repos` | `app_id uuid pk → public.apps on delete cascade`, `installation_id bigint`, `repo_id bigint`, `(installation_id, repo_id) → github_installation_repos on delete cascade`, `full_name text`, `default_branch text`(목록 행에서 복사), `enabled boolean default true`, `created_at` | 앱 하나에 레포 하나. 목록에 없는 레포는 외래 키가 거절 |
 | `private.ai_settings` | `id boolean pk default true check(id)`, `daily_call_cap int default 50`, `owner_daily_cap int default 20`, `trial_limit int default 3` | 한 행 |
 | `private.ai_grants` | `owner_id uuid pk → auth.users on delete cascade`, `extra_trials int`, `note text` | 시험 계정 추가 허용 |
-| `private.ai_jobs` | `id uuid pk`, `incident_id uuid unique → public.incidents on delete cascade`, `app_id → public.apps on delete cascade`, `installation_id bigint not null`, `repo_id bigint not null`, **`(installation_id, repo_id) → github_installation_repos on delete cascade`**, `full_name text`(표시용), `status text check(queued·collecting·collected·calling·done·failed·skipped)`, `reason text`(`uninstalled`·`suspended`·`disabled`·`repo_changed`·`not_allowed`·`repo_mismatch`·`daily_cap`·`bad_response` 등), `attempts int`, `locked_until timestamptz`, `files jsonb`(4.2 목록), `prompt_version text`, `injection_suspected boolean`, `called_at timestamptz`, `created_at`, `finished_at` | 대기열 겸 활동 기록의 뼈대. 설치·레포 행이 지워지면 상태와 관계없이 함께 지워진다(1.5) |
+| `private.ai_jobs` | `id uuid pk`, `incident_id uuid unique → public.incidents on delete cascade`, `app_id → public.apps on delete cascade`, `installation_id bigint not null`, `repo_id bigint not null`, **`(installation_id, repo_id) → github_installation_repos on delete cascade`**, `full_name text`(표시용), `status text check(queued·collecting·collected·calling·done·failed·skipped)`, `reason text`(`uninstalled`·`github_auth`·`github_forbidden`·`github_config`·`suspended`·`disabled`·`repo_changed`·`not_allowed`·`repo_mismatch`·`daily_cap`·`bad_response` 등), `http_status int`(GitHub 토큰 발급 실패 코드, 1.5), `attempts int`, `locked_until timestamptz`, `files jsonb`(4.2 목록), `prompt_version text`, `injection_suspected boolean`, `called_at timestamptz`(표시용. 한도는 `ai_usage`로 센다), `created_at`, `finished_at` | 대기열 겸 활동 기록의 뼈대. 설치·레포 행이 지워지면 상태와 관계없이 함께 지워진다(1.5). 그래서 한도 계산에 쓰지 않는다(6) |
+| `private.ai_usage` | `id bigint identity pk`, `owner_id uuid not null → auth.users on delete cascade`, `at timestamptz default now()`, `kind text check(trial_hold·trial_refund·enqueue·call)`, 색인 `(owner_id, kind, at)`·`(kind, at)` | 한도용 사용량 기록(6). 앱·설치·레포·job을 가리키지 않아 그쪽 cascade로 지워지지 않는다. 코드·레포 이름·문제 내용 없음 |
 | `private.ai_payloads` | `job_id pk → ai_jobs on delete cascade`, `body text`(64KB 상한 check), `sha256 text`, `redactions int`, `created_at`, `expires_at default now()+14 days` | 가린 뒤 보낸 사본. `ai_jobs`를 거쳐 설치·레포 cascade에 묶인다 |
 | `private.ai_reports` | `job_id pk → ai_jobs on delete cascade`, `summary text(≤120)`, `cause text(≤1500)`, `evidence jsonb`, `confidence text check`, `category text check(fix·change)`, `category_reason text`, `next_check text`, `model text`, `input_tokens int`, `output_tokens int`, `created_at` | 코드 원문 없음 |
 | `private.ai_activity` | `id bigint identity pk`, `app_id → public.apps on delete cascade`, `job_id → ai_jobs on delete cascade`(job에 딸린 경로 기록도 함께 지운다), `at timestamptz`, `action text check(repo_linked·repo_unlinked·paused·resumed·files_read·ai_called·report_saved·job_failed·payload_deleted)`, `detail jsonb` | 명세 'AI 활동 기록'. 코드·토큰은 넣지 않고 경로·개수만 |
@@ -382,9 +402,9 @@ A단계에서 서버(Worker)가 하는 외부 행동은 아래 목록뿐이고, 
 | 웹(`authenticated`) | `list_ai_repos(app)`(호출자 설치의 `github_installation_repos`만), `choose_ai_repo(app, repo_id)`(1.2: 호출자 설치 목록에 있는 `repo_id`만, 이름 인자 없음), `set_ai_enabled(app, bool)`, `unlink_ai_repo(app, delete_records bool)` | 연결·끄기·끊기 |
 | 웹 | `ai_report(incident)`, `ai_sent_payload(incident)`, `ai_activity(app, before)`, `ai_usage()` | 보고서·보낸 내용·활동·남은 체험 |
 | Worker(서비스 키) | `link_github_installation(owner, installation, account, repos jsonb)`(`repos`는 Worker가 GitHub 응답에서 허용 목록으로 거른 것. 다른 계정이 이미 연결한 설치면 거절), `github_installation_event(payload jsonb)`(`deleted`·`suspend`·`unsuspend`·`added`·`removed`, `updated_at` 순서 비교) | 설치 저장·웹훅 정리 |
-| Worker | `claim_ai_job(stage)`(1.5의 join 확인 → 무효 job은 `skipped`+사본 삭제 → 유효한 하나 잠금, 한도 재확인), `ai_job_context(job)`, `save_ai_collection(job, files, body, sha256, redactions, injection)`, `finish_ai_job(job, report jsonb, usage)`, `fail_ai_job(job, reason)`(`uninstalled`이면 설치 행, 레포가 빠졌으면 목록 행을 지워 cascade) | 실행기 |
-| DB 안 | 트리거 `after insert on public.incidents` → `private.enqueue_ai_job()` | 대기열(2.3). `evaluate_app`은 고치지 않는다 |
-| DB 안 | `private.cleanup_daily()` 확장(기존 `ai_keys` 마이그레이션처럼 이름을 바꿔 감싼다) | 만료 사본 삭제, 90일 지난 `failed`·`skipped` job·활동 삭제 |
+| Worker | `claim_ai_job(stage)`(1.5의 join 확인 → 무효 job은 `skipped`+사본 삭제+`trial_refund` → 유효한 하나 잠금. ②는 `ai_usage`로 전체 한도를 다시 세고 `call`을 쓴다), `ai_job_context(job)`, `save_ai_collection(job, files, body, sha256, redactions, injection)`, `finish_ai_job(job, report jsonb, usage)`, `fail_ai_job(job, reason, http_status)`(사본 삭제 + job `failed` + `trial_refund`. **`reason='uninstalled'`이고 `http_status=404`일 때만** `github_installations` 행을 지워 cascade. `github_auth`(401)·`github_forbidden`(403)·`github_config`(422)·`repo_mismatch`는 설치·레포·연결·보고서를 지우지 않는다. 함수 안에서 404가 아닌 상태로 `uninstalled`가 오면 거절한다) | 실행기 |
+| DB 안 | 트리거 `after insert on public.incidents` → `private.enqueue_ai_job()` | 대기열(2.3). `ai_usage`로 체험·계정 일일·전체 일일 한도를 센 뒤 job과 `trial_hold`·`enqueue`를 같은 트랜잭션에서 쓴다. `evaluate_app`은 고치지 않는다 |
+| DB 안 | `private.cleanup_daily()` 확장(기존 `ai_keys` 마이그레이션처럼 이름을 바꿔 감싼다) | 만료 사본 삭제, 90일 지난 `failed`·`skipped` job·활동 삭제, 2일 지난 `ai_usage`의 `enqueue`·`call` 행 삭제(`trial_*`는 남긴다) |
 
 - `public.notifications`의 `event` 검사에 `ai_report`를 더한다. 이 값이 들어간 행은 `incident_id`가 있고 메일 채널로는 만들지 않는다.
 - 알림 받는 RPC(`claim_*`)가 `ai_report`를 돌려주기 시작하면 옛 Worker는 모르는 이벤트를 받게 된다. **배포 순서: T111 마이그레이션은 `finish_ai_job`만 그 행을 만들므로, T112 Worker가 배포되기 전에는 `ai_report` 행이 생기지 않는다.** 순서는 T111 DB → T112 Worker 배포(조사 Cron 포함)다.
@@ -394,11 +414,11 @@ A단계에서 서버(Worker)가 하는 외부 행동은 아래 목록뿐이고, 
 | # | 명세 | 이 ADR | 이유 |
 |---|---|---|---|
 | 1 | "오류 기록에 나온 파일과 그 주변 파일만" | 배포 비교 변경 파일·코드 검색·스택 진입 파일로 고른다 | 지금 수집 기록에 스택 추적(파일·줄)이 없다. 수집 형식을 바꾸는 것은 연결 코드·개인정보 규칙까지 건드리는 별도 작업이라, A단계는 있는 단서로 고르고 목록에 고른 이유를 보여 준다 |
-| 2 | "사용자 코드는 분석 동안만 가져오고 지운다" + "보낸 원문 그대로 보기" | 가리기 전 원문은 저장하지 않고, **가린 뒤 보낸 사본만 14일** 보관 후 목록·해시만 | 두 문장을 동시에 지킬 방법이 없다(4.2). 보관 기간·삭제 시점을 공개 문구로 고친다. **공개 문구를 바꾸는 일이라 명세 소유자 승인이 필요하다**(남은 일) |
+| 2 | "사용자 코드는 분석 동안만 가져오고 지운다" + "보낸 원문 그대로 보기" | 가리기 전 원문은 저장하지 않고, **가린 뒤 보낸 사본만 14일** 보관 후 목록·해시만 | 두 문장을 동시에 지킬 방법이 없다(4.2). 보관 기간·삭제 시점을 공개 문구로 고친다. **사용자 결정 대기**(남은 일) |
 | 3 | (작업 지시) "앱별 체험 3회" | **계정당** 3회 | 명세 원문은 "구독 전 사용자: 처음 3번". 앱별이면 앱을 새로 만들어 무한히 쓸 수 있다 |
 | 4 | "전체 월 AI 비용 상한" | A단계는 **하루 호출 50회** 상한 | 무료 등급이라 비용이 아니라 요청 수가 한도다. 월 비용 상한은 유료 등급을 켤 때 다시 정한다 |
 | 5 | '보호 파일'은 D단계 반영 규칙 | A단계 **읽기**에서도 배포·CI 설정 파일을 뺀다 | 비밀값이 섞이기 쉬운 파일이고, 원인 분석 필요성은 B단계 이후 시험으로 다시 판단한다 |
-| 6 | "연결을 끊으면 그 레포 기록을 지울 수 있다" | GitHub에서 설치를 지우거나 레포 선택을 풀면 그 레포의 조사·보낸 사본·보고서가 **자동으로** 지워진다 | 정리를 외래 키 cascade로 보장하려면 상태별로 남길 것을 나눌 수 없다(1.5). 접근을 거둔 레포의 코드 파생물을 남기지 않는 쪽이 더 안전하다 |
+| 6 | "연결을 끊으면 그 레포 기록을 지울 수 있다" | GitHub에서 설치를 지우거나 레포 선택을 풀면 그 레포의 조사·보낸 사본·보고서가 **자동으로** 지워진다 | 정리를 외래 키 cascade로 보장하려면 상태별로 남길 것을 나눌 수 없다(1.5). 접근을 거둔 레포의 코드 파생물을 남기지 않는 쪽이 더 안전하다. **사용자 결정 대기**(남은 일) |
 
 ## 남은 위험
 
@@ -408,10 +428,13 @@ A단계에서 서버(Worker)가 하는 외부 행동은 아래 목록뿐이고, 
 - **CPU 10ms·Cron 실행 시간**은 구현 뒤 실측해야 확정된다(2.2). 넘으면 합계 상한을 낮춘다.
 - **코드 검색 한계**: 기본 브랜치만 색인하고, 새로 만든 레포는 색인이 늦을 수 있다. 그때는 배포 비교 파일만으로 조사한다.
 - **64KB를 넘는 웹훅**: 레포가 아주 많은 설치의 `installation.deleted`는 413으로 버려진다. 차단은 호출 직전 토큰 확인이 하지만, 그 설치에 조사가 더 생기지 않으면 `github_installations`·`github_installation_repos` 행(레포 이름·id, 코드 없음)이 남을 수 있다. 보낸 사본은 14일 만료로 지워진다.
+- **레포 선택 해제 웹훅이 빠지면**: 422·`repo_mismatch`에서 행을 지우지 않으므로, `installation_repositories.removed`가 오지 않으면 그 `github_installation_repos`·`app_repos` 행(레포 이름·id, 코드 없음)과 지난 보고서가 남는다. 차단은 매 호출 토큰 확인이 하므로 코드는 더 나가지 않는다. 사용자는 "연결 끊기·기록 지우기"로 지울 수 있다.
+- **사용량 기록과 탈퇴**: `ai_usage`는 계정 탈퇴 때 지워지므로, 탈퇴 후 새로 가입하면 체험 3회가 다시 생긴다. 새 계정은 새 이메일 확인을 거치므로 A단계(허용 목록 시험)에서는 받아들인다. 허용 목록을 풀 때 다시 본다.
 
 ## 남은 일
 
-- **명세 소유자 승인**: "가린 사본 14일 보관"(명세와 다른 점 2)과 "설치 삭제 시 보고서 자동 삭제"(6)는 공개 보안 문구를 바꾼다. T113이 화면 문구를 쓰기 전에 명세 소유자가 승인한다.
+- **사용자 결정 대기**: "가린 사본 14일 보관"(명세와 다른 점 2)과 "설치 삭제 시 AI 보고서 삭제"(6)는 공개 보안 문구를 바꾼다. 이 ADR의 안으로 적어 두었지만 아직 사용자 결정 대기다. T113이 화면 문구를 쓰기 전에 사용자가 정한다.
+- **재검수 반영(T110 수정 2)**: 설치 토큰 발급은 404일 때만 설치를 지우고 401·403·422는 job만 실패로 남겨 운영자가 볼 수 있게 했다(1.5). 한도는 지워지지 않는 `private.ai_usage`로 센다(6). `githubGet`의 `{o}/{r}`는 토큰 응답 `full_name`이다(7.1).
 - **허용 목록을 풀기 전에 다시 볼 것**: 계정당 하루 20회와 체험 3회는 무료 등급 시험 기준이다. 유료 등급(`AI_PAID_TIER="true"`)으로 바꿀 때 월 비용 상한(명세와 다른 점 4)과 함께 다시 정한다.
 - 검수 nit 7건(체험 횟수, 웹훅 크기·중복, 설치 하나에 계정 둘, compare·파일 받는 크기, Cron 실행 시간, 알림 속 링크, 금지 파일 보강)은 모두 본문(1.2·1.3·2.2·2.4·3.2·3.3·6·7.3)에 반영했다. 반영하지 않은 것은 없다.
 
