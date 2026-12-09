@@ -51,6 +51,14 @@ test("allow list is fail-closed and compares numeric repo ids only", () => {
   assert.equal(allowedRepo(77, { ...env(), AI_PAID_TIER: "true" }), true);
 });
 
+test("allow list accepts every id in the production two-repo value", () => {
+  const prod = { ...env(), AI_REPO_ALLOWLIST: "1469897518,1489456135" };
+  assert.equal(allowedRepo(1469897518, prod), true, "first id");
+  assert.equal(allowedRepo(1489456135, prod), true, "second id");
+  assert.equal(allowedRepo(1489456136, prod), false, "neighbouring id");
+  assert.equal(allowedRepo(9001, prod), false);
+});
+
 test("app JWT is RS256, issued by the app id, valid under ten minutes", async () => {
   const jwt = await appJwt(env(), 1_000_000);
   const [head, claims, signature] = jwt.split(".");

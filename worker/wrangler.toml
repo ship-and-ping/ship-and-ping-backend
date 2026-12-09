@@ -35,7 +35,7 @@ crons = ["* * * * *", "15 0 * * *", "*/2 * * * *"]
 # AI 조사를 허용할 GitHub 레포의 숫자 id(쉼표 구분). 비었거나 숫자가 아닌 항목이 있으면 모든 레포를 거절한다.
 # id는 `gh api repos/{owner}/{repo} --jq .id`로 확인하고, 각 id 옆에 레포 이름을 주석으로 적는다(비교에는 쓰지 않는다).
 # 바꿀 때는 이 줄을 고치는 PR로 한다. 대시보드 일반 변수는 다음 배포 때 지워지므로 쓰지 않는다.
-AI_REPO_ALLOWLIST = "1469897518" # 1469897518 = ship-and-ping/ship-and-ping-backend (처음 시험 대상)
+AI_REPO_ALLOWLIST = "1469897518,1489456135" # 1469897518 = ship-and-ping/ship-and-ping-backend (처음 시험 대상), 1489456135 = ship-and-ping/python-memo-sample (예외 시험용 FastAPI 메모 앱, 비공개)
 # 정확히 "true"일 때만 허용 목록 검사를 건너뛴다. 유료 AI 등급과 개인정보 안내를 바꾼 뒤에만 PR로 넣는다.
 AI_PAID_TIER = ""
 # 조사 모델 이름. 비워 두면 src/investigate/model/gemini.js의 DEFAULT_GEMINI_MODEL(gemini-flash-latest)을 쓴다.
