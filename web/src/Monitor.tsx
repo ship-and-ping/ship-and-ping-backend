@@ -842,12 +842,14 @@ function Issue({
               <div><strong>{step.label}</strong>{step.sub && <small>{step.sub}</small>}</div>
               {step.state === "done" && <span className="sp-vh">끝남</span>}
             </li>)}</ol>
-            <p>{i.status === "resolved" && i.kind !== "silent" && !input.externalIncident && !input.saturation ? "업데이트 후 최근 5건의 사용 기록으로 해결을 확인했어요." : verificationMessage()}</p>
+            {/* 과부하 확인 기준은 긴 문단이라 3단계 줄이 요약하고 원문은 [확인 기준 자세히]에 둔다. */}
+            {!(input.saturation && i.status === "open") && <p>{i.status === "resolved" && i.kind !== "silent" && !input.externalIncident && !input.saturation ? "업데이트 후 최근 5건의 사용 기록으로 해결을 확인했어요." : verificationMessage()}</p>}
             {counted && <div className="sp-meter-row">
               <span className="sp-meter" role="img" aria-label={"5건 중 " + confirmed + "건 확인"}><span style={{ width: confirmed * 20 + "%" }} /></span>
               <small className="sp-num">{confirmed} / 5건</small>
             </div>}
-            {volume && <details className="sp-steps-more"><summary>확인 기준 자세히</summary><p>{volume}</p></details>}
+            {(volume || (input.saturation && i.status === "open")) && <details className="sp-steps-more"><summary>확인 기준 자세히</summary>
+              {input.saturation && i.status === "open" && <p>{verificationMessage()}</p>}{volume && <p>{volume}</p>}</details>}
             {i.status === "resolved" && <div className="resolved-fill" aria-hidden="true" />}
           </Card>}
           <Card title="지금까지 흐름">

@@ -216,6 +216,17 @@ it("문제 상세는 상태 → 원인 → 복사 → 확인 단계 순서이고
   fireEvent.click(within(card).getByRole("button", {name:/요청문 복사/}));
   expect(writeText).toHaveBeenCalledWith(screen.getByText("보낼 내용 미리 보기").parentElement?.querySelector("pre")?.textContent);
 });
+it("과부하 확인 기준의 긴 문단은 확인 카드 본문이 아니라 [확인 기준 자세히] 안에 둔다", async () => {
+  const { container } = setup("/apps/a/issues/i", [], rows => Object.assign((rows.incidents as object[])[0], {
+    kind: "slow", metric_at_open: { slow_rule: "saturation", avg_ms: 189, queue_pct: 54, cpu_pct: 99.9, p50: 60 },
+  }));
+  await screen.findByRole("list", { name: "고쳐졌는지 확인 단계" });
+  const card = container.querySelector("#verification")!;
+  const details = card.querySelector("details.sp-steps-more")!;
+  expect(details.querySelector("summary")?.textContent).toBe("확인 기준 자세히");
+  expect(details.textContent).toContain("두 분");
+  expect([...card.querySelectorAll(":scope > p")].map(p => p.textContent)).toEqual([]);
+});
 it("고친 버전이 아직 없으면 배포를 기다리는 단계가 지금 단계다", async () => {
   setup("/apps/a/issues/i", [], rows => {
     rows.incident_verification = { version: null };
