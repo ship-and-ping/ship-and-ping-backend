@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>③ 몽환 파스텔 우주 (T124)</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700;800&display=swap">
+<link rel="stylesheet" href="space.css">
+</head>
+<body>
+<div class="doc">
+<header>
+  <h1>③ 몽환 파스텔 우주 <small style="font-size:16px;color:#5D5673">추천 2순위</small></h1>
+  <p><b>콘셉트</b>: 분홍·민트·하늘 오로라가 번진 밝은 바탕 위에 반투명 흰 카드. 퍼플 머리 띠는 그대로 두고 아래를 둥근 곡선으로, 그 안에 분홍 성운과 별 두 개. 앱은 고리 달린 파스텔 행성, 양은 우주 헬멧(안테나 끝 민트 빛)을 쓴다. 가장 "공상적"이고 마스코트와 잘 맞는다.</p>
+  <p><b>레퍼런스</b>: Finch(App Store) — 마스코트 중심의 부드러운 파스텔, 둥근 모서리, 귀엽지만 글자는 진한 색. Apple HIG Materials — 밝은 유리 위 진한 글자. Finch 새 캐릭터·옷 그림은 가져오지 않았고 쉽앤핑 양 SVG(<code>docs/design/brand/sheep.svg</code>)에 CSS 헬멧만 씌웠다.</p>
+  <nav class="pages"><a href="index.html">비교</a><a href="night.html">① 깊은 밤하늘</a><a href="holo.html">② 공상과학 홀로그램</a><a href="dream.html" aria-current="page">③ 몽환 파스텔 우주</a></nav>
+</header>
+
+<h2>홈 — 지금 A, 시안 밝은, 시안 어두운</h2>
+<div class="board" data-compare="dream" data-screen="home" data-dark></div>
+<h2>문제 상세(5단계 막대)</h2>
+<div class="board" data-compare="dream" data-screen="detail" data-dark></div>
+<h2>내 앱</h2>
+<div class="board" data-compare="dream" data-screen="apps" data-dark></div>
+
+<h2>토큰</h2>
+<p>밝은 판의 상태 색은 웹 밝은 모드 값(<code>#B3261E</code>·<code>#0B6B50</code>·<code>#5D5673</code>)을 그대로 쓴다. 강조만 파스텔과 어울리는 바이올렛 <code>#5B3FC4</code>.</p>
+<table data-tokens="a,dream,dream:dark"></table>
+
+<h2>밝은 모드</h2>
+<p><b>필요하다</b> — 이 시안은 밝은 판이 기본이다. 파스텔 오로라는 밝을 때 가장 몽환적이고, 퍼플 머리 띠·상태 표시줄 <code>#261b40</code>·스플래시 <code>#FAF9FC</code>와 그대로 이어진다. 어두운 판은 기기 설정이 어두울 때만(오로라는 18% 이하로 낮춤).</p>
+
+<h2>움직임</h2>
+<table>
+<tr><th>무엇</th><th>평소</th><th>동작 줄이기</th><th>배터리·저가 기기</th></tr>
+<tr><td>양(헬멧)</td><td>홈이 열릴 때·상태가 바뀔 때 한 번 4px 떠올랐다 내려옴, 6초 <code>ease-in-out</code> 1회. 반복하지 않음(디자인 시스템 8.3 "앱 화면은 상태 바뀔 때 한 번")</td><td>정지 그림</td><td>한 번뿐이라 부담 없음</td></tr>
+<tr><td>오로라</td><td>정지. 흐르는 오로라는 넣지 않는다(넓은 면 반복 움직임 = 배터리, 산만함)</td><td>같음</td><td>바탕 그라데이션 세 겹은 한 번 그리면 끝</td></tr>
+<tr><td>유리 카드</td><td>흐림 10px(목록·아래 탭)</td><td>—</td><td>투명도 줄이기 설정이면 불투명 흰색. 바탕이 부드러운 그라데이션이라 흐림을 빼도 차이가 작다 → 구현은 흐림 없이 82% 흰색만으로 시작 권장</td></tr>
+</table>
+
+<h2>난이도·위험·재업로드</h2>
+<table>
+<tr><th>난이도</th><td>중 — 토큰 교체 + 행성·헬멧 덧칠. 밝은·어두운 두 판을 관리해야 한다.</td></tr>
+<tr><th>위험</th><td>① 귀여움이 "서비스가 고장 났어요"의 무게를 가볍게 만들 수 있다 → 문제 화면(상세)은 머리 띠를 퍼플 그대로 두고 오로라를 카드 뒤에만. ② 오로라 위에 바로 놓이는 보조 글자(구역 제목)는 가장 진한 분홍 자리에서도 6:1 이상이 되게 <code>#574D7D</code>로 정했다 — 오로라 색을 바꾸면 다시 계산해야 한다.</td></tr>
+<tr><th>재업로드</th><td>필요 없음(밝은 판: 상태 표시줄 <code>#261b40</code>, 스플래시 <code>#FAF9FC</code> 그대로). 어두운 판의 제스처 띠만 다음 업로드 때 <code>#15113A</code>(선택).</td></tr>
+</table>
+</div>
+<script src="space.js"></script>
+</body>
+</html>

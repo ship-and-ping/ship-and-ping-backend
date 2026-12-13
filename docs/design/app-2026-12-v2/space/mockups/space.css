@@ -1,0 +1,472 @@
+/* =====================================================================
+   T124 앱 테마 시안 — "우주·공상적인 느낌" 3개
+   화면 구조는 T123 시안 A(퍼플 제목 줄 + 아래 탭 3칸, 문제 상세 5단계 막대) 그대로.
+   바뀌는 것은 색·바탕·재질·그림자·아이콘 느낌·움직임·양 표현뿐이다.
+
+   구현 작업자는 아래 [data-app-theme="…"] 묶음의 --app-* 값만 앱 모드(data-shell="app")에
+   끼우면 된다. 부품 규칙(.row, .list, .steps …)은 값만 읽고, 테마마다 따로 갈라지는 곳은
+   맨 아래 "테마별 덧칠" 몇 줄뿐이다.
+   대비 값은 ../check-contrast.mjs 와 같다(바꾸면 둘 다 고친다).
+   ===================================================================== */
+
+/* ---------- 0. 테마와 상관없는 앱 값(T123 그대로) ---------- */
+:root {
+  --app-font: "Noto Sans KR", system-ui, -apple-system, "Apple SD Gothic Neo", sans-serif;
+  --app-mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  --app-t1: 1.875rem;  --app-t1-lh: 2.5rem;
+  --app-t2: 1.625rem;  --app-t2-lh: 2.1875rem;
+  --app-t3: 1.375rem;  --app-t3-lh: 1.9375rem;
+  --app-t4: 1.25rem;   --app-t4-lh: 1.8125rem;
+  --app-t5: 1.0625rem; --app-t5-lh: 1.59375rem;
+  --app-t6: .9375rem;  --app-t6-lh: 1.40625rem;
+  --app-t7: .8125rem;  --app-t7-lh: 1.21875rem;
+  --app-touch: 48px;
+  --app-statusbar-h: 32px;
+  --app-gesture-h: 24px;
+  --app-topbar: 64px;
+  --app-navbar: 80px;
+  --app-row-1: 56px;
+  --app-row-2: 72px;
+  --app-icon: 24px;
+  --app-lead: 40px;
+  --app-edge: 16px;
+  --app-ease-out: cubic-bezier(.23, 1, .32, 1);
+  --app-dur-press: 160ms;
+}
+
+/* ---------- 1. 테마 토큰 ----------
+   이름 규칙: --app-<역할>. 색의 의미는 docs/design-system.md 1.3 그대로
+   (문제 = 산호·세모, 괜찮음 = 민트·체크 원, 기록을 기다려요 = 라벤더 회색·시계).
+   디자인 시스템에 "경고" 상태는 없다. 사용자가 고쳐야 하는 설정 문제도 "문제"로 쓴다. */
+
+/* 지금 시안 A(밝은) — 비교 기준. 웹 tokens.css 값과 같다 */
+[data-app-theme="a"] {
+  --app-bg: #FAF9FC;
+  --app-bg-art: none;
+  --app-surface: #FFFFFF;
+  --app-surface-2: #F1EEF6;
+  --app-surface-edge: #E6E1EF;     /* 묶음 상자 안쪽 1px 선 */
+  --app-surface-shadow: none;
+  --app-surface-blur: none;        /* 반투명 면 뒤 흐림(backdrop-filter) */
+  --app-ink: #1E1535;
+  --app-ink-2: #5D5673;
+  --app-line: #E6E1EF;
+  --app-line-strong: #8A8299;
+  --app-accent: #261B40;           /* 기본 단추, 지금 단계 */
+  --app-on-accent: #FFFFFF;
+  --app-accent-soft: rgba(195, 166, 255, .45); /* 아래 탭 고른 칸 알약 */
+  --app-hero: #261B40;             /* 제목 줄·머리 띠 */
+  --app-hero-art: none;
+  --app-hero-ink: #FFFFFF;
+  --app-hero-ink-2: #CFC5E8;
+  --app-hero-edge: rgba(255, 255, 255, .14);
+  --app-bad: #FF8A65;              /* 퍼플 위 문제 숫자 */
+  --app-bad-ink: #B3261E;          /* 면 위 문제 글자 */
+  --app-bad-soft: #FDE7E4;
+  --app-ok: #76E7C4;
+  --app-ok-ink: #0B6B50;
+  --app-ok-soft: #DDF8EF;
+  --app-wait-ink: #5D5673;
+  --app-wait-soft: #EEEBF3;
+  --app-glow: none;                /* 강조 요소 빛 번짐 */
+  --app-nav-bg: #FFFFFF;
+  --app-radius: 16px;
+  --app-icon-stroke: 1.75;
+  --app-statusbar: #261b40;        /* 실제 값은 AndroidManifest STATUS_BAR_COLOR */
+  --app-statusbar-ink: #FFFFFF;
+  --app-sysnav: #FAF9FC;           /* 실제 값은 NAVIGATION_BAR_COLOR */
+  --app-splash: #FAF9FC;           /* 실제 값은 colors.xml backgroundColor */
+  --app-state: rgba(38, 27, 64, .08);
+}
+
+/* ① 깊은 밤하늘 — 어두운 하나 */
+[data-app-theme="night"] {
+  --app-bg: #0B0D26;
+  --app-bg-art:
+    radial-gradient(1.2px 1.2px at 22px 40px, rgba(255,255,255,.55), transparent 60%),
+    radial-gradient(1px 1px at 120px 90px, rgba(255,255,255,.4), transparent 60%),
+    radial-gradient(1.4px 1.4px at 190px 20px, rgba(220,215,255,.5), transparent 60%),
+    radial-gradient(1px 1px at 70px 150px, rgba(255,255,255,.35), transparent 60%),
+    radial-gradient(1px 1px at 160px 170px, rgba(255,255,255,.3), transparent 60%),
+    radial-gradient(60% 40% at 85% 18%, rgba(106, 75, 192, .22), transparent 70%),
+    radial-gradient(50% 35% at 10% 70%, rgba(54, 92, 190, .16), transparent 70%);
+  --app-bg-art-size: 210px 190px, 210px 190px, 210px 190px, 210px 190px, 210px 190px, 100% 100%, 100% 100%;
+  --app-surface: #151838;
+  --app-surface-2: #1F2350;
+  --app-surface-edge: #262B5A;
+  --app-surface-shadow: 0 8px 24px -12px rgba(0, 0, 0, .6);
+  --app-surface-blur: none;
+  --app-ink: #EEF0FF;
+  --app-ink-2: #A8AEDB;
+  --app-line: #262B5A;
+  --app-line-strong: #6670B0;
+  --app-accent: #B9A8FF;
+  --app-on-accent: #140F2E;
+  --app-accent-soft: rgba(185, 168, 255, .22);
+  --app-hero: #261B40;
+  --app-hero-art:
+    radial-gradient(1.2px 1.2px at 30px 18px, rgba(255,255,255,.7), transparent 60%),
+    radial-gradient(1px 1px at 140px 52px, rgba(255,255,255,.5), transparent 60%),
+    radial-gradient(1.3px 1.3px at 250px 30px, rgba(255,255,255,.6), transparent 60%),
+    radial-gradient(70% 90% at 90% 0%, rgba(122, 90, 220, .35), transparent 70%);
+  --app-hero-art-size: 300px 80px, 300px 80px, 300px 80px, 100% 100%;
+  --app-hero-ink: #FFFFFF;
+  --app-hero-ink-2: #CFC5E8;
+  --app-hero-edge: rgba(255, 255, 255, .14);
+  --app-bad: #FF8A65;
+  --app-bad-ink: #FF9A7A;
+  --app-bad-soft: rgba(255, 138, 101, .16);
+  --app-ok: #76E7C4;
+  --app-ok-ink: #76E7C4;
+  --app-ok-soft: rgba(118, 231, 196, .14);
+  --app-wait-ink: #C3BCE0;
+  --app-wait-soft: rgba(195, 188, 224, .14);
+  --app-glow: 0 6px 16px -8px rgba(185, 168, 255, .55);
+  --app-nav-bg: #10122E;
+  --app-radius: 18px;
+  --app-icon-stroke: 1.75;
+  --app-statusbar: #261b40;
+  --app-statusbar-ink: #FFFFFF;
+  --app-sysnav: #0B0D26;
+  --app-splash: #FAF9FC;
+  --app-state: rgba(255, 255, 255, .08);
+}
+
+/* ② 공상과학 홀로그램 — 어두운 하나 */
+[data-app-theme="holo"] {
+  --app-bg: #050913;
+  --app-bg-art:
+    radial-gradient(80% 30% at 50% 0%, rgba(99, 227, 255, .10), transparent 70%),
+    linear-gradient(rgba(99, 227, 255, .045) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(99, 227, 255, .045) 1px, transparent 1px);
+  --app-bg-art-size: 100% 100%, 24px 24px, 24px 24px;
+  --app-surface: rgba(110, 190, 255, .07);
+  --app-surface-2: rgba(110, 190, 255, .12);
+  --app-surface-edge: rgba(120, 210, 255, .26);
+  --app-surface-shadow: 0 0 0 1px rgba(99, 227, 255, .04), 0 12px 32px -16px rgba(0, 180, 255, .25);
+  --app-surface-blur: blur(14px) saturate(140%);
+  --app-ink: #E8F6FF;
+  --app-ink-2: #93B4CC;
+  --app-line: rgba(120, 210, 255, .16);
+  --app-line-strong: #3F7FA6;
+  --app-accent: #63E3FF;
+  --app-on-accent: #03141C;
+  --app-accent-soft: rgba(99, 227, 255, .16);
+  --app-hero: #070D1A;
+  --app-hero-art:
+    linear-gradient(90deg, transparent, rgba(99, 227, 255, .5) 30%, rgba(99, 227, 255, .5) 70%, transparent) bottom / 100% 1px no-repeat,
+    radial-gradient(60% 120% at 80% 0%, rgba(99, 227, 255, .12), transparent 70%);
+  --app-hero-art-size: 100% 1px, 100% 100%;
+  --app-hero-ink: #E8F6FF;
+  --app-hero-ink-2: #93B4CC;
+  --app-hero-edge: rgba(120, 210, 255, .28);
+  --app-bad: #FF957A;
+  --app-bad-ink: #FF957A;
+  --app-bad-soft: rgba(255, 138, 101, .14);
+  --app-ok: #76E7C4;
+  --app-ok-ink: #76E7C4;
+  --app-ok-soft: rgba(118, 231, 196, .12);
+  --app-wait-ink: #B6C4D6;
+  --app-wait-soft: rgba(182, 196, 214, .12);
+  --app-glow: 0 0 12px rgba(99, 227, 255, .55);
+  --app-nav-bg: rgba(7, 13, 26, .82);
+  --app-radius: 10px;
+  --app-icon-stroke: 1.5;
+  --app-statusbar: #070D1A;
+  --app-statusbar-ink: #E8F6FF;
+  --app-sysnav: #050913;
+  --app-splash: #050913;
+  --app-state: rgba(99, 227, 255, .10);
+}
+
+/* ③ 몽환 파스텔 우주 — 밝은(기본) */
+[data-app-theme="dream"] {
+  --app-bg: #F5F1FF;
+  --app-bg-art:
+    radial-gradient(70% 45% at 100% 30%, #FFE1EF, transparent 70%),
+    radial-gradient(60% 40% at 0% 62%, #D9F5EC, transparent 70%),
+    radial-gradient(70% 40% at 60% 100%, #DCE5FF, transparent 70%);
+  --app-bg-art-size: 100% 100%, 100% 100%, 100% 100%;
+  --app-surface: rgba(255, 255, 255, .82);
+  --app-surface-2: rgba(244, 238, 255, .9);
+  --app-surface-edge: rgba(255, 255, 255, .95);
+  --app-surface-shadow: 0 10px 28px -14px rgba(91, 63, 196, .28);
+  --app-surface-blur: blur(10px);
+  --app-ink: #241A4B;
+  --app-ink-2: #574D7D;
+  --app-line: #E9E2F6;
+  --app-line-strong: #8A8299;
+  --app-accent: #5B3FC4;
+  --app-on-accent: #FFFFFF;
+  --app-accent-soft: rgba(201, 184, 255, .55);
+  --app-hero: #261B40;
+  --app-hero-art:
+    radial-gradient(45% 80% at 95% 10%, rgba(255, 159, 208, .38), transparent 70%),
+    radial-gradient(40% 70% at 5% 100%, rgba(118, 231, 196, .26), transparent 70%),
+    radial-gradient(1.4px 1.4px at 40px 24px, rgba(255,255,255,.8), transparent 60%),
+    radial-gradient(1.4px 1.4px at 210px 60px, rgba(255,255,255,.6), transparent 60%);
+  --app-hero-art-size: 100% 100%, 100% 100%, 280px 90px, 280px 90px;
+  --app-hero-ink: #FFFFFF;
+  --app-hero-ink-2: #CFC5E8;
+  --app-hero-edge: rgba(255, 255, 255, .18);
+  --app-bad: #FF8A65;
+  --app-bad-ink: #B3261E;
+  --app-bad-soft: #FDE7E4;
+  --app-ok: #76E7C4;
+  --app-ok-ink: #0B6B50;
+  --app-ok-soft: #DDF8EF;
+  --app-wait-ink: #5D5673;
+  --app-wait-soft: #EEEBF3;
+  --app-glow: 0 6px 16px -6px rgba(91, 63, 196, .5);
+  --app-nav-bg: rgba(255, 255, 255, .86);
+  --app-radius: 24px;
+  --app-icon-stroke: 2;
+  --app-statusbar: #261b40;
+  --app-statusbar-ink: #FFFFFF;
+  --app-sysnav: #F5F1FF;
+  --app-splash: #FAF9FC;
+  --app-state: rgba(91, 63, 196, .08);
+}
+/* ③ 어두운 — 기기 설정이 어두우면 */
+[data-app-theme="dream"][data-theme="dark"] {
+  --app-bg: #15113A;
+  --app-bg-art:
+    radial-gradient(70% 45% at 100% 30%, rgba(255, 159, 208, .18), transparent 70%),
+    radial-gradient(60% 40% at 0% 62%, rgba(118, 231, 196, .12), transparent 70%),
+    radial-gradient(70% 40% at 60% 100%, rgba(130, 160, 255, .16), transparent 70%);
+  --app-surface: rgba(255, 255, 255, .07);
+  --app-surface-2: rgba(255, 255, 255, .11);
+  --app-surface-edge: rgba(255, 255, 255, .12);
+  --app-surface-shadow: 0 10px 28px -14px rgba(0, 0, 0, .5);
+  --app-ink: #F3EEFF;
+  --app-ink-2: #BDB3E0;
+  --app-line: rgba(255, 255, 255, .10);
+  --app-line-strong: #7A6FA6;
+  --app-accent: #C9B8FF;
+  --app-on-accent: #1B1230;
+  --app-accent-soft: rgba(201, 184, 255, .2);
+  --app-bad-ink: #FF8A65;
+  --app-bad-soft: rgba(255, 138, 101, .14);
+  --app-ok-ink: #76E7C4;
+  --app-ok-soft: rgba(118, 231, 196, .12);
+  --app-wait-ink: #C6BEE3;
+  --app-wait-soft: rgba(198, 190, 227, .12);
+  --app-glow: 0 6px 18px -6px rgba(201, 184, 255, .45);
+  --app-nav-bg: rgba(27, 22, 66, .86);
+  --app-sysnav: #15113A;
+  --app-state: rgba(255, 255, 255, .08);
+}
+
+/* ---------- 2. 문서 틀(목업 밖) ---------- */
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body { margin: 0; background: #E9E6EF; color: #1E1535; font-family: var(--app-font); font-size: 16px; line-height: 1.6; word-break: keep-all; }
+a { color: inherit; }
+.doc { max-width: 1520px; margin: 0 auto; padding: 40px 32px 80px; }
+.doc > header h1 { font-size: 28px; line-height: 1.3; margin: 0 0 8px; letter-spacing: -.02em; }
+.doc > header p { margin: 0 0 6px; color: #5D5673; max-width: 80ch; }
+.doc nav.pages { display: flex; flex-wrap: wrap; gap: 8px; margin: 20px 0 0; }
+.doc nav.pages a { padding: 8px 14px; border-radius: 999px; background: #fff; border: 1px solid #DCD6E6; text-decoration: none; font-size: 14px; font-weight: 500; }
+.doc nav.pages a[aria-current] { background: #261B40; color: #fff; border-color: #261B40; }
+.doc h2 { font-size: 22px; margin: 56px 0 6px; letter-spacing: -.02em; }
+.doc h2 + p, .doc .lede { margin: 0 0 20px; color: #5D5673; max-width: 84ch; }
+.doc table { border-collapse: collapse; width: 100%; max-width: 1180px; background: #fff; border-radius: 12px; overflow: hidden; font-size: 14px; }
+.doc th, .doc td { text-align: left; padding: 9px 14px; border-bottom: 1px solid #ECE8F2; vertical-align: top; }
+.doc th { background: #F4F1F8; font-weight: 700; }
+.doc code { font-family: var(--app-mono); font-size: .88em; background: #F1EEF6; padding: 1px 5px; border-radius: 4px; }
+.sw-chip { display: inline-block; width: 14px; height: 14px; border-radius: 4px; vertical-align: -2px; margin-right: 6px; box-shadow: inset 0 0 0 1px rgba(0,0,0,.15); }
+.board { display: flex; flex-wrap: wrap; gap: 28px 24px; align-items: flex-start; }
+.cell { display: flex; flex-direction: column; gap: 10px; }
+.cap { font-size: 13px; color: #5D5673; max-width: 410px; line-height: 1.5; margin: 0; }
+.cap b { color: #1E1535; }
+.tag { display: inline-block; font-size: 12px; font-weight: 700; padding: 2px 8px; border-radius: 999px; background: #261B40; color: #fff; margin-right: 6px; }
+.tag.now { background: #fff; color: #261B40; box-shadow: inset 0 0 0 1px #261B40; }
+
+/* ---------- 3. 휴대폰 ---------- */
+.phone { --w: 390px; width: calc(var(--w) + 20px); height: 864px; padding: 10px; border-radius: 48px; background: #1B1724; box-shadow: 0 0 0 1px #3A3348, 0 30px 60px -30px rgba(20, 10, 40, .45); flex: none; }
+.scr {
+  position: relative; width: var(--w); height: 844px; border-radius: 38px; overflow: hidden;
+  background-color: var(--app-bg); background-image: var(--app-bg-art); background-size: var(--app-bg-art-size, auto);
+  color: var(--app-ink); display: flex; flex-direction: column;
+  font-family: var(--app-font); font-size: var(--app-t5); line-height: var(--app-t5-lh);
+  -webkit-tap-highlight-color: transparent;
+}
+.scr ::selection { background: var(--app-accent-soft); color: var(--app-ink); }
+.sb { flex: none; height: var(--app-statusbar-h); padding: 0 22px 0 26px; display: flex; align-items: center; justify-content: space-between; background: var(--app-statusbar); color: var(--app-statusbar-ink); font-size: 13px; font-weight: 500; font-feature-settings: "tnum"; position: relative; z-index: 5; }
+.sb::after { content: ""; position: absolute; left: 50%; top: 9px; width: 14px; height: 14px; margin-left: -7px; border-radius: 50%; background: #0B0910; }
+.sb .ic { display: flex; gap: 5px; align-items: center; }
+.sb .ic svg { width: 15px; height: 15px; }
+.gb { flex: none; height: var(--app-gesture-h); background: var(--app-sysnav); display: grid; place-items: center; position: relative; z-index: 5; }
+.gb::before { content: ""; width: 108px; height: 4px; border-radius: 2px; background: var(--app-ink); opacity: .55; }
+.body { flex: 1; overflow: auto; overscroll-behavior: contain; scrollbar-width: none; position: relative; }
+.body::-webkit-scrollbar { display: none; }
+
+svg.i { width: var(--app-icon); height: var(--app-icon); flex: none; fill: none; stroke: currentColor; stroke-width: var(--app-icon-stroke); stroke-linecap: round; stroke-linejoin: round; }
+svg.i.sm { width: 18px; height: 18px; }
+svg.i.xs { width: 16px; height: 16px; }
+.num { font-feature-settings: "tnum"; }
+.mono { font-family: var(--app-mono); font-size: .8125rem; line-height: 1.5; }
+.muted { color: var(--app-ink-2); }
+
+.press { transition: transform var(--app-dur-press) var(--app-ease-out), background-color 100ms linear; user-select: none; -webkit-user-select: none; cursor: pointer; }
+.btn.press:active { transform: scale(.97); }
+.row.press:active { background-color: var(--app-state); }
+
+.btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: var(--app-touch); padding: 0 20px; border: 0; border-radius: calc(var(--app-radius) - 2px); font: inherit; font-size: var(--app-t6); font-weight: 700; background: var(--app-accent); color: var(--app-on-accent); box-shadow: var(--app-glow); }
+.btn.tonal { background: var(--app-surface-2); color: var(--app-ink); box-shadow: inset 0 0 0 1px var(--app-surface-edge); }
+.btn.icon { width: var(--app-touch); padding: 0; }
+
+/* ---------- 4. 화면 부품(시안 A 구조) ---------- */
+.top { flex: none; height: var(--app-topbar); padding: 0 8px 0 var(--app-edge); display: flex; align-items: center; gap: 4px; background-color: var(--app-hero); background-image: var(--app-hero-art); background-size: var(--app-hero-art-size, auto); color: var(--app-hero-ink); position: relative; z-index: 2; }
+.top h1 { flex: 1; margin: 0; font-size: var(--app-t3); line-height: var(--app-t3-lh); font-weight: 700; letter-spacing: -.02em; }
+.top.sub h1 { font-size: var(--app-t4); line-height: var(--app-t4-lh); }
+.top .btn.icon { background: transparent; color: var(--app-hero-ink); box-shadow: none; }
+
+.sum { position: relative; background-color: var(--app-hero); background-image: var(--app-hero-art); background-size: var(--app-hero-art-size, auto); color: var(--app-hero-ink); padding: 4px 96px 22px var(--app-edge); }
+.sum p { margin: 0; font-size: var(--app-t6); color: var(--app-hero-ink-2); }
+.sum strong { display: block; font-size: var(--app-t2); line-height: var(--app-t2-lh); letter-spacing: -.03em; font-weight: 800; }
+.sum strong em { font-style: normal; color: var(--app-bad); }
+.sum .mascot { position: absolute; right: 14px; bottom: 14px; width: 72px; height: 72px; }
+.mascot img { width: 100%; height: 100%; display: block; }
+.mascot .helmet { display: none; }
+[data-app-theme="dream"] .mascot .helmet { display: block; }
+
+.sec { padding: 20px var(--app-edge) 8px; display: flex; align-items: baseline; justify-content: space-between; }
+.sec h2 { margin: 0; font-size: var(--app-t6); font-weight: 700; color: var(--app-ink-2); }
+.sec a { font-size: var(--app-t6); font-weight: 500; text-decoration: none; color: var(--app-ink); min-height: var(--app-touch); display: inline-flex; align-items: center; margin: -14px 0; }
+
+.list, .card { background: var(--app-surface); -webkit-backdrop-filter: var(--app-surface-blur); backdrop-filter: var(--app-surface-blur); box-shadow: inset 0 0 0 1px var(--app-surface-edge), var(--app-surface-shadow); border-radius: var(--app-radius); }
+.list { margin: 0 12px; overflow: hidden; }
+.row { display: flex; align-items: center; gap: 14px; min-height: var(--app-row-2); padding: 12px 12px 12px 16px; text-decoration: none; position: relative; }
+.row + .row::before { content: ""; position: absolute; top: 0; left: 70px; right: 0; height: 1px; background: var(--app-line); }
+.row.one { min-height: var(--app-row-1); }
+.lead { width: var(--app-lead); height: var(--app-lead); border-radius: 50%; display: grid; place-items: center; flex: none; position: relative; }
+.lead.bad { background: var(--app-bad-soft); color: var(--app-bad-ink); }
+.lead.ok { background: var(--app-ok-soft); color: var(--app-ok-ink); }
+.lead.wait { background: var(--app-wait-soft); color: var(--app-wait-ink); }
+.lead.neutral { background: var(--app-surface-2); color: var(--app-ink-2); }
+.tx { flex: 1; min-width: 0; }
+.tx b { display: block; font-size: var(--app-t5); line-height: var(--app-t5-lh); font-weight: 700; letter-spacing: -.01em; }
+.tx span { display: block; font-size: var(--app-t6); line-height: var(--app-t6-lh); color: var(--app-ink-2); }
+.trail { color: var(--app-ink-2); font-size: var(--app-t7); text-align: right; flex: none; display: flex; align-items: center; gap: 4px; }
+.trail.bad { color: var(--app-bad-ink); font-weight: 700; } .trail.ok { color: var(--app-ok-ink); font-weight: 700; } .trail.wait { color: var(--app-wait-ink); font-weight: 700; }
+
+.nav { flex: none; height: var(--app-navbar); background: var(--app-nav-bg); -webkit-backdrop-filter: var(--app-surface-blur); backdrop-filter: var(--app-surface-blur); display: grid; grid-template-columns: repeat(3, 1fr); padding-top: 12px; box-shadow: 0 -1px 0 var(--app-line); position: relative; z-index: 2; }
+.nav a { display: flex; flex-direction: column; align-items: center; gap: 4px; text-decoration: none; font-size: var(--app-t7); font-weight: 500; color: var(--app-ink-2); position: relative; }
+.nav a .pill { width: 64px; height: 32px; border-radius: 16px; display: grid; place-items: center; }
+.nav a[aria-current] { color: var(--app-ink); font-weight: 700; }
+.nav a[aria-current] .pill { background: var(--app-accent-soft); }
+.nav .badge { position: absolute; top: -2px; left: calc(50% + 6px); min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px; background: var(--app-bad-ink); color: #fff; font-size: 11px; font-weight: 700; line-height: 18px; text-align: center; }
+.actbar { flex: none; padding: 12px var(--app-edge); background: var(--app-nav-bg); -webkit-backdrop-filter: var(--app-surface-blur); backdrop-filter: var(--app-surface-blur); box-shadow: 0 -1px 0 var(--app-line); display: flex; gap: 8px; position: relative; z-index: 2; }
+.actbar .btn:first-child { flex: 1; }
+
+/* 문제 상세 머리 */
+.dhead { background-color: var(--app-hero); background-image: var(--app-hero-art); background-size: var(--app-hero-art-size, auto); color: var(--app-hero-ink); padding: 4px var(--app-edge) 22px; }
+.dhead .meta { display: flex; align-items: center; gap: 8px; font-size: var(--app-t6); color: var(--app-hero-ink-2); }
+.dhead .live { display: inline-flex; align-items: center; gap: 6px; height: 26px; padding: 0 10px; border-radius: 999px; background: rgba(255, 138, 101, .16); color: var(--app-bad); font-size: var(--app-t7); font-weight: 700; }
+.dhead h2 { margin: 10px 0 4px; font-size: var(--app-t2); line-height: var(--app-t2-lh); letter-spacing: -.03em; font-weight: 800; }
+.cmp { display: flex; margin-top: 16px; border-radius: calc(var(--app-radius) - 2px); background: rgba(255, 255, 255, .06); box-shadow: inset 0 0 0 1px var(--app-hero-edge); }
+.cmp div { flex: 1; padding: 10px 14px; }
+.cmp div + div { box-shadow: inset 1px 0 0 var(--app-hero-edge); }
+.cmp small { display: block; font-size: var(--app-t7); color: var(--app-hero-ink-2); }
+.cmp b { font-size: var(--app-t4); line-height: var(--app-t4-lh); font-feature-settings: "tnum"; letter-spacing: -.02em; }
+.cmp b.now { color: var(--app-bad); }
+
+/* 5단계 막대: 찾음 → 원인 → 요청문 → 배포 → 확인 */
+.steps { list-style: none; margin: 18px 0 0; padding: 0; display: grid; grid-template-columns: repeat(5, 1fr); gap: 4px; counter-reset: st; }
+.steps li { font-size: var(--app-t7); line-height: var(--app-t7-lh); color: var(--app-hero-ink-2); padding-top: 10px; position: relative; }
+.steps li::before { content: ""; position: absolute; top: 0; left: 0; right: 0; height: 4px; border-radius: 2px; background: var(--app-hero-edge); }
+.steps li.done::before { background: var(--app-ok); }
+.steps li svg.i { width: 13px; height: 13px; margin-left: 2px; vertical-align: -2px; stroke-width: 2.5; color: var(--app-ok); }
+.steps li.now { color: var(--app-hero-ink); font-weight: 700; }
+.steps li.now::before { background: linear-gradient(90deg, var(--app-bad) 50%, var(--app-hero-edge) 50%); }
+.stepnote { margin: 10px 0 0; font-size: var(--app-t6); color: var(--app-hero-ink-2); }
+.stepnote b { color: var(--app-hero-ink); }
+
+.card { margin: 12px; padding: 18px 18px 16px; }
+.card h3 { margin: 0 0 8px; font-size: var(--app-t5); display: flex; align-items: center; gap: 8px; }
+.card p { margin: 0 0 8px; font-size: var(--app-t6); line-height: var(--app-t6-lh); }
+.ev { margin-top: 10px; padding: 10px 12px; border-radius: calc(var(--app-radius) - 6px); background: var(--app-surface-2); }
+
+/* 내 앱 화면: 앱 한 장 */
+.appcard { display: flex; align-items: center; gap: 14px; padding: 16px; text-decoration: none; position: relative; }
+.appcard + .appcard::before { content: ""; position: absolute; top: 0; left: 16px; right: 0; height: 1px; background: var(--app-line); }
+.planet { width: 44px; height: 44px; border-radius: 50%; flex: none; display: grid; place-items: center; font-weight: 800; font-size: var(--app-t6); color: var(--app-on-accent); background: var(--app-accent); }
+.appcard .st { display: inline-flex; align-items: center; gap: 4px; margin-top: 4px; height: 24px; padding: 0 9px 0 7px; border-radius: 999px; font-size: var(--app-t7); font-weight: 700; }
+.st.bad { background: var(--app-bad-soft); color: var(--app-bad-ink); }
+.st.ok { background: var(--app-ok-soft); color: var(--app-ok-ink); }
+.st.wait { background: var(--app-wait-soft); color: var(--app-wait-ink); }
+.appcard .st svg { width: 15px; height: 15px; }
+.fab-add { margin: 16px 12px 24px; display: flex; }
+.fab-add .btn { flex: 1; }
+
+/* ---------- 5. 테마별 덧칠(값으로 못 하는 것만) ---------- */
+
+/* ① 밤하늘: 머리 띠 아래가 밤하늘로 번져 이어진다, 별 반짝임 레이어(홈 머리 띠에만) */
+[data-app-theme="night"] .sum, [data-app-theme="night"] .dhead { box-shadow: 0 24px 32px -8px #261B40; }
+[data-app-theme="night"] .sum::after { content: ""; position: absolute; inset: 0; pointer-events: none;
+  background-image: radial-gradient(1.6px 1.6px at 60px 14px, #fff, transparent 60%), radial-gradient(1.6px 1.6px at 230px 70px, #fff, transparent 60%), radial-gradient(1.4px 1.4px at 300px 26px, #E9E2FF, transparent 60%);
+  animation: twinkle 7s ease-in-out infinite alternate; opacity: .35; }
+@keyframes twinkle { to { opacity: .8; } }
+[data-app-theme="night"] .planet { background: radial-gradient(circle at 32% 30%, #E6DEFF, #9C88F0 55%, #5A47B8); color: #140F2E; }
+[data-app-theme="night"] .lead.bad { box-shadow: 0 0 0 1px rgba(255, 138, 101, .28); }
+
+/* ② 홀로그램: 유리 카드 위 가장자리 빛, 모서리 꺾쇠, 아이콘 빛, 고정폭 숫자 느낌 */
+[data-app-theme="holo"] .list, [data-app-theme="holo"] .card { background-image: linear-gradient(180deg, rgba(160, 230, 255, .10), transparent 40%); }
+[data-app-theme="holo"] .card { position: relative; }
+[data-app-theme="holo"] .card::before { content: ""; position: absolute; inset: -1px; border-radius: inherit; pointer-events: none;
+  background:
+    linear-gradient(var(--app-accent), var(--app-accent)) top left / 14px 1.5px no-repeat,
+    linear-gradient(var(--app-accent), var(--app-accent)) top left / 1.5px 14px no-repeat,
+    linear-gradient(var(--app-accent), var(--app-accent)) bottom right / 14px 1.5px no-repeat,
+    linear-gradient(var(--app-accent), var(--app-accent)) bottom right / 1.5px 14px no-repeat; opacity: .8; }
+[data-app-theme="holo"] .lead { border-radius: 10px; }
+[data-app-theme="holo"] .lead svg { filter: drop-shadow(0 0 4px currentColor); }
+[data-app-theme="holo"] .sec h2 { text-transform: none; letter-spacing: .08em; font-size: var(--app-t7); }
+[data-app-theme="holo"] .cmp b, [data-app-theme="holo"] .num { font-family: var(--app-mono); letter-spacing: 0; }
+[data-app-theme="holo"] .cmp b.now { text-shadow: 0 0 12px rgba(255, 149, 122, .6); }
+[data-app-theme="holo"] .steps li::before { border-radius: 0; height: 3px; }
+[data-app-theme="holo"] .steps li.done::before { box-shadow: 0 0 8px rgba(118, 231, 196, .7); }
+[data-app-theme="holo"] .steps li.now::before { box-shadow: 0 0 8px rgba(255, 149, 122, .7); }
+[data-app-theme="holo"] .planet { border-radius: 10px; background: transparent; color: var(--app-accent); box-shadow: inset 0 0 0 1.5px var(--app-accent), 0 0 12px rgba(99, 227, 255, .35); }
+[data-app-theme="holo"] .nav a[aria-current] .pill { box-shadow: inset 0 0 0 1px rgba(99, 227, 255, .5), 0 0 10px rgba(99, 227, 255, .25); }
+[data-app-theme="holo"] .mascot { filter: drop-shadow(0 0 10px rgba(99, 227, 255, .55)); }
+[data-app-theme="holo"] .mascot::after { content: ""; position: absolute; left: 6px; right: 6px; bottom: -8px; height: 10px; border-radius: 50%;
+  background: radial-gradient(closest-side, rgba(99, 227, 255, .8), transparent); }
+[data-app-theme="holo"] .mascot::before { content: ""; position: absolute; inset: 0; z-index: 1; pointer-events: none; border-radius: 50%;
+  background: repeating-linear-gradient(0deg, rgba(5, 9, 19, .22) 0 1px, transparent 1px 3px); }
+[data-app-theme="holo"] .btn:not(.tonal):not(.icon) { border-radius: 8px; }
+
+/* ③ 몽환: 머리 띠 아래 둥근 곡선, 앱 = 행성(고리), 양 = 우주 헬멧 */
+[data-app-theme="dream"] .sum, [data-app-theme="dream"] .dhead { border-radius: 0 0 32px 32px; }
+[data-app-theme="dream"] .planet { background: radial-gradient(circle at 30% 28%, #fff 0, #FFD3E8 30%, #C9B8FF 75%); color: #2A1A5E; position: relative; }
+[data-app-theme="dream"] .planet.p2 { background: radial-gradient(circle at 30% 28%, #fff 0, #CFF5E8 30%, #8ED9F0 80%); }
+[data-app-theme="dream"] .planet.p3 { background: radial-gradient(circle at 30% 28%, #fff 0, #FFF0C9 30%, #FFC3A8 80%); }
+[data-app-theme="dream"] .planet::after { content: ""; position: absolute; left: -7px; right: -7px; top: 50%; height: 12px; margin-top: -6px; border-radius: 50%; border: 2px solid rgba(91, 63, 196, .35); transform: rotate(-18deg); }
+[data-app-theme="dream"][data-theme="dark"] .planet::after { border-color: rgba(255, 255, 255, .35); }
+[data-app-theme="dream"] .lead { box-shadow: inset 0 -3px 0 rgba(0, 0, 0, .04); }
+[data-app-theme="dream"] .mascot .helmet { position: absolute; inset: -8px; border-radius: 50%;
+  background: radial-gradient(circle at 30% 25%, rgba(255, 255, 255, .55), rgba(255, 255, 255, .06) 45%, rgba(201, 184, 255, .18) 100%);
+  box-shadow: inset 0 0 0 2px rgba(255, 255, 255, .75), 0 0 0 3px rgba(201, 184, 255, .35); }
+[data-app-theme="dream"] .mascot .helmet::after { content: ""; position: absolute; left: 50%; top: -9px; width: 3px; height: 10px; margin-left: -1.5px; background: #fff; border-radius: 2px; }
+[data-app-theme="dream"] .mascot .helmet::before { content: ""; position: absolute; left: 50%; top: -15px; width: 8px; height: 8px; margin-left: -4px; border-radius: 50%; background: #76E7C4; box-shadow: 0 0 8px #76E7C4; }
+[data-app-theme="dream"] .mascot { animation: float 6s ease-in-out 1; }
+@keyframes float { 50% { transform: translateY(-4px); } }
+[data-app-theme="dream"] .steps li::before { height: 6px; border-radius: 3px; }
+
+/* ① 밤하늘 양: 뿔 끝 작은 별 */
+[data-app-theme="night"] .mascot::after { content: ""; position: absolute; right: 4px; top: -6px; width: 12px; height: 12px; background: #FFE9A8;
+  clip-path: polygon(50% 0, 61% 39%, 100% 50%, 61% 61%, 50% 100%, 39% 61%, 0 50%, 39% 39%); }
+
+/* ---------- 6. 움직임 줄이기 · 투명도 줄이기 ---------- */
+@media (prefers-reduced-motion: reduce) {
+  .press:active { transform: none !important; }
+  [data-app-theme] .sum::after, [data-app-theme] .mascot { animation: none !important; }
+}
+@media (prefers-reduced-transparency: reduce) {
+  [data-app-theme="holo"] { --app-surface: #0C1624; --app-surface-2: #121F30; --app-nav-bg: #070D1A; --app-surface-blur: none; }
+  [data-app-theme="dream"] { --app-surface: #FFFFFF; --app-surface-2: #F4EEFF; --app-nav-bg: #FFFFFF; --app-surface-blur: none; }
+  [data-app-theme="dream"][data-theme="dark"] { --app-surface: #221E46; --app-surface-2: #2A2552; --app-nav-bg: #1B1642; }
+}
+/* 목업에서 "저가 기기 모드"를 보여 주려고 붙이는 class(구현에서는 기기 판단 대신 투명도 줄이기 설정 + 고정 불투명 대체값을 쓴다) */
+.lowend [data-app-theme] { --app-surface-blur: none; }

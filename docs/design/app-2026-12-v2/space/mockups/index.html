@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>앱 테마 시안 — 우주·공상적인 느낌 3개 (T124)</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700;800&display=swap">
+<link rel="stylesheet" href="space.css">
+</head>
+<body>
+<div class="doc">
+<header>
+  <h1>앱 테마 시안 — 우주·공상적인 느낌 3개</h1>
+  <p>사용자 요청(2026-12-14): "앱 색깔이랑 이런 것도 웹 디자인이랑 다르게 우주 느낌으로", "공상적인 느낌". 웹(브라우저) 화면은 그대로 두고 <b>안드로이드 앱(TWA) 안에서만</b> 바꾼다.</p>
+  <p>화면 구조는 사용자가 고른 <b>T123 시안 A</b>(퍼플 제목 줄 + 아래 탭 3칸, 문제 상세 5단계 막대, TDS 글자) 그대로다. 아래 모든 휴대폰은 <b>같은 마크업</b>이고 <code>data-app-theme</code>에 따라 <code>--app-*</code> 값만 다르다.</p>
+  <nav class="pages"><a href="index.html" aria-current="page">비교</a><a href="night.html">① 깊은 밤하늘</a><a href="holo.html">② 공상과학 홀로그램</a><a href="dream.html">③ 몽환 파스텔 우주</a></nav>
+</header>
+
+<h2>한눈에</h2>
+<table>
+<tr><th></th><th>① 깊은 밤하늘</th><th>② 공상과학 홀로그램</th><th>③ 몽환 파스텔 우주</th></tr>
+<tr><th>콘셉트</th><td>퍼플 제목 줄이 그대로 남색 밤하늘로 번지고, 아주 작은 별과 보라 성운이 깔린 차분한 어두운 화면</td><td>검은 남색에 빛나는 격자·유리 카드·꺾쇠 모서리, 미래 계기판처럼 숫자가 빛난다</td><td>분홍·민트·하늘 오로라 위 반투명 흰 카드, 앱은 고리 달린 행성, 양은 우주 헬멧</td></tr>
+<tr><th>밝은 모드</th><td>없음(어두운 하나). 밤하늘이 콘셉트라 밝게 바꾸면 사라짐</td><td>없음(어두운 하나). 빛나는 선이 밝은 바탕에서 안 보임</td><td>밝은이 기본 + 어두운(기기 설정 따름)</td></tr>
+<tr><th>상태 표시줄·스플래시</th><td><code>#261b40</code> 그대로. 제스처 띠만 남색(선택, 재업로드)</td><td><b>상태 표시줄·제스처 띠·스플래시 모두 바꿈 → 재업로드 필요</b></td><td><code>#261b40</code>·<code>#FAF9FC</code> 그대로(밝은). 어두운 제스처 띠만 선택</td></tr>
+<tr><th>움직임</th><td>머리 띠 별 3개가 7초에 한 번 천천히 밝아짐(투명도만)</td><td>정지. 빛은 그림자 값(움직이지 않음)</td><td>양이 열릴 때 한 번 4px 떠오름</td></tr>
+<tr><th>성능 부담</th><td>낮음 — 불투명 면, 별은 바탕 그라데이션</td><td>높음 — 유리 흐림(backdrop-filter) 3곳 + 빛 그림자</td><td>중간 — 유리 흐림 2곳(목록·아래 탭)</td></tr>
+<tr><th>난이도·위험</th><td>하 · 어두운 하나라 낮에 밝은 곳에서 눈부심 반대 문제 없음, 단 "밝은 모드 선호" 사용자도 어둡게 봄</td><td>상 · 재업로드, 저가 기기 흐림, 사람에 따라 "차갑고 게임 같다"</td><td>중 · 오로라 위 보조 글자 대비 관리, 귀여움이 "장애 알림" 무게를 가볍게 할 위험</td></tr>
+<tr><th>추천 순위</th><td><b>1</b></td><td>3</td><td>2</td></tr>
+</table>
+
+<h2>홈 — 지금 시안 A와 세 시안</h2>
+<p>휴대폰 안을 스크롤하면 끝까지 보인다. 상태 표시줄·아래 제스처 띠도 시안 값으로 그렸다(실제 값은 <code>AndroidManifest.xml</code>·<code>colors.xml</code>).</p>
+<div class="board" data-homes="a,night,holo,dream"></div>
+
+<h2>문제 상세(5단계 막대)</h2>
+<div class="board" data-homes="a,night,holo,dream" data-screen="detail"></div>
+
+<h2>내 앱</h2>
+<div class="board" data-homes="a,night,holo,dream" data-screen="apps"></div>
+
+<h2>토큰 값(계산된 값)</h2>
+<p>구현 작업자는 이 값만 앱 모드(<code>data-shell="app"</code>)의 <code>:root</code>에 끼운다. 웹 화면의 <code>--sp-*</code>는 건드리지 않는다. 표는 <code>space.css</code>를 브라우저가 계산한 값을 그대로 읽는다.</p>
+<table data-tokens="a,night,holo,dream,dream:dark"></table>
+</div>
+<script src="space.js"></script>
+</body>
+</html>
