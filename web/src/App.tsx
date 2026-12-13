@@ -155,8 +155,9 @@ function Apps({ api }: { api: Gateway }) {
                       : "기록을 기다려요"}
                 </StatePill>
                 <p>열린 문제 {app.issues}개</p>
+                {/* 첫 기록 전에는 버전 신호 시각(last)이 있어도 "기록 없음"(T120 M10) */}
                 <small>
-                  마지막 기록 {app.last ? relative(app.last) : "없음"}
+                  {app.first_record_at && app.last ? "마지막 기록 " + relative(app.last) : "기록 없음"}
                 </small>
               </Link>
             ))}

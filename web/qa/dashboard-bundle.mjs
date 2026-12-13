@@ -34,21 +34,22 @@ try {
       id:f.id,feature_id:f.id,kind:"slow",status:"open",opened_at:now,opened_version:"v1",
       metric_at_open:metric,metric_worst:null,notifications:[]}))}));
     await page.goto(origin+"/apps/demo");
-    const count = page.getByText("열린 문제 수",{exact:true});
+    // T120부터 열린 문제 수는 숫자 카드가 아니라 맨 위 상태 문장 카드의 주 단추(문제 N개 보기)가 말한다.
+    const count = page.locator(".status-overview .sp-state .button");
     await count.waitFor({timeout:12000}).catch(async error => { throw Error(await page.locator("body").innerText(), {cause:error}); });
     await page.evaluate(() => document.fonts.ready);
     await page.screenshot({path:fileURLToPath(new URL(stage+"-"+width+".png",output))});
     if (stage === "after") {
       const panel = await page.locator(".status-overview").boundingBox();
-      assert.ok((await count.boundingBox()).y - panel.y < 64);
-      await page.locator(".incident-ticket").first().getByText(/대기 포함 평균 189ms.*처리 전 대기 54%.*CPU 100%/).waitFor();
+      assert.ok((await count.boundingBox()).y - panel.y < 240);
+      // T120부터 열린 문제는 카드 대신 줄 목록(.open-issues .sp-irow)이다.
+      await page.locator(".open-issues .sp-irow").first().getByText(/대기 포함 평균 189ms.*처리 전 대기 54%.*CPU 100%/).waitFor();
       if (width === 390) {
         // T76부터 위쪽 탭 줄 대신 아래 탭(개요·문제·기능·더보기)을 쓴다.
         const tab = await page.getByRole("navigation",{name:"아래 메뉴"}).getByRole("link",{name:"더보기"}).boundingBox();
         assert.ok(tab.x >= 0 && tab.x + tab.width <= width);
-        await page.locator(".incident-ticket button").first().click({trial:true});
-        assert.ok(await page.locator(".incident-ticket a").first().isVisible());
-      }
+        assert.ok(await page.locator(".open-issues .sp-irow a").first().isVisible());
+      } else await page.locator(".open-issues .sp-irow button").first().click({trial:true});
     }
     await page.close();
   }

@@ -161,7 +161,8 @@
 .sp-shell .metrics-board .flow-plots { gap: var(--sp-section-gap); }
 .sp-shell .monitor-toolbar button, .sp-shell .monitor-toolbar select, .sp-shell .board-heading select, .sp-shell .auto-control { font-size: var(--sp-type-sub); }
 .sp-shell .metrics-board table th, .sp-shell .metrics-board table td { font-size: var(--sp-type-sub); font-variant-numeric: tabular-nums; }
-.sp-shell .metrics-board .board-heading select { max-width: 100%; }
+/* 기능 고르기: 가장 긴 기능 이름만큼 늘어나지 않게 폭을 묶는다(M9, 넘친 이름은 말줄임) */
+.sp-shell .metrics-board .board-heading select { max-width: min(100%, 20rem); }
 .sp-shell .metrics-board > details > summary { min-height: var(--sp-touch); }
 
 /* ---------- 상태 배지 ---------- */
@@ -193,7 +194,9 @@
 .sp-shell .sp-table .sp-r, .sp-table .sp-r { text-align: end; white-space: nowrap; padding: 6px 0 6px var(--sp-space-3); }
 .sp-table tbody th { font-weight: var(--sp-weight-medium); overflow-wrap: anywhere; }
 .sp-table tbody th a { color: inherit; text-decoration: none; }
-.sp-table tr.is-bad th a { color: var(--sp-bad-ink); font-weight: var(--sp-weight-bold); }
+/* 문제 기능은 이름을 빨갛게 하지 않는다. 상태는 아이콘 + 글자(바탕 없는 배지) 한 곳에서만 알린다(M2). 행 순서(문제 먼저)는 그대로. */
+.sp-table tr.is-bad th a { font-weight: var(--sp-weight-bold); }
+.sp-feature-table .sp-pill { padding-inline: 0; background: none; }
 .sp-feature-table tbody tr { cursor: pointer; }
 .sp-feature-table tbody th p { margin: 2px 0 0; color: var(--sp-ink-2); }
 .sp-shell .sp-feature-table tbody th p { font-size: var(--sp-type-caption); }
@@ -236,24 +239,27 @@
 .sp-loading div:nth-of-type(2) { width: 82%; }
 .sp-loading div:last-child { width: 64%; }
 
-/* ---------- 앱 상태 요약: 열린 문제 카드, 상태 카드 ---------- */
-.incident-tickets { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 1fr)); gap: var(--sp-space-3); }
-.sp-tickets { display: grid; gap: var(--sp-space-3); }
-.incident-ticket { display: grid; gap: var(--sp-space-2); align-content: start; padding: var(--sp-card-pad); border: 1px solid var(--sp-line); border-radius: var(--sp-radius-md); background: var(--sp-surface); overflow-wrap: anywhere; }
-.ticket-heading { display: flex; gap: var(--sp-space-3); align-items: flex-start; }
-.ticket-symbol { display: grid; place-items: center; width: 40px; height: 40px; flex: none; border-radius: 10px; background: var(--sp-bad-soft); color: var(--sp-bad-ink); }
-.incident-ticket small { display: block; color: var(--sp-ink-2); }
-.incident-ticket dl { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px; margin: 0; }
-.incident-ticket dt { font-weight: var(--sp-weight-bold); }
-.incident-ticket dd { margin: 0; font-weight: var(--sp-weight-bold); }
-.sp-shell .incident-ticket dd { font-size: var(--sp-type-card); }
-.incident-ticket p { margin: 0; color: var(--sp-ink-2); }
-.sp-shell .incident-ticket p { font-size: var(--sp-type-sub); }
-.sp-shell .incident-ticket .ticket-heading p { font-size: var(--sp-type-body); color: var(--sp-ink); font-weight: var(--sp-weight-medium); }
+/* ---------- 글자 단추: 줄 목록 안 보조 행동(진한 단추는 화면에 하나만 — T120) ---------- */
+.sp-shell .sp-textbtn, .sp-textbtn {
+  display: inline-flex; align-items: center; min-height: var(--sp-touch); padding: 0 var(--sp-space-2); border: 0; border-radius: var(--sp-radius-sm);
+  background: none; color: var(--sp-ink); font-size: var(--sp-type-sub); font-weight: var(--sp-weight-bold); text-decoration: underline; text-underline-offset: .2em; white-space: nowrap;
+}
+@media (hover: hover) and (pointer: fine) { .sp-textbtn:hover { background: var(--sp-surface-2); } }
+.sp-textbtn:active { background: var(--sp-surface-2); }
+.sp-textbtn[data-state="done"] { text-decoration: none; color: var(--sp-ok-ink); }
+
+/* ---------- 앱 상태 요약: 상태 문장 카드(맨 위) → 숫자 카드 → 열린 문제 줄 목록 ---------- */
+/* 줄 전체가 링크라(::after) 줄 안 글자 단추를 그 위로 올린다 */
+.sp-irow .sp-copy { position: relative; z-index: 1; }
+/* 빈 알림 칸(role=status)은 자리만 비우고 접근성 트리에는 남긴다. display:none이면 글자가 들어올 때 화면 낭독기가 알리지 못할 수 있다. */
+.sp-irow .sp-copy > :empty { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.sp-rows.is-past .sp-irow { grid-template-columns: auto minmax(0, 1fr) auto; }
+.sp-shell .state-version { font-size: var(--sp-type-sub); }
+.sp-state.is-bad, .issue-overview.is-bad { border-color: var(--sp-bad); }
 .incident-actions { display: flex; flex-wrap: wrap; align-items: flex-start; gap: var(--sp-space-3); }
 .incident-actions > a, .incident-actions > span { display: inline-flex; align-items: center; min-height: var(--sp-touch); }
 .incident-actions .sp-copy { max-width: 100%; }
-.incident-actions .sp-copy > :empty, .issue-copy .sp-copy > :empty { display: none; }
+.incident-actions .sp-copy > :empty, .issue-copy .sp-copy > :empty { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .sp-state.hero-card, .sp-state {
   justify-items: start; gap: var(--sp-space-2); margin: 0; width: auto;
   background: var(--sp-surface); color: var(--sp-ink); border: 1px solid var(--sp-line); border-radius: var(--sp-radius-md); box-shadow: none;
@@ -280,13 +286,24 @@
 .sp-shell .issue-overview .hero-card h2 { font-size: var(--sp-type-page); font-weight: var(--sp-weight-bold); letter-spacing: -0.02em; overflow-wrap: anywhere; }
 .issue-overview .hero-card p { margin: 0; color: var(--sp-ink-2); }
 .issue-overview > p { margin: 0; color: var(--sp-ink-2); }
-.sp-diagnosis { display: grid; gap: var(--sp-space-1); padding-block: var(--sp-space-4); border-block: 1px solid var(--sp-line); }
-.sp-diagnosis p { margin: 0; color: var(--sp-ink-2); }
-.sp-shell .sp-diagnosis p { font-size: var(--sp-type-sub); }
-.sp-diagnosis ul { margin: 0; padding-left: 1.25em; }
-.issue-copy { display: grid; gap: var(--sp-space-3); max-width: 100%; }
+.issue-copy { display: grid; gap: var(--sp-space-3); max-width: 100%; justify-items: start; }
 .issue-copy .sp-copy { display: grid; gap: var(--sp-space-3); }
-.issue-steps { margin: 0; padding-inline-start: 1.5em; color: var(--sp-ink-2); }
+/* 순서가 의미 있는 단계(디자인 시스템 4.11): 끝난 단계는 체크, 지금 단계는 진한 원, 남은 단계는 테두리 원 */
+.sp-steps { display: grid; gap: var(--sp-space-3); margin: 0; padding: 0; list-style: none; }
+.sp-shell .sp-steps li { display: grid; grid-template-columns: 28px minmax(0, 1fr); gap: var(--sp-space-3); align-items: start; max-width: none; }
+.sp-step-mark {
+  display: grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; border: 1px solid var(--sp-line-strong);
+  color: var(--sp-ink-2); font-size: var(--sp-type-caption); font-weight: var(--sp-weight-bold); font-variant-numeric: tabular-nums;
+}
+.sp-steps [data-state="done"] .sp-step-mark { border-color: transparent; background: var(--sp-ok-soft); color: var(--sp-ok-ink); }
+.sp-steps [data-state="now"] .sp-step-mark { border-color: var(--sp-btn); background: var(--sp-btn); color: var(--sp-on-btn); }
+.sp-steps li > div { display: grid; gap: 2px; padding-top: 3px; min-width: 0; overflow-wrap: anywhere; }
+.sp-steps [data-state="todo"] strong { font-weight: var(--sp-weight-medium); color: var(--sp-ink-2); }
+.sp-steps small { color: var(--sp-ink-2); }
+.sp-shell .sp-steps small { font-size: var(--sp-type-caption); }
+#verification > p { margin: 0; color: var(--sp-ink-2); }
+.sp-steps-more summary { min-height: var(--sp-touch); color: var(--sp-ink-2); }
+.sp-steps-more p { margin: 0; color: var(--sp-ink-2); }
 .sp-prompt pre, .sp-shell .deep-page pre {
   margin: 0; padding: var(--sp-space-3) var(--sp-space-4); max-height: 20rem; overflow: auto; border-radius: var(--sp-radius-sm);
   background: var(--sp-surface-2); font-family: var(--sp-mono); line-height: 1.6; white-space: pre-wrap; overflow-wrap: anywhere; letter-spacing: 0;
@@ -377,7 +394,7 @@ body { padding-inline: env(safe-area-inset-left, 0px) env(safe-area-inset-right,
 .sp-main > *, .sp-page > *, .sp-stack > *, .sp-grid > *, .sp-card > *, .sp-shell .panel > *, .sp-card-head > *, .sp-head > * { min-width: 0; }
 .sp-shell select { min-width: 0; max-width: 100%; text-overflow: ellipsis; }
 .sp-shell .board-heading { flex-wrap: wrap; }
-.sp-shell .board-heading select { flex: 0 1 auto; max-width: min(100%, 22rem); }
+.sp-shell .board-heading select { flex: 0 1 auto; max-width: min(100%, 20rem); }
 .sp-shell .flow-plots, .sp-shell .flow-plots .flow-figure, .sp-shell .flow-coordinates { min-width: 0; max-width: 100%; }
 /* 축 글자는 칸 안에 들어오는 길이로 줄여 쓰고(예: 5000만건) 칸 폭을 고정한다 */
 .sp-shell .flow-plots .flow-coordinates { grid-template-columns: 4.5em minmax(0, 1fr); }
@@ -409,7 +426,7 @@ body { padding-inline: env(safe-area-inset-left, 0px) env(safe-area-inset-right,
   }
   .issue-dock .sp-copy, .issue-dock .sp-copy button { width: 100%; }
   .issue-dock .sp-copy button { min-height: 48px; }
-  .issue-dock .sp-copy > :empty { display: none; }
+  .issue-dock .sp-copy > :empty { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   /* 클립보드가 막혀 전문 칸이 열리면 고정을 풀어 본문 끝에 둔다 */
   .issue-dock:has(textarea) { position: static; margin-top: var(--sp-space-4); border-top: 0; padding-inline: 0; }
   .has-tabs .sp-main.workspace:has(.issue-dock) { padding-bottom: calc(var(--sp-tabbar) + var(--sp-dock) + env(safe-area-inset-bottom, 0px) + var(--sp-space-6)); }
@@ -454,12 +471,20 @@ body { padding-inline: env(safe-area-inset-left, 0px) env(safe-area-inset-right,
   .sp-row-summary { display: block; margin-top: 2px; color: var(--sp-ink-2); font-weight: var(--sp-weight-regular); }
   .sp-shell .sp-row-summary { font-size: var(--sp-type-caption); }
   .sp-shell .sp-table th, .sp-shell .sp-table td { padding-right: var(--sp-space-2); }
+  /* 휴대폰 개요 순서는 문서 순서 그대로: 상태 문장 → 열린 문제 → 숫자 카드 2×2(M8). 줄 안 복사 글자 단추는 숨기고 문제 상세 아래 고정 단추로 복사한다. */
+  .sp-irow .sp-copy { display: none; }
+  /* 열린 문제 상세: 진한 복사 단추는 아래 고정 단추 하나만(H3). 클립보드가 막혀 고정 단추가 본문으로 내려오면 그대로 쓴다. */
+  .sp-main:has(.issue-dock) .issue-copy { display: none; }
   .sp-irow { grid-template-columns: auto minmax(0, 1fr) auto; }
   .sp-irow > .sp-pill { grid-column: 2; grid-row: 2; justify-self: start; }
   .sp-irow > .sp-icon:last-child { grid-column: 3; grid-row: 1 / span 2; }
   .issue-copy .sp-copy button, .sp-state > .button, .sp-empty .button { width: 100%; }
   .incident-actions .sp-copy, .incident-actions .sp-copy button, .incident-actions > .button { width: 100%; }
   .sp-shell .monitor-toolbar { width: 100%; }
+}
+/* PC 개요 배치는 그대로: 상태 문장 → 숫자 카드 → 열린 문제. 문서 순서는 휴대폰 순서라 열린 문제만 뒤로 보낸다. */
+@media (min-width: 1024px) {
+  .status-overview > .open-issues { order: 1; }
 }
 @media (prefers-reduced-motion: no-preference) {
   .sp-loading div { animation: loading-pulse 1.6s ease-in-out infinite alternate; }

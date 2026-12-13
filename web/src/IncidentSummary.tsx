@@ -2,7 +2,8 @@ import { Link } from "react-router-dom";
 import { StatePill, type IconName } from "./ui";
 
 export const status = {
-  open: "진행 중",
+  // 다른 화면의 상태 배지와 같은 이름(디자인 시스템 1.3 세 가지 상태)
+  open: "문제 있어요",
   resolved: "해결됐어요",
   quiet: "잠잠해졌어요",
   dismissed: "문제 아님으로 닫았어요",

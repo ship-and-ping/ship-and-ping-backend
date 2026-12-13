@@ -333,8 +333,11 @@ figcaption {
 .app-card {
   text-decoration: none;
 }
-.app-card:hover {
-  border-color: var(--sp-line-strong);
+/* 터치 기기에서는 누른 뒤 테두리가 남지 않게 정밀 포인터에서만(디자인 시스템 11.5) */
+@media (hover: hover) and (pointer: fine) {
+  .app-card:hover {
+    border-color: var(--sp-line-strong);
+  }
 }
 .workspace .hero-card p,
 .rail nav > small,
@@ -892,7 +895,8 @@ h1[tabindex="-1"]:focus { outline: none; }
   touch-action: pan-y pinch-zoom;
   overflow-wrap: anywhere;
 }
-.toast[data-closing="true"] { animation: toast-out var(--sp-dur-press) ease-in both; }
+/* 닫힘도 ease-out(디자인 시스템 5장: ease-in 쓰지 않음) */
+.toast[data-closing="true"] { animation: toast-out var(--sp-dur-press) var(--sp-ease-out) both; }
 .toast-icon {
   width: var(--sp-space-6);
   height: var(--sp-space-6);
@@ -972,7 +976,7 @@ h1[tabindex="-1"]:focus { outline: none; }
 }
 @media (prefers-reduced-motion: reduce) {
   .toast-entry { animation: toast-fade-in var(--sp-dur-swap) ease-out both !important; }
-  .toast[data-closing="true"] { animation: toast-fade-out var(--sp-dur-press) ease-in both !important; }
+  .toast[data-closing="true"] { animation: toast-fade-out var(--sp-dur-press) var(--sp-ease-out) both !important; }
 }
 #server-key [aria-pressed="true"] {
   background: var(--sp-btn);

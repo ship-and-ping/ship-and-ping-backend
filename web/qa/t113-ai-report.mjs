@@ -80,7 +80,8 @@ try {
     for (const [name, job, done] of shots) {
       const page = await open(width, job);
       await page.goto(origin + "/apps/demo/issues/example", { waitUntil: "domcontentloaded" });
-      const card = page.getByRole("region", { name: "AI 원인 보고서" });
+      // T120 H3부터 원인 카드 하나: 보고서가 있으면 "AI가 찾은 원인", 없으면 "원인"
+      const card = page.getByRole("region", { name: /^(AI가 찾은 )?원인$/ });
       await card.waitFor({ timeout: 12000 });
       if (done) await card.getByRole("heading", { level: 2 }).waitFor({ timeout: 12000 });
       else await card.getByText(/조사|체험/).first().waitFor({ timeout: 12000 });

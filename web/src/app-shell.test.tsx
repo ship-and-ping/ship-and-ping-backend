@@ -52,7 +52,9 @@ function open(path: string, api = fake(), appMode = true) {
 const path = () => screen.getByTestId("path").textContent;
 const tabs = () => within(screen.getByRole("navigation", { name: "아래 탭" }));
 const current = () => document.querySelector(".ax-steps [aria-current='step']")?.textContent;
-const noContrast = { rules: { "color-contrast": { enabled: false } } };
+// 웹 문제 상세 제목(T120에서 판정 문장으로 바뀜). 앱 상세는 이 제목을 h2로 쓰고 h1은 앱 이름이다.
+const webIssueTitle = "모임 신청에서 실패가 늘었어요";
+const noContrast ={ rules: { "color-contrast": { enabled: false } } };
 
 beforeEach(() => localStorage.clear());
 afterEach(() => {
@@ -282,17 +284,17 @@ describe("브라우저(웹) 화면은 그대로다", () => {
   it("appMode를 주지 않으면(jsdom의 브라우저 탭) 웹 화면과 같은 HTML", async () => {
     const data = monitor();
     const explicit = open("/apps/a/issues/i", fake({ data }), false);
-    await screen.findByRole("heading", { level: 1, name: /모임 신청 · 실패 문제 상세/ });
+    await screen.findByRole("heading", { level: 1, name: webIssueTitle });
     const markup = (node: Node) => new XMLSerializer().serializeToString(node);
     const webHtml = markup(explicit.container);
     cleanup();
     const implicit = render(<MemoryRouter initialEntries={["/apps/a/issues/i"]}><Probe /><App api={fake({ data })} ingest="https://ingest.example.invalid" /></MemoryRouter>);
-    await screen.findByRole("heading", { level: 1, name: /모임 신청 · 실패 문제 상세/ });
+    await screen.findByRole("heading", { level: 1, name: webIssueTitle });
     expect(markup(implicit.container)).toBe(webHtml);
   });
   it("웹 문제 상세는 예전처럼 본문 복사 + 아래 고정 복사, 위치 줄, 웹 머리말", async () => {
     open("/apps/a/issues/i", fake(), false);
-    await screen.findByRole("heading", { level: 1, name: /모임 신청 · 실패 문제 상세/ });
+    await screen.findByRole("heading", { level: 1, name: webIssueTitle });
     expect(screen.getAllByRole("button", { name: "AI 조사 요청문 복사" })).toHaveLength(2);
     expect(screen.getByRole("navigation", { name: "현재 위치" })).toBeTruthy();
     expect(screen.queryByRole("list", { name: "해결까지 5단계" })).toBeNull();

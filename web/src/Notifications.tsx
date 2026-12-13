@@ -1,4 +1,4 @@
-import { useContext, useEffect, useState } from "react";
+import { useContext, useEffect, useRef, useState } from "react";
 import { CurrentAppName, LoadingRows } from "./Layout";
 import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
 import type { AlertSettings, AppSummary, Gateway } from "./data";
@@ -117,6 +117,7 @@ function Settings({ app, api, origin }: Props & { app: string }) {
   const [feedbackArea, setFeedbackArea] = useState<"slack" | "email">("slack");
   const [attempt, setAttempt] = useState(0);
   const [loadState, setLoadState] = useState<"loading" | "ready" | "failed">("loading");
+  const emailSwitch = useRef<HTMLButtonElement>(null);
   function reload() {
     setLoadState("loading");
     setAttempt(n => n + 1);
@@ -183,6 +184,11 @@ function Settings({ app, api, origin }: Props & { app: string }) {
           {!settings.email && !settings.connected && !settings.broken && !(settings.push && settings.subscribed) && (
             <p className="notification-warning" role="alert">
               <Icon name="alert" /><span><strong>알림을 받을 곳이 없어요.</strong> 문제가 생겨도 이 화면을 열기 전에는 알 수 없어요. 슬랙을 연결하거나 이메일 알림을 켜세요.</span>
+              {/* 띠는 문장 + 행동 하나(디자인 시스템 4.7). 바로 켜지 않고 아래 스위치로 초점만 옮겨 무엇이 바뀌는지 보고 고르게 한다. */}
+              <button type="button" className="sp-textbtn" onClick={() => {
+                emailSwitch.current?.scrollIntoView?.({ block: "center" });
+                emailSwitch.current?.focus();
+              }}>이메일 알림 켜기</button>
             </p>
           )}
           <div className="dashboard-channels">
@@ -190,6 +196,7 @@ function Settings({ app, api, origin }: Props & { app: string }) {
             <section className="panel">
               <header><h2>이메일</h2><small>로그인 메일</small></header>
               <button
+                ref={emailSwitch}
                 role="switch"
                 className="notification-switch"
                 aria-label="이메일로도 받기"
