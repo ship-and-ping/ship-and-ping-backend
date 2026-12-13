@@ -1,6 +1,8 @@
 name = "ship-and-ping-probe"
 main = "src/external-probe.mjs"
 compatibility_date = "2026-11-24"
+# external-probe.mjs의 fetch(..., { redirect: "error" })에 필요하다(T119, tests/compat-flags.test.mjs).
+compatibility_flags = ["fetch_redirect_error"]
 workers_dev = false
 preview_urls = false
 

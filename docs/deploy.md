@@ -52,7 +52,8 @@ T46(#44) 다음에 T49를 병합하고 Supabase 마이그레이션을 적용한�
 
 ## 3. Worker와 Pages 배포 · 사람
 
-1. 운영 승인을 받은 뒤 GitHub Actions → **Deploy to Cloudflare** → Run workflow에서 `main`, `worker`를 선택한다. Workers & Pages에서 배포 버전과 workers.dev 주소를 확인한다. 호환 날짜는 `2026-11-24`다.
+1. 운영 승인을 받은 뒤 GitHub Actions → **Deploy to Cloudflare** → Run workflow에서 `main`, `worker`를 선택한다. Workers & Pages에서 배포 버전과 workers.dev 주소를 확인한다. 호환 날짜는 `2026-11-24`이고 플래그는 `fetch_redirect_error`다.
+   - 호환 날짜나 `compatibility_flags`를 바꿀 때(`wrangler.toml` 최상위·`[env.production]`, `wrangler.probe.toml`)는 [compat-flags 검사](../worker/tests/compat-flags.test.mjs)가 통과하는지 본다. 이 플래그가 없으면 2026-12-22 이전 날짜에서 코드의 `fetch(..., { redirect: "error" })`가 요청을 보내기 전에 거절된다(T119).
 2. Worker의 Triggers에서 매분 `* * * * *`과 매일 UTC 00:15(한국 09:15) `15 0 * * *`를 확인한다. 첫 식은 `evaluate_all` 후 대기 알림을 발송하고, 두 번째 식은 `cleanup_daily`를 호출한다. [Cron 분기](../worker/src/cron.rs)
 3. `VITE_INGEST_URL`에 확인한 Worker 원점을 넣고 같은 워크플로를 `main`, `pages`로 실행한다. 작업 디렉터리는 `web/`, 명령은 `npm ci`와 `npm run build -- --mode pages`, 업로드 폴더는 `web/dist/`다. Pages 모드는 두 서비스 원점을 검사해 CSP의 `connect-src`에 넣는다. 빌드 변수를 바꾸면 Pages를 다시 빌드·배포한다.
 
