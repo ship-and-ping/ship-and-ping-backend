@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>T120 목업 3 — 문제 상세</title><link rel="stylesheet" href="mock.css"></head>
+<body><div class="doc">
+<h1>목업 3 — 문제 상세 (느려짐, AI 원인 보고서 있음)</h1>
+<p>지금 화면은 <code>before/issue-1440.jpg</code>·<code>issue-390.jpg</code>다. 설계 제안이며 구현·사용자 테스트는 하지 않았다(검증 필요).</p>
+
+<h2 class="sec">무엇이 불편한가</h2>
+<ul>
+  <li>"왜"가 두 군데에 있다. 첫 카드의 쉽앤핑 판정("요청량 급증/서버 CPU 부족에 따른 과부하")과 아래 카드의 AI 원인 보고서("지도 정보를 한 건씩 따로 불러와")가 서로 다른 말을 하는데, 어느 쪽이 결론인지 화면이 정해 주지 않는다. AI 보고서는 1440 첫 화면 아래(약 590px부터), 휴대폰은 650px 아래에서 시작한다.</li>
+  <li>복사 안내가 세 번 나온다: 첫 카드의 [AI 조사 요청문 복사]+1·2·3단계, "코딩 AI에 맡기기" 카드, 휴대폰 아래에 붙는 같은 복사 단추(<code>.issue-dock</code>). 휴대폰 첫 화면에는 같은 단추가 두 개 동시에 보인다.</li>
+  <li>제목 "장소 목록 보기 · 느림 문제 상세"와 카드 제목 "장소 목록 보기가 느려졌어요"가 같은 말을 반복한다. "AI 원인 보고서"는 제목 위 작은 머리표 모양인데 디자인 시스템 11.1은 작은 머리표를 쓰지 않는다고 정했다.</li>
+  <li>"업데이트 후 확인"이 여섯 줄 문단(분·건·% 기준)이라 지금 몇 단계인지 알 수 없다. 사용자 흐름 5장의 "업데이트 후 3건 성공, 2건 더 확인할게요"처럼 진행 상태로 말해야 한다.</li>
+  <li>상태 배지가 "진행 중"이라 다른 화면의 "문제 있어요"와 이름이 다르다.</li>
+</ul>
+
+<h2 class="sec">PC 1440 — 지금 / 안 A(추천) / 안 B</h2>
+<div class="row zoom">
+  <div class="col"><b>지금</b><img class="shot w1440 clip-900" src="../before/issue-1440.jpg" alt="지금 문제 상세 1440"></div>
+  <div class="col"><b>안 A <em>(추천)</em> — 상태 → 원인(하나로) → 복사 → 확인 단계</b>
+  <div class="app pc">
+    <aside class="side"><div class="brand">쉽앤핑</div><div class="switch"><b>트루바</b><small>문제 3건 열림</small></div>
+      <a>개요</a><a aria-current="page">문제 <span class="cnt">3</span></a><a>기능</a><a>서버 상태</a><a>외부 확인</a><a>알림 설정</a><a>앱 설정</a></aside>
+    <div class="main">
+      <div class="head"><div><div class="crumb">내 앱 › 트루바 › 문제</div><h1>장소 목록 보기가 느려졌어요</h1></div></div>
+      <div class="grid-2">
+        <div class="stack">
+          <section class="say is-bad"><div class="txt"><span class="pill bad">⚠ 문제 있어요</span>
+            <h2 class="num">평소 0.06초 → 지금 0.19초 <span class="sub muted" style="font-weight:400">(최근 2분)</span></h2>
+            <p>오후 6:02 새 버전 63de9fb에서 처음 봤어요. 서버 CPU 100%, 요청이 평소의 143배예요.</p></div></section>
+          <section class="card"><div class="card-head"><h2>AI가 찾은 원인</h2><span><span class="tag">확신 보통</span> <span class="tag">고장 수리</span></span></div>
+            <p style="margin:0 0 6px;font-weight:700">새 버전에서 장소 목록이 지도 정보를 한 건씩 따로 불러와 느려졌어요</p>
+            <p class="sub" style="margin:0 0 8px">사용이 몰릴 때 CPU가 100%에 닿아 요청이 줄을 서요. 근거 <span class="evidence">src/routes/places.ts 31–44줄</span></p>
+            <p class="cap muted" style="margin:0 0 10px">쉽앤핑 판정: 요청량 급증과 서버 CPU 부족에 따른 과부하(확신 높음) · AI가 쓴 글은 틀릴 수 있어요</p>
+            <a class="btn text">AI에게 보낸 내용 그대로 보기</a></section>
+          <section class="card"><h2>코딩 AI에 고쳐 달라고 하기</h2>
+            <p class="sub muted" style="margin:0 0 12px">요청문에 원인·근거가 들어가요. 비밀 키는 들어가지 않고 개인정보는 가려져요.</p>
+            <a class="btn">AI 조사 요청문 복사</a> <a class="btn text">보낼 내용 미리 보기</a></section>
+        </div>
+        <div class="stack">
+          <section class="card"><h2>고쳐졌는지 확인</h2>
+            <ol class="steps">
+              <li class="done"><span class="b">✓</span><div>문제 감지 · 알림 보냄<br><span class="cap muted">오후 6:02</span></div></li>
+              <li class="now"><span class="b">2</span><div><b>고친 버전 배포 기다리는 중</b><br><span class="cap muted">배포하면 여기서 확인해 드려요</span></div></li>
+              <li><span class="b">3</span><div>연속 두 분 동안 평소 속도인지 확인</div></li>
+            </ol>
+            <details style="margin-top:10px"><summary class="cap muted">확인 기준 자세히</summary></details></section>
+          <section class="card"><p class="sub muted" style="margin:0 0 8px">닫으면 같은 문제는 24시간 동안 다시 알리지 않아요.</p><a class="btn text">문제 아님으로 닫기</a></section>
+        </div>
+      </div></div></div></div>
+  <div class="col"><b>안 B — 순서 유지, 위로 끌어올리기만</b>
+  <div class="app pc">
+    <aside class="side"><div class="brand">쉽앤핑</div><div class="switch"><b>트루바</b><small>문제 3건 열림</small></div>
+      <a>개요</a><a aria-current="page">문제 <span class="cnt">3</span></a><a>기능</a></aside>
+    <div class="main">
+      <div class="head"><div><div class="crumb">내 앱 › 트루바 › 문제</div><h1>장소 목록 보기 · 느림</h1></div></div>
+      <div class="grid-2"><div class="stack">
+        <section class="card"><span class="pill bad">⚠ 문제 있어요</span><h2 style="margin-top:8px">장소 목록 보기가 느려졌어요</h2>
+          <p class="sub muted">평소 0.06초 → 0.19초 · CPU 100%</p>
+          <p class="callout" style="margin:0 0 12px">AI 원인 보고서가 도착했어요: 지도 정보를 한 건씩 따로 불러와 느려졌어요 <a class="btn text">보고서 보기 ↓</a></p>
+          <a class="btn">AI 조사 요청문 복사</a></section>
+        <section class="card"><h2>AI 원인 보고서</h2><p class="sub muted">…(지금 내용 그대로)</p></section>
+      </div><div class="stack"><section class="card"><h2>업데이트 후 확인</h2><p class="sub muted">문단 대신 단계 3줄</p></section></div></div>
+    </div></div></div>
+</div>
+
+<h2 class="sec">휴대폰 390 — 지금 / 안 A(추천)</h2>
+<div class="row">
+  <div class="col"><b>지금</b><img class="shot w390 clip-844" src="../before/issue-390.jpg" alt="지금 문제 상세 390"></div>
+  <div class="col"><b>안 A <em>(추천)</em> — 복사 단추는 아래 고정 하나만</b>
+  <div class="app phone"><div class="phead">‹ 문제 상세</div>
+    <div class="main"><div class="stack" style="gap:12px">
+      <h1 style="font-size:22px;margin:4px 0 0;line-height:1.3">장소 목록 보기가 느려졌어요</h1>
+      <section class="say is-bad"><div class="txt"><span class="pill bad">⚠ 문제 있어요</span><h2 class="num" style="font-size:20px">평소 0.06초 → 0.19초</h2><p>오후 6:02 새 버전 63de9fb에서 처음 봤어요.</p></div></section>
+      <section class="card"><div class="card-head"><h2>AI가 찾은 원인</h2><span class="tag">확신 보통</span></div>
+        <p style="margin:0 0 6px;font-weight:700">지도 정보를 한 건씩 따로 불러와 느려졌어요</p>
+        <p class="sub" style="margin:0">근거 <span class="evidence">places.ts 31–44줄</span></p></section>
+      <section class="card"><h2>고쳐졌는지 확인</h2><ol class="steps"><li class="done"><span class="b">✓</span>감지·알림</li><li class="now"><span class="b">2</span><b>고친 버전 배포 기다리는 중</b></li></ol></section>
+    </div></div>
+    <div class="dock"><a class="btn">AI 조사 요청문 복사</a></div>
+    <nav class="tabbar"><span>개요</span><b>문제 3</b><span>기능</span><span>더보기</span></nav></div></div>
+</div>
+
+<h2 class="sec">바뀌는 디자인 값</h2>
+<table class="diff">
+<tr><th>항목</th><th>지금</th><th>안 A (추천)</th><th>안 B</th></tr>
+<tr><td>페이지 제목</td><td>"장소 목록 보기 · 느림 문제 상세" + 카드 제목 반복</td><td>제목 = 상태 문장 하나("장소 목록 보기가 느려졌어요"), 카드는 숫자 비교 22px/700</td><td>"장소 목록 보기 · 느림"으로 줄임</td></tr>
+<tr><td>원인</td><td>쉽앤핑 판정 카드 + AI 보고서 카드(590px 아래)</td><td>"AI가 찾은 원인" 카드 하나, 두 번째 자리. 쉽앤핑 판정은 같은 카드 안 13px 보조 줄. 보고서가 없을 때는 쉽앤핑 판정이 이 자리 제목</td><td>첫 카드에 보고서 요약 한 줄 + [보고서 보기 ↓]</td></tr>
+<tr><td>머리표</td><td>"AI 원인 보고서" 13px 머리표 + 제목</td><td>카드 제목 18px/700 "AI가 찾은 원인"(머리표 없음)</td><td>카드 제목 "AI 원인 보고서"</td></tr>
+<tr><td>복사</td><td>첫 카드 진한 단추 + 1·2·3단계, "코딩 AI에 맡기기" 카드, 휴대폰 아래 고정 단추</td><td>PC: 한 카드에 진한 단추 1개 + 미리 보기 글자 단추. 휴대폰: 아래 고정 단추 하나만(카드 안 단추 숨김)</td><td>첫 카드 단추 하나, "맡기기" 카드는 안심 안내만</td></tr>
+<tr><td>업데이트 후 확인</td><td>6줄 문단</td><td><code>sp-steps</code> 3단계(끝난 단계 체크, 지금 단계 진한 원) + 기준은 [자세히]</td><td>같은 3단계</td></tr>
+<tr><td>상태 배지</td><td>"진행 중"</td><td>"문제 있어요"(디자인 시스템 1.3 세 가지 상태 이름)</td><td>같음</td></tr>
+</table>
+<p class="note">안 A 추천 이유: 사용자 흐름 2장의 핵심 경로는 "설명 읽기 → 복사 → 확인"이고 누르는 곳은 두 번이다. 원인을 하나로 모으고 복사 단추를 한 곳에 두면 이 경로가 화면 순서와 같아진다. Better Stack 문제 화면도 문제 하나에 주 단추 하나를 둔다. 쉽앤핑 판정과 AI 보고서가 다를 때 어느 쪽을 제목으로 둘지는 제품 결정이라 사용자 선택으로 남긴다(목업은 AI 보고서가 있으면 그것을 제목으로 두었다).</p>
+</div></body></html>

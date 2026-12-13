@@ -1,0 +1,128 @@
+<!doctype html>
+<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>T120 목업 1 — 앱 개요</title><link rel="stylesheet" href="mock.css"></head>
+<body><div class="doc">
+<h1>목업 1 — 앱 개요 (문제 3개 열림)</h1>
+<p>지금 화면은 <code>before/overview-1440.jpg</code>·<code>overview-390.jpg</code>를 첫 화면 높이(900·844px)로 자른 것이다. 안 A·B는 정적 HTML이고 숫자·이름은 캡처와 같은 예시 값이다. 설계 제안이며 구현·사용자 테스트는 하지 않았다(검증 필요).</p>
+
+<h2 class="sec">무엇이 불편한가</h2>
+<ul>
+  <li>문제가 3개 열려 있는데 맨 위에 "무엇이 왜" 한 문장이 없다. 숫자 카드 5개가 같은 무게로 놓이고 그중 3개가 빨간 숫자라 어디부터 볼지 정해 주지 않는다.</li>
+  <li>열린 문제 카드마다 진한 단추 [느림 AI 조사 요청문 복사]와 테두리 단추 [문제 보기]가 있어 첫 화면에 진한 단추 3개·테두리 단추 3개가 겹친다. 1280에서는 단추가 두 줄로 내려간다.</li>
+  <li>같은 열린 문제 3개가 아래 "최근 문제" 카드에 한 번 더 나온다.</li>
+  <li>"2분 연속 과부하 · 대기 포함 평균 189ms · 처리 전 대기 54% · CPU 100%"는 디자인 시스템 9장 문구 규칙(숫자는 평소와 함께, ms 대신 초)과 맞지 않는다.</li>
+  <li>"휴대폰으로 알림 받기" 띠가 숫자보다 위의 가장 좋은 자리를 쓰고, 원인 단서인 "새 버전 63de9fb 감지"는 페이지 맨 아래에 있다.</li>
+  <li>휴대폰은 첫 화면(844px)이 숫자 카드 5개로 차서 열린 문제가 보이지 않는다.</li>
+</ul>
+
+<h2 class="sec">PC 1440 — 지금 / 안 A(추천) / 안 B</h2>
+<div class="row zoom">
+  <div class="col"><b>지금</b><img class="shot w1440 clip-900" src="../before/overview-1440.jpg" alt="지금 앱 개요 1440"></div>
+
+  <div class="col"><b>안 A <em>(추천)</em> — 맨 위 상태 문장 + 줄 목록</b>
+  <div class="app pc">
+    <aside class="side"><div class="brand">쉽앤핑</div>
+      <div class="switch"><b>트루바</b><small>문제 3건 열림</small></div>
+      <a aria-current="page">개요</a><a>문제 <span class="cnt">3</span></a><a>기능</a><a>서버 상태</a><a>외부 확인</a><a>알림 설정</a><a>앱 설정</a></aside>
+    <div class="main">
+      <div class="head"><div><div class="crumb">내 앱 › 트루바</div><h1>트루바</h1></div>
+        <div class="tools"><span>1시간</span><span class="on">24시간</span><span>7일</span><span>↻ 방금 갱신</span><span>자동 1분 ▾</span></div></div>
+      <div class="stack">
+        <section class="say is-bad" aria-label="쉽앤핑이 알려 드려요"><div class="txt">
+          <span class="pill bad">⚠ 문제 있어요</span>
+          <h2>기능 3개가 느려졌어요. 평소 0.1초 → 지금 0.2초</h2>
+          <p>새 버전 63de9fb 배포(오전 7:10) 뒤부터예요. 서버 CPU가 100%에 닿았어요.</p></div>
+          <div class="acts"><a class="btn">문제 3개 보기</a></div></section>
+        <dl class="kpis">
+          <div class="kpi"><dt>사용</dt><dd class="v num">6,486<small>건</small></dd><dd class="n">최근 24시간, 기능 7개</dd></div>
+          <div class="kpi"><dt>실패율</dt><dd class="v num">0.2<small>%</small></dd><dd class="n">6,486건 중 15건</dd></div>
+          <div class="kpi"><dt>보통 걸린 시간</dt><dd class="v num bad">0.2<small>초</small></dd><dd class="n">평소 0.1초</dd></div>
+          <div class="kpi"><dt>서버 CPU</dt><dd class="v num bad">100<small>%</small></dd><dd class="n">메모리 61%</dd></div>
+        </dl>
+        <div class="grid-2">
+          <section class="card"><div class="card-head"><h2>열린 문제 3개</h2><a class="btn text">문제 전체 보기</a></div>
+            <ul class="rows">
+              <li><span class="dot bad"></span><div class="t"><strong>장소 목록 보기가 느려졌어요</strong><span>평소 0.06초 → 0.19초 · 오후 6:02부터</span></div><a class="btn text">요청문 복사</a><span class="chev">›</span></li>
+              <li><span class="dot bad"></span><div class="t"><strong>북마크 목록이 느려졌어요</strong><span>평소 0.07초 → 0.19초 · 오후 6:02부터</span></div><a class="btn text">요청문 복사</a><span class="chev">›</span></li>
+              <li><span class="dot bad"></span><div class="t"><strong>여행 목록이 느려졌어요</strong><span>평소 0.08초 → 0.19초 · 오후 6:02부터</span></div><a class="btn text">요청문 복사</a><span class="chev">›</span></li>
+            </ul></section>
+          <section class="card"><h2>지난 문제</h2>
+            <ul class="rows"><li><span class="dot ok"></span><div class="t"><strong>로그인에서 실패가 늘었어요</strong><span>해결됐어요 · 2일 전</span></div><span class="chev">›</span></li></ul>
+            <hr class="hr"><p class="sub muted" style="margin:0">휴대폰으로도 알림을 받을 수 있어요. <a class="btn text">알림 설정</a></p></section>
+        </div>
+        <section class="card"><div class="card-head"><h2>사용 흐름</h2><span class="sub muted">모든 기능 ▾</span></div>
+          <div class="chart"><i style="left:96%;height:92%"></i><i style="left:4%;height:3%"></i><i style="left:20%;height:3%"></i><i style="left:40%;height:3%"></i><i style="left:60%;height:3%"></i><i style="left:80%;height:3%"></i></div></section>
+      </div></div></div></div>
+
+  <div class="col"><b>안 B — 지금 구조 유지, 강조만 정리</b>
+  <div class="app pc">
+    <aside class="side"><div class="brand">쉽앤핑</div>
+      <div class="switch"><b>트루바</b><small>문제 3건 열림</small></div>
+      <a aria-current="page">개요</a><a>문제 <span class="cnt">3</span></a><a>기능</a><a>서버 상태</a><a>외부 확인</a><a>알림 설정</a><a>앱 설정</a></aside>
+    <div class="main">
+      <div class="head"><div><div class="crumb">내 앱 › 트루바</div><h1>트루바</h1></div>
+        <div class="tools"><span>1시간</span><span class="on">24시간</span><span>7일</span><span>↻ 방금 갱신</span></div></div>
+      <div class="stack">
+        <dl class="kpis" style="grid-template-columns:repeat(5,1fr)">
+          <div class="kpi"><dt>열린 문제 수</dt><dd class="v num bad">3<small>개</small></dd><dd class="n">느림 3건</dd></div>
+          <div class="kpi"><dt>사용</dt><dd class="v num">6,486<small>건</small></dd><dd class="n">최근 24시간</dd></div>
+          <div class="kpi"><dt>실패율</dt><dd class="v num">0.2<small>%</small></dd><dd class="n">15건 실패</dd></div>
+          <div class="kpi"><dt>보통 걸린 시간</dt><dd class="v num bad">0.2<small>초</small></dd><dd class="n">평소 0.1초</dd></div>
+          <div class="kpi"><dt>서버 CPU</dt><dd class="v num bad">100<small>%</small></dd><dd class="n">메모리 61%</dd></div>
+        </dl>
+        <p class="callout" style="margin:0">새 버전 63de9fb을 오전 7:10에 감지했어요. 문제는 그 뒤에 시작됐어요.</p>
+        <h2 style="font-size:18px;margin:0">열린 문제 3개</h2>
+        <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:16px">
+          <section class="card"><span class="pill bad">⚠ 느려졌어요</span><h2 style="margin-top:8px">장소 목록 보기</h2><p class="sub muted" style="margin:0 0 12px">평소 0.06초 → 0.19초</p><a class="btn">AI 조사 요청문 복사</a> <a class="btn text">문제 보기</a></section>
+          <section class="card"><span class="pill bad">⚠ 느려졌어요</span><h2 style="margin-top:8px">북마크 목록</h2><p class="sub muted" style="margin:0 0 12px">평소 0.07초 → 0.19초</p><a class="btn line">요청문 복사</a> <a class="btn text">문제 보기</a></section>
+          <section class="card"><span class="pill bad">⚠ 느려졌어요</span><h2 style="margin-top:8px">여행 목록</h2><p class="sub muted" style="margin:0 0 12px">평소 0.08초 → 0.19초</p><a class="btn line">요청문 복사</a> <a class="btn text">문제 보기</a></section>
+        </div>
+        <section class="card"><div class="card-head"><h2>사용 흐름</h2></div><div class="chart" style="height:150px"></div></section>
+      </div></div></div></div>
+</div>
+
+<h2 class="sec">휴대폰 390 — 지금 / 안 A(추천) / 안 B</h2>
+<div class="row">
+  <div class="col"><b>지금</b><img class="shot w390 clip-844" src="../before/overview-390.jpg" alt="지금 앱 개요 390"></div>
+  <div class="col"><b>안 A <em>(추천)</em></b>
+  <div class="app phone"><div class="phead">트루바 ▾</div>
+    <div class="main"><div class="stack" style="gap:12px">
+      <div class="tools" style="font-size:13px"><span>1시간</span><span class="on">24시간</span><span>7일</span></div>
+      <section class="say is-bad"><div class="txt"><span class="pill bad">⚠ 문제 있어요</span>
+        <h2>기능 3개가 느려졌어요. 평소 0.1초 → 지금 0.2초</h2><p>새 버전 63de9fb 배포 뒤부터예요.</p></div>
+        <div class="acts"><a class="btn">문제 3개 보기</a></div></section>
+      <section class="card" style="padding:4px 16px"><ul class="rows">
+        <li><span class="dot bad"></span><div class="t"><strong>장소 목록 보기가 느려졌어요</strong><span>0.06초 → 0.19초</span></div><span class="chev">›</span></li>
+        <li><span class="dot bad"></span><div class="t"><strong>북마크 목록이 느려졌어요</strong><span>0.07초 → 0.19초</span></div><span class="chev">›</span></li>
+        <li><span class="dot bad"></span><div class="t"><strong>여행 목록이 느려졌어요</strong><span>0.08초 → 0.19초</span></div><span class="chev">›</span></li></ul></section>
+      <dl class="kpis">
+        <div class="kpi"><dt>사용</dt><dd class="v num">6,486<small>건</small></dd></div>
+        <div class="kpi"><dt>실패율</dt><dd class="v num">0.2<small>%</small></dd></div>
+      </dl></div></div>
+    <nav class="tabbar"><b>개요</b><span>문제 3</span><span>기능</span><span>더보기</span></nav></div></div>
+  <div class="col"><b>안 B</b>
+  <div class="app phone"><div class="phead">트루바 ▾</div>
+    <div class="main"><div class="stack" style="gap:12px">
+      <dl class="kpis">
+        <div class="kpi"><dt>열린 문제</dt><dd class="v num bad">3<small>개</small></dd></div>
+        <div class="kpi"><dt>보통 걸린 시간</dt><dd class="v num bad">0.2<small>초</small></dd></div>
+      </dl>
+      <p class="sub muted" style="margin:0">숫자 카드 나머지 3개는 아래 "더 보기"로 접는다</p>
+      <section class="card"><span class="pill bad">⚠ 느려졌어요</span><h2 style="margin-top:8px">장소 목록 보기</h2><p class="sub muted" style="margin:0 0 12px">평소 0.06초 → 0.19초</p><a class="btn" style="width:100%">AI 조사 요청문 복사</a><a class="btn text">문제 보기</a></section>
+      <section class="card"><span class="pill bad">⚠ 느려졌어요</span><h2 style="margin-top:8px">북마크 목록</h2><a class="btn text">문제 보기</a></section>
+    </div></div>
+    <nav class="tabbar"><b>개요</b><span>문제 3</span><span>기능</span><span>더보기</span></nav></div></div>
+</div>
+
+<h2 class="sec">바뀌는 디자인 값</h2>
+<table class="diff">
+<tr><th>항목</th><th>지금</th><th>안 A (추천)</th><th>안 B</th></tr>
+<tr><td>맨 위</td><td>휴대폰 알림 띠 → 숫자 카드 5개</td><td>상태 문장 카드(지금 문제 없을 때 쓰는 <code>.sp-state</code>: 흰 카드, 문장 22px/700, 모서리 12px, 그림자 없음) + 주 단추 1개 [문제 N개 보기]. 문제 있을 때는 테두리만 옅은 문제 색</td><td>숫자 카드 5개 유지 + 새 버전 띠를 숫자 바로 아래로</td></tr>
+<tr><td>진한 단추 수(첫 화면)</td><td>3개 (+테두리 3개)</td><td>1개</td><td>1개(첫 문제만), 나머지 테두리</td></tr>
+<tr><td>열린 문제</td><td>3열 카드, 카드 높이 약 200px</td><td><code>.sp-irow</code> 줄 목록, 한 줄 64px, 복사는 글자 단추</td><td>3열 카드 유지, 제목은 기능 이름(18px), 숫자는 "평소 → 지금"</td></tr>
+<tr><td>숫자 카드</td><td>5개, 값 28px/800, 높이 136px, 아이콘 타일 40px</td><td>4개(열린 문제 수는 문장 카드로), 값 24px/700, 높이 약 104px, 아이콘 타일 뺌</td><td>5개 유지, 값 24px/700</td></tr>
+<tr><td>최근 문제 카드</td><td>열린 문제를 다시 나열</td><td>"지난 문제"(해결·닫힘만)</td><td>그대로</td></tr>
+<tr><td>휴대폰 첫 화면</td><td>숫자 카드 5개가 전부 차지</td><td>문장 카드 → 열린 문제 → 숫자 2×2</td><td>숫자 2개 → 첫 문제 카드</td></tr>
+</table>
+<p class="note">안 A 추천 이유: 디자인 시스템 0장("화면마다 지금 가장 중요한 한 문장")과 사용자 흐름 7장("모든 화면 맨 위가 세 질문 중 하나에 답한다")을 지키고, Better Stack 상세처럼 진한 단추를 화면당 하나로 줄인다. 앱 개요는 문제가 없을 때 이미 같은 카드(<code>.sp-state</code>, <code>Monitor.tsx</code> 357행)를 숫자 카드 아래에 쓰고, 문제가 생기면 그 자리가 문제 카드 3장으로 바뀐다. 상태와 상관없이 같은 카드를 맨 위에 두면 상태가 바뀌어도 배치가 흔들리지 않는다. 문장 카드는 T76(디자인 시스템 11장)이 정한 흰 카드 모양을 따르고 퍼플 카드로 되돌리지 않는다. 안 B는 구조 변경이 작아 2단계 비용이 낮다.</p>
+</div></body></html>
