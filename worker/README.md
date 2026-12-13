@@ -14,7 +14,7 @@ cargo fmt --check
 cargo clippy --locked -- -D warnings
 cargo test --locked
 worker-build --release
-npx --yes wrangler@4.168.0 dev --local --var INGEST_DRY_RUN:true
+npx --yes wrangler@4.173.1 dev --local --var INGEST_DRY_RUN:true
 ```
 
 다른 터미널의 `worker/`에서 아래 명령으로 현재 시각의 합성 묶음을 전송한다. 스크립트가 모든 응답의 `accepted=100`, `dropped=0`을 확인하고 HTTP 왕복 시간을 출력한다.

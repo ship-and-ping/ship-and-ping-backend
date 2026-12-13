@@ -30,6 +30,6 @@ jobs:
       - run: npm install --prefix target/workerd --no-save workerd@1.20261123.1
       - run: cargo test --locked --test http -- --ignored
       - run: cargo run --locked --release --example bench
-      - run: npm install --prefix target/wrangler --no-save wrangler@4.168.0
+      - run: npm install --prefix target/wrangler --no-save wrangler@4.173.1
       - run: target/wrangler/node_modules/.bin/wrangler deploy --dry-run --env production
       - run: python3 bench_http.py --start-local
