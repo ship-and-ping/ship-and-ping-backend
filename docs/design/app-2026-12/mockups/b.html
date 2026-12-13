@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html lang="ko" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>T122 시안 B — 한 문장 상태 (추천)</title>
+<link rel="stylesheet" href="mock.css">
+<script src="mock.js"></script>
+</head>
+<body>
+<main class="doc">
+  <h1>시안 B — 한 문장 상태 (추천 1순위)</h1>
+  <p><b>콘셉트</b>: 퍼플 머리가 상태 표시줄에서 그대로 이어지고, 양이 "지금 가장 중요한 한 문장"을 말한다. 아래는 문제 카드 스택. 아래 탭 없이 한 화면에서 알림 → 문제 → 복사까지.</p>
+  <nav class="toc"><a href="index.html">← 비교</a><a href="a.html">시안 A</a><a href="c.html">시안 C</a><a href="states.html">상태·움직임</a></nav>
+
+  <h2>밝은 모드 390px</h2>
+  <div data-row="B:home:내 앱 (홈)|B:overview:앱 개요|B:issue:문제 상세|B:settings:알림 설정 (아래 시트)"></div>
+  <h2>어두운 모드 390px</h2>
+  <p class="note">퍼플 머리(<code>--sp-hero</code>)는 두 테마 공통이라 상태 표시줄 <code>#261b40</code>과 어두운 모드에서도 이어진다. 어두운 바탕 <code>#0F0A1C</code>과 머리 경계는 <code>--sp-hero-line</code>.</p>
+  <div data-theme="dark" data-row="B:home:내 앱 (홈)|B:overview:앱 개요|B:issue:문제 상세|B:settings:알림 설정 (아래 시트)"></div>
+  <h2>360px 확인</h2>
+  <div data-w="360" data-row="B:home:내 앱 (홈)|B:overview:앱 개요|B:issue:문제 상세|B:settings:알림 설정 (아래 시트)"></div>
+
+  <h2>움직임</h2>
+  <table>
+    <tr><th>언제</th><th>평소</th><th>동작 줄이기</th></tr>
+    <tr><td>앱 고르기 칩(앱 개요)</td><td>칩 바탕 바로 바뀜, 아래 내용 바로 바뀜. 머리 문장만 <code>sp-swap</code>(이전 200ms 사라짐 + 새 문장 6px 떠오름)</td><td>문장 투명도 150ms</td></tr>
+    <tr><td>홈 → 문제 상세</td><td>누른 문제 카드 <code>scale(.98)</code> → 새 화면 24px 오른쪽에서 + 투명도 240ms <code>--sp-ease-out</code>. 같은 문서 View Transition으로 퍼플 머리는 제자리, 아래만 바뀜</td><td>투명도 150ms</td></tr>
+    <tr><td>당겨서 새로고침(홈·앱 개요)</td><td>퍼플 머리가 손가락만큼 늘어나고(빈틈 없음) 원형 표시가 당긴 만큼 돈다. 72px에서 걸림, 놓으면 0.7초 회전, 끝나면 200ms에 접힘. 양은 움직이지 않음(상태 바뀜 때만 움직이는 규칙)</td><td>따라오기 유지, 회전 1.6초, 접힘 대신 투명도</td></tr>
+    <tr><td>문제가 해결로 바뀜</td><td>디자인 시스템 8.3 그대로: 양 6px 폴짝 280ms + 민트 고리 700ms 한 번</td><td>없음, 글자·색만</td></tr>
+    <tr><td>알림 설정 시트</td><td>아래에서 500ms <code>cubic-bezier(.32,.72,0,1)</code>, 손잡이로 끌어 닫기(거리 40% 또는 빠른 밀기), 뒤로 가기로 닫힘</td><td>투명도 150ms, 끌기는 유지</td></tr>
+    <tr><td>누름</td><td>문제 카드 <code>scale(.98)</code>, 단추 <code>scale(.97)</code> 160ms, 줄 목록 바탕 상태층</td><td>크기 변화 없음, 바탕 색만</td></tr>
+    <tr><td>복사</td><td>단추 글자 "복사했어요" <code>sp-swap</code> 2.6초 + 짧은 진동 10ms(사용자 선택)</td><td>글자만 바뀜, 진동은 유지 여부 사용자 선택</td></tr>
+  </table>
+
+  <h2>바뀌는 디자인 값</h2>
+  <table>
+    <tr><th>값</th><th>지금(웹)</th><th>B</th></tr>
+    <tr><td>큰 문장 카드</td><td>둥근 카드 24px, 문장 22~28px, 양 68px</td><td>위 모서리 0(상태 표시줄과 붙음)·아래 24px, 문장 <code>--sp-text-headline</code> 30px/900, 양 72px 오른쪽 위</td></tr>
+    <tr><td>아래 탭</td><td>있음(앱 안)</td><td>없음. 기능·서버·외부 확인은 앱 개요의 "더 보기" 줄 목록</td></tr>
+    <tr><td>문제 카드</td><td>테두리 12px, 진한 단추 2개</td><td>모서리 16px, 단추 없음(카드 전체가 링크), 누름 <code>scale(.98)</code></td></tr>
+    <tr><td>문제 상세 단추</td><td>본문 + 아래 고정 2곳</td><td>아래 고정 1곳만, 높이 52px, 모서리 <code>--sp-radius-lg</code></td></tr>
+    <tr><td>누르는 곳 최소</td><td>44px</td><td>48px</td></tr>
+    <tr><td>그래프</td><td>개요 안</td><td>별도 화면(당겨서 새로고침이 없는 화면) — 차트 가로 밀기와 충돌 없음</td></tr>
+  </table>
+</main>
+</body>
+</html>

@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html lang="ko" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>T122 시안 A — 안드로이드 기본</title>
+<link rel="stylesheet" href="mock.css">
+<script src="mock.js"></script>
+</head>
+<body>
+<main class="doc">
+  <h1>시안 A — 안드로이드 기본 (아래 탭 + 큰 줄 목록)</h1>
+  <p><b>콘셉트</b>: 안드로이드 사용자가 이미 아는 모양 그대로 — 퍼플 위 제목 줄, Material 3 아래 탭(내 앱·문제·설정), 72dp 두 줄 목록, 앱 안에서는 위 탭.</p>
+  <nav class="toc"><a href="index.html">← 비교</a><a href="b.html">시안 B</a><a href="c.html">시안 C</a></nav>
+
+  <h2>밝은 모드 390px</h2>
+  <div data-row="A:home:내 앱|A:overview:앱 개요|A:issue:문제 상세|A:settings:설정(알림)"></div>
+  <h2>어두운 모드 390px</h2>
+  <div data-theme="dark" data-row="A:home:내 앱|A:overview:앱 개요|A:issue:문제 상세|A:settings:설정(알림)"></div>
+  <h2>360px 확인</h2>
+  <div data-w="360" data-row="A:home:내 앱|A:overview:앱 개요|A:issue:문제 상세|A:settings:설정(알림)"></div>
+
+  <h2>움직임</h2>
+  <table>
+    <tr><th>언제</th><th>평소</th><th>동작 줄이기</th></tr>
+    <tr><td>아래 탭 바꾸기</td><td>고른 칸 알약 바탕이 200ms ease-out으로 나타남. 내용은 바로 바뀜(하루 수십 번 → 움직이지 않음)</td><td>알약 바로 나타남</td></tr>
+    <tr><td>앱 안 위 탭</td><td>밑줄이 바로 옮겨 감, 내용 바로 바뀜. 좌우 밀기로 탭 넘기기는 넣지 않음(그래프 가로 밀기와 충돌)</td><td>같음</td></tr>
+    <tr><td>목록 → 상세</td><td>새 화면 24px 오른쪽에서 + 투명도, 240ms <code>--sp-ease-out</code>. 뒤로는 200ms(나갈 때 더 빠르게)</td><td>투명도 150ms만</td></tr>
+    <tr><td>당겨서 새로고침</td><td>목록 맨 위에서만. 손가락 1:1(72px 넘으면 0.5배 저항) → 놓으면 원형 표시 0.7초 회전 → 끝나면 200ms 올라감. 개요 탭은 그래프 카드 위에서 시작한 끌기를 받지 않음</td><td>따라오기는 유지(사용자가 움직이는 것), 회전 1.6초, 올라감 대신 투명도</td></tr>
+    <tr><td>누름</td><td>줄 목록: 바탕 상태층 8% 100ms(넓은 줄은 크기를 줄이지 않음). 단추: <code>scale(.97)</code> 160ms</td><td>줄: 바탕 색만(움직임 아님), 단추: 없음</td></tr>
+  </table>
+
+  <h2>바뀌는 디자인 값</h2>
+  <table>
+    <tr><th>값</th><th>지금(웹)</th><th>A</th></tr>
+    <tr><td>누르는 곳 최소</td><td><code>--sp-touch</code> 44px</td><td><code>--app-touch</code> 48px</td></tr>
+    <tr><td>아래 탭</td><td>60px, 4칸(개요·문제·기능·더보기), 앱 안에서만</td><td><code>--app-nav</code> 80px, 3칸(내 앱·문제·설정), 고른 칸 64×32 알약 <code>--app-ind</code></td></tr>
+    <tr><td>위 제목 줄</td><td>흰 바탕 56px</td><td>퍼플 <code>--sp-hero</code> 56px(상태 표시줄과 이어짐), 앱 안 위 탭 48px</td></tr>
+    <tr><td>목록 한 줄</td><td>카드 176px / 문제 줄 64px</td><td><code>--app-row</code> 72px, 앞 아이콘 40px 원</td></tr>
+    <tr><td>숫자 카드</td><td>28px/800, 5개</td><td>24px/700, 2×2 4개(T120 제안과 같음)</td></tr>
+    <tr><td>큰 퍼플 카드·양</td><td>내 앱 맨 위</td><td>없음(양은 빈 화면·다 괜찮아요에만)</td></tr>
+  </table>
+</main>
+</body>
+</html>

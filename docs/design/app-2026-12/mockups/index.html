@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html lang="ko" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>T122 쉽앤핑 앱 전용 디자인 — 시안 3개 비교</title>
+<link rel="stylesheet" href="mock.css">
+<script src="mock.js"></script>
+</head>
+<body>
+<main class="doc">
+  <h1>쉽앤핑 안드로이드 앱 전용 디자인 — 시안 3개</h1>
+  <p class="note">T122 · 2026-12-14 · 정적 목업(가짜 데이터). 기기 프레임 390×844, 상태 표시줄 <code>#261b40</code>(TWA 고정), 아래 제스처 바 포함. 휴대폰 안을 스크롤하면 화면 끝까지 볼 수 있다. 토큰은 <code>web/src/styles/tokens.css</code>를 그대로 불러온다. 설명과 비교표는 <a href="../README.md">README</a>.</p>
+  <nav class="toc">
+    <a href="a.html">시안 A 안드로이드 기본</a>
+    <a href="b.html">시안 B 한 문장 상태 (추천)</a>
+    <a href="c.html">시안 C 받은 알림</a>
+    <a href="states.html">상태·움직임 (시안 B)</a>
+  </nav>
+
+  <h2>1. 내 앱 목록 — 지금과 세 시안</h2>
+  <p class="note">지금 화면은 T120 캡처(<code>before/apps-390.jpg</code>)를 TWA 프레임에 넣은 것. 지금은 문제 있는 앱도 카드 배지를 하나씩 읽어야 한다. C는 "받은 알림"이 첫 화면이라 내 앱은 두 번째 탭이다.</p>
+  <div data-row="before:apps:지금:웹 390px 그대로|A:home:A 안드로이드 기본:아래 탭 + 큰 줄 목록|B:home:B 한 문장 상태:추천 1순위|C:inbox:C 받은 알림 (첫 화면):내 앱은 두 번째 탭|C:apps:C 내 앱 탭"></div>
+
+  <h2>2. 앱 개요 (트루바, 문제 3개)</h2>
+  <p class="note">지금 화면은 첫 화면이 숫자 카드 5개로 찬다(T120 M8). 세 시안 모두 첫 화면에 "무엇이 왜" 한 문장과 열린 문제를 둔다.</p>
+  <div data-row="before:overview:지금:숫자 카드가 첫 화면을 채움|A:overview:A:위 탭(개요·문제·기능·서버)|B:overview:B:문제 카드 스택 + 더 보기 목록|C:overview:C:이 앱의 알림 타임라인"></div>
+
+  <h2>3. 문제 상세 — 알림을 누르면 바로 열리는 화면</h2>
+  <p class="note">세 시안 모두 [AI에 보낼 내용 복사] 하나만 아래에 붙이고, 고치는 순서는 3단계로. 지금 화면은 같은 단추가 두 번 보이고 원인이 두 곳에 있다(T120 H3).</p>
+  <div data-row="before:issue:지금:복사 단추 2개, 원인 2곳|A:issue:A:위 제목 줄 + 아래 고정 단추|B:issue:B:퍼플 머리에 문장·숫자|C:issue:C:이 문제의 흐름(타임라인)"></div>
+
+  <h2>4. 알림·설정</h2>
+  <div data-row="before:notifications:지금:알림 설정 페이지|A:settings:A:설정 탭|B:settings:B:종 단추 → 아래 시트:뒤로 가기로 닫힘|C:settings:C:어떤 알림을 받을지"></div>
+
+  <h2>추천 순위</h2>
+  <table>
+    <tr><th>순위</th><th>시안</th><th>한 줄</th><th>난이도</th><th>위험</th></tr>
+    <tr><td>1</td><td>B 한 문장 상태</td><td>퍼플 머리가 상태 표시줄과 이어지고 양이 "지금 상태"를 한 문장으로 말한다. 아래는 문제 카드 스택. 아래 탭 없음</td><td>중</td><td>아래 탭이 없어 기능·서버 화면은 "더 보기" 목록으로 한 단계 깊어짐</td></tr>
+    <tr><td>2</td><td>A 안드로이드 기본</td><td>Material 3 아래 탭(내 앱·문제·설정) + 72dp 줄 목록 + 앱 안 위 탭</td><td>중상</td><td>쉽앤핑다운 인상이 약함(흔한 앱 모양). 모든 앱의 문제 탭은 새 조회가 필요</td></tr>
+    <tr><td>3</td><td>C 받은 알림</td><td>받은 알림 타임라인이 첫 화면. 알림 → 문제로 가장 짧다</td><td>상</td><td>알림 보낸 기록은 있으나 읽음 상태·앱 전체 목록 조회가 새로 필요. "다 괜찮아요"가 한눈에 안 보임</td></tr>
+  </table>
+</main>
+</body>
+</html>

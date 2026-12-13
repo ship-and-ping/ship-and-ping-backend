@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html lang="ko" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>T122 상태와 움직임 — 시안 B 기준</title>
+<link rel="stylesheet" href="mock.css">
+<script src="mock.js"></script>
+</head>
+<body>
+<main class="doc">
+  <h1>상태와 복구 경로, 움직임 — 시안 B 기준</h1>
+  <p class="note">A·C는 같은 문장과 같은 복구 단추를 각자의 틀(제목 줄·아래 탭) 안에 둔다. 문장은 <a href="../../../monitoring-service-ux.md">사용자 흐름</a> 4·5장 그대로.</p>
+  <nav class="toc"><a href="index.html">← 비교</a><a href="b.html">시안 B</a></nav>
+
+  <h2>평소와 처음</h2>
+  <div data-row="S:allok:다 괜찮아요:평소 한눈에|S:loading:로딩:뼈대 먼저(0.3초 넘을 때만)|S:empty:앱 없음:[앱 등록하기]|S:waiting:기록 없음:[연결 다시 보기]"></div>
+  <h2>막혔을 때</h2>
+  <div data-row="S:error:오류:[다시 불러오기]|S:offline:오프라인:받은 내용 유지 + 띠|S:login:로그인 만료:로그인 뒤 보던 화면으로"></div>
+  <h2>어두운 모드</h2>
+  <div data-theme="dark" data-row="S:allok:다 괜찮아요|S:loading:로딩|S:error:오류|S:offline:오프라인"></div>
+
+  <h2>당겨서 새로고침 3장면</h2>
+  <p class="note">① 당기는 중(36px, 표시가 당긴 만큼 돈다) ② 걸림(72px, 다 보임) ③ 놓은 뒤 갱신 중(56px에 멈춰 0.7초 회전). 퍼플 머리가 늘어나 위에 빈틈이 생기지 않는다. 시작 조건: 문서 스크롤 0, 끌기 시작점이 그래프·가로 스크롤 영역이 아님(<code>data-no-pull</code>), 세로 이동이 가로보다 클 때. 브라우저 기본 당겨서 새로고침은 앱 모드에서만 <code>overscroll-behavior-y: contain</code>으로 끈다(페이지 전체 다시 읽기 → 흰 화면 깜빡임 방지).</p>
+  <div data-row="PTR:pull:① 당기는 중|PTR:armed:② 걸림|PTR:going:③ 갱신 중"></div>
+
+  <h2>누름 반응 — 이 페이지에서 직접 눌러 보기</h2>
+  <p class="note">휴대폰 브라우저로 열면 실제 터치로 확인할 수 있다. 동작 줄이기를 켜면 크기 변화가 없어지고 바탕 색만 바뀐다.</p>
+  <div class="row"><div class="cell"><div class="phone" data-theme="light"><div class="screen" data-theme="light"><div class="sbar"><span>6:12</span><i><b></b><b></b></i></div>
+    <div class="body" style="padding-top:16px">
+      <div class="b-stackcards"><a class="b-issue" href="#" onclick="return false"><span class="h"><span class="pill bad">문제 있어요</span><span class="cap13">오후 6:02부터</span></span><b>장소 목록 보기가 느려졌어요</b><span class="sub">카드: 누르면 scale(.98)</span></a></div>
+      <div class="list" style="margin-top:16px"><a class="li" href="#" onclick="return false"><span class="lead ok">✓</span><span class="t"><b>줄 목록</b><span>누르면 바탕 상태층 8%</span></span></a><a class="li" href="#" onclick="return false"><span class="lead wait">·</span><span class="t"><b>길게 눌러도 글자 선택 안 됨</b><span>user-select: none (조작 요소만)</span></span></a></div>
+      <div style="padding:16px;display:grid;gap:10px"><button class="btn block">단추: scale(.97) 160ms</button><p class="sub" style="margin:0">이 문단처럼 내용 글자는 길게 눌러 복사할 수 있어야 한다.</p></div>
+    </div><div class="gbar"></div></div></div></div></div>
+</main>
+</body>
+</html>

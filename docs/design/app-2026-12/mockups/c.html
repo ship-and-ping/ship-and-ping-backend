@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html lang="ko" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>T122 시안 C — 받은 알림</title>
+<link rel="stylesheet" href="mock.css">
+<script src="mock.js"></script>
+</head>
+<body>
+<main class="doc">
+  <h1>시안 C — 받은 알림 (타임라인이 홈)</h1>
+  <p><b>콘셉트</b>: 알림을 받고 여는 앱이니 첫 화면을 "받은 알림" 타임라인으로. 안 읽은 알림 점, 맨 위에 지금 열린 문제 고정. 문제 상세도 그 문제의 흐름(배포 → 감지 → 알림 → AI 보고서 → 다음 할 일)으로 보여 준다.</p>
+  <nav class="toc"><a href="index.html">← 비교</a><a href="a.html">시안 A</a><a href="b.html">시안 B</a></nav>
+
+  <h2>밝은 모드 390px</h2>
+  <div data-row="C:inbox:받은 알림 (홈)|C:apps:내 앱|C:overview:앱 개요|C:issue:문제 상세|C:settings:설정(알림)"></div>
+  <h2>어두운 모드 390px</h2>
+  <div data-theme="dark" data-row="C:inbox:받은 알림 (홈)|C:apps:내 앱|C:overview:앱 개요|C:issue:문제 상세|C:settings:설정(알림)"></div>
+  <h2>360px 확인</h2>
+  <div data-w="360" data-row="C:inbox:받은 알림 (홈)|C:apps:내 앱|C:overview:앱 개요|C:issue:문제 상세|C:settings:설정(알림)"></div>
+
+  <h2>움직임</h2>
+  <table>
+    <tr><th>언제</th><th>평소</th><th>동작 줄이기</th></tr>
+    <tr><td>아래 탭</td><td>위쪽 3px 막대가 바로 옮겨 감, 내용 바로 바뀜</td><td>같음</td></tr>
+    <tr><td>거르기 칩</td><td>바로 바뀜(움직임 없음)</td><td>같음</td></tr>
+    <tr><td>새 알림 도착(앱을 연 채)</td><td>맨 위에 "새 알림 1개" 띠 → 누르면 맨 위로 스크롤. 목록이 저절로 밀려 내려가지 않음</td><td>같음</td></tr>
+    <tr><td>목록 → 상세</td><td>24px + 투명도 240ms, 뒤로 200ms</td><td>투명도 150ms</td></tr>
+    <tr><td>당겨서 새로고침</td><td>받은 알림 맨 위에서만, 원형 표시(시안 A와 같음)</td><td>회전 1.6초</td></tr>
+    <tr><td>읽음 처리</td><td>점이 200ms 투명도로 사라짐. 밀어서 지우기는 넣지 않음(지우면 문제 기록도 사라진 것처럼 보임)</td><td>바로 사라짐</td></tr>
+  </table>
+
+  <h2>바뀌는 디자인 값</h2>
+  <table>
+    <tr><th>값</th><th>지금(웹)</th><th>C</th></tr>
+    <tr><td>첫 화면</td><td>내 앱</td><td>받은 알림(새 화면, 새 주소 <code>/inbox</code> 필요)</td></tr>
+    <tr><td>아래 탭</td><td>60px 4칸(앱 안)</td><td><code>--app-nav-c</code> 64px 3칸(받은 알림·내 앱·설정), 위쪽 막대 표시</td></tr>
+    <tr><td>타임라인</td><td>문제 상세 "지금까지 흐름"만</td><td>시각 열 52px + 세로선 2px + 상태 점 12px(문제 <code>--sp-bad-ink</code>, 해결 <code>--sp-ok-ink</code>), 안 읽음 점 8px <code>--sp-focus</code></td></tr>
+    <tr><td>내 앱</td><td>카드 1열</td><td>2열 타일 132px</td></tr>
+    <tr><td>필요한 데이터</td><td>—</td><td>알림 보낸 기록은 <code>public.notifications</code>(문제·채널·open/worse/resolved·보낸 시각)에 있음. 읽음 상태와 앱을 가로지르는 목록 조회는 새로 필요</td></tr>
+  </table>
+</main>
+</body>
+</html>
