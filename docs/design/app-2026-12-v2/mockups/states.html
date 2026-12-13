@@ -1,0 +1,171 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>상태·움직임 — 시안 A 기준 (T123)</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;600;700;800;900&display=swap">
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<div class="doc">
+<header>
+  <h1>상태·움직임 — 시안 A 기준</h1>
+  <p>문장은 <a href="../../../monitoring-service-ux.md">사용자 흐름</a> 4·5장 그대로. B·C도 같은 문장과 단추를 자기 틀 안에 둔다. 양은 "다 괜찮아요"·"앱 없음"·"기록 없음"에만(한 화면에 하나, 디자인 시스템 8장).</p>
+  <nav class="pages"><a href="index.html">비교(지금 화면과 나란히)</a><a href="a.html">A 받은 알림 → 조치</a><a href="b.html">B 중요한 것 먼저 받은편지함</a><a href="c.html">C 진행 중 문제 집중</a><a href="states.html" aria-current="page">상태·움직임(A 기준)</a></nav>
+</header>
+
+<h2>상태 7가지</h2>
+<div class="board">
+
+<div class="cell" data-dark="양은 정지 그림, 해결로 바뀔 때만 한 번 폴짝">
+<div class="phone"><div class="scr ca">
+  <div class="sb"></div>
+  <div class="top"><h1>쉽앤핑</h1><button class="btn icon press" aria-label="계정"><i data-i="user"></i></button></div>
+  <div class="body">
+    <div class="okhero"><img class="sheep" src="../../brand/sheep.svg" alt=""><div><strong>다 괜찮아요</strong><span>앱 3개 모두 평소대로 돌고 있어요 · 마지막 기록 1분 전</span></div></div>
+    <div class="sec"><h2>내 앱</h2><a href="#">앱 등록</a></div>
+    <div class="list">
+      <a class="row one press" href="#"><span class="lead ok"><i data-i="ok" class="sm"></i></span><span class="tx"><b>트루바</b></span><span class="trail">괜찮아요</span></a>
+      <a class="row one press" href="#"><span class="lead ok"><i data-i="ok" class="sm"></i></span><span class="tx"><b>독서노트</b></span><span class="trail">괜찮아요</span></a>
+      <a class="row one press" href="#"><span class="lead ok"><i data-i="ok" class="sm"></i></span><span class="tx"><b>우리동네 장터</b></span><span class="trail">괜찮아요</span></a>
+    </div>
+    <div class="sec"><h2>최근 해결</h2></div>
+    <div class="list"><a class="row press" href="#"><span class="lead ok"><i data-i="ok"></i></span><span class="tx"><b>장소 목록 보기가 느려졌어요</b><span>트루바 · 오늘 오후 7:10 해결됐어요 · 68분 걸림</span></span></a></div>
+  </div>
+  <nav class="nav"><a href="#" aria-current="page"><span class="pill"><i data-i="bell"></i></span>알림</a><a href="#"><span class="pill"><i data-i="grid"></i></span>내 앱</a><a href="#"><span class="pill"><i data-i="gear"></i></span>설정</a></nav>
+  <div class="gb"></div>
+</div></div>
+<p class="cap"><b>다 괜찮아요</b> — 평소 가장 자주 보는 화면. 양 + 한 문장으로 한눈에. 아래 탭 배지 없음.</p>
+</div>
+
+<div class="cell">
+<div class="phone"><div class="scr ca" aria-busy="true">
+  <div class="sb"></div>
+  <div class="top"><h1>쉽앤핑</h1></div>
+  <div class="body">
+    <div class="sum"><div class="skel" style="height:14px;width:90px;background:rgba(255,255,255,.12)"></div><div class="skel" style="height:28px;width:230px;margin-top:10px;background:rgba(255,255,255,.12)"></div><div class="skel" style="height:28px;width:150px;margin-top:8px;background:rgba(255,255,255,.12)"></div></div>
+    <div class="sec"><h2>열린 문제</h2></div>
+    <div class="list">
+      <div class="row"><span class="lead skel"></span><span class="tx"><span class="skel" style="height:16px;width:70%"></span><span class="skel" style="height:12px;width:45%;margin-top:8px"></span></span></div>
+      <div class="row"><span class="lead skel"></span><span class="tx"><span class="skel" style="height:16px;width:60%"></span><span class="skel" style="height:12px;width:40%;margin-top:8px"></span></span></div>
+    </div>
+  </div>
+  <nav class="nav"><a href="#" aria-current="page"><span class="pill"><i data-i="bell"></i></span>알림</a><a href="#"><span class="pill"><i data-i="grid"></i></span>내 앱</a><a href="#"><span class="pill"><i data-i="gear"></i></span>설정</a></nav>
+  <div class="gb"></div>
+</div></div>
+<p class="cap"><b>로딩</b> — 0.3초가 넘을 때만 뼈대. 제목 줄과 아래 탭은 바로 그려 앱이 열린 것을 먼저 보여 준다. 동작 줄이기면 밝기 깜빡임 멈춤.</p>
+</div>
+
+<div class="cell">
+<div class="phone"><div class="scr ca">
+  <div class="sb"></div>
+  <div class="top"><h1>쉽앤핑</h1></div>
+  <div class="body">
+    <div class="empty"><img class="sheep" src="../../brand/sheep.svg" alt=""><h2>아직 등록한 앱이 없어요</h2><p>앱을 등록하면 느려지거나 실패할 때 바로 알려 드릴게요. 연결은 PC에서 하면 더 편해요.</p><button class="btn press">앱 등록하기</button></div>
+  </div>
+  <nav class="nav"><a href="#" aria-current="page"><span class="pill"><i data-i="bell"></i></span>알림</a><a href="#"><span class="pill"><i data-i="grid"></i></span>내 앱</a><a href="#"><span class="pill"><i data-i="gear"></i></span>설정</a></nav>
+  <div class="gb"></div>
+</div></div>
+<p class="cap"><b>앱 없음</b> — 이유 + 다음 행동 하나.</p>
+</div>
+
+<div class="cell">
+<div class="phone"><div class="scr ca">
+  <div class="sb"></div>
+  <div class="top sub"><button class="btn icon press" aria-label="뒤로"><i data-i="back"></i></button><h1>우리동네 장터</h1></div>
+  <div class="body">
+    <div class="empty" style="padding-bottom:8px"><img class="sheep" src="../../brand/sheep.svg" alt=""><h2>첫 기록을 기다리고 있어요</h2><p>연결을 마치고 앱을 한 번 써 보면 1분 안에 첫 기록이 와요.</p></div>
+    <div class="list">
+      <div class="row one"><span class="lead ok"><i data-i="ok" class="sm"></i></span><span class="tx"><b>키 발급</b></span></div>
+      <div class="row one"><span class="lead wait"><i data-i="clock" class="sm"></i></span><span class="tx"><b>앱에 연결 코드 넣기</b></span></div>
+      <div class="row one"><span class="lead neutral"><i data-i="pulse" class="sm"></i></span><span class="tx"><b>배포 후 앱 한 번 써 보기</b></span></div>
+    </div>
+    <div style="padding:16px"><button class="btn tonal wide press">연결 다시 보기</button></div>
+  </div>
+  <div class="gb"></div>
+</div></div>
+<p class="cap"><b>기록 없음</b> — 연결 체크리스트 3줄(S4). 상세라 아래 탭 없음.</p>
+</div>
+
+<div class="cell">
+<div class="phone"><div class="scr ca">
+  <div class="sb"></div>
+  <div class="top"><h1>쉽앤핑</h1></div>
+  <div class="body">
+    <div class="empty"><span class="lead bad" style="width:56px;height:56px;margin:0 auto;border-radius:50%;display:grid;place-items:center;background:var(--sp-bad-soft);color:var(--sp-bad-ink)"><i data-i="tri"></i></span><h2>앱 목록을 불러오지 못했어요</h2><p>잠시 뒤 다시 불러와 주세요. 계속 안 되면 브라우저에서 열어 확인해 주세요.</p><button class="btn press"><i data-i="refresh" class="sm"></i>다시 불러오기</button></div>
+  </div>
+  <nav class="nav"><a href="#" aria-current="page"><span class="pill"><i data-i="bell"></i></span>알림</a><a href="#"><span class="pill"><i data-i="grid"></i></span>내 앱</a><a href="#"><span class="pill"><i data-i="gear"></i></span>설정</a></nav>
+  <div class="gb"></div>
+</div></div>
+<p class="cap"><b>오류</b> — 처음 불러오기 실패. 이미 받은 내용이 있으면 지우지 않고 맨 위 띠만(오프라인과 같은 모양).</p>
+</div>
+
+<div class="cell">
+<div class="phone"><div class="scr ca">
+  <div class="sb"></div>
+  <div class="top"><h1>쉽앤핑</h1></div>
+  <div class="strip" role="status"><i data-i="off" class="sm"></i>인터넷이 끊겼어요. 오후 6:10에 받은 내용이에요</div>
+  <div class="body">
+    <div class="sum"><p>앱 3개 중 1개</p><strong>트루바에 <em>문제 2개</em>가<br>열려 있어요</strong></div>
+    <div class="sec"><h2>열린 문제</h2></div>
+    <div class="list">
+      <a class="row press" href="#"><span class="lead bad"><i data-i="tri"></i></span><span class="tx"><b>장소 목록 보기가 느려졌어요</b><span>트루바 · 평소의 3배</span></span></a>
+      <a class="row press" href="#"><span class="lead bad"><i data-i="tri"></i></span><span class="tx"><b>로그인 실패가 늘었어요</b><span>트루바 · 40건 중 9건 실패</span></span></a>
+    </div>
+  </div>
+  <nav class="nav"><a href="#" aria-current="page"><span class="pill"><i data-i="bell"></i></span>알림<span class="badge">2</span></a><a href="#"><span class="pill"><i data-i="grid"></i></span>내 앱</a><a href="#"><span class="pill"><i data-i="gear"></i></span>설정</a></nav>
+  <div class="gb"></div>
+</div></div>
+<p class="cap"><b>오프라인</b> — 마지막 화면을 지우지 않고 띠만. 연결이 돌아오면(<code>online</code>) 저절로 다시 불러온다. 앱을 새로 연 경우는 앱 껍데기 캐시가 있어야 이 화면이 나온다(지금 <code>sw.js</code>는 푸시만 — 사용자 선택).</p>
+</div>
+
+<div class="cell">
+<div class="phone"><div class="scr ca">
+  <div class="sb"></div>
+  <div class="top"><h1>다시 로그인</h1></div>
+  <div class="body" style="padding:24px 16px">
+    <h2 style="margin:0 0 6px;font-size:var(--app-t3);line-height:var(--app-t3-lh)">다시 로그인해 주세요</h2>
+    <p class="muted" style="margin:0 0 20px;font-size:var(--app-t6)">로그인 시간이 지났어요. 로그인하면 보던 화면(트루바 · 장소 목록 보기)으로 돌아가도록 기억해 둘게요.</p>
+    <label style="display:block;font-size:var(--app-t7);font-weight:700;margin-bottom:6px" for="em">이메일</label>
+    <input class="field" id="em" type="email" inputmode="email" autocomplete="email" value="you@example.com">
+    <button class="btn wide press" style="margin-top:12px">로그인 번호 받기</button>
+    <p class="muted" style="font-size:var(--app-t7);margin-top:12px">앱 안에서는 메일 링크 대신 메일로 받은 번호를 넣어요.</p>
+  </div>
+  <div class="gb"></div>
+</div></div>
+<p class="cap"><b>로그인 만료</b> — 알림으로 열었다가 로그인이 필요하면, 로그인 뒤 그 문제로 돌아간다. 입력 칸 16px(확대 방지).</p>
+</div>
+
+</div>
+
+<h2>당겨서 새로고침 3장면</h2>
+<p>앱 모드에서만 Chrome 기본 당겨서 새로고침(페이지 전체 다시 읽기)을 끄고(<code>overscroll-behavior-y: contain</code>) 직접 그린다. 시작 조건: 스크롤 맨 위 + 그래프·가로 스크롤 밖(<code>[data-no-pull]</code>) + 세로 이동이 가로보다 클 때.</p>
+<div class="board">
+<div class="cell"><div class="phone"><div class="scr ca">
+  <div class="sb"></div><div class="top"><h1>쉽앤핑</h1></div>
+  <div class="body"><div class="ptr" style="top:6px;opacity:.6"><svg class="i" style="transform:rotate(140deg)"><use href="#i-refresh"/></svg></div><div style="transform:translateY(40px)"><div class="sum"><p>앱 3개 중 1개</p><strong>트루바에 <em>문제 2개</em>가<br>열려 있어요</strong></div></div></div>
+  <div class="gb"></div></div></div><p class="cap"><b>1. 끄는 중(40px)</b> — 손가락과 1:1. 원의 화살표가 끈 거리만큼 돈다.</p></div>
+<div class="cell"><div class="phone"><div class="scr ca">
+  <div class="sb"></div><div class="top"><h1>쉽앤핑</h1></div>
+  <div class="body"><div class="ptr" style="top:20px"><svg class="i" style="transform:rotate(300deg)"><use href="#i-refresh"/></svg></div><div style="transform:translateY(76px)"><div class="sum"><p>앱 3개 중 1개</p><strong>트루바에 <em>문제 2개</em>가<br>열려 있어요</strong></div></div></div>
+  <div class="gb"></div></div></div><p class="cap"><b>2. 걸림(72px)</b> — 넘으면 0.5배 저항(고무줄). 이 순간 짧은 진동 10ms(사용자 선택).</p></div>
+<div class="cell"><div class="phone"><div class="scr ca">
+  <div class="sb"></div><div class="top"><h1>쉽앤핑</h1></div>
+  <div class="body"><div class="ptr spin" style="top:12px"><svg class="i"><use href="#i-refresh"/></svg></div><div style="transform:translateY(60px)"><div class="sum"><p>앱 3개 중 1개</p><strong>트루바에 <em>문제 2개</em>가<br>열려 있어요</strong></div></div></div>
+  <div class="gb"></div></div></div><p class="cap"><b>3. 불러오는 중</b> — 0.7초 회전(동작 줄이기면 1.6초), 끝나면 200ms 올라가며 사라짐.</p></div>
+</div>
+
+<h2>누름 반응 — 직접 눌러 보기</h2>
+<p>단추는 <code>scale(.97)</code> 160ms, 넓은 줄은 바탕 상태층 8% 100ms. 손가락이 닿는 순간(<code>:active</code>) 반응한다. 조작 요소에만 <code>user-select: none</code>(원인 문장·주소는 길게 눌러 복사할 수 있게 남김).</p>
+<div class="board">
+<div class="scr ca" style="height:auto;width:390px;border-radius:20px;padding:16px 0;box-shadow:0 0 0 1px #DCD6E6">
+  <div class="list"><a class="row press" href="#" onclick="return false"><span class="lead bad"><i data-i="tri"></i></span><span class="tx"><b>눌러 보세요 — 줄</b><span>바탕이 옅게 어두워져요</span></span></a></div>
+  <div style="padding:16px;display:flex;gap:8px"><button class="btn press" style="flex:1">눌러 보세요 — 단추</button><button class="btn icon tonal press" aria-label="더 보기"><i data-i="more"></i></button></div>
+</div>
+</div>
+</div>
+<script src="mock.js"></script>
+</body>
+</html>

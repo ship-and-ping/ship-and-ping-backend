@@ -1,0 +1,23 @@
+# T123 레퍼런스 스크린샷 내려받기 (매니저가 레포 루트에서 실행)
+# 주소는 iTunes 조회 API(screenshotUrls)와 Better Stack 변경 기록 페이지에서 그대로 가져온 공개 이미지다.
+# mzstatic 주소 끝의 크기 부분만 780x0w로 바꿔 가로 780px로 받는다.
+cd /Users/gimtaehyeong/orca/workspaces/ship-and-ping-backend/ship-and-ping-T123
+curl -fsSL -o docs/design/app-2026-12-v2/refs/incident-1.png https://is1-ssl.mzstatic.com/image/thumb/PurpleSource221/v4/ee/50/38/ee503814-5ef9-fa3f-e411-14bc46ea80db/01-screenshot-5.5.png/780x0w.png
+curl -fsSL -o docs/design/app-2026-12-v2/refs/incident-2.png https://is1-ssl.mzstatic.com/image/thumb/PurpleSource221/v4/79/a5/c5/79a5c522-6808-b536-a418-baead32f7828/01-screenshot-5.5-1.png/780x0w.png
+curl -fsSL -o docs/design/app-2026-12-v2/refs/incident-3.png https://is1-ssl.mzstatic.com/image/thumb/PurpleSource221/v4/71/82/a8/7182a82c-16c9-57e5-d17f-d08a2e9d2298/01-screenshot-5.5-2.png/780x0w.png
+curl -fsSL -o docs/design/app-2026-12-v2/refs/incident-4.png https://is1-ssl.mzstatic.com/image/thumb/PurpleSource221/v4/4c/6d/8e/4c6d8e81-74d5-7066-ecfe-67c98e93f87f/01-screenshot-5.5-3.png/780x0w.png
+curl -fsSL -o docs/design/app-2026-12-v2/refs/incident-5.png https://is1-ssl.mzstatic.com/image/thumb/PurpleSource221/v4/e8/76/16/e876168d-2ddc-9729-6aad-38d455668169/01-screenshot-5.5-4.png/780x0w.png
+curl -fsSL -o docs/design/app-2026-12-v2/refs/linear-initiatives.jpg https://is1-ssl.mzstatic.com/image/thumb/PurpleSource221/v4/48/51/85/48518554-130d-d9f9-4de1-367dc530f6a0/initiatives.png/780x0w.jpg
+curl -fsSL -o docs/design/app-2026-12-v2/refs/linear-inbox.jpg https://is1-ssl.mzstatic.com/image/thumb/PurpleSource221/v4/7f/ee/d8/7feed884-5d24-9a29-4850-a1301f0f761a/inbox.png/780x0w.jpg
+curl -fsSL -o docs/design/app-2026-12-v2/refs/linear-agent.jpg https://is1-ssl.mzstatic.com/image/thumb/PurpleSource221/v4/a8/f6/5e/a8f65e4f-b0e7-c142-cd2e-38d4b295391f/agent.png/780x0w.jpg
+curl -fsSL -o docs/design/app-2026-12-v2/refs/linear-notifications.jpg https://is1-ssl.mzstatic.com/image/thumb/PurpleSource211/v4/69/f0/f0/69f0f075-ea8f-4e7b-4037-ba50a9f2f03a/notifications.png/780x0w.jpg
+curl -fsSL -o docs/design/app-2026-12-v2/refs/linear-projects.jpg https://is1-ssl.mzstatic.com/image/thumb/PurpleSource221/v4/57/66/29/57662942-c3b8-202c-ead9-48e27a9889be/projects.png/780x0w.jpg
+curl -fsSL -o docs/design/app-2026-12-v2/refs/betterstack-1.jpg https://is1-ssl.mzstatic.com/image/thumb/PurpleSource221/v4/22/ad/ed/22aded30-3a34-a08a-7251-8e656d376c26/1.png/780x0w.jpg
+curl -fsSL -o docs/design/app-2026-12-v2/refs/betterstack-2.jpg https://is1-ssl.mzstatic.com/image/thumb/PurpleSource211/v4/66/50/e7/6650e780-b326-3d55-0084-ffe51cd44e0d/2.png/780x0w.jpg
+curl -fsSL -o docs/design/app-2026-12-v2/refs/betterstack-3.jpg https://is1-ssl.mzstatic.com/image/thumb/PurpleSource221/v4/7e/ab/e5/7eabe59c-a031-f0ef-ed52-62d6f32e7478/3.png/780x0w.jpg
+curl -fsSL -o docs/design/app-2026-12-v2/refs/betterstack-4.jpg https://is1-ssl.mzstatic.com/image/thumb/PurpleSource211/v4/76/dd/ac/76ddacde-98dc-c550-006c-7418cd24081d/4.png/780x0w.jpg
+curl -fsSL -o docs/design/app-2026-12-v2/refs/betterstack-5.jpg https://is1-ssl.mzstatic.com/image/thumb/PurpleSource211/v4/dc/f3/4f/dcf34f0f-70cb-0850-79b5-4973db56f329/5.png/780x0w.jpg
+curl -fsSL -o docs/design/app-2026-12-v2/refs/betterstack-6.jpg https://is1-ssl.mzstatic.com/image/thumb/PurpleSource221/v4/4a/e1/28/4ae12812-ef5a-a52a-833c-2c788612acaa/6.png/780x0w.jpg
+curl -fsSL -o docs/design/app-2026-12-v2/refs/betterstack-cl-alerts.png https://imagedelivery.net/xZXo0QFi-1_4Zimer-T0XQ/00a93d58-cc8d-475e-94d1-218462711400/orig
+curl -fsSL -o docs/design/app-2026-12-v2/refs/betterstack-cl-incident.png https://imagedelivery.net/xZXo0QFi-1_4Zimer-T0XQ/351926d6-347f-488a-2490-c21d224faa00/orig
+curl -fsSL -o docs/design/app-2026-12-v2/refs/betterstack-cl-act.png https://imagedelivery.net/xZXo0QFi-1_4Zimer-T0XQ/0c4fe641-ceda-43f2-25f7-f0340c373800/orig

@@ -1,0 +1,192 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>시안 B — 중요한 것 먼저 받은편지함 (T123)</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;600;700;800;900&display=swap">
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<div class="doc">
+<header>
+  <h1>시안 B — 중요한 것 먼저 받은편지함</h1>
+  <p><b>콘셉트</b>: Linear Mobile처럼 조용한 무채색 바탕에 촘촘한 목록, "지금 봐야 해요 / 나중에 봐도 돼요" 두 칸 받은편지함, 화면 위에 떠 있는 반투명 도구 막대. 색은 상태 아이콘에만 쓴다. 퍼플 머리를 걷어 내고 상태 표시줄도 바탕색으로 바꾼다(<b>재업로드 필요</b>). <b>추천 3순위.</b></p>
+  <nav class="pages"><a href="index.html">비교(지금 화면과 나란히)</a><a href="a.html">A 받은 알림 → 조치</a><a href="b.html" aria-current="page">B 중요한 것 먼저 받은편지함</a><a href="c.html">C 진행 중 문제 집중</a><a href="states.html">상태·움직임(A 기준)</a></nav>
+</header>
+
+<h2>화면 5개 — 밝은·어두운 390px, 홈·상세는 360px도</h2>
+<p>상태 표시줄을 화면 바탕(밝은 <code>#FAF9FC</code> / 어두운 <code>#0F0A1C</code>)으로 그렸다. 지금 앱은 <code>#261b40</code>로 고정이라 이 모습은 <b>앱을 다시 올린 뒤</b>에만 나온다. 재업로드 전에는 맨 위 32px만 퍼플 띠로 남는다.</p>
+
+<div class="board">
+
+<!-- ① 홈 = 받은편지함 -->
+<div class="cell" data-dark="반투명 막대는 어두운 바탕 72% + 흐림 20px" data-w360="줄 제목은 한 줄 말줄임">
+<div class="phone"><div class="scr cb">
+  <div class="sb"></div>
+  <div class="body">
+    <div class="lt"><h1>받은편지함</h1><button class="btn icon press" aria-label="검색"><i data-i="search"></i></button></div>
+    <div class="seg"><a href="#" aria-current="page">지금 봐야 해요 2</a><a href="#">나중에 봐도 돼요 5</a></div>
+    <div class="grp"><span>열린 문제</span></div>
+    <a class="row two press" href="#"><span class="dot"></span><i data-i="tri" class="bad"></i><span class="tx"><b>장소 목록 보기가 느려졌어요</b><span>트루바 · 평소 1.1초 → 3.4초 · AI 원인 찾음</span></span><time>12분</time></a>
+    <div class="swipe"><div class="under"><i data-i="ok" class="sm"></i>확인함</div>
+    <a class="row two press" href="#"><i data-i="tri" class="bad"></i><span class="tx"><b>로그인 실패가 늘었어요</b><span>트루바 · 40건 중 9건 실패</span></span><time>34분</time></a></div>
+    <div class="grp"><span>해야 할 일</span></div>
+    <a class="row press" href="#"><i data-i="msg" class="bad"></i><span class="tx"><b>슬랙 연결이 끊겼어요</b><span>독서노트 · 다시 연결해 주세요</span></span><time>2시간</time></a>
+    <div class="grp"><span>오늘 지나간 것</span><span class="num">3</span></div>
+    <a class="row press" href="#"><i data-i="ok" class="ok"></i><span class="tx"><b>결제 결과 확인 — 해결됐어요</b><span>독서노트</span></span><time>어제</time></a>
+    <a class="row press" href="#"><i data-i="rocket" class="muted"></i><span class="tx"><b>새 버전 63de9fb를 받았어요</b><span>트루바</span></span><time>5:58</time></a>
+    <a class="row press" href="#"><i data-i="clock" class="wait"></i><span class="tx"><b>첫 기록을 기다리고 있어요</b><span>우리동네 장터</span></span><time>어제</time></a>
+    <div style="height:120px"></div>
+  </div>
+  <div class="fade"></div>
+  <nav class="dock" aria-label="이동"><a href="#" aria-current="page" aria-label="받은편지함"><i data-i="inbox"></i><span class="badge"></span></a><a href="#" aria-label="내 앱"><i data-i="grid"></i></a><a href="#" aria-label="설정"><i data-i="gear"></i></a></nav>
+  <div class="gb"></div>
+</div></div>
+<p class="cap"><b>① 홈(받은편지함)</b> — 큰 제목 30 + 두 칸 고르기. 52·64dp 촘촘한 줄, 안 읽은 줄 앞 점. 두 번째 줄은 왼쪽으로 민 모습(놓으면 "확인함" — 이 기기에서만 읽음 처리). 아래는 떠 있는 반투명 막대(3칸, 글자 없이 아이콘).</p>
+</div>
+
+<!-- ② 문제 목록 (앱별 묶음) -->
+<div class="cell" data-dark="막대 그래프는 --sp-chart">
+<div class="phone"><div class="scr cb">
+  <div class="sb"></div>
+  <div class="body">
+    <div class="lt"><h1>문제</h1><button class="btn icon press" aria-label="거르기"><i data-i="filter"></i></button></div>
+    <div class="grp"><span>트루바</span><span class="num">열림 2 · 이번 주 5</span></div>
+    <a class="row press" href="#"><i data-i="tri" class="bad"></i><span class="tx"><b>장소 목록 보기가 느려졌어요</b></span><span class="tag">느려짐</span><time>12분</time></a>
+    <a class="row press" href="#"><i data-i="tri" class="bad"></i><span class="tx"><b>로그인 실패가 늘었어요</b></span><span class="tag">실패</span><time>34분</time></a>
+    <a class="row press" href="#"><i data-i="ok" class="ok"></i><span class="tx"><b>지도 불러오기가 실패했어요</b></span><span class="tag">잠잠해짐</span><time>12/11</time></a>
+    <div class="grp"><span>독서노트</span><span class="num">열림 0 · 이번 주 2</span></div>
+    <a class="row press" href="#"><i data-i="ok" class="ok"></i><span class="tx"><b>결제 결과 확인이 실패했어요</b></span><span class="tag">해결</span><time>어제</time></a>
+    <a class="row press" href="#"><i data-i="x" class="muted"></i><span class="tx"><b>책 검색이 느려졌어요</b></span><span class="tag">문제 아님</span><time>어제</time></a>
+    <div class="grp"><span>우리동네 장터</span><span class="num">기록 없음</span></div>
+    <a class="row press" href="#"><i data-i="clock" class="wait"></i><span class="tx"><b>첫 기록을 기다리고 있어요</b><span>연결을 마치고 앱을 한 번 써 보세요</span></span></a>
+    <div style="height:120px"></div>
+  </div>
+  <div class="fade"></div>
+  <nav class="dock" aria-label="이동"><a href="#" aria-label="받은편지함"><i data-i="inbox"></i><span class="badge"></span></a><a href="#" aria-current="page" aria-label="내 앱"><i data-i="grid"></i></a><a href="#" aria-label="설정"><i data-i="gear"></i></a></nav>
+  <div class="gb"></div>
+</div></div>
+<p class="cap"><b>② 문제 목록</b> — 앱별 묶음, 한 줄 52dp에 종류 꼬리표와 시간. 묶음 머리에 이번 주 수. 한 화면에 열 줄 이상 보인다.</p>
+</div>
+
+<!-- ③ 문제 상세 -->
+<div class="cell" data-dark="속성 표 선은 --sp-line" data-w360="속성 이름 칸 96px 고정">
+<div class="phone"><div class="scr cb">
+  <div class="sb"></div>
+  <div class="body">
+    <div class="back"><button class="btn icon press" aria-label="뒤로"><i data-i="back"></i></button><span>받은편지함</span><span style="flex:1"></span><button class="btn icon press" aria-label="더 보기"><i data-i="more"></i></button></div>
+    <div class="ihead"><span class="status bad"><i data-i="tri"></i>진행 중 · 12분째</span><h2>장소 목록 보기가 느려졌어요</h2></div>
+    <dl class="props">
+      <div><dt>앱</dt><dd>트루바</dd></div>
+      <div><dt>평소 → 지금</dt><dd class="num">1.1초 → <b class="bad">3.4초</b> <span class="muted">(30분, 24건)</span></dd></div>
+      <div><dt>시작</dt><dd class="num">오후 6:02 · 배포 63de9fb 4분 뒤</dd></div>
+      <div><dt>알림</dt><dd>이 휴대폰, 슬랙</dd></div>
+    </dl>
+    <div class="doc2">
+      <h3><i data-i="lens" class="xs"></i>AI가 찾은 원인 <span class="muted" style="font-weight:400">· 확신 높음</span></h3>
+      <p>배포 <span class="mono">63de9fb</span>에서 장소마다 지도 정보를 따로 불러오도록 바뀌었어요. 사용이 몰리면 서버 CPU가 100%에 닿아 요청이 줄을 서요.</p>
+      <p class="mono muted">src/routes/places.ts 31–44줄</p>
+      <h3>해결까지</h3>
+    </div>
+    <ul class="feed">
+      <li><i data-i="ok" class="ok"></i><span><b>문제를 찾았어요</b> · 알림 보냄</span><span class="cnt">6:02</span></li>
+      <li><i data-i="ok" class="ok"></i><span><b>AI가 원인을 찾았어요</b></span><span class="cnt">6:05</span></li>
+      <li><i data-i="clock" class="wait"></i><span><b>고친 버전 배포</b>를 기다려요</span></li>
+      <li><i data-i="clock" class="wait"></i><span>두 분 동안 확인한 뒤 해결로 바꿔요</span></li>
+    </ul>
+  </div>
+  <div class="fade"></div>
+  <nav class="dock act" aria-label="조치"><a href="#" class="primary press"><i data-i="copy" class="sm"></i>요청문 복사</a><a href="#" class="press" aria-label="문제 아님으로 닫기"><i data-i="x" class="sm"></i>닫기</a></nav>
+  <div class="gb"></div>
+</div></div>
+<p class="cap"><b>③ 문제 상세(AI 원인)</b> — Linear 이슈처럼 속성 표 → 본문(원인) → 활동. 아래 반투명 막대가 조치 막대로 바뀐다. 퍼플 카드가 없어 가장 조용하지만 "얼마나 심각한지"는 산호 숫자 하나에 달려 있다.</p>
+</div>
+
+<!-- ④ 앱 개요 -->
+<div class="cell" data-dark="같은 화면">
+<div class="phone"><div class="scr cb">
+  <div class="sb"></div>
+  <div class="body">
+    <div class="back"><button class="btn icon press" aria-label="뒤로"><i data-i="back"></i></button><span>내 앱</span></div>
+    <div class="ihead"><span class="status bad"><i data-i="tri"></i>문제 2개</span><h2>트루바</h2><p class="muted" style="margin:2px 0 0;font-size:var(--app-t7)">마지막 기록 1분 전 · 기능 14개</p></div>
+    <div class="grp"><span>기능 · 보통 걸린 시간</span><span>오늘</span></div>
+    <a class="row press" href="#"><i data-i="tri" class="bad"></i><span class="tx"><b>장소 목록 보기</b><div class="bar"><i style="width:92%;background:var(--sp-bad-ink)"></i></div></span><time class="bad">3.4초</time></a>
+    <a class="row press" href="#"><i data-i="tri" class="bad"></i><span class="tx"><b>로그인</b><div class="bar"><i style="width:30%"></i></div></span><time>실패 9</time></a>
+    <a class="row press" href="#"><i data-i="ok" class="ok"></i><span class="tx"><b>장소 저장</b><div class="bar"><i style="width:22%"></i></div></span><time>0.4초</time></a>
+    <a class="row press" href="#"><i data-i="ok" class="ok"></i><span class="tx"><b>후기 쓰기</b><div class="bar"><i style="width:18%"></i></div></span><time>0.3초</time></a>
+    <a class="row press" href="#"><span style="width:20px"></span><span class="tx"><b class="muted">기능 10개 더 보기</b></span></a>
+    <div class="grp"><span>그 밖</span></div>
+    <a class="row press" href="#"><i data-i="server" class="muted"></i><span class="tx"><b>서버</b></span><time>CPU 100%</time></a>
+    <a class="row press" href="#"><i data-i="globe" class="muted"></i><span class="tx"><b>바깥에서 확인</b></span><time>2분 전 성공</time></a>
+    <a class="row press" href="#"><i data-i="rocket" class="muted"></i><span class="tx"><b>배포 기록</b></span><time>63de9fb</time></a>
+    <div style="height:120px"></div>
+  </div>
+  <div class="fade"></div>
+  <nav class="dock" aria-label="이동"><a href="#" aria-label="받은편지함"><i data-i="inbox"></i><span class="badge"></span></a><a href="#" aria-current="page" aria-label="내 앱"><i data-i="grid"></i></a><a href="#" aria-label="설정"><i data-i="gear"></i></a></nav>
+  <div class="gb"></div>
+</div></div>
+<p class="cap"><b>④ 앱 개요</b> — 기능마다 가는 막대(보통 걸린 시간 상대 길이)로 한눈에. 그래프 화면 없이도 어느 기능이 튀는지 보인다.</p>
+</div>
+
+<!-- ⑤ 설정·알림 -->
+<div class="cell" data-dark="같은 화면">
+<div class="phone"><div class="scr cb">
+  <div class="sb"></div>
+  <div class="body">
+    <div class="lt"><h1>설정</h1></div>
+    <div class="grp"><span>알림 받을 곳</span></div>
+    <div class="row tap press"><i data-i="phone"></i><span class="tx"><b>이 휴대폰</b><span>앱 알림 켜짐</span></span><span class="sw on"></span></div>
+    <a class="row press" href="#"><i data-i="msg"></i><span class="tx"><b>슬랙</b><span>트루바 연결됨 · 독서노트 끊김</span></span><i data-i="chev" class="sm muted"></i></a>
+    <a class="row press" href="#"><i data-i="mail"></i><span class="tx"><b>이메일</b><span>꺼짐</span></span><i data-i="chev" class="sm muted"></i></a>
+    <div class="grp"><span>"지금 봐야 해요"에 넣을 것</span></div>
+    <div class="row tap press"><span class="tx"><b>새 문제</b></span><span class="sw on"></span></div>
+    <div class="row tap press"><span class="tx"><b>더 나빠진 문제</b></span><span class="sw on"></span></div>
+    <div class="row tap press"><span class="tx"><b>연결이 끊긴 것</b></span><span class="sw on"></span></div>
+    <div class="row tap press"><span class="tx"><b>해결 소식</b><span>끄면 "나중에 봐도 돼요"로</span></span><span class="sw"></span></div>
+    <div class="grp"><span>계정</span></div>
+    <a class="row press" href="#"><i data-i="user"></i><span class="tx"><b>내 계정</b></span><i data-i="chev" class="sm muted"></i></a>
+    <a class="row press" href="#"><i data-i="moon"></i><span class="tx"><b>테마</b></span><time>기기 설정</time></a>
+    <div style="height:120px"></div>
+  </div>
+  <div class="fade"></div>
+  <nav class="dock" aria-label="이동"><a href="#" aria-label="받은편지함"><i data-i="inbox"></i><span class="badge"></span></a><a href="#" aria-label="내 앱"><i data-i="grid"></i></a><a href="#" aria-current="page" aria-label="설정"><i data-i="gear"></i></a></nav>
+  <div class="gb"></div>
+</div></div>
+<p class="cap"><b>⑤ 설정·알림</b> — Linear Priority Inbox처럼 "지금 봐야 해요"에 무엇을 넣을지 사용자가 고른다. 고르는 규칙은 이 기기 화면에만 쓰고 알림 보내기 자체는 바꾸지 않는다.</p>
+</div>
+
+</div>
+
+<h2>움직임</h2>
+<table>
+<tr><th>언제</th><th>평소</th><th>동작 줄이기</th><th>근거</th></tr>
+<tr><td>두 칸 고르기</td><td>흰 알약이 미끄러짐 200ms, 목록은 바로 바뀜</td><td>바로</td><td>빈도가 높은 전환은 내용을 움직이지 않음</td></tr>
+<tr><td>줄 밀기(확인함)</td><td>손가락 1:1, 96px 넘으면 아래 민트가 꽉 차며 걸림, 놓으면 줄이 접힘 200ms(높이 대신 <code>clip-path</code>), 빠르게 밀면 거리와 상관없이 확정</td><td>밀기는 유지, 접힘은 투명도</td><td>gestures: 거리 또는 빠르기, 놓은 뒤 속도를 이어받음(apple-design 5절)</td></tr>
+<tr><td>반투명 막대</td><td>아래로 스크롤하면 막대가 48px 내려가 숨고 위로 스크롤하면 돌아옴 240ms</td><td>숨지 않음</td><td>본문을 가리는 면적을 줄임. 투명도 줄이기 설정이면 불투명 바탕(<code>prefers-reduced-transparency</code>)</td></tr>
+<tr><td>목록 → 상세</td><td>오른쪽 24px + 투명도 280ms, 막대가 조치 막대로 너비만 바뀜(같은 자리)</td><td>투명도</td><td>apple-design 7절 "같은 길로 들어오고 나감", 막대는 자리를 지켜 공간이 이어짐</td></tr>
+<tr><td>당겨서 새로고침</td><td>큰 제목 위로 원이 1:1로 내려옴(A와 같은 값)</td><td>A와 같음</td><td>—</td></tr>
+</table>
+
+<h2>바뀌는 디자인 값 (앱 모드에서만)</h2>
+<table>
+<tr><th>값</th><th>지금 웹</th><th>시안 B</th></tr>
+<tr><td>상태 표시줄</td><td><code>#261b40</code> 두 모드 고정</td><td>밝은 <code>#FAF9FC</code> / 어두운 <code>#0F0A1C</code> — <b>재업로드 필요</b>(<code>STATUS_BAR_COLOR(_DARK)</code> 두 값, <code>colors.xml</code>과 <code>manifest.webmanifest</code>의 <code>theme_color</code>를 맞추는 시험 포함)</td></tr>
+<tr><td>맨 위</td><td>흰 머리말 + 퍼플 카드</td><td>큰 제목 30/40(t1), 퍼플 카드 없음</td></tr>
+<tr><td>아래 이동</td><td>탭 60px 4칸</td><td>떠 있는 반투명 막대 56dp, 3칸 64×48, 흐림 20px + 채도 180%</td></tr>
+<tr><td>목록 한 줄</td><td>64px 이상</td><td>52dp(한 줄), 64dp(두 줄), 앞 아이콘 20dp</td></tr>
+<tr><td>글자</td><td>본문 16</td><td>줄 제목 15/600(t6), 보조 13(t7) — 세 시안 중 가장 작음</td></tr>
+<tr><td>새 값</td><td>—</td><td><code>--cb-glass</code>(바탕 72%), <code>--cb-glass-edge</code>(위쪽 밝은 선), 끝 흐림(<code>.fade</code>)</td></tr>
+</table>
+
+<h2>난이도·위험</h2>
+<table>
+<tr><th>난이도</th><td>상 — 받은편지함은 앱을 가로지르는 "알림 받은 일" 목록이 필요(<code>public.notifications</code>는 있지만 읽음 상태 없음, 읽음은 이 기기 <code>localStorage</code>에만), 줄 밀기 제스처, 반투명 막대 숨기기</td></tr>
+<tr><th>위험</th><td>① 쉽앤핑 사용자는 앱 3개·문제 몇 개라 촘촘함이 빛나지 않음(빈 칸이 많아 보임) ② 글자가 가장 작아 큰 글자 설정에서 말줄임이 많음 ③ 저가 안드로이드에서 <code>backdrop-filter</code> 스크롤 버벅임(기기 확인 필요) ④ 퍼플 정체성이 거의 사라짐 ⑤ 상태 표시줄 재업로드 전에는 맨 위 퍼플 띠가 어색</td></tr>
+<tr><th>재업로드</th><td><b>필요</b> — 상태 표시줄 두 값 + 내비게이션 바 두 값</td></tr>
+</table>
+</div>
+<script src="mock.js"></script>
+</body>
+</html>
