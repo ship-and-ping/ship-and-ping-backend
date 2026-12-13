@@ -251,14 +251,15 @@
 /* ---------- 앱 상태 요약: 상태 문장 카드(맨 위) → 숫자 카드 → 열린 문제 줄 목록 ---------- */
 /* 줄 전체가 링크라(::after) 줄 안 글자 단추를 그 위로 올린다 */
 .sp-irow .sp-copy { position: relative; z-index: 1; }
-.sp-irow .sp-copy > :empty { display: none; }
+/* 빈 알림 칸(role=status)은 자리만 비우고 접근성 트리에는 남긴다. display:none이면 글자가 들어올 때 화면 낭독기가 알리지 못할 수 있다. */
+.sp-irow .sp-copy > :empty { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .sp-rows.is-past .sp-irow { grid-template-columns: auto minmax(0, 1fr) auto; }
 .sp-shell .state-version { font-size: var(--sp-type-sub); }
 .sp-state.is-bad, .issue-overview.is-bad { border-color: var(--sp-bad); }
 .incident-actions { display: flex; flex-wrap: wrap; align-items: flex-start; gap: var(--sp-space-3); }
 .incident-actions > a, .incident-actions > span { display: inline-flex; align-items: center; min-height: var(--sp-touch); }
 .incident-actions .sp-copy { max-width: 100%; }
-.incident-actions .sp-copy > :empty, .issue-copy .sp-copy > :empty { display: none; }
+.incident-actions .sp-copy > :empty, .issue-copy .sp-copy > :empty { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .sp-state.hero-card, .sp-state {
   justify-items: start; gap: var(--sp-space-2); margin: 0; width: auto;
   background: var(--sp-surface); color: var(--sp-ink); border: 1px solid var(--sp-line); border-radius: var(--sp-radius-md); box-shadow: none;
@@ -425,7 +426,7 @@ body { padding-inline: env(safe-area-inset-left, 0px) env(safe-area-inset-right,
   }
   .issue-dock .sp-copy, .issue-dock .sp-copy button { width: 100%; }
   .issue-dock .sp-copy button { min-height: 48px; }
-  .issue-dock .sp-copy > :empty { display: none; }
+  .issue-dock .sp-copy > :empty { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   /* 클립보드가 막혀 전문 칸이 열리면 고정을 풀어 본문 끝에 둔다 */
   .issue-dock:has(textarea) { position: static; margin-top: var(--sp-space-4); border-top: 0; padding-inline: 0; }
   .has-tabs .sp-main.workspace:has(.issue-dock) { padding-bottom: calc(var(--sp-tabbar) + var(--sp-dock) + env(safe-area-inset-bottom, 0px) + var(--sp-space-6)); }
@@ -470,8 +471,7 @@ body { padding-inline: env(safe-area-inset-left, 0px) env(safe-area-inset-right,
   .sp-row-summary { display: block; margin-top: 2px; color: var(--sp-ink-2); font-weight: var(--sp-weight-regular); }
   .sp-shell .sp-row-summary { font-size: var(--sp-type-caption); }
   .sp-shell .sp-table th, .sp-shell .sp-table td { padding-right: var(--sp-space-2); }
-  /* 휴대폰 개요 순서: 상태 문장 → 열린 문제 → 숫자 카드 2×2(M8). 줄 안 복사 글자 단추는 숨기고 문제 상세 아래 고정 단추로 복사한다. */
-  .status-overview > .sp-kpis { order: 1; }
+  /* 휴대폰 개요 순서는 문서 순서 그대로: 상태 문장 → 열린 문제 → 숫자 카드 2×2(M8). 줄 안 복사 글자 단추는 숨기고 문제 상세 아래 고정 단추로 복사한다. */
   .sp-irow .sp-copy { display: none; }
   /* 열린 문제 상세: 진한 복사 단추는 아래 고정 단추 하나만(H3). 클립보드가 막혀 고정 단추가 본문으로 내려오면 그대로 쓴다. */
   .sp-main:has(.issue-dock) .issue-copy { display: none; }
@@ -481,6 +481,10 @@ body { padding-inline: env(safe-area-inset-left, 0px) env(safe-area-inset-right,
   .issue-copy .sp-copy button, .sp-state > .button, .sp-empty .button { width: 100%; }
   .incident-actions .sp-copy, .incident-actions .sp-copy button, .incident-actions > .button { width: 100%; }
   .sp-shell .monitor-toolbar { width: 100%; }
+}
+/* PC 개요 배치는 그대로: 상태 문장 → 숫자 카드 → 열린 문제. 문서 순서는 휴대폰 순서라 열린 문제만 뒤로 보낸다. */
+@media (min-width: 1024px) {
+  .status-overview > .open-issues { order: 1; }
 }
 @media (prefers-reduced-motion: no-preference) {
   .sp-loading div { animation: loading-pulse 1.6s ease-in-out infinite alternate; }

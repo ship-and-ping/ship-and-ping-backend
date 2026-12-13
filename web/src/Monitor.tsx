@@ -363,7 +363,15 @@ function Home({ app, data, base, days, toolbar, loadPrompt, stale, banner }: Pag
           {first ? <Link className="button" to={base + "/issues"}>{"문제 " + open.length + "개 보기"}</Link>
             : <Link className="button secondary" to={action.to}>{action.label}</Link>}
         </section>
-        {/* 열린 문제 수는 위 문장 카드가 말하므로 숫자 카드는 4개. 휴대폰에서는 열린 문제 목록 아래로 내려간다(M8). */}
+        {/* 문서 순서는 휴대폰에서 보이는 순서(상태 → 열린 문제 → 숫자)와 같다. 그래야 탭 이동 순서와 맞는다(M8).
+            PC에서는 CSS order로 숫자 카드를 열린 문제 위에 둔다(ui.css). */}
+        {first && <div className="sp-grid sp-grid-21 open-issues">
+          <Card title={"열린 문제 " + open.length + "개"} action={<Link className="sp-more" to={base + "/issues"}>문제 전체 보기</Link>}>
+            <IssueRows data={data} incidents={open} base={base} label="열린 문제" copy={loadPrompt} />
+          </Card>
+          <div className="sp-stack">{pastCard}{banner}</div>
+        </div>}
+        {/* 열린 문제 수는 위 문장 카드가 말하므로 숫자 카드는 4개. */}
         <StatRow>
           <StatCard label="사용" value={count(period.total)}
             note={"최근 " + periodName(days) + ", 기능 " + rows.length + "개"} to={base + "/features"} />
@@ -376,12 +384,6 @@ function Home({ app, data, base, days, toolbar, loadPrompt, stale, banner }: Pag
             value={cpu == null ? "—" : formatMetric(cpu, "%")} tone={cpu != null && cpu >= 90 ? "bad" : undefined}
             note={cpu == null ? "서버 기록을 연결하면 볼 수 있어요" : memoryNote || "가장 최근 기록"} to={base + "/server"} />
         </StatRow>
-        {first && <div className="sp-grid sp-grid-21 open-issues">
-          <Card title={"열린 문제 " + open.length + "개"} action={<Link className="sp-more" to={base + "/issues"}>문제 전체 보기</Link>}>
-            <IssueRows data={data} incidents={open} base={base} label="열린 문제" copy={loadPrompt} />
-          </Card>
-          <div className="sp-stack">{pastCard}{banner}</div>
-        </div>}
       </section>
       <DashboardPanels data={data} days={days} show="plots" />
       <div className="sp-grid sp-grid-21">

@@ -139,6 +139,14 @@ it("앱 개요 맨 위는 상태 문장 카드와 주 단추 하나, 열린 문�
   expect(summary.querySelectorAll(".sp-kpi")).toHaveLength(4);
   expect(summary.querySelector(".sp-kpi-tile")).toBeNull();
   expect(within(summary).queryByText("열린 문제 수")).toBeNull();
+  // 문서 순서 = 휴대폰에서 보이는 순서 = 탭 이동 순서: 상태 → 열린 문제 → 숫자 카드(PC는 CSS order로 숫자 카드를 위로)
+  expect([...summary.children].map(el => el.classList.contains("sp-state") ? "state" : el.classList.contains("open-issues") ? "open" : el.classList.contains("sp-kpis") ? "kpis" : el.className))
+    .toEqual(["state", "open", "kpis"]);
+  const focusable = [...summary.querySelectorAll("a, button")];
+  const copyAt = focusable.findIndex(el => el.closest(".open-issues") && /요청문 복사/.test(el.textContent ?? ""));
+  const kpiAt = focusable.findIndex(el => el.closest(".sp-kpis"));
+  expect(copyAt).toBeGreaterThan(0);
+  expect(kpiAt).toBeGreaterThan(copyAt);
   const rows = within(within(summary).getByRole("list", { name: "열린 문제" }));
   expect(rows.getByRole("link", { name: /실패가 늘었어요$/ }).getAttribute("href")).toBe("/apps/a/issues/i");
   expect(rows.getByText(/^감지 당시 · /).textContent).toContain("6건 중 실패 2건");
@@ -645,8 +653,9 @@ it.each([
     "기준 2초 → 최근 10분 약 3초 (6건) · 평소 기록이 없어 임시 기준(2초)으로 판단했어요", seen, "문제 있어요"],
   ["slow", "open", { slow_rule: "provisional", baseline_p50: 60, baseline_p95: 1380, baseline_samples: 24, p50: 3000, total: 6, window: 10 }, "신청이 느려졌어요",
     "평소 약 0.06초 (보통 1.38초 안) → 최근 10분 약 3초 (6건) · 이전 기록 24건으로 만든 임시 평소 값과 비교했어요", seen, "문제 있어요"],
-  ["failure", "quiet", null, "신청에서 실패가 늘었어요", "부터", seen, "잠잠해졌어요"],
-  ["failure", "dismissed", null, "신청에서 실패가 늘었어요", "까지 다시 알리지 않아요.", seen, "문제 아님으로 닫았어요"],
+  // 잠잠함·닫힘 제목은 지금 시각에서 나온 날짜가 들어가 날짜 모양까지 정규식으로 맞춘다.
+  ["failure", "quiet", null, "신청에서 실패가 늘었어요", /^\d{4}\. \d{1,2}\. \d{1,2}\. 오[전후] \d{1,2}:\d{2}부터$/, seen, "잠잠해졌어요"],
+  ["failure", "dismissed", null, "신청에서 실패가 늘었어요", /^\d{4}\. \d{1,2}\. \d{1,2}\. 오[전후] \d{1,2}:\d{2}까지 다시 알리지 않아요\.$/, seen, "문제 아님으로 닫았어요"],
 ] as const)("문제 상세 요약 %s · %s · %j", async (kind, status, metric, heading, title, detail, badge) => {
   const { container } = setup("/apps/a/issues/i", [], rows => {
     Object.assign((rows.features as object[])[0], { name: "신청" });
@@ -656,7 +665,8 @@ it.each([
   });
   expect((await screen.findByRole("heading", { level: 1, name: /신청/ })).textContent).toBe(heading);
   const hero = container.querySelector(".hero-card")!;
-  expect(hero.querySelector("h2")?.textContent).toContain(title);
+  if (typeof title === "string") expect(hero.querySelector("h2")?.textContent).toBe(title);
+  else expect(hero.querySelector("h2")?.textContent).toMatch(title);
   expect(hero.querySelector("h2")?.textContent).not.toBe(heading);
   expect(hero.querySelector("[role=status]")?.textContent).toContain(detail);
   expect(hero.querySelectorAll(".status-badge")).toHaveLength(1);
