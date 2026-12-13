@@ -4,10 +4,18 @@
    ===================================================================== */
 html[data-app-mode] { overscroll-behavior-y: contain; }
 html[data-app-mode] body { background: var(--app-bg); }
+/* 밤하늘 한 장: 화면에 고정, 움직이지 않음. 내용은 그 위로 스크롤된다 */
+html[data-app-mode] body::before {
+  content: ""; position: fixed; inset: 0; z-index: -1; pointer-events: none;
+  background: var(--app-stars), var(--app-sky);
+  background-size: var(--app-stars-size), 100% 100%;
+}
+/* 웹 토스트는 내용 위에 떠서, 옅은 면(--sp-surface) 대신 불투명한 면을 쓴다 */
+html[data-app-mode] .toast { background: var(--app-raise); }
 
 [data-app-mode] .ax {
   min-height: 100dvh; display: flex; flex-direction: column;
-  background: var(--app-bg); color: var(--app-ink);
+  background: none; color: var(--app-ink);
   font-family: var(--sp-font); font-size: var(--app-t5); line-height: var(--app-t5-lh);
   word-break: keep-all; -webkit-tap-highlight-color: transparent;
 }
@@ -21,7 +29,7 @@ html[data-app-mode] body { background: var(--app-bg); }
 /* 조작 요소는 길게 눌러도 글자가 잡히지 않게. 원인 문장·주소·요청문은 그대로 고를 수 있다. */
 [data-app-mode] .ax :is(a, button, .ax-row, .ax-nav) { user-select: none; -webkit-user-select: none; }
 
-/* 제목 줄: 상태 표시줄과 같은 색이라 경계가 없다 */
+/* 제목 줄: 밤하늘 맨 위와 같은 단색이라 아래 머리 띠(투명)와 경계가 없다 */
 [data-app-mode] .ax-top {
   position: sticky; top: 0; z-index: 10; flex: none;
   min-height: var(--app-topbar); padding: env(safe-area-inset-top, 0px) 8px 0 var(--app-edge);
@@ -47,12 +55,12 @@ html[data-app-mode] body { background: var(--app-bg); }
 [data-app-mode] .ax.has-actbar .ax-body { padding-bottom: calc(var(--app-touch) + 24px + env(safe-area-inset-bottom, 0px) + 16px); }
 
 /* 머리 띠: 한 문장 */
-[data-app-mode] .ax-sum { background: var(--app-top); color: var(--app-top-ink); padding: 4px var(--app-edge) 20px; }
+[data-app-mode] .ax-sum { background: var(--app-band); color: var(--app-top-ink); padding: 4px var(--app-edge) 20px; }
 [data-app-mode] .ax-sum p { margin: 0; font-size: var(--app-t6); line-height: var(--app-t6-lh); color: var(--app-top-ink-2); }
 [data-app-mode] .ax-sum strong { display: block; font-size: var(--app-t2); line-height: var(--app-t2-lh); letter-spacing: -.03em; font-weight: 800; }
 [data-app-mode] .ax-sum strong.is-small { font-size: var(--app-t3); line-height: var(--app-t3-lh); }
 [data-app-mode] .ax-sum em { font-style: normal; color: var(--app-top-bad); }
-[data-app-mode] .ax-ok { display: flex; align-items: center; gap: 14px; padding: 20px var(--app-edge) 28px; background: var(--app-top); color: var(--app-top-ink); }
+[data-app-mode] .ax-ok { display: flex; align-items: center; gap: 14px; padding: 20px var(--app-edge) 28px; background: var(--app-band); color: var(--app-top-ink); }
 [data-app-mode] .ax-ok .sheep { width: 72px; height: 72px; flex: none; }
 [data-app-mode] .ax-ok .sheep svg { width: 100%; height: 100%; }
 [data-app-mode] .ax-ok strong { display: block; font-size: var(--app-t2); line-height: var(--app-t2-lh); font-weight: 800; letter-spacing: -.03em; }
@@ -92,7 +100,7 @@ html[data-app-mode] body { background: var(--app-bg); }
   position: fixed; left: 0; right: 0; bottom: 0; z-index: 10;
   height: calc(var(--app-navbar) + env(safe-area-inset-bottom, 0px)); padding: 12px 0 env(safe-area-inset-bottom, 0px);
   display: grid; grid-template-columns: repeat(3, 1fr);
-  background: var(--app-surface); box-shadow: 0 -1px 0 var(--app-line);
+  background: var(--app-bar); box-shadow: 0 -1px 0 var(--app-line);
 }
 [data-app-mode] .ax-nav a {
   min-height: var(--app-touch); display: flex; flex-direction: column; align-items: center; gap: 4px;
@@ -111,7 +119,7 @@ html[data-app-mode] body { background: var(--app-bg); }
   position: fixed; left: 0; right: 0; bottom: 0; z-index: 10;
   display: flex; gap: 8px; align-items: center;
   padding: 12px var(--app-edge) calc(12px + env(safe-area-inset-bottom, 0px));
-  background: var(--app-surface); box-shadow: 0 -1px 0 var(--app-line);
+  background: var(--app-bar); box-shadow: 0 -1px 0 var(--app-line);
 }
 [data-app-mode] .ax-actbar .sp-copy { flex: 1; min-width: 0; margin: 0; }
 [data-app-mode] .ax .ax-actbar .sp-copy > button,
@@ -126,7 +134,7 @@ html[data-app-mode] body { background: var(--app-bg); }
 [data-app-mode] .ax .ax-btn.inline { width: auto; }
 
 /* 문제 상세 머리 */
-[data-app-mode] .ax-dhead { background: var(--app-top); color: var(--app-top-ink); padding: 4px var(--app-edge) 22px; }
+[data-app-mode] .ax-dhead { background: var(--app-band); color: var(--app-top-ink); padding: 4px var(--app-edge) 22px; }
 [data-app-mode] .ax-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: var(--app-t6); line-height: var(--app-t6-lh); color: var(--app-top-ink-2); }
 [data-app-mode] .ax-live { display: inline-flex; align-items: center; gap: 6px; height: 26px; padding: 0 10px; border-radius: 999px; background: var(--app-top-bad-soft); color: var(--app-top-bad); font-size: var(--app-t7); font-weight: 700; }
 [data-app-mode] .ax-live.ok { background: var(--app-top-panel); color: var(--app-top-ok); }
@@ -182,7 +190,7 @@ html[data-app-mode] body { background: var(--app-bg); }
 [data-app-mode] .ax-ptr {
   position: fixed; left: 50%; top: calc(var(--app-topbar) + env(safe-area-inset-top, 0px) - 44px); z-index: 9;
   width: 40px; height: 40px; margin-left: -20px; border-radius: 50%;
-  display: grid; place-items: center; background: var(--app-surface); color: var(--app-ink); box-shadow: var(--app-shadow-ptr);
+  display: grid; place-items: center; background: var(--app-raise); color: var(--app-ink); box-shadow: var(--app-shadow-ptr);
   pointer-events: none;
 }
 [data-app-mode] .ax-ptr.spin svg { animation: ax-spin .7s linear infinite; }
@@ -195,7 +203,7 @@ html[data-app-mode] body { background: var(--app-bg); }
 [data-app-mode] .ax-sheet {
   position: fixed; left: 0; right: 0; bottom: 0; z-index: 21;
   padding: 8px 0 calc(12px + env(safe-area-inset-bottom, 0px)); border-radius: 20px 20px 0 0;
-  background: var(--app-surface); box-shadow: var(--app-shadow-sheet);
+  background: var(--app-raise); box-shadow: var(--app-shadow-sheet);
   animation: ax-sheet var(--app-dur-enter) var(--app-ease-emph);
 }
 [data-app-mode] .ax-sheet h2 { margin: 8px var(--app-edge) 4px; font-size: var(--app-t6); color: var(--app-ink-2); }

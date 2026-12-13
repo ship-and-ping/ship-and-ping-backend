@@ -2,46 +2,74 @@
    앱 모드 전용 토큰(T123). <html data-app-mode>일 때만 쓴다(app-mode.ts가 붙임).
    앱 화면의 색·바탕·그림자·제목 줄 색은 모두 이 파일의 --app-* 변수로만 참조한다.
    컴포넌트(AppMode.tsx)와 app-shell.css에는 색을 직접 쓰지 않는다.
-   값은 시안 A(docs/design/app-2026-12-v2/mockups/app.css) 그대로 임시로 둔다.
-   다른 색 테마를 고르면 이 파일의 값만 바꿔 끼운다.
+
+   테마: 사용자 포트폴리오(taeng-portfolio app/globals.css의 --home-*, .home-sky) 메인 화면의
+   "조용한 밤하늘"을 그대로 옮겼다. 움직이는 별·빛나는 선·유리·그림자 장식은 쓰지 않는다.
+   앱은 기기 밝은/어두운 설정과 관계없이 이 밤하늘 하나만 쓴다(이유는
+   docs/design/app-2026-12-v2/README.md 12장). 대비 계산도 같은 장에 있다.
    ===================================================================== */
 [data-app-mode] {
-  /* 색 — 지금은 웹 토큰(tokens.css)을 그대로 가리킨다. 어두운 모드는 웹 토큰이 따라 바뀐다. */
-  --app-bg: var(--sp-bg);
-  --app-surface: var(--sp-surface);
-  --app-surface-2: var(--sp-surface-2);
-  --app-ink: var(--sp-ink);
-  --app-ink-2: var(--sp-ink-2);
-  --app-line: var(--sp-line);
-  --app-line-strong: var(--sp-line-strong);
-  --app-focus: var(--sp-focus);
-  --app-btn: var(--sp-btn);
-  --app-on-btn: var(--sp-on-btn);
-  /* 제목 줄·머리 띠. 상태 표시줄(#261b40, AndroidManifest.xml)과 이어지는 색 */
-  --app-top: var(--sp-hero);
-  --app-top-ink: var(--sp-hero-ink);
-  --app-top-ink-2: var(--sp-hero-ink-2);
-  --app-top-press: var(--sp-hero-hover);
-  --app-top-edge: var(--sp-hero-edge);
-  --app-top-panel: rgba(255, 255, 255, .06);
-  --app-top-focus: var(--sp-hero-focus);
-  --app-top-bad: var(--sp-bad);
-  --app-top-bad-soft: rgba(255, 138, 101, .16);
-  --app-top-ok: var(--sp-ok);
-  --app-tab-pill: color-mix(in srgb, var(--sp-hero-btn) 45%, transparent);
-  /* 상태 색 — 문제 = 산호, 괜찮아요 = 민트, 기다려요 = 라벤더 회색. 늘 모양·글자와 함께 */
-  --app-bad: var(--sp-bad-ink);
-  --app-bad-soft: var(--sp-bad-soft);
-  --app-ok: var(--sp-ok-ink);
-  --app-ok-soft: var(--sp-ok-soft);
-  --app-wait: var(--sp-wait-ink);
-  --app-wait-soft: var(--sp-wait-soft);
-  --app-badge: var(--sp-bad-ink);
-  --app-on-badge: #FFFFFF;
-  --app-state: rgba(38, 27, 64, .08);          /* 누름 상태층 */
-  --app-shadow-ptr: 0 2px 8px rgba(20, 10, 40, .2);
-  --app-shadow-sheet: 0 -8px 30px -10px rgba(20, 10, 40, .35);
-  --app-scrim: rgba(15, 10, 28, .4);
+  color-scheme: dark;
+
+  /* 바탕 — 화면에 고정된 밤하늘. 위 #070f22 → 55% #0a1830 → 아래 #0d1f3d (포트폴리오 값 그대로) */
+  --app-bg: #070f22;            /* 단색이 필요한 곳(밤하늘 맨 위와 같은 색) */
+  --app-sky: linear-gradient(180deg, #070f22 0%, #0a1830 55%, #0d1f3d 100%);
+  /* 별: 지름 1px 남짓한 점 7개를 서로 나눠지지 않는 칸 크기로 겹쳐 반복이 안 보이게. 움직이지 않는다 */
+  --app-stars:
+    radial-gradient(circle at 53px 97px, rgb(226 236 255 / .4) 0 .6px, transparent 1.1px),
+    radial-gradient(circle at 271px 33px, rgb(190 215 255 / .45) 0 .7px, transparent 1.2px),
+    radial-gradient(circle at 137px 389px, rgb(226 236 255 / .3) 0 .6px, transparent 1.1px),
+    radial-gradient(circle at 461px 211px, rgb(190 215 255 / .45) 0 .7px, transparent 1.2px),
+    radial-gradient(circle at 89px 563px, rgb(226 236 255 / .35) 0 .6px, transparent 1.1px),
+    radial-gradient(circle at 641px 457px, rgb(226 236 255 / .4) 0 .7px, transparent 1.2px),
+    radial-gradient(circle at 359px 701px, rgb(190 215 255 / .35) 0 .7px, transparent 1.2px);
+  --app-stars-size: 311px 311px, 419px 419px, 523px 523px, 613px 613px, 727px 727px, 829px 829px, 947px 947px;
+
+  /* 면 — 묶음 목록·카드는 얇은 선 + 아주 옅은 바탕(밤하늘이 비친다). 그림자 없음 */
+  --app-surface: rgb(180 192 214 / .05);
+  --app-surface-2: rgb(180 192 214 / .10);   /* 줄 앞 원, 회색 단추, 스켈레톤, 코드 상자 */
+  --app-bar: #0d1f3d;                        /* 아래 탭·조치 막대(불투명, 밤하늘 맨 아래와 같은 색) */
+  --app-raise: #142a4d;                      /* 시트·당김 표시(포트폴리오 --home-raise) */
+
+  /* 글자·선 — 포트폴리오 --home-head / --home-text / --home-line */
+  --app-ink: #f2f6ff;                        /* 제목·주 글자 */
+  --app-ink-2: #b4c0d6;                      /* 보조 글자 */
+  --app-line: rgb(180 192 214 / .16);        /* 구분선(장식) */
+  --app-line-strong: #6f7f9c;                /* 입력 테두리 등 3:1이 필요한 선 */
+  --app-focus: #7ab8ff;                      /* 포트폴리오 강조 파랑 */
+  --app-accent: #7ab8ff;
+  --app-accent-soft: rgb(122 184 255 / .12);
+  --app-btn: #f2f6ff;                        /* 주 단추: 흰 바탕 + 밤하늘 글자 */
+  --app-on-btn: #070f22;
+
+  /* 제목 줄·머리 띠 — 제목 줄은 밤하늘 맨 위와 같은 단색(붙어 다녀야 해서 불투명),
+     머리 띠(한 문장·문제 머리)는 투명이라 밤하늘이 그대로 이어진다 */
+  --app-top: #070f22;
+  --app-band: transparent;
+  --app-top-ink: #f2f6ff;
+  --app-top-ink-2: #b4c0d6;
+  --app-top-press: rgb(180 192 214 / .10);
+  --app-top-edge: rgb(180 192 214 / .16);
+  --app-top-panel: rgb(180 192 214 / .05);
+  --app-top-focus: #f2f6ff;
+  --app-top-bad: #ff8a65;
+  --app-top-bad-soft: rgb(255 138 101 / .14);
+  --app-top-ok: #76e7c4;
+  --app-tab-pill: rgb(122 184 255 / .14);
+
+  /* 상태 색 — 디자인 시스템 어두운 값 그대로: 문제 = 산호, 괜찮아요 = 민트, 기다려요 = 회청. 늘 모양·글자와 함께 */
+  --app-bad: #ff8a65;
+  --app-bad-soft: rgb(255 138 101 / .12);
+  --app-ok: #76e7c4;
+  --app-ok-soft: rgb(118 231 196 / .12);
+  --app-wait: #b4c0d6;
+  --app-wait-soft: rgb(180 192 214 / .12);
+  --app-badge: #ff8a65;
+  --app-on-badge: #070f22;
+  --app-state: rgb(255 255 255 / .06);       /* 누름 상태층 */
+  --app-shadow-ptr: 0 0 0 1px rgb(180 192 214 / .16);      /* 그림자 대신 얇은 선 */
+  --app-shadow-sheet: 0 -1px 0 rgb(180 192 214 / .16);
+  --app-scrim: rgb(3 7 18 / .6);
 
   /* 글자 단계 — 토스 TDS t1~t7 크기/줄 간격(rem, 큰 글자 설정을 따른다). 웹 화면 글자는 그대로 */
   --app-t1: 1.875rem;  --app-t1-lh: 2.5rem;
@@ -68,15 +96,44 @@
   --app-dur-enter: 280ms;
   --app-dur-exit: 200ms;
 }
-[data-app-mode][data-theme="dark"] {
-  --app-state: rgba(255, 255, 255, .08);
-  --app-badge: var(--sp-bad);
-  --app-on-badge: #1B1230;
-}
-@media (prefers-color-scheme: dark) {
-  [data-app-mode]:not([data-theme="light"]) {
-    --app-state: rgba(255, 255, 255, .08);
-    --app-badge: var(--sp-bad);
-    --app-on-badge: #1B1230;
-  }
+
+/* 앱 모드에서 그대로 쓰는 웹 부품(기능·설정 화면, AI 원인 보고서, 로그인 화면·토스트)도 밤하늘 색을
+   따르게 웹 토큰(--sp-*)을 앱 모드 문서에서만 앱 값으로 다시 가리킨다. data-app-mode가 없으면(브라우저 웹 화면)
+   이 규칙은 적용되지 않는다. tokens.css의 어두운 모드 규칙(:root:not([data-theme="light"]), 0-2-0)보다
+   앞서도록 html:root[data-app-mode](0-2-1)로 쓴다. */
+html:root[data-app-mode] {
+  --sp-bg: var(--app-bg);
+  --sp-surface: var(--app-surface);
+  --sp-surface-2: var(--app-surface-2);
+  --sp-ink: var(--app-ink);
+  --sp-ink-2: var(--app-ink-2);
+  --sp-line: var(--app-line);
+  --sp-line-strong: var(--app-line-strong);
+  --sp-focus: var(--app-focus);
+  --sp-btn: var(--app-btn);
+  --sp-on-btn: var(--app-on-btn);
+  --sp-chart: #8e9cb6;
+  --sp-knob-on: #070f22;
+  --sp-hero: var(--app-surface);
+  --sp-hero-line: var(--app-line);
+  --sp-hero-ink: var(--app-ink);
+  --sp-hero-ink-2: var(--app-ink-2);
+  --sp-hero-btn: var(--app-accent);
+  --sp-on-hero-btn: #070f22;
+  --sp-hero-hover: var(--app-state);
+  --sp-hero-active: var(--app-surface-2);
+  --sp-hero-edge: var(--app-line);
+  --sp-hero-focus: var(--app-top-focus);
+  --sp-hero-shadow: none;
+  --sp-ok: var(--app-ok);
+  --sp-ok-ink: var(--app-ok);
+  --sp-ok-soft: var(--app-ok-soft);
+  --sp-on-ok: #13372b;
+  --sp-bad: var(--app-bad);
+  --sp-bad-ink: var(--app-bad);
+  --sp-bad-soft: var(--app-bad-soft);
+  --sp-change-slower: var(--app-bad);
+  --sp-wait: var(--app-wait);
+  --sp-wait-ink: var(--app-wait);
+  --sp-wait-soft: var(--app-wait-soft);
 }
