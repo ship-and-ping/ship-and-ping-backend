@@ -169,5 +169,6 @@
 }
 @media (prefers-reduced-motion:reduce) {
   .flow-hit .flow-selection, .flow-marks g, .flow-marks circle { transition:none; }
-  .refresh-button[aria-busy=true] svg { animation:none; }
+  /* 진행 표시는 멈추지 않고 1.6초 주기로 느리게 돈다(디자인 시스템 5장) */
+  .refresh-button[aria-busy=true] svg { animation-duration:1.6s; }
 }

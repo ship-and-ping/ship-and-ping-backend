@@ -70,9 +70,9 @@ export function Card({ title, sub, action, lead, children, className = "", ...re
   </section>;
 }
 
-/** 숫자 카드: 이름, 큰 숫자, 한 줄 설명, 아이콘. `to`가 있으면 카드 전체가 그 페이지로 간다. */
+/** 숫자 카드: 이름, 큰 숫자, 한 줄 설명, 아이콘(없으면 아이콘 칸도 없다). `to`가 있으면 카드 전체가 그 페이지로 간다. */
 export function StatCard({ label, value, note, icon, tone, to }: {
-  label: string; value: string; note?: string; icon: IconName; tone?: "bad"; to?: string;
+  label: string; value: string; note?: string; icon?: IconName; tone?: "bad"; to?: string;
 }) {
   const id = useId();
   const match = value.match(/^(.*?\d)([^\d.,\s]+)$/);
@@ -81,7 +81,7 @@ export function StatCard({ label, value, note, icon, tone, to }: {
     <dd className="sp-kpi-value sp-num">{match ? <>{match[1]}<small>{match[2]}</small></> : value}</dd>
     {(note || to) && <dd className="sp-kpi-note">{to
       ? <Link id={id + "n"} to={to} aria-labelledby={id + " " + id + "n"}>{note ?? "자세히 보기"}</Link> : note}</dd>}
-    <dd className="sp-kpi-tile" aria-hidden="true"><Icon name={icon} /></dd>
+    {icon && <dd className="sp-kpi-tile" aria-hidden="true"><Icon name={icon} /></dd>}
   </div>;
 }
 export function StatRow({ children, label }: { children: ReactNode; label?: string }) {

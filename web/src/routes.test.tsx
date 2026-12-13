@@ -63,7 +63,8 @@ describe("페이지마다 주소가 따로 있다", () => {
     ["/apps/a/notifications", "알림 설정", ["내 앱", "모임모아", "알림 설정"]],
     ["/apps/a/settings", "앱 설정", ["내 앱", "모임모아", "앱 설정"]],
     ["/apps/a/features/f", "모임 신청", ["내 앱", "모임모아", "기능", "모임 신청"]],
-    ["/apps/a/issues/i", /모임 신청 · 실패 문제 상세/, ["내 앱", "모임모아", "문제", "모임 신청"]],
+    // T120 H3: 문제 상세 제목은 문제 문장 하나("모임 신청에서 실패가 늘었어요" 등)
+    ["/apps/a/issues/i", /^모임 신청.+(어요|패)$/, ["내 앱", "모임모아", "문제", "모임 신청"]],
     ["/account", "내 계정", ["내 앱", "내 계정"]],
   ] as const)("%s는 제목과 현재 위치 줄을 보여 준다", async (route, title, trail) => {
     open(route);
@@ -90,7 +91,7 @@ describe("옛 주소는 새 주소로 이어진다", () => {
   });
   it("알림의 문제 링크와 확인 위치(#verification)는 그대로 열린다", async () => {
     open("/apps/a/issues/i#verification");
-    expect(await screen.findByRole("heading", { name: "업데이트 후 확인" })).toBeTruthy();
+    expect(await screen.findByRole("heading", { name: "고쳐졌는지 확인" })).toBeTruthy();
     expect(path()).toBe("/apps/a/issues/i#verification");
   });
   it("없는 주소는 내 앱으로 보낸다", async () => {
@@ -148,12 +149,12 @@ describe("왼쪽 메뉴와 아래 탭", () => {
   });
   it("열린 문제 상세에만 아래 고정 복사 단추가 있다", async () => {
     open("/apps/a/issues/i");
-    await screen.findByRole("heading", { name: "업데이트 후 확인" });
+    await screen.findByRole("heading", { name: "고쳐졌는지 확인" });
     const dock = document.querySelector(".issue-dock");
     expect(dock && within(dock as HTMLElement).getByRole("button").textContent).toMatch(/요청문 복사/);
     cleanup();
     open("/apps/a/issues/old");
-    await screen.findByRole("heading", { level: 1, name: /문제 상세/ });
+    await screen.findByRole("heading", { name: "지금까지 흐름" });
     expect(document.querySelector(".issue-dock")).toBeNull();
   });
   it("휴대폰 상세 화면의 머리말은 목록으로 돌아가는 링크를 둔다", async () => {
@@ -166,8 +167,9 @@ describe("페이지 내용", () => {
   it("개요의 숫자 카드는 각 페이지로 이어진다", async () => {
     open("/apps/a");
     const summary = within(await screen.findByRole("region", { name: "앱 상태 요약" }));
-    expect(summary.getByText("열린 문제 수").nextElementSibling?.textContent).toBe("1개");
-    expect(summary.getByRole("link", { name: /^열린 문제 수 / }).getAttribute("href")).toBe("/apps/a/issues");
+    // T120 H1: 열린 문제 수는 숫자 카드 대신 맨 위 상태 카드의 주 단추가 말한다.
+    expect(summary.queryByText("열린 문제 수")).toBeNull();
+    expect(summary.getByRole("link", { name: "문제 1개 보기" }).getAttribute("href")).toBe("/apps/a/issues");
     expect(summary.getByRole("link", { name: /^서버 CPU / }).getAttribute("href")).toBe("/apps/a/server");
     expect(summary.getByText("서버 CPU").nextElementSibling?.textContent).toBe("71%");
     expect(summary.getByText("메모리 62%")).toBeTruthy();
@@ -256,7 +258,7 @@ describe("페이지 내용", () => {
       d.verificationIncidentId = "i";
     });
     open("/apps/a/issues/i", fake(data));
-    const card = (await screen.findByRole("heading", { name: "업데이트 후 확인" })).closest("section")!;
+    const card = (await screen.findByRole("heading", { name: "고쳐졌는지 확인" })).closest("section")!;
     const meter = within(card).getByRole("img", { name: "5건 중 3건 확인" });
     expect(card.id).toBe("verification");
     expect(card.contains(meter)).toBe(true);

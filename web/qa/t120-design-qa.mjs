@@ -1,14 +1,16 @@
-// T120 웹 디자인 QA — 지금 화면 캡처(before). web 폴더에서 `node qa/t120-design-qa.mjs [장면이름...]`.
+// T120 웹 디자인 QA — 화면 캡처. web 폴더에서 `node qa/t120-design-qa.mjs [--after] [장면이름...]`.
 // 로컬 vite(127.0.0.1:4190)만 열고, 나머지 요청은 qa/fixtures.mjs와 아래 가짜 응답으로 채우거나 막는다.
-// 모든 값은 예시 픽스처다(가짜 세션, 가짜 앱). 저장은 docs/design/qa-2026-12/before/ 한 곳.
+// 모든 값은 예시 픽스처다(가짜 세션, 가짜 앱). 저장은 docs/design/qa-2026-12/before/(1단계, 고치기 전) 또는
+// --after면 docs/design/qa-2026-12/after/(2단계, 고친 뒤). 같은 장면·너비·픽스처라 전/후를 그대로 나란히 비교할 수 있다.
 import { mkdir, writeFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import { chromium } from "playwright";
 import { createServer } from "vite";
 import { mockPage, now } from "./fixtures.mjs";
 
-const only = process.argv.slice(2);
-const output = new URL("../../docs/design/qa-2026-12/before/", import.meta.url);
+const after = process.argv.includes("--after");
+const only = process.argv.slice(2).filter(arg => arg !== "--after");
+const output = new URL("../../docs/design/qa-2026-12/" + (after ? "after" : "before") + "/", import.meta.url);
 const origin = "http://127.0.0.1:4190";
 const at = minutes => new Date(Date.parse(now) - minutes * 60000).toISOString();
 

@@ -4,7 +4,7 @@ import { Link, Navigate, useLocation, useNavigate, useParams } from "react-route
 import { Copy } from "./Connect";
 import { InstallBanner } from "./InstallGuide";
 import { status, StatusBadge, Timeline } from "./IncidentSummary";
-import { AiReport } from "./AiReport";
+import { AiReport, VerdictCard } from "./AiReport";
 import type { AiReportApi } from "./ai-report-api";
 import type { Gateway } from "./data";
 import { Hero, CurrentAppName } from "./Layout";
@@ -266,15 +266,31 @@ function FeatureTable({ rows, base, label, compact = false }: { rows: FeatureRow
 }
 const find = (data: Monitor, i: Incident) =>
   i.kind === "silent" ? heartbeat : data.features.find((f) => f.id === i.feature_id);
-/** 문제 한 줄: 제목이 링크이고 줄 전체를 누를 수 있다. */
-function IssueRows({ data, incidents, base, label }: { data: Monitor; incidents: Incident[]; base: string; label: string }) {
-  return <ul className="sp-rows" aria-label={label}>{incidents.map(i => <li key={i.id} className={"sp-irow " + i.status}>
+/**
+ * 문제 한 줄: 제목이 링크이고 줄 전체를 누를 수 있다.
+ * copy를 주면(앱 개요의 열린 문제) 상태 배지 자리에 요청문 복사 글자 단추를 둔다. past면(지난 문제) 보조글을 한 줄로 줄인다.
+ */
+function IssueRows({ data, incidents, base, label, copy, past = false }: {
+  data: Monitor; incidents: Incident[]; base: string; label: string; copy?: (id: string) => Promise<string>; past?: boolean;
+}) {
+  return <ul className={"sp-rows" + (past ? " is-past" : "")} aria-label={label}>{incidents.map(i => <li key={i.id} className={"sp-irow " + i.status}>
     <Icon name={i.status === "open" ? "alert" : i.status === "dismissed" ? "minus" : "ok"} />
     <div><Link to={base + "/issues/" + i.id}>{title(find(data, i), i)}</Link>
-      <small className="issue-metric">{(i.metric_worst ? "가장 나빴을 때 · " : "감지 당시 · ") + details(i, i.metric_worst ?? i.metric_at_open, find(data, i))}</small></div>
-    <StatusBadge state={i.status} />
+      <small className="issue-metric">{past ? status[i.status] + " · " + when(i.closed_at ?? i.opened_at)
+        : copy ? "감지 당시 · " + details(i, i.metric_at_open, find(data, i))
+        : (i.metric_worst ? "가장 나빴을 때 · " : "감지 당시 · ") + details(i, i.metric_worst ?? i.metric_at_open, find(data, i))}</small></div>
+    {copy ? <Copy compact variant="text" text={() => copy(i.id)} title="요청문 복사"
+      label={displayText(find(data, i)?.name ?? "기능") + " " + kindName[i.kind] + " AI 조사 요청문 복사"} />
+      : !past && <StatusBadge state={i.status} />}
     <Icon name="go" size={18} />
   </li>)}</ul>;
+}
+/** 여러 문제가 같은 종류일 때 상태 문장. 종류가 섞이면 개수만 말한다. */
+function openTitle(data: Monitor, open: Incident[]) {
+  if (open.length === 1) return title(find(data, open[0]), open[0]);
+  const kind = open[0].kind;
+  if (kind === "silent" || open.some(i => i.kind !== kind)) return "문제 " + open.length + "개가 열려 있어요";
+  return "기능 " + open.length + "개" + { failure: "에서 실패가 늘었어요", slow: "가 느려졌어요", unconfirmed: "의 기록 전송이 끊겼을 수 있어요" }[kind];
 }
 type PageProps = { app: AppRef; base: string; data: Monitor; stale: ReactNode };
 
@@ -321,45 +337,51 @@ function Home({ app, data, base, days, toolbar, loadPrompt, stale, banner }: Pag
   const appMemory = server?.peaks.process_mem_mb;
   const memoryNote = [memory != null && "메모리 " + formatMetric(memory, "%"),
     appMemory != null && "앱 메모리 " + formatMetric(appMemory, "MB")].filter(Boolean).join(" · ");
+  const past = data.incidents.filter(i => i.status !== "open");
+  const since = open.reduce((at, i) => Math.min(at, Date.parse(i.opened_at)), Infinity);
+  // 원인 단서(새 버전)는 맨 아래 띠가 아니라 상태 문장 바로 아래 보조 줄에 둔다(M3).
+  const versionLine = bannerVersion != null && <p className="state-version">새 버전 {displayVersion(bannerVersion)} 감지
+    {latest && " (" + when(observedAt(latest, updated)) + ")"}{" "}
+    {updated && <Link to={base + "/issues/" + updated.id + "#verification"}>업데이트 후 확인</Link>}</p>;
+  // 지난 문제(해결·닫힘)만. 열린 문제는 위 목록에 이미 있다(M11).
+  const pastCard = <Card title="지난 문제" action={past.length > 0 && <Link className="sp-more" to={base + "/issues"}>문제 전체 보기</Link>}>
+    {past.length ? <IssueRows data={data} incidents={past.slice(0, 4)} base={base} label="지난 문제" past />
+      : <p className="sp-muted">지난 문제가 없어요.</p>}
+  </Card>;
   return (
     <>
       <PageHead title={displayText(data.name)} app={app} tools={toolbar} />
-      {banner}
       {stale}
+      {/* 맨 위는 늘 같은 흰 상태 문장 카드(T120 H1 안 A). 문제가 생겨도 자리는 그대로이고 문장·주 단추만 바뀐다. */}
       <section className="sp-stack status-overview" aria-label="앱 상태 요약">
+        <section className={"sp-card sp-state hero-card" + (first ? " is-bad" : "")}>
+          {first ? <StatusBadge state="open" /> : sparse ? <StatePill state="wait" className="status-badge waiting">기록 적음</StatePill> : <StatusBadge state={hasRecords ? "healthy" : "waiting"} />}
+          <h2>{first ? openTitle(data, open) : stateTitle}</h2>
+          <p role="status">{first ? [kinds.join(", "), when(new Date(since).toISOString()) + "부터", cpu != null && cpu >= 90 && "서버 CPU " + formatMetric(cpu, "%")].filter(Boolean).join(" · ")
+            : sparse ? "최근 " + periodName(days) + " 사용 " + total + "건 · 열린 문제가 없어요." : hasRecords ? "열린 문제가 없어요." : "연결한 앱을 한 번 사용하면 첫 기록을 확인할 수 있어요."}</p>
+          {versionLine}
+          {first ? <Link className="button" to={base + "/issues"}>{"문제 " + open.length + "개 보기"}</Link>
+            : <Link className="button secondary" to={action.to}>{action.label}</Link>}
+        </section>
+        {/* 열린 문제 수는 위 문장 카드가 말하므로 숫자 카드는 4개. 휴대폰에서는 열린 문제 목록 아래로 내려간다(M8). */}
         <StatRow>
-          <StatCard label="열린 문제 수" value={open.length + "개"} icon="alert" tone={first ? "bad" : undefined}
-            note={first ? kinds.join(", ") : "열린 문제가 없어요"} to={base + "/issues"} />
-          <StatCard label="사용" value={count(period.total)} icon="users"
+          <StatCard label="사용" value={count(period.total)}
             note={"최근 " + periodName(days) + ", 기능 " + rows.length + "개"} to={base + "/features"} />
-          <StatCard label="실패율" icon="x" tone={open.some(i => i.kind === "failure") ? "bad" : undefined}
+          <StatCard label="실패율" tone={open.some(i => i.kind === "failure") ? "bad" : undefined}
             value={failureRate(period.failures, period.eligible)}
             note={period.eligible ? count(period.eligible) + " 중 " + count(period.failures) + " 실패" : "판정할 사용 기록이 없어요"} to={base + "/features"} />
-          <StatCard label="보통 걸린 시간" value={approximateDuration(period.median)} icon="wait"
+          <StatCard label="보통 걸린 시간" value={approximateDuration(period.median)}
             tone={open.some(i => i.kind === "slow") ? "bad" : undefined} note="성공한 사용의 가운데 값" to={base + "/features"} />
-          <StatCard label={server && server.peaks.system_cpu_pct == null ? "프로세스 CPU" : "서버 CPU"} icon="server"
-            value={cpu == null ? "기록 없음" : formatMetric(cpu, "%")} tone={cpu != null && cpu >= 90 ? "bad" : undefined}
+          <StatCard label={server && server.peaks.system_cpu_pct == null ? "프로세스 CPU" : "서버 CPU"}
+            value={cpu == null ? "—" : formatMetric(cpu, "%")} tone={cpu != null && cpu >= 90 ? "bad" : undefined}
             note={cpu == null ? "서버 기록을 연결하면 볼 수 있어요" : memoryNote || "가장 최근 기록"} to={base + "/server"} />
         </StatRow>
-        {first ? <div className="sp-tickets">
-          <h2>{"열린 문제 " + open.length + "개"}</h2>
-          <div className="incident-tickets">{open.map(issue => <div className="incident-ticket" key={issue.id}>
-            <div className="ticket-heading"><span className="ticket-symbol" aria-hidden="true"><Icon name="alert" /></span><div>
-              <small>{displayText(find(data, issue)?.name ?? "기능")} · 감지 당시</small>
-              {issue.kind === "failure" && issue.metric_at_open?.failures != null ? <dl><dt>실패 건수</dt><dd>{issue.metric_at_open.failures}건</dd></dl> : <p>{details(issue, issue.metric_at_open, find(data, issue))}</p>}
-            </div></div>
-            <p>처음 감지 · <time dateTime={issue.opened_at}>{when(issue.opened_at)}</time></p>
-            <div className="incident-actions">
-              <Copy compact text={() => loadPrompt(issue.id)} title={kindName[issue.kind] + " AI 조사 요청문 복사"} />
-              <Link className="button secondary" to={base + "/issues/" + issue.id}>문제 보기</Link>
-            </div>
-          </div>)}</div>
-        </div> : <section className="sp-card sp-state hero-card">
-          {sparse ? <StatePill state="wait" className="status-badge waiting">기록 적음</StatePill> : <StatusBadge state={hasRecords ? "healthy" : "waiting"} />}
-          <h2>{stateTitle}</h2>
-          <p role="status">{sparse ? "최근 " + periodName(days) + " 사용 " + total + "건 · 열린 문제가 없어요." : hasRecords ? "열린 문제가 없어요." : "연결한 앱을 한 번 사용하면 첫 기록을 확인할 수 있어요."}</p>
-          <Link className="button secondary" to={action.to}>{action.label}</Link>
-        </section>}
+        {first && <div className="sp-grid sp-grid-21 open-issues">
+          <Card title={"열린 문제 " + open.length + "개"} action={<Link className="sp-more" to={base + "/issues"}>문제 전체 보기</Link>}>
+            <IssueRows data={data} incidents={open} base={base} label="열린 문제" copy={loadPrompt} />
+          </Card>
+          <div className="sp-stack">{pastCard}{banner}</div>
+        </div>}
       </section>
       <DashboardPanels data={data} days={days} show="plots" />
       <div className="sp-grid sp-grid-21">
@@ -370,11 +392,9 @@ function Home({ app, data, base, days, toolbar, loadPrompt, stale, banner }: Pag
                 action={<Link className="button secondary" to={base + "/connect"}>연결 확인하기</Link>} />}
         </Card>
         <div className="sp-stack">
-          <Card title="최근 문제" action={data.incidents.length > 0 && <Link className="sp-more" to={base + "/issues"}>문제 전체 보기</Link>}>
-            {data.incidents.length ? <IssueRows data={data} incidents={data.incidents.slice(0, 4)} base={base} label="최근 문제" />
-              : <p className="sp-muted">열린 문제가 없어요.</p>}
-          </Card>
-          <Card title="다른 시간대 기록">
+          {!first && pastCard}
+          {!first && banner}
+          <Card title="시간대별 눈에 띈 기록">
             {events.length ? events.map(row => <div className="hour-row" key={row.at}>
               <time dateTime={new Date(row.at).toISOString()}>{new Date(row.at).toLocaleTimeString("ko-KR",{hour:"2-digit",minute:"2-digit",hour12:false,timeZone:"Asia/Seoul"})}</time>
               <div><strong>{displayText(visible.get(row.feature)?.name ?? "기능")} · {row.failures ? "실패 " + count(row.failures) : "사용 " + count(row.total)}</strong>
@@ -384,9 +404,6 @@ function Home({ app, data, base, days, toolbar, loadPrompt, stale, banner }: Pag
       </div>
       {latest && data.versions.every(v => Date.parse(v.last_seen_at) < data.now - day) &&
         <p className="sp-note">하루 동안 기록이 없어요 — 사용자가 없었거나 연결이 끊겼을 수 있어요</p>}
-      {bannerVersion != null && <p className="sp-note">새 버전 {displayVersion(bannerVersion)} 감지
-        {latest && " (" + when(observedAt(latest, updated)) + ")"}{" "}
-        {updated && <Link to={base + "/issues/" + updated.id + "#verification"}>업데이트 후 확인</Link>}</p>}
     </>
   );
 }
@@ -729,47 +746,50 @@ function Issue({
   const counted = i.status === "open" && i.kind !== "silent" && version != null && !input.externalIncident && !input.saturation &&
     !proof?.volume_quiet && !proof?.volume_recovering && !proof?.volume_unverified;
   const confirmed = Math.min(5, Math.max(0, streak));
+  // 제목은 문제 문장 하나(T120 H3 안 A). 상태 카드는 같은 말을 되풀이하지 않고 숫자·처음 감지를 말한다.
+  const heading = title(f, i);
+  const stateTitle = summaryTitle(), stateDetail = summaryDetail();
+  const firstSeen = (i.opened_version ? "버전 " + displayVersion(i.opened_version) + "에서 " : "") + when(i.opened_at) + "에 처음 감지했어요";
+  const verdict = { title: prompt.diagnosis.title, confidence: prompt.diagnosis.confidence, reasons: prompt.diagnosis.reasons };
+  // 고쳐졌는지 확인 3단계(sp-steps): 감지 → 고친 버전(또는 복구) → 확인 기준. 끝난 단계는 체크, 지금 단계는 진한 원.
+  const deployFix = !input.externalIncident && i.kind !== "silent";
+  const fixed = i.status === "resolved" || (deployFix && version != null);
+  const notified = i.notifications.some(n => n.ok);
+  const steps: { state: "done" | "now" | "todo"; label: string; sub?: ReactNode }[] = [
+    { state: "done", label: notified ? "문제 감지 · 알림 보냄" : "문제 감지", sub: when(i.opened_at) },
+    { state: fixed ? "done" : "now",
+      label: input.externalIncident ? "바깥 응답 복구" : i.kind === "silent" ? "수집기 전송 재개" : input.stall ? "완료 흐름 회복"
+        : fixed ? "고친 버전 배포" : "고친 버전 배포 기다리는 중",
+      sub: deployFix && version != null ? (i.status === "resolved" ? "해결 버전" : "확인 버전") + " · " + displayVersion(version)
+        : deployFix && i.status !== "resolved" ? "배포하면 여기서 확인해 드려요" : undefined },
+    { state: i.status === "resolved" ? "done" : fixed ? "now" : "todo",
+      label: input.externalIncident ? externalRecoveryRule : i.kind === "silent" ? heartbeatResolution : input.saturation ? "완료된 두 분에서 연속으로 과부하 해소 확인" : input.stall ? "2분 동안 평소 절반 이상의 완료량과 끊김 0건을 확인" : input.openingRpm != null && input.openingRpm >= 2
+        ? "새 버전에서 5번 연속 정상인지와 요청량을 함께 확인" : "새 버전에서 5번 연속 정상이면 해결" },
+  ];
+  const volume = !input.externalIncident && !input.saturation && input.openingRpm != null ? volumeComparison(input.openingRpm, input.currentRpm) : "";
   return (
     <>
-      <PageHead title={displayText(f.name) + " · " + kindName[i.kind] + " 문제 상세"} app={app}
+      <PageHead title={heading} app={app}
         trail={[["문제", base + "/issues"], [displayText(f.name)]]} />
       {stale}
       <div className="sp-grid sp-grid-side">
         <div className="sp-stack">
-          <section aria-label="문제 상태" className="sp-card issue-overview">
+          <section aria-label="문제 상태" className={"sp-card issue-overview" + (i.status === "open" ? " is-bad" : "")}>
             <Hero showSheep={false} badge={<StatusBadge state={i.status} />}
               mood={i.status === "open" ? "worried" : "relieved"} arrived={i.status === "resolved"}
-              title={summaryTitle()} detail={summaryDetail()} />
+              title={stateTitle === heading ? stateDetail : stateTitle} detail={stateTitle === heading ? firstSeen : stateDetail} />
             {queue && <p>{queue}</p>}
-            <section aria-label="문제 종류" className="sp-diagnosis">
-              <h2>{prompt.diagnosis.title}</h2>
-              <p>확신: {prompt.diagnosis.confidence}</p>
-              <p>근거</p>
-              <ul>{prompt.diagnosis.reasons.map(reason => <li key={reason}>{reason}</li>)}</ul>
-            </section>
-            <div className="issue-copy">
-              <div className="incident-actions"><Copy compact text={prompt.text} title={copyTitle} />
-                <span>코딩 AI에 붙여 넣으세요</span></div>
-              <ol aria-label="요청문 복사 후 다음 단계" className="issue-steps">
-                <li>요청문 붙여 넣기</li>
-                <li>{input.externalIncident ? "바깥 응답 복구" : i.kind === "silent" ? "수집기 전송 재개" : input.stall ? "완료 흐름 회복" : "고친 뒤 배포"}</li>
-                <li>{input.externalIncident ? externalRecoveryRule : i.kind === "silent" ? heartbeatResolution : input.saturation ? "완료된 두 분에서 연속으로 과부하 해소 확인" : input.stall ? "2분 동안 평소 절반 이상의 완료량과 끊김 0건을 확인" : input.openingRpm != null && input.openingRpm >= 2
-                  ? "새 버전에서 5번 연속 정상인지와 요청량을 함께 확인" : "새 버전에서 5번 연속 정상이면 해결"}</li>
-              </ol>
-            </div>
           </section>
-          {/* 앱 전체 수신 끊김(silent)은 코드 조사를 하지 않는다(ADR 2.3). 보고서가 없어도 아래 요청문은 그대로다. */}
-          {ai && i.kind !== "silent" && <AiReport api={ai} app={app.id} incident={i.id} />}
+          {/* 원인은 카드 하나에만. 앱 전체 수신 끊김(silent)은 코드 조사를 하지 않는다(ADR 2.3). 보고서가 없어도 아래 요청문은 그대로다. */}
+          {ai && i.kind !== "silent" ? <AiReport api={ai} app={app.id} incident={i.id} verdict={verdict} /> : <VerdictCard verdict={verdict} />}
           {f.kind === "deep" && <Card title="문제 감지 구간부터의 결과"><Outcomes stats={summarize(data.stats.filter(r => r.feature_id === f.id && Date.parse(r.bucket) <= Date.parse(i.closed_at ?? new Date(data.now).toISOString())))} /></Card>}
-          <Card title="코딩 AI에 맡기기" className="sp-prompt">
+          <Card title="코딩 AI에 고쳐 달라고 하기" className="sp-prompt" aria-label="코딩 AI에 고쳐 달라고 하기">
             <p>
-              요청문에는 비밀 키가 들어가지 않아요. 이메일·전화번호 같은 개인정보는
-              가린 뒤 복사돼요.
+              요청문에 원인과 근거가 들어가요. 비밀 키는 들어가지 않고, 이메일·전화번호 같은 개인정보는 가린 뒤 복사돼요.
             </p>
-            <p>
-              복사하기 전에 전체 내용을 확인할 수 있어요. 코딩 AI가 바꾼 코드는 배포
-              전에 한 번 확인해 주세요.
-            </p>
+            {/* 진한 복사 단추는 PC에서 여기 하나. 휴대폰은 아래 고정 단추 하나만 보인다(ui.css). */}
+            <div className="issue-copy"><Copy compact text={prompt.text} title={copyTitle} /></div>
+            <p>코딩 AI가 바꾼 코드는 배포 전에 한 번 확인해 주세요.</p>
             {prompt.invalid && (
               <p role="status">
                 앱이 보낸 버전 값이 형식에 맞지 않아 가렸어요.
@@ -815,14 +835,19 @@ function Issue({
         </div>
         <div className="sp-stack">
           {(i.status === "open" || i.status === "resolved" || proof?.volume_unverified) && <Card id="verification"
-            title={input.externalIncident ? "바깥 확인 결과" : i.kind === "silent" ? "신호 복구 확인" : "업데이트 후 확인"}>
-            {!input.externalIncident && version != null && <p>{i.status === "resolved" ? "해결 버전" : "확인 버전"} · {displayVersion(version)}</p>}
-            {!input.externalIncident && !input.saturation && input.openingRpm != null && <p>{volumeComparison(input.openingRpm, input.currentRpm)}</p>}
+            title={input.externalIncident ? "바깥 확인 결과" : i.kind === "silent" ? "신호 복구 확인" : "고쳐졌는지 확인"}>
+            <ol className="sp-steps" aria-label="고쳐졌는지 확인 단계">{steps.map((step, n) => <li key={n} data-state={step.state}
+              aria-current={step.state === "now" ? "step" : undefined}>
+              <span className="sp-step-mark" aria-hidden="true">{step.state === "done" ? <Icon name="check" size={16} /> : n + 1}</span>
+              <div><strong>{step.label}</strong>{step.sub && <small>{step.sub}</small>}</div>
+              {step.state === "done" && <span className="sp-vh">끝남</span>}
+            </li>)}</ol>
             <p>{i.status === "resolved" && i.kind !== "silent" && !input.externalIncident && !input.saturation ? "업데이트 후 최근 5건의 사용 기록으로 해결을 확인했어요." : verificationMessage()}</p>
             {counted && <div className="sp-meter-row">
               <span className="sp-meter" role="img" aria-label={"5건 중 " + confirmed + "건 확인"}><span style={{ width: confirmed * 20 + "%" }} /></span>
               <small className="sp-num">{confirmed} / 5건</small>
             </div>}
+            {volume && <details className="sp-steps-more"><summary>확인 기준 자세히</summary><p>{volume}</p></details>}
             {i.status === "resolved" && <div className="resolved-fill" aria-hidden="true" />}
           </Card>}
           <Card title="지금까지 흐름">

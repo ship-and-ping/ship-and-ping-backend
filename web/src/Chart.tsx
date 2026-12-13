@@ -83,6 +83,10 @@ export function axisCount(level: number) {
   return (level >= 10000 ? compactCount.format(level) : level.toLocaleString("ko-KR")) + "건";
 }
 
+function lastMeasured(points: Bucket[]) {
+  for (let i = points.length - 1; i >= 0; i--) if (points[i].median !== null) return i;
+  return -1;
+}
 function DurationMarks({ points, max, baseline, p95, active }: { points: Bucket[]; max: number; baseline: number | null; p95: number | null; active:number | null }) {
   const clip = useId();
   const top = p95 === null ? null : y(plotTime(p95), max);
@@ -102,7 +106,9 @@ function DurationMarks({ points, max, baseline, p95, active }: { points: Bucket[
       {top !== null && <g clipPath={`url(#${clip})`}>{runs.map(run =>
         <path key={run.line} className="above-run" d={run.line} vectorEffect="non-scaling-stroke" />)}</g>}
     </svg>
-    {points.map(({ median }, i) => median !== null && <circle key={i}
+    {/* 점은 마지막 값·고른 지점·앞뒤가 비어 선이 안 그려지는 값에만 찍는다(T120 L3: 칸마다 찍으면 선이 굵어 보였다). */}
+    {points.map(({ median }, i) => median !== null && (i === active || i === lastMeasured(points)
+      || (points[i - 1]?.median == null && points[i + 1]?.median == null)) && <circle key={i}
       className={p95 !== null && median > p95 ? "above-range" : undefined}
       cx={percent(center(i, points.length))} cy={percent(y(plotTime(median), max))} r={i === active ? 6 : 3}
       stroke="var(--sp-surface)" strokeWidth="2" />)}
