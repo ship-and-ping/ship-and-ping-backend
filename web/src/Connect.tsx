@@ -37,6 +37,8 @@ export function Copy({
   onCopy,
   compact = false,
   successMessage,
+  variant,
+  label,
 }: {
   text: string | (() => Promise<string>);
   title: string;
@@ -44,7 +46,12 @@ export function Copy({
   previewKey?: string;
   onCopy?: () => void;
   compact?: boolean;
+  /** 다음 행동 안내가 따로 있을 때만 준다. 주면 복사 뒤 토스트로 알린다. */
   successMessage?: string;
+  /** "text": 줄 목록 안에서 쓰는 글자 단추(진한 단추는 화면에 하나만 둔다). */
+  variant?: "text";
+  /** 같은 글자의 단추가 여러 개일 때 화면 낭독기가 구분할 이름. */
+  label?: string;
 }) {
   const [state, setState] = useState<"ready" | "busy" | "done" | "fail" | "revealed" | "unavailable">(
     "ready",
@@ -98,14 +105,16 @@ export function Copy({
       }
     }
     setState("done");
-    showToast({ kind: "success", title: "복사했어요", detail: successMessage ?? (secret ? "배포 설정에 넣으세요." : "코딩 AI 대화창에 붙여 넣으세요.") });
+    // 복사 완료는 단추 글자("복사했어요")로 알린다(패턴 31). 토스트는 키처럼 다음 행동이 다를 때만 띄워 같은 말을 두 번 하지 않는다.
+    if (secret || successMessage) showToast({ kind: "success", title: "복사했어요", detail: successMessage ?? "배포 설정에 넣으세요." });
     onCopy?.();
   }
   return (
     <div className="sp-copy">
       <button
         ref={copyButton}
-        className={secret ? "secondary" : undefined}
+        className={variant === "text" ? "sp-textbtn" : secret ? "secondary" : undefined}
+        aria-label={label && state !== "done" ? label : undefined}
         data-state={state}
         aria-busy={state === "busy"}
         aria-disabled={state === "busy" || state === "done"}
@@ -121,6 +130,7 @@ export function Copy({
         {fallbackOpen
             ? "자동 복사가 막혔어요. 주소창 옆 사이트 설정에서 클립보드 권한을 허용한 뒤 다시 복사해 주세요."
             : state === "unavailable" ? "문제 기록을 불러오지 못했어요. 다시 눌러 주세요."
+            : state === "done" && !secret && !successMessage ? <span className="sp-vh">복사했어요. 코딩 AI 대화창에 붙여 넣으세요.</span>
             : ""}
       </span>
       {fallbackOpen && previewKey && (

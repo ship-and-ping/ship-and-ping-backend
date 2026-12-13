@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>T120 목업 2 — 내 앱</title><link rel="stylesheet" href="mock.css"></head>
+<body><div class="doc">
+<h1>목업 2 — 내 앱 (앱 3개, 그중 1개에 문제)</h1>
+<p>지금 화면은 <code>before/apps-1440.jpg</code>·<code>apps-390.jpg</code>다. 캡처의 가짜 응답이 열린 문제 수를 0으로 돌려줘서 지금 화면에는 문제 앱이 보이지 않는다(가짜 데이터 한계, 코드상 문제가 있으면 카드에 "문제 있어요" 배지와 "열린 문제 N개"가 나온다). 안 A·B는 트루바에 문제 3개가 열린 상황으로 그렸다. 설계 제안이며 구현·사용자 테스트는 하지 않았다(검증 필요).</p>
+
+<h2 class="sec">무엇이 불편한가</h2>
+<ul>
+  <li>가장 큰 요소인 퍼플 카드(문장 28px/800, 높이 154px, 양 그림)가 "등록한 앱을 지켜보고 있어요 · 3개 / 3개"만 말한다. 어떤 앱이 문제인지는 카드 3장을 하나씩 읽어야 안다.</li>
+  <li>앱 화면(개요)의 상태 카드는 T76 이후 흰 카드(22px/700)인데 내 앱만 퍼플 카드(28px/800)라 같은 역할의 카드가 화면마다 다르다.</li>
+  <li>앱 3개가 다 차면 [앱 등록하기]가 회색 비활성 단추로 제목 아래 가장 눈에 띄는 자리에 남는다.</li>
+  <li>앱 카드 순서가 등록 순이라 문제 앱이 먼저 오지 않는다. 카드 안에서 "열린 문제 0개"(16px)가 상태 배지(13px)보다 크다.</li>
+  <li>기록을 기다리는 앱에도 "마지막 기록 1분 전"이 나올 수 있다(<code>App.tsx</code> 마지막 기록 = 버전 기록 시각, 가짜 데이터에서 재현. 실제 데이터에서는 가정).</li>
+</ul>
+
+<h2 class="sec">PC 1440 — 지금 / 안 A(추천) / 안 B</h2>
+<div class="row zoom">
+  <div class="col"><b>지금</b><img class="shot w1440 clip-900" src="../before/apps-1440.jpg" alt="지금 내 앱 1440"></div>
+  <div class="col"><b>안 A <em>(추천)</em> — 요약 문장 + 문제 먼저인 줄 목록</b>
+  <div class="app pc">
+    <aside class="side"><div class="brand">쉽앤핑</div><a aria-current="page">내 앱</a><a>알림 설정</a></aside>
+    <div class="main" style="max-width:1100px">
+      <div class="head"><h1>내 앱</h1><a class="btn line" aria-disabled="true" style="opacity:.55">앱 등록하기</a></div>
+      <div class="stack">
+        <section class="say is-bad"><div class="txt"><span class="pill bad">⚠ 문제 있어요</span>
+          <h2>앱 3개 중 트루바에 문제가 3개 열려 있어요</h2>
+          <p>독서노트는 괜찮고, 우리동네 장터는 첫 기록을 기다려요.</p></div>
+          <div class="acts"><a class="btn">트루바 문제 보기</a></div></section>
+        <section class="card" style="padding:4px 20px">
+          <ul class="rows">
+            <li><span class="dot bad"></span><div class="t"><strong>트루바</strong><span>trova.example</span></div><span class="pill bad">⚠ 문제 3개</span><span class="meta" style="width:160px">마지막 기록 1분 전</span><span class="chev">›</span></li>
+            <li><span class="dot ok"></span><div class="t"><strong>독서노트</strong><span>열린 문제 없음</span></div><span class="pill ok">✓ 괜찮아요</span><span class="meta" style="width:160px">마지막 기록 3분 전</span><span class="chev">›</span></li>
+            <li><span class="dot wait"></span><div class="t"><strong>우리동네 장터</strong><span>연결을 마치고 앱을 한 번 써 보세요</span></div><span class="pill wait">◷ 기록을 기다려요</span><span class="meta" style="width:160px">기록 없음</span><span class="chev">›</span></li>
+          </ul></section>
+        <p class="sub muted" style="margin:0">무료 베타는 회원당 앱 3개까지예요. 3개를 다 써서 지금은 더 등록할 수 없어요.</p>
+      </div></div></div></div>
+  <div class="col"><b>안 B — 카드 유지, 문장·순서만</b>
+  <div class="app pc">
+    <aside class="side"><div class="brand">쉽앤핑</div><a aria-current="page">내 앱</a><a>알림 설정</a></aside>
+    <div class="main">
+      <div class="head"><h1>내 앱</h1></div>
+      <div class="stack">
+        <section class="hero"><h2>트루바에 문제가 3개 열려 있어요</h2><p>앱 3개 중 1개 · 나머지는 괜찮거나 첫 기록을 기다려요</p></section>
+        <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:16px">
+          <section class="card"><span class="pill bad">⚠ 문제 있어요</span><h2 style="margin-top:10px">트루바</h2><p class="bad" style="margin:0;font-weight:700">열린 문제 3개</p><p class="cap muted" style="margin:8px 0 0">마지막 기록 1분 전</p></section>
+          <section class="card"><span class="pill ok">✓ 괜찮아요</span><h2 style="margin-top:10px">독서노트</h2><p class="muted sub" style="margin:0">열린 문제 없음</p><p class="cap muted" style="margin:8px 0 0">마지막 기록 3분 전</p></section>
+          <section class="card"><span class="pill wait">◷ 기록을 기다려요</span><h2 style="margin-top:10px">우리동네 장터</h2><p class="muted sub" style="margin:0">연결을 마쳐 주세요</p><p class="cap muted" style="margin:8px 0 0">기록 없음</p></section>
+        </div>
+        <p class="sub muted" style="margin:0">무료 베타는 회원당 앱 3개까지예요.</p>
+      </div></div></div></div>
+</div>
+
+<h2 class="sec">휴대폰 390 — 지금 / 안 A(추천) / 안 B</h2>
+<div class="row">
+  <div class="col"><b>지금</b><img class="shot w390 clip-844" src="../before/apps-390.jpg" alt="지금 내 앱 390"></div>
+  <div class="col"><b>안 A <em>(추천)</em></b>
+  <div class="app phone"><div class="phead">쉽앤핑</div><div class="main"><div class="stack" style="gap:12px">
+    <h1 style="font-size:22px;margin:4px 0 0">내 앱</h1>
+    <section class="say is-bad"><div class="txt"><span class="pill bad">⚠ 문제 있어요</span><h2>트루바에 문제가 3개 열려 있어요</h2><p>앱 3개 중 1개</p></div><div class="acts"><a class="btn">트루바 문제 보기</a></div></section>
+    <section class="card" style="padding:4px 16px"><ul class="rows">
+      <li><span class="dot bad"></span><div class="t"><strong>트루바</strong><span class="bad">문제 3개 · 1분 전</span></div><span class="chev">›</span></li>
+      <li><span class="dot ok"></span><div class="t"><strong>독서노트</strong><span>괜찮아요 · 3분 전</span></div><span class="chev">›</span></li>
+      <li><span class="dot wait"></span><div class="t"><strong>우리동네 장터</strong><span>기록을 기다려요</span></div><span class="chev">›</span></li></ul></section>
+    <p class="cap muted" style="margin:0">무료 베타는 앱 3개까지예요.</p></div></div></div></div>
+  <div class="col"><b>안 B</b>
+  <div class="app phone"><div class="phead">쉽앤핑</div><div class="main"><div class="stack" style="gap:12px">
+    <h1 style="font-size:22px;margin:4px 0 0">내 앱</h1>
+    <section class="hero" style="padding:20px"><h2 style="font-size:22px">트루바에 문제가 3개 열려 있어요</h2><p>앱 3개 중 1개</p></section>
+    <section class="card"><span class="pill bad">⚠ 문제 있어요</span><h2 style="margin-top:8px">트루바</h2><p class="bad" style="margin:0;font-weight:700">열린 문제 3개</p></section>
+    <section class="card"><span class="pill ok">✓ 괜찮아요</span><h2 style="margin-top:8px">독서노트</h2></section></div></div></div></div>
+</div>
+
+<h2 class="sec">바뀌는 디자인 값</h2>
+<table class="diff">
+<tr><th>항목</th><th>지금</th><th>안 A (추천)</th><th>안 B</th></tr>
+<tr><td>맨 위 카드</td><td>퍼플 카드 28px/800, 높이 154px, 양, "지켜보고 있어요"</td><td>흰 상태 문장 카드 22px/700(앱 개요와 같은 부품) + 주 단추 [문제 있는 앱 문제 보기]. 문제 없으면 "앱 3개 모두 괜찮아요", 단추 없음</td><td>퍼플 카드 유지, 문장만 "어느 앱에 무엇이"로</td></tr>
+<tr><td>앱 목록</td><td>3열 카드 176px, 등록 순</td><td>줄 목록 한 줄 64px(Better Stack 모니터 목록 약 57px 참고): 상태 점 10px + 이름 16px/700 + 보조 14px + 상태 배지 + 마지막 기록 + ›. 문제 → 괜찮음 → 기다림 순</td><td>카드 유지, 문제 앱 먼저, "열린 문제 N개"를 상태 색 굵게</td></tr>
+<tr><td>앱 등록하기</td><td>제목 아래 회색 비활성 단추</td><td>제목 오른쪽 테두리 단추. 한도면 비활성 + 아래 한 줄에 이유</td><td>그대로</td></tr>
+<tr><td>양 그림</td><td>퍼플 카드 위</td><td>뺌(앱 개요·문제 화면처럼 회원 화면은 양 없이). 양을 남길지는 사용자 선택</td><td>유지</td></tr>
+</table>
+<p class="note">안 A 추천 이유: 이 화면의 질문은 "내 앱들 중 어디가 문제인가"다. 줄 목록은 앱이 1~3개뿐이라 카드 그리드보다 한눈에 비교하기 쉽고, 앱 개요와 같은 상태 문장 카드를 쓰면 화면 사이 일관성이 생긴다. 양은 디자인 시스템 4.1(큰 문장 카드에 양)과 8.2(목록 화면에는 넣지 않음) 사이에서 해석이 갈리고, T76 이후 앱 개요·문제 화면에는 양이 없다. 브랜드 표현으로 퍼플 카드와 양을 남기고 싶다면 안 B.</p>
+</div></body></html>

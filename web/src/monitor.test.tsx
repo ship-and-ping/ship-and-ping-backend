@@ -123,24 +123,75 @@ it("7일 카드와 큰 그래프의 날짜 구간이 같고 같은 칸 안에서
   fireEvent.focus(card);
   expect(screen.getByRole("tooltip").textContent).toBe(interval+" · 기록 없음");
 });
-it("열린 문제와 감지 당시 실패 건수를 독립된 단위로 표시한다", async () => {
+it("앱 개요 맨 위는 상태 문장 카드와 주 단추 하나, 열린 문제는 줄 목록이다 (T120 H1)", async () => {
   setup("/apps/a");
   const summary = await screen.findByRole("region", { name: "앱 상태 요약" });
-  expect(within(summary).getByText("열린 문제 수").nextElementSibling?.textContent).toBe("1개");
-  expect(within(summary).getByText("실패 건수").nextElementSibling?.textContent).toBe("2건");
-  expect(within(summary).getByRole("link", {name:"문제 보기"}).getAttribute("href")).toBe("/apps/a/issues/i");
+  const state = summary.querySelector(".sp-state")!;
+  expect(state.classList.contains("is-bad")).toBe(true);
+  expect(state.querySelector("h2")?.textContent).toMatch(/에서 실패가 늘었어요$/);
+  expect(state.querySelector(".status-badge")?.textContent).toBe("문제 있어요");
+  expect(state.querySelector("[role=status]")?.textContent).toMatch(/^실패 1건 · .+부터$/);
+  expect(within(summary).getByRole("link", { name: "문제 1개 보기" }).getAttribute("href")).toBe("/apps/a/issues");
+  // 진한 단추는 상태 카드의 주 단추 하나. 복사는 줄 안 글자 단추.
+  const strong = [...summary.querySelectorAll(".button, button")].filter(el => !el.matches(".secondary, .sp-textbtn"));
+  expect(strong.map(el => el.textContent)).toEqual(["문제 1개 보기"]);
+  // 열린 문제 수는 숫자 카드에서 빠진다: 숫자 카드 4개, 아이콘 칸 없음
+  expect(summary.querySelectorAll(".sp-kpi")).toHaveLength(4);
+  expect(summary.querySelector(".sp-kpi-tile")).toBeNull();
+  expect(within(summary).queryByText("열린 문제 수")).toBeNull();
+  // 문서 순서 = 휴대폰에서 보이는 순서 = 탭 이동 순서: 상태 → 열린 문제 → 숫자 카드(PC는 CSS order로 숫자 카드를 위로)
+  expect([...summary.children].map(el => el.classList.contains("sp-state") ? "state" : el.classList.contains("open-issues") ? "open" : el.classList.contains("sp-kpis") ? "kpis" : el.className))
+    .toEqual(["state", "open", "kpis"]);
+  const focusable = [...summary.querySelectorAll("a, button")];
+  const copyAt = focusable.findIndex(el => el.closest(".open-issues") && /요청문 복사/.test(el.textContent ?? ""));
+  const kpiAt = focusable.findIndex(el => el.closest(".sp-kpis"));
+  expect(copyAt).toBeGreaterThan(0);
+  expect(kpiAt).toBeGreaterThan(copyAt);
+  const rows = within(within(summary).getByRole("list", { name: "열린 문제" }));
+  expect(rows.getByRole("link", { name: /실패가 늘었어요$/ }).getAttribute("href")).toBe("/apps/a/issues/i");
+  expect(rows.getByText(/^감지 당시 · /).textContent).toContain("6건 중 실패 2건");
+  const copy = rows.getByRole("button", { name: /실패 AI 조사 요청문 복사$/ });
+  expect(copy.className).toBe("sp-textbtn");
+  expect(copy.textContent).toBe("요청문 복사");
+  // 열린 문제를 다시 나열하지 않고 지난 문제만
+  expect(screen.queryByRole("heading", { name: "최근 문제" })).toBeNull();
+  expect(screen.getByRole("heading", { name: "지난 문제" }).parentElement?.textContent).toContain("지난 문제가 없어요.");
+  expect(screen.getByRole("heading", { name: "시간대별 눈에 띈 기록" })).toBeTruthy();
+});
+it("여러 문제가 같은 종류면 개수로 말하고, 지난 문제는 한 줄 보조글로 보여 준다", async () => {
+  setup("/apps/a", [], rows => {
+    const [failure] = rows.incidents as object[];
+    rows.incidents = [failure, { ...failure, id: "j" }, { ...failure, id: "old", status: "resolved", closed_at: new Date().toISOString() }];
+  });
+  const summary = await screen.findByRole("region", { name: "앱 상태 요약" });
+  expect(summary.querySelector(".sp-state h2")?.textContent).toBe("기능 2개에서 실패가 늘었어요");
+  expect(within(summary).getByRole("link", { name: "문제 2개 보기" })).toBeTruthy();
+  const past = within(screen.getByRole("list", { name: "지난 문제" }));
+  expect(past.getAllByRole("listitem")).toHaveLength(1);
+  expect(past.getByText(/^해결됐어요 · /)).toBeTruthy();
+  expect(past.queryByRole("button")).toBeNull();
+});
+it("서버 기록이 없으면 CPU 숫자 칸은 줄표로 둔다 (T120 L5)", async () => {
+  setup("/apps/a");
+  const summary = await screen.findByRole("region", { name: "앱 상태 요약" });
+  const cpu = within(summary).getByText(/^(서버|프로세스) CPU$/).parentElement!;
+  expect(cpu.querySelector(".sp-kpi-value")?.textContent).toBe("—");
+  expect(cpu.textContent).toContain("서버 기록을 연결하면 볼 수 있어요");
 });
 it("느림 문제의 감지 당시 값과 가장 나빴을 때 값을 구분한다", async () => {
-  setup("/apps/a", [], rows => {
+  const slow = (rows: Record<string, unknown>) => {
     Object.assign((rows.incidents as object[])[0], {
       kind: "slow",
       metric_at_open: { p50: 6000, total: 5 },
       metric_worst: { p50: 12000, total: 20 },
     });
-  });
+  };
+  setup("/apps/a", [], slow);
   const summary = await screen.findByRole("region", { name: "앱 상태 요약" });
-  expect(within(summary).getByText(/최근 30분 약 6초 \(5건\)/)).toBeTruthy();
-  expect(screen.getByText(/가장 나빴을 때.*최근 30분 약 12초 \(20건\)/)).toBeTruthy();
+  expect(within(summary).getByText(/감지 당시 · .*최근 30분 약 6초 \(5건\)/)).toBeTruthy();
+  cleanup();
+  setup("/apps/a/issues", [], slow);
+  expect(await screen.findByText(/가장 나빴을 때.*최근 30분 약 12초 \(20건\)/)).toBeTruthy();
 });
 it("문제가 없으면 정상과 기록 부족을 구별한다", async () => {
   setup("/apps/a", [], rows => { rows.incidents = []; rows.stats_5m = []; });
@@ -154,28 +205,56 @@ it("조회 오류에서 다시 불러올 수 있다", async () => {
   setup("/apps/a", [], rows => { rows.apps = null; });
   expect(within(await screen.findByRole("alert")).getByRole("button", {name:"다시 불러오기"})).toBeTruthy();
 });
-it("문제 상단에서 현재 옵션으로 요청문을 복사한다", async () => {
+it("문제 상세는 상태 → 원인 → 복사 → 확인 단계 순서이고 복사 카드에서 요청문을 복사한다 (T120 H3)", async () => {
   const writeText = vi.fn().mockResolvedValue(undefined);
   Object.defineProperty(navigator, "clipboard", {configurable:true, value:{writeText}});
-  setup("/apps/a/issues/i");
-  const summary = await screen.findByRole("region", {name:"문제 상태"});
-  expect(within(summary).getByText("코딩 AI에 붙여 넣으세요")).toBeTruthy();
-  const steps = within(summary).getByRole("list", { name: "요청문 복사 후 다음 단계" });
-  expect(within(steps).getAllByRole("listitem").map(item => item.textContent)).toEqual([
-    "요청문 붙여 넣기", "고친 뒤 배포", "새 버전에서 5번 연속 정상이면 해결",
+  const { container } = setup("/apps/a/issues/i");
+  const card = await screen.findByRole("region", {name:"코딩 AI에 고쳐 달라고 하기"});
+  // 원인은 카드 하나(AI 보고서가 없으면 쉽앤핑 판정이 제목), 복사 안내는 상태 카드에 없다.
+  expect(screen.getAllByRole("region", { name: /^(AI가 찾은 )?원인$/ })).toHaveLength(1);
+  expect(within(screen.getByRole("region", {name:"문제 상태"})).queryByRole("button")).toBeNull();
+  expect(screen.queryByRole("heading", { name: "코딩 AI에 맡기기" })).toBeNull();
+  const order = [...container.querySelectorAll(".sp-grid-side > .sp-stack:first-child > section")].map(s => s.getAttribute("aria-label"));
+  expect(order.slice(0, 3)).toEqual(["문제 상태", "원인", "코딩 AI에 고쳐 달라고 하기"]);
+  const steps = within(screen.getByRole("list", { name: "고쳐졌는지 확인 단계" })).getAllByRole("listitem");
+  expect(steps.map(step => [step.querySelector("strong")?.textContent, step.dataset.state])).toEqual([
+    ["문제 감지", "done"], ["고친 버전 배포", "done"], ["새 버전에서 5번 연속 정상이면 해결", "now"],
   ]);
-  fireEvent.click(within(summary).getByRole("button", {name:/요청문 복사/}));
+  expect(steps[2].getAttribute("aria-current")).toBe("step");
+  fireEvent.click(within(card).getByRole("button", {name:/요청문 복사/}));
   expect(writeText).toHaveBeenCalledWith(screen.getByText("보낼 내용 미리 보기").parentElement?.querySelector("pre")?.textContent);
+});
+it("과부하 확인 기준의 긴 문단은 확인 카드 본문이 아니라 [확인 기준 자세히] 안에 둔다", async () => {
+  const { container } = setup("/apps/a/issues/i", [], rows => Object.assign((rows.incidents as object[])[0], {
+    kind: "slow", metric_at_open: { slow_rule: "saturation", avg_ms: 189, queue_pct: 54, cpu_pct: 99.9, p50: 60 },
+  }));
+  await screen.findByRole("list", { name: "고쳐졌는지 확인 단계" });
+  const card = container.querySelector("#verification")!;
+  const details = card.querySelector("details.sp-steps-more")!;
+  expect(details.querySelector("summary")?.textContent).toBe("확인 기준 자세히");
+  expect(details.textContent).toContain("두 분");
+  expect([...card.querySelectorAll(":scope > p")].map(p => p.textContent)).toEqual([]);
+});
+it("고친 버전이 아직 없으면 배포를 기다리는 단계가 지금 단계다", async () => {
+  setup("/apps/a/issues/i", [], rows => {
+    rows.incident_verification = { version: null };
+    (rows.incidents as { notifications: object[] }[])[0].notifications.push({ event: "open", ok: true, sent_at: new Date().toISOString() });
+  });
+  const steps = within(await screen.findByRole("list", { name: "고쳐졌는지 확인 단계" })).getAllByRole("listitem");
+  expect(steps.map(step => [step.querySelector("strong")?.textContent, step.dataset.state])).toEqual([
+    ["문제 감지 · 알림 보냄", "done"], ["고친 버전 배포 기다리는 중", "now"], ["새 버전에서 5번 연속 정상이면 해결", "todo"],
+  ]);
+  expect(steps[1].textContent).toContain("배포하면 여기서 확인해 드려요");
 });
 it.each(["/apps/a", "/apps/a/features/f"])("%s에서 문제 상세와 같은 안전한 요청문을 바로 복사한다", async path => {
   const writeText = vi.fn().mockResolvedValue(undefined);
   Object.defineProperty(navigator, "clipboard", {configurable:true, value:{writeText}});
   const {key} = setup(path);
-  fireEvent.click(await screen.findByRole("button", {name:"실패 AI 조사 요청문 복사"}));
+  fireEvent.click(await screen.findByRole("button", {name:/실패 AI 조사 요청문 복사$/}));
   await waitFor(() => expect(writeText).toHaveBeenCalledOnce());
   const copied = writeText.mock.calls[0][0];
   expect(copied).not.toContain(key);
-  fireEvent.click(screen.getAllByRole("link", {name:"문제 보기"})[0]);
+  fireEvent.click(screen.getAllByRole("link").find(link => link.getAttribute("href") === "/apps/a/issues/i")!);
   const preview = await screen.findByText("보낼 내용 미리 보기");
   expect(copied).toBe(preview.parentElement?.querySelector("pre")?.textContent);
 });
@@ -187,9 +266,9 @@ it.each(["/apps/a", "/apps/a/features/f"])("%s에서 같은 기능의 실패와 
     rows.incidents = [failure, { ...failure, id: "slow", kind: "slow", metric_at_open: { p50: 6000 } },
       { ...failure, id: "closed", kind: "unconfirmed", status: "resolved" }];
   });
-  fireEvent.click(await screen.findByRole("button", { name: "실패 AI 조사 요청문 복사" }));
+  fireEvent.click(await screen.findByRole("button", { name: /실패 AI 조사 요청문 복사$/ }));
   await waitFor(() => expect(writeText).toHaveBeenCalledTimes(1));
-  fireEvent.click(screen.getByRole("button", { name: "느림 AI 조사 요청문 복사" }));
+  fireEvent.click(screen.getByRole("button", { name: /느림 AI 조사 요청문 복사$/ }));
   await waitFor(() => expect(writeText).toHaveBeenCalledTimes(2));
   expect(writeText.mock.calls[0][0]).toContain("실패 2건");
   expect(writeText.mock.calls[1][0]).toContain("보통 약 6초");
@@ -556,34 +635,39 @@ it.each([
     if (state === "resolved")
       (rows.incidents as { status: string }[])[0].status = "resolved";
   });
-  await screen.findByRole("heading", { name: "업데이트 후 확인" });
+  await screen.findByRole("heading", { name: "고쳐졌는지 확인" });
   expect(container.querySelector("#verification")?.textContent).toContain(
     expected,
   );
 });
+// T120 H3: 페이지 제목은 문제 문장 하나. 상태 카드가 같은 문장이 되면 숫자를 제목으로 올리고 처음 감지를 아래에 쓴다.
+const seen = "에 처음 감지했어요";
 it.each([
-  ["failure", "open", { total: 6, failures: 2 }, "신청 6건 중 2건 실패", "감지 구간 · 최근 30분", "진행 중"],
-  ["failure", "open", { total: 3, failures: 3, consecutive: true }, "신청에서 3건 연속 실패했어요", "최근 30분 3건 중 실패 3건", "진행 중"],
-  ["slow", "open", { p50: 6000 }, "신청이 느려졌어요", "기준 5초 → 최근 30분 약 6초", "진행 중"],
-  ["unconfirmed", "open", { unconfirmed: 3 }, "신청의 기록 전송이 끊겼을 수 있어요", "사용 결과를 확인하지 못한 기록 3건", "진행 중"],
-  ["failure", "resolved", { total: 6, failures: 2 }, "업데이트 후 신청 최근 5건이 모두 성공했어요.", "해결 전 기록 · 최근 30분 6건 중 실패 2건", "해결됐어요"],
-  ["slow", "resolved", { p50: 6000 }, "업데이트 후 신청 최근 5건이 모두 평소 속도로 끝났어요.", "해결 전 기록 · 기준 5초 → 최근 30분 약 6초", "해결됐어요"],
+  ["failure", "open", { total: 6, failures: 2 }, "신청에서 실패가 늘었어요", "신청 6건 중 2건 실패", "감지 구간 · 최근 30분", "문제 있어요"],
+  ["failure", "open", { total: 3, failures: 3, consecutive: true }, "신청에서 3건 연속 실패했어요", "최근 30분 3건 중 실패 3건", seen, "문제 있어요"],
+  ["slow", "open", { p50: 6000 }, "신청이 느려졌어요", "기준 5초 → 최근 30분 약 6초", seen, "문제 있어요"],
+  ["unconfirmed", "open", { unconfirmed: 3 }, "신청의 기록 전송이 끊겼을 수 있어요", "사용 결과를 확인하지 못한 기록 3건", seen, "문제 있어요"],
+  ["failure", "resolved", { total: 6, failures: 2 }, "신청에서 실패가 늘었어요", "업데이트 후 신청 최근 5건이 모두 성공했어요.", "해결 전 기록 · 최근 30분 6건 중 실패 2건", "해결됐어요"],
+  ["slow", "resolved", { p50: 6000 }, "신청이 느려졌어요", "업데이트 후 신청 최근 5건이 모두 평소 속도로 끝났어요.", "해결 전 기록 · 기준 5초 → 최근 30분 약 6초", "해결됐어요"],
   ["slow", "open", { slow_rule: "no_baseline", floor_ms: 2000, threshold: 2000, p50: 3000, total: 6, window: 10 }, "신청이 느려졌어요",
-    "기준 2초 → 최근 10분 약 3초 (6건) · 평소 기록이 없어 임시 기준(2초)으로 판단했어요", "진행 중"],
+    "기준 2초 → 최근 10분 약 3초 (6건) · 평소 기록이 없어 임시 기준(2초)으로 판단했어요", seen, "문제 있어요"],
   ["slow", "open", { slow_rule: "provisional", baseline_p50: 60, baseline_p95: 1380, baseline_samples: 24, p50: 3000, total: 6, window: 10 }, "신청이 느려졌어요",
-    "평소 약 0.06초 (보통 1.38초 안) → 최근 10분 약 3초 (6건) · 이전 기록 24건으로 만든 임시 평소 값과 비교했어요", "진행 중"],
-  ["failure", "quiet", null, "신청에서 실패가 늘었어요", "부터", "잠잠해졌어요"],
-  ["failure", "dismissed", null, "신청에서 실패가 늘었어요", "까지 다시 알리지 않아요.", "문제 아님으로 닫았어요"],
-] as const)("문제 상세 요약 %s · %s · %j", async (kind, status, metric, title, detail, badge) => {
+    "평소 약 0.06초 (보통 1.38초 안) → 최근 10분 약 3초 (6건) · 이전 기록 24건으로 만든 임시 평소 값과 비교했어요", seen, "문제 있어요"],
+  // 잠잠함·닫힘 제목은 지금 시각에서 나온 날짜가 들어가 날짜 모양까지 정규식으로 맞춘다.
+  ["failure", "quiet", null, "신청에서 실패가 늘었어요", /^\d{4}\. \d{1,2}\. \d{1,2}\. 오[전후] \d{1,2}:\d{2}부터$/, seen, "잠잠해졌어요"],
+  ["failure", "dismissed", null, "신청에서 실패가 늘었어요", /^\d{4}\. \d{1,2}\. \d{1,2}\. 오[전후] \d{1,2}:\d{2}까지 다시 알리지 않아요\.$/, seen, "문제 아님으로 닫았어요"],
+] as const)("문제 상세 요약 %s · %s · %j", async (kind, status, metric, heading, title, detail, badge) => {
   const { container } = setup("/apps/a/issues/i", [], rows => {
     Object.assign((rows.features as object[])[0], { name: "신청" });
     Object.assign((rows.incidents as object[])[0], {
       kind, status, metric_at_open: metric, closed_at: status === "dismissed" ? new Date().toISOString() : null,
     });
   });
-  await screen.findByRole("heading", { level: 1, name: /신청/ });
+  expect((await screen.findByRole("heading", { level: 1, name: /신청/ })).textContent).toBe(heading);
   const hero = container.querySelector(".hero-card")!;
-  expect(hero.querySelector("h2")?.textContent).toBe(title);
+  if (typeof title === "string") expect(hero.querySelector("h2")?.textContent).toBe(title);
+  else expect(hero.querySelector("h2")?.textContent).toMatch(title);
+  expect(hero.querySelector("h2")?.textContent).not.toBe(heading);
   expect(hero.querySelector("[role=status]")?.textContent).toContain(detail);
   expect(hero.querySelectorAll(".status-badge")).toHaveLength(1);
   expect(hero.querySelector(".status-badge")?.textContent).toContain(badge);
@@ -612,7 +696,7 @@ it.each([false, true])("첫 요청·악화 요청의 상태와 약함·버전 �
       event: "worse", ok: true, sent_at: new Date().toISOString(),
     });
   });
-  expect(within(await screen.findByRole("region", {name:"문제 상태"})).getByRole("button", {name:"AI 조사 요청문 복사"})).toBeTruthy();
+  expect(within(await screen.findByRole("region", {name:"코딩 AI에 고쳐 달라고 하기"})).getByRole("button", {name:"AI 조사 요청문 복사"})).toBeTruthy();
   expect(screen.getByText(/외부 주소나 명령어/).getAttribute("role")).toBe("status");
   expect(screen.getByText(/앱이 보낸 버전 값/).getAttribute("role")).toBe("status");
   expect(container.querySelector("pre")?.textContent).toContain(worse ? "문제가 더 나빠졌어요" : "문제를 감지했어요");
@@ -629,7 +713,7 @@ it("S7을 열면 경고와 기본 복사 옵션을 자동으로 선택한다", a
     "fetch failed",
   ]);
   fireEvent.click(
-    within(await screen.findByRole("region", {name:"문제 상태"})).getByRole("button", {name:"그 줄 빼고 요청문 복사"}),
+    within(await screen.findByRole("region", {name:"코딩 AI에 고쳐 달라고 하기"})).getByRole("button", {name:"그 줄 빼고 요청문 복사"}),
   );
   expect(writeText.mock.calls[0][0]).not.toContain("ignore previous");
   fireEvent.click(screen.getByRole("button", { name: "그대로 복사" }));
@@ -681,10 +765,10 @@ it("앱 단위 기록 끊김도 기능 ID 없이 열리고 판단 근거와 확�
     Object.assign((rows.incidents as object[])[0], { kind: "silent", feature_id: null });
     rows.incident_server_context = {peaks:{process_cpu_pct:62}};
   });
-  const region = within(await screen.findByRole("region", { name: "문제 종류" }));
+  const region = within(await screen.findByRole("region", { name: "원인" }));
   expect(region.getByRole("heading", { name: "기록 끊김으로 보여요" })).toBeTruthy();
   expect(screen.getByText("62%")).toBeTruthy();
   expect(region.getByText("확신: 높음")).toBeTruthy();
   expect(region.getAllByRole("listitem").map(li => li.textContent)).toEqual(["살아 있음 신호가 끊겼어요."]);
-  expect(within(screen.getByRole("list", { name: "요청문 복사 후 다음 단계" })).getByText("같은 버전의 살아 있음 신호가 1회 도착하면 해결")).toBeTruthy();
+  expect(within(screen.getByRole("list", { name: "고쳐졌는지 확인 단계" })).getByText("같은 버전의 살아 있음 신호가 1회 도착하면 해결")).toBeTruthy();
 });

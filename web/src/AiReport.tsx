@@ -68,7 +68,25 @@ function Status({ state, app }: { state: AiReportState | null; app: string }) {
   </>;
 }
 
-export function AiReport({ api, app, incident }: { api: AiReportApi; app: string; incident: string }) {
+/** 쉽앤핑 규칙 판정(classifyIncident). AI 보고서가 없으면 원인 카드의 제목이 되고, 있으면 보조 줄로 내려간다. */
+export type Verdict = { title: string; confidence: string; reasons: string[] };
+function VerdictBody({ verdict }: { verdict: Verdict }) {
+  return <>
+    <p className="ai-muted">확신: {verdict.confidence}</p>
+    <p className="ai-muted">근거</p>
+    <ul>{verdict.reasons.map(reason => <li key={reason}>{reason}</li>)}</ul>
+  </>;
+}
+/** AI 조사를 하지 않는 문제(앱 전체 기록 끊김)의 원인 카드. */
+export function VerdictCard({ verdict }: { verdict: Verdict }) {
+  return <Card aria-label="원인" className="ai-report" title={verdict.title}><VerdictBody verdict={verdict} /></Card>;
+}
+
+/*
+ * 원인 카드 하나(T120 H3 안 A). 원인을 두 군데에 쓰지 않는다: AI 보고서가 있으면 "AI가 찾은 원인"이 제목이고
+ * 쉽앤핑 판정은 보조 줄, 없으면 쉽앤핑 판정이 제목이고 AI 조사 상태는 그 아래 안내로 둔다.
+ */
+export function AiReport({ api, app, incident, verdict }: { api: AiReportApi; app: string; incident: string; verdict?: Verdict }) {
   const [state, setState] = useState<AiReportState | null>();
   const [failed, setFailed] = useState(false);
   useEffect(() => {
@@ -79,23 +97,28 @@ export function AiReport({ api, app, incident }: { api: AiReportApi; app: string
   }, [api, incident]);
   const finished = state?.status === "done" && state.report ? { ...state, report: state.report } : null;
   const report = finished?.report;
-  return <Card aria-label="AI 원인 보고서" className="ai-report" title={report ? undefined : "AI 원인 보고서"}>
-    {failed ? <p>AI 보고서를 불러오지 못했어요. 아래 요청문은 그대로 쓸 수 있어요.</p>
-      : state === undefined ? <p role="status">AI 보고서를 확인하는 중</p>
-      : !finished || !report ? <Status state={state} app={app} />
-      : <>
-        <header className="ai-report-head">
-          <small>AI 원인 보고서</small>
-          <h2>{stripBidi(report.summary) || "원인 요약 없음"}</h2>
+  const pending = failed ? <p>AI 보고서를 불러오지 못했어요. 아래 요청문은 그대로 쓸 수 있어요.</p>
+    : state === undefined ? <p role="status">AI 보고서를 확인하는 중</p>
+    : <Status state={state} app={app} />;
+  if (!finished || !report) return <Card aria-label="원인" className="ai-report" title={verdict?.title ?? "원인"}>
+    {verdict && <VerdictBody verdict={verdict} />}
+    {verdict ? <section aria-label="AI 조사" className="ai-pending"><h3>AI 조사</h3>{pending}</section> : pending}
+  </Card>;
+  return <Card aria-label="AI가 찾은 원인" className="ai-report">
+      <>
+        <header className="sp-card-head ai-report-head">
+          <h2>AI가 찾은 원인</h2>
           <div className="ai-tags">
             <span className={"sp-pill " + (report.confidence === "high" ? "ok" : "wait")}>{confidence[report.confidence]}</span>
             <span className="sp-pill wait">{category[report.category]}</span>
           </div>
         </header>
+        <p className="ai-summary">{stripBidi(report.summary) || "원인 요약 없음"}</p>
+        {verdict && <p className="ai-muted ai-verdict">쉽앤핑 판정: {verdict.title} (확신 {verdict.confidence})</p>}
         <p className="sp-note">AI가 쓴 글이에요. 틀릴 수 있으니 근거 줄과 보낸 내용을 보고 판단해 주세요. 글 속 주소는 링크로 만들지 않아요.</p>
         {finished.injection_suspected && <p className="sp-note is-bad" role="alert">
           코드·기록 안에 AI에게 지시하는 듯한 문장이 있었어요. 보고서가 그 문장에 끌려갔을 수 있으니 더 꼼꼼히 확인해 주세요.</p>}
-        <section aria-label="원인"><h3>원인</h3><AiText value={report.cause} /></section>
+        <section aria-label="원인 설명"><h3>원인 설명</h3><AiText value={report.cause} /></section>
         <section aria-label="근거"><h3>근거</h3><Evidence state={finished} /></section>
         <section aria-label="분류"><h3>{category[report.category]}로 본 이유</h3>
           {report.category_reason ? <AiText value={report.category_reason} /> : <p className="ai-muted">이유를 적지 않았어요.</p>}</section>
@@ -105,6 +128,6 @@ export function AiReport({ api, app, incident }: { api: AiReportApi; app: string
         {finished.notes.length > 0 && <section aria-label="수집 한계" className="sp-note"><h3>수집 한계</h3>
           <ul>{finished.notes.map(code => <li key={code}>{collectionNote(code)}</li>)}</ul></section>}
         <AiSentPayload api={api} incident={incident} files={finished.files} kept={!!finished.payload_expires_at} />
-      </>}
+      </>
   </Card>;
 }
