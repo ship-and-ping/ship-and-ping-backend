@@ -1,6 +1,9 @@
 name = "ship-and-ping-ingest-poc"
 main = "src/entry.js"
 compatibility_date = "2026-11-24"
+# 코드의 fetch(..., { redirect: "error" })는 이 플래그가 있어야 동작한다. 없으면 2026-12-22 이전 날짜에서
+# 요청을 보내기 전에 TypeError로 거절된다(T119). 날짜·플래그를 바꿀 때는 tests/compat-flags.test.mjs를 본다.
+compatibility_flags = ["fetch_redirect_error"]
 
 [build]
 command = "worker-build --release"
@@ -21,6 +24,8 @@ name = "ship-and-ping-ingest"
 workers_dev = true
 preview_urls = false
 compatibility_date = "2026-11-24"
+# 이 환경은 호환 날짜를 따로 정하므로 플래그도 같은 자리에 명시한다(위 주석 참고).
+compatibility_flags = ["fetch_redirect_error"]
 
 [env.production.build]
 # The deploy workflow builds the Wasm before the credentialed upload step.

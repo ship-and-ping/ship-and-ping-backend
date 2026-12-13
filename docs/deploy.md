@@ -52,7 +52,8 @@ T46(#44) 다음에 T49를 병합하고 Supabase 마이그레이션을 적용한�
 
 ## 3. Worker와 Pages 배포 · 사람
 
-1. 운영 승인을 받은 뒤 GitHub Actions → **Deploy to Cloudflare** → Run workflow에서 `main`, `worker`를 선택한다. Workers & Pages에서 배포 버전과 workers.dev 주소를 확인한다. 호환 날짜는 `2026-11-24`다.
+1. 운영 승인을 받은 뒤 GitHub Actions → **Deploy to Cloudflare** → Run workflow에서 `main`, `worker`를 선택한다. Workers & Pages에서 배포 버전과 workers.dev 주소를 확인한다. 호환 날짜는 `2026-11-24`이고 플래그는 `fetch_redirect_error`다.
+   - 호환 날짜나 `compatibility_flags`를 바꿀 때(`wrangler.toml` 최상위·`[env.production]`, `wrangler.probe.toml`)는 [compat-flags 검사](../worker/tests/compat-flags.test.mjs)가 통과하는지 본다. 이 플래그가 없으면 2026-12-22 이전 날짜에서 코드의 `fetch(..., { redirect: "error" })`가 요청을 보내기 전에 거절된다(T119). 이 플래그는 workerd 1.20261208.1(wrangler 4.173.1)부터 있어 그 전 wrangler의 `dev --local`은 `No such compatibility flag`로 시작하지 못한다.
 2. Worker의 Triggers에서 매분 `* * * * *`과 매일 UTC 00:15(한국 09:15) `15 0 * * *`를 확인한다. 첫 식은 `evaluate_all` 후 대기 알림을 발송하고, 두 번째 식은 `cleanup_daily`를 호출한다. [Cron 분기](../worker/src/cron.rs)
 3. `VITE_INGEST_URL`에 확인한 Worker 원점을 넣고 같은 워크플로를 `main`, `pages`로 실행한다. 작업 디렉터리는 `web/`, 명령은 `npm ci`와 `npm run build -- --mode pages`, 업로드 폴더는 `web/dist/`다. Pages 모드는 두 서비스 원점을 검사해 CSP의 `connect-src`에 넣는다. 빌드 변수를 바꾸면 Pages를 다시 빌드·배포한다.
 
@@ -71,14 +72,14 @@ Resend 계정이 시험 모드라 Worker가 Resend로 보내는 장애 알림·�
 1. `shipandping.app@gmail.com`으로 로그인해 Google 계정 → 보안 → 2단계 인증이 켜져 있는지 확인하고, **앱 비밀번호**를 Worker 전용으로 새로 만든다(이름 예: `ship-and-ping-worker`). Supabase Auth용 앱 비밀번호와 따로 두면 한쪽만 폐기할 수 있다. 화면에 나온 16자리는 한 번만 보이므로 바로 다음 단계에 쓴다.
 2. 레포의 `worker/` 폴더에서 아래 두 명령을 차례로 실행하고, 물어보면 값을 직접 붙여 넣는다. 값은 명령줄·파일·채팅에 적지 않는다.
    ```sh
-   npx --yes wrangler@4.168.0 secret put SMTP_USER --env production      # shipandping.app@gmail.com
-   npx --yes wrangler@4.168.0 secret put SMTP_PASSWORD --env production  # 1번의 앱 비밀번호(공백 없이)
+   npx --yes wrangler@4.173.1 secret put SMTP_USER --env production      # shipandping.app@gmail.com
+   npx --yes wrangler@4.173.1 secret put SMTP_PASSWORD --env production  # 1번의 앱 비밀번호(공백 없이)
    ```
    대시보드로 하려면 Workers & Pages → `ship-and-ping-ingest` → Settings → Variables and Secrets → Add → Secret에 같은 이름으로 넣는다.
 3. 기존 `MAIL_FROM`이 `onboarding@resend.dev`면 Worker는 이 주소를 무시하고 `SMTP_USER`를 발신 주소로 쓴다. 다른 주소를 쓰려면 Gmail 설정 → 계정 → "다른 주소에서 메일 보내기"에 먼저 등록해야 한다. 등록하지 않은 주소는 Gmail이 로그인 주소로 바꿔 보낸다. 보낸 사람 이름은 항상 "쉽앤핑"이다.
 4. GitHub Actions → **Deploy to Cloudflare** → `main`, `worker`로 Worker를 배포한다(3장 1번). 비밀값은 배포마다 다시 넣지 않아도 유지된다.
 5. 확인: 계정 주인이 아닌 시험 메일 주소로 가입한 계정에서 이메일 알림을 켠 뒤 **알림 설정 → 시험 알림 보내기**를 누르고 다음 분에 받은편지함을 본다. **설치 안내 메일 받기** 버튼도 한 번 눌러 받는다. 보낸 사람이 `쉽앤핑 <shipandping.app@gmail.com>`이고 한글 제목·본문이 깨지지 않는지 확인한다. 실패하면 Workers & Pages → Logs에서 `smtp refused at auth with 535`(앱 비밀번호 오류), `smtp connect failed`, `smtp no reply at …` 같은 단계·응답 코드만 확인한다. 로그에는 비밀번호·받는 사람·본문을 남기지 않는다.
-6. 되돌리기: `npx --yes wrangler@4.168.0 secret delete SMTP_PASSWORD --env production`을 실행하면 다음 요청부터 Resend로 돌아간다. 앱 비밀번호가 새면 Google 계정에서 그 앱 비밀번호를 폐기하고 1~2번을 다시 한다.
+6. 되돌리기: `npx --yes wrangler@4.173.1 secret delete SMTP_PASSWORD --env production`을 실행하면 다음 요청부터 Resend로 돌아간다. 앱 비밀번호가 새면 Google 계정에서 그 앱 비밀번호를 폐기하고 1~2번을 다시 한다.
 
 **제한 사항**
 
@@ -121,8 +122,8 @@ Resend 계정이 시험 모드라 Worker가 Resend로 보내는 장애 알림·�
 - **터미널** — `worker/`에서 아래 두 명령을 차례로 실행하고 값을 붙여 넣는다. Worker가 아직 없으면 같은 이름으로 새로 만들지 묻는데, 만든다고 답한다.
 
   ```sh
-  npx wrangler@4.168.0 secret put SUPABASE_URL --name ship-and-ping-probe
-  npx wrangler@4.168.0 secret put SUPABASE_SECRET_KEY --name ship-and-ping-probe
+  npx wrangler@4.173.1 secret put SUPABASE_URL --name ship-and-ping-probe
+  npx wrangler@4.173.1 secret put SUPABASE_SECRET_KEY --name ship-and-ping-probe
   ```
 
   반드시 값을 직접 입력할 수 있는 **대화형 터미널**에서 실행한다. Claude Code의 `!` 실행처럼 입력을 받지 못하는 환경에서는 오류 없이 **빈 값**이 저장된다. 이 경우 배포는 통과하지만 매분 실행이 실패하므로 대화형 터미널에서 다시 등록한다.
@@ -226,7 +227,7 @@ openssl pkcs8 -topk8 -nocrypt -in 받은파일.pem -out key-pkcs8.pem
 
 | 위치 | 이름 | 값 |
 |---|---|---|
-| Worker `ship-and-ping-ingest` 비밀값(`npx wrangler@4.168.0 secret put 이름 --env production`) | `GITHUB_APP_ID` | 앱 설정 화면의 App ID |
+| Worker `ship-and-ping-ingest` 비밀값(`npx wrangler@4.173.1 secret put 이름 --env production`) | `GITHUB_APP_ID` | 앱 설정 화면의 App ID |
 | 〃 | `GITHUB_APP_CLIENT_ID`, `GITHUB_APP_CLIENT_SECRET` | 앱 설정 화면의 Client ID와 새로 만든 Client secret |
 | 〃 | `GITHUB_APP_PRIVATE_KEY` | `key-pkcs8.pem` 전체(`-----BEGIN PRIVATE KEY-----` 포함) |
 | 〃 | `GITHUB_WEBHOOK_SECRET` | 8.1의 Webhook secret |
