@@ -1,0 +1,681 @@
+/**
+ * 앱 모드 화면(T123, 시안 A "받은 알림 → 조치"). 안드로이드 앱(TWA)·설치형 PWA에서만 쓴다(app-mode.ts).
+ * 브라우저 화면(Shell·Monitor)은 그대로 두고 App.tsx가 appMode일 때만 이 파일의 화면으로 갈라 보낸다.
+ * 색은 app-theme.css의 --app-* 토큰만 쓴다.
+ */
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { Link, useLocation, useNavigate, useNavigationType, useParams } from "react-router-dom";
+import type { AppSummary, Gateway } from "./data";
+import type { Feature, Incident, Monitor } from "./monitor-data";
+import { approximateDuration } from "./monitor-data";
+import { copyFeedback } from "./app-mode";
+import { Copy } from "./Connect";
+import { AiReport } from "./AiReport";
+import { CurrentAppName } from "./Layout";
+import { LogoutButton } from "./LogoutButton";
+import { Sheep } from "./Sheep";
+import { status as statusName } from "./IncidentSummary";
+import { buildIssuePrompt, displayVersion, externalRecoveryRule, saturationRecoveryRule } from "./issue-prompt";
+import { details, heartbeat, issueContext, title } from "./incident-view";
+import { displayText } from "./normalize";
+import { Icon, ShellApp, type IconName } from "./ui";
+import "./styles/app-theme.css";
+import "./styles/app-shell.css";
+
+/* ---------- 작은 도우미 ---------- */
+
+const minutesSince = (at: string, now = Date.now()) => Math.max(0, Math.floor((now - Date.parse(at)) / 60000));
+export function elapsed(at: string, now = Date.now()) {
+  const m = minutesSince(at, now);
+  if (m < 60) return m + "분";
+  if (m < 1440) return Math.floor(m / 60) + "시간";
+  return Math.floor(m / 1440) + "일";
+}
+function relative(at: string) {
+  const m = minutesSince(at);
+  if (m < 1) return "방금";
+  if (m < 60) return m + "분 전";
+  if (m < 1440) return Math.floor(m / 60) + "시간 전";
+  return new Date(at).toLocaleDateString("ko-KR", { timeZone: "Asia/Seoul" });
+}
+const clock = (at: string) => new Date(at).toLocaleTimeString("ko-KR", { hour: "numeric", minute: "2-digit", timeZone: "Asia/Seoul" });
+const featureOf = (data: Monitor, i: Incident): Feature | undefined =>
+  i.kind === "silent" ? heartbeat : data.features.find(f => f.id === i.feature_id);
+
+type Tab = "alerts" | "apps" | "settings";
+const tabs: readonly (readonly [Tab, string, string, IconName])[] = [
+  ["alerts", "알림", "/apps", "bell"],
+  ["apps", "내 앱", "/apps/mine", "apps"],
+  ["settings", "설정", "/apps/settings", "gear"],
+];
+
+/** 뒤로: 앱 안 기록이 있으면 그대로 뒤로, 처음 연 화면이면 부모 화면으로 바꾼다(앱이 닫히지 않게). */
+function useBack(parent: string) {
+  const navigate = useNavigate();
+  return useCallback(() => {
+    const idx = (window.history.state as { idx?: number } | null)?.idx ?? 0;
+    if (idx > 0) navigate(-1);
+    else navigate(parent, { replace: true });
+  }, [navigate, parent]);
+}
+
+/** 불러오기 + 다시 불러오기 + 연결이 돌아오면 저절로 다시 불러오기. */
+function useLoad<T>(load: () => Promise<T>) {
+  const [data, setData] = useState<T>();
+  const [error, setError] = useState(false);
+  const [at, setAt] = useState(0);
+  const active = useRef(true);
+  const run = useCallback(async () => {
+    try {
+      const value = await load();
+      if (!active.current) return;
+      setData(value);
+      setError(false);
+      setAt(Date.now());
+    } catch {
+      if (active.current) setError(true);
+    }
+  }, [load]);
+  useEffect(() => {
+    active.current = true;
+    void run();
+    const again = () => void run();
+    window.addEventListener("online", again);
+    return () => {
+      active.current = false;
+      window.removeEventListener("online", again);
+    };
+  }, [run]);
+  return { data, error, at, run };
+}
+function useOnline() {
+  const [online, setOnline] = useState(() => navigator.onLine !== false);
+  useEffect(() => {
+    const update = () => setOnline(navigator.onLine !== false);
+    window.addEventListener("online", update);
+    window.addEventListener("offline", update);
+    return () => {
+      window.removeEventListener("online", update);
+      window.removeEventListener("offline", update);
+    };
+  }, []);
+  return online;
+}
+/** 0.3초가 넘을 때만 뼈대를 보인다. */
+function useLate(ms = 300) {
+  const [late, setLate] = useState(false);
+  useEffect(() => {
+    const timer = setTimeout(() => setLate(true), ms);
+    return () => clearTimeout(timer);
+  }, [ms]);
+  return late;
+}
+
+/* ---------- 당겨서 새로고침 ---------- */
+
+const catchAt = 72;
+/** 스크롤 맨 위 + [data-no-pull] 밖 + 세로 이동이 가로보다 클 때만. 끄는 동안 1:1, 72px을 넘으면 0.5배. */
+function usePull(refresh?: () => Promise<unknown>) {
+  const [distance, setDistance] = useState(0);
+  const [phase, setPhase] = useState<"idle" | "drag" | "spin" | "settle">("idle");
+  const latest = useRef(refresh);
+  useEffect(() => { latest.current = refresh; });
+  const enabled = Boolean(refresh);
+  useEffect(() => {
+    if (!enabled) return;
+    let start: { x: number; y: number } | null = null;
+    let decided = false, pulled = 0, busy = false;
+    function down(event: TouchEvent) {
+      const target = event.target as Element | null;
+      if (busy || event.touches.length !== 1 || window.scrollY > 0 ||
+        target?.closest?.("[data-no-pull], input, textarea, select, .ax-sheet")) { start = null; return; }
+      start = { x: event.touches[0].clientX, y: event.touches[0].clientY };
+      decided = false;
+      pulled = 0;
+    }
+    function move(event: TouchEvent) {
+      if (!start) return;
+      const dx = event.touches[0].clientX - start.x, dy = event.touches[0].clientY - start.y;
+      if (!decided) {
+        if (Math.abs(dx) < 6 && Math.abs(dy) < 6) return;
+        if (dy <= 0 || Math.abs(dx) > Math.abs(dy)) { start = null; return; }
+        decided = true;
+        setPhase("drag");
+      }
+      pulled = Math.max(0, dy <= catchAt ? dy : catchAt + (dy - catchAt) * .5);
+      setDistance(pulled);
+    }
+    function up() {
+      if (!start || !decided) { start = null; return; }
+      start = null;
+      if (pulled >= catchAt && latest.current) {
+        busy = true;
+        setPhase("spin");
+        setDistance(56);
+        void latest.current().finally(() => {
+          busy = false;
+          setPhase("settle");
+          setDistance(0);
+        });
+      } else {
+        setPhase("settle");
+        setDistance(0);
+      }
+    }
+    window.addEventListener("touchstart", down, { passive: true });
+    window.addEventListener("touchmove", move, { passive: true });
+    window.addEventListener("touchend", up);
+    window.addEventListener("touchcancel", up);
+    return () => {
+      window.removeEventListener("touchstart", down);
+      window.removeEventListener("touchmove", move);
+      window.removeEventListener("touchend", up);
+      window.removeEventListener("touchcancel", up);
+    };
+  }, [enabled]);
+  const shown = Math.min(distance, catchAt);
+  const indicator = phase === "idle" ? null : <>
+    <div className={"ax-ptr" + (phase === "spin" ? " spin" : "") + (phase === "settle" ? " settle" : "")} aria-hidden="true"
+      style={{ transform: "translateY(" + shown + "px)" + (phase === "spin" ? "" : " rotate(" + shown * 4 + "deg)"), opacity: phase === "spin" ? 1 : shown / catchAt }}>
+      <Icon name="refresh" size={22} />
+    </div>
+    {phase === "spin" && <p className="sp-vh" role="status">새로 불러오는 중</p>}
+  </>;
+  const style: CSSProperties | undefined = distance ? { transform: "translateY(" + distance + "px)" } : undefined;
+  return { indicator, style, settle: phase === "settle" };
+}
+
+/* ---------- 틀: 제목 줄 + 아래 탭 ---------- */
+
+function TabBar({ current, badge }: { current?: Tab; badge?: number }) {
+  const navigate = useNavigate();
+  const { state } = useLocation();
+  const fromHome = Boolean((state as { fromHome?: boolean } | null)?.fromHome);
+  // 탭 바꾸기는 기록을 쌓지 않는다. 홈이 아닌 탭에서 뒤로 → 홈, 홈에서 뒤로 → 앱 종료.
+  function go(tab: Tab, path: string) {
+    if (tab === current) return;
+    if (tab === "alerts") {
+      if (fromHome && ((window.history.state as { idx?: number } | null)?.idx ?? 0) > 0) navigate(-1);
+      else navigate(path, { replace: true });
+    } else if (current === "alerts") navigate(path, { state: { fromHome: true } });
+    else navigate(path, { replace: true, state: { fromHome } });
+  }
+  return <nav className="ax-nav" aria-label="아래 탭">
+    {tabs.map(([tab, label, path, icon]) => <Link key={tab} to={path} aria-current={tab === current ? "page" : undefined}
+      onClick={event => { event.preventDefault(); go(tab, path); }}>
+      <span className="ax-pill"><Icon name={icon} size={24} /></span>{label}
+      {tab === "alerts" && badge ? <span className="ax-badge">{badge}<span className="sp-vh">건 열림</span></span> : null}
+    </Link>)}
+  </nav>;
+}
+
+export function AppFrame({ title: heading, back, asHeading = true, tab, badge, actions, bottom, refresh, children }: {
+  title: string; back?: string; asHeading?: boolean; tab?: Tab; badge?: number; actions?: ReactNode;
+  bottom?: ReactNode; refresh?: () => Promise<unknown>; children: ReactNode;
+}) {
+  const h1 = useRef<HTMLHeadingElement>(null);
+  const navType = useNavigationType();
+  const { key } = useLocation();
+  const goBack = useBack(back ?? "/apps");
+  const pull = usePull(refresh);
+  useEffect(() => { h1.current?.focus({ preventScroll: true }); }, []);
+  useEffect(() => {
+    // 단추·링크를 길게 눌러도 브라우저 링크 메뉴가 뜨지 않게. 글은 그대로 고를 수 있다.
+    const stop = (event: MouseEvent) => {
+      if ((event.target as Element | null)?.closest?.(".ax a, .ax button")) event.preventDefault();
+    };
+    document.addEventListener("contextmenu", stop);
+    return () => document.removeEventListener("contextmenu", stop);
+  }, []);
+  const layout = tab ? "" : bottom ? " has-actbar" : " no-tabs";
+  return <div className={"ax" + layout}>
+    <a className="skip" href="#main">본문으로 가기</a>
+    <header className={"ax-top" + (back ? " has-back" : "")}>
+      {back && <button type="button" className="ax-iconbtn" aria-label="뒤로 가기" onClick={goBack}><Icon name="back" size={24} /></button>}
+      {asHeading ? <h1 ref={h1} tabIndex={-1}>{heading}</h1> : <span className="ax-title">{heading}</span>}
+      {actions}
+    </header>
+    {pull.indicator}
+    <main id="main" className={"ax-body ax-enter" + (navType === "POP" && key !== "default" ? " is-back" : "") + (pull.settle ? " settle" : "")}
+      style={pull.style}>
+      {children}
+    </main>
+    {tab && <TabBar current={tab} badge={badge} />}
+    {bottom}
+  </div>;
+}
+
+/* ---------- 목록 부품 ---------- */
+
+type Tone = "bad" | "ok" | "wait" | "neutral";
+function Row({ to, tone = "neutral", icon, label, sub, trail, one = false }: {
+  to: string; tone?: Tone; icon: IconName; label: string; sub?: string; trail?: ReactNode; one?: boolean;
+}) {
+  return <li><Link className={"ax-row" + (one ? " one" : "")} to={to}>
+    <span className={"ax-lead " + tone} aria-hidden="true"><Icon name={icon} size={one ? 18 : 24} /></span>
+    <span className="ax-tx"><b>{label}</b>{sub && <small>{sub}</small>}</span>
+    {trail != null && <span className="ax-trail">{trail}</span>}
+  </Link></li>;
+}
+const appState = (app: AppSummary) => app.issues ? "bad" : app.first_record_at ? "ok" : "wait";
+const appStateText = (app: AppSummary) => app.issues ? "문제 " + app.issues : app.first_record_at ? "괜찮아요" : "기록을 기다려요";
+function AppRows({ apps, label }: { apps: AppSummary[]; label: string }) {
+  return <ul className="ax-list" aria-label={label}>
+    {apps.map(app => {
+      const state = appState(app);
+      return <Row key={app.id} one to={"/apps/" + encodeURIComponent(app.id) + (app.first_record_at ? "" : "/connect")}
+        tone={state} icon={state === "bad" ? "alert" : state === "ok" ? "ok" : "wait"}
+        label={displayText(app.name)} trail={<>{appStateText(app)}<Icon name="go" size={18} /></>} />;
+    })}
+  </ul>;
+}
+type OpenIssue = { app: AppSummary; incident: Incident; feature?: Feature };
+function IssueRow({ item, withApp = true }: { item: OpenIssue; withApp?: boolean }) {
+  const { app, incident, feature } = item;
+  const sub = [withApp && displayText(app.name), details(incident, incident.metric_at_open, feature), elapsed(incident.opened_at) + "째"]
+    .filter(Boolean).join(" · ");
+  return <Row to={"/apps/" + encodeURIComponent(app.id) + "/issues/" + encodeURIComponent(incident.id)} tone="bad" icon="alert"
+    label={title(feature, incident)} sub={sub} trail={<Icon name="go" size={18} />} />;
+}
+function Skeleton() {
+  return <div aria-busy="true">
+    <div className="ax-sum"><span className="ax-skel" style={{ height: 14, width: 90 }} />
+      <span className="ax-skel" style={{ height: 28, width: 230, marginTop: 10 }} /></div>
+    <ul className="ax-list" style={{ marginTop: 20 }}>{[70, 60].map(w => <li key={w}><div className="ax-row">
+      <span className="ax-lead ax-skel" /><span className="ax-tx"><span className="ax-skel" style={{ height: 16, width: w + "%" }} />
+        <span className="ax-skel" style={{ height: 12, width: w - 25 + "%", marginTop: 8 }} /></span></div></li>)}</ul>
+  </div>;
+}
+function Loading() {
+  const late = useLate();
+  return <>
+    <p className="sp-vh" role="status">불러오는 중</p>
+    {late && <Skeleton />}
+  </>;
+}
+function LoadFailed({ title: text, retry }: { title: string; retry: () => void }) {
+  return <div className="ax-empty" role="alert">
+    <span className="ax-empty-icon" aria-hidden="true"><Icon name="alert" size={24} /></span>
+    <h2>{text}</h2>
+    <p>잠시 뒤 다시 불러와 주세요. 계속 안 되면 브라우저에서 열어 확인해 주세요.</p>
+    <button type="button" className="ax-btn inline" onClick={retry}><Icon name="refresh" size={18} />다시 불러오기</button>
+  </div>;
+}
+/** 이미 받은 내용이 있을 때: 지우지 않고 맨 위 띠만. */
+function Stale({ online, error, at, retry }: { online: boolean; error: boolean; at: number; retry: () => void }) {
+  if (online && !error) return null;
+  const time = at ? clock(new Date(at).toISOString()) + "에 받은 내용이에요" : "";
+  return <p className="ax-strip" role="status">
+    <Icon name="wait" size={18} />
+    {online ? "새 기록을 불러오지 못했어요. " + time : "인터넷이 끊겼어요. " + time}
+    {online && <button type="button" className="secondary" onClick={retry}>다시 불러오기</button>}
+  </p>;
+}
+
+/* ---------- 홈(알림 탭) ---------- */
+
+/** 모든 앱의 열린 문제: 앱 목록(apps) + 열린 문제가 있는 앱만 기존 조회(monitor)로. 새 DB 조회 없음. */
+export async function loadOpenIssues(api: Gateway) {
+  const apps = await api.apps();
+  const lists = await Promise.all(apps.filter(app => app.issues > 0).map(async app => {
+    const data = await api.monitor(app.id);
+    return data.incidents.filter(i => i.status === "open").map(incident => ({ app, incident, feature: featureOf(data, incident) }));
+  }));
+  const open = lists.flat().sort((a, b) => Date.parse(b.incident.opened_at) - Date.parse(a.incident.opened_at));
+  return { apps, open };
+}
+const shownAtFirst = 3;
+export function AppHome({ api }: { api: Gateway }) {
+  const load = useCallback(() => loadOpenIssues(api), [api]);
+  const { data, error, at, run } = useLoad(load);
+  const online = useOnline();
+  const [all, setAll] = useState(false);
+  const badge = data?.open.length;
+  const account = <Link className="ax-iconbtn" to="/account" aria-label="내 계정"><Icon name="user" size={24} /></Link>;
+  let body: ReactNode;
+  if (!data) body = error ? <LoadFailed title="앱 목록을 불러오지 못했어요" retry={() => void run()} /> : <Loading />;
+  else if (!data.apps.length) body = <div className="ax-empty">
+    <Sheep /><h2>아직 등록한 앱이 없어요</h2>
+    <p>앱을 등록하면 느려지거나 실패할 때 바로 알려 드릴게요. 연결은 PC에서 하면 더 편해요.</p>
+    <Link className="ax-btn" to="/apps/new">앱 등록하기</Link>
+  </div>;
+  else {
+    const { apps, open } = data;
+    const troubled = new Set(open.map(item => item.app.id));
+    const waiting = apps.filter(app => !app.first_record_at).length;
+    const newest = apps.map(app => app.last).filter((v): v is string => !!v).sort().at(-1);
+    body = <>
+      {open.length ? <div className="ax-sum">
+        <p>앱 {apps.length}개 중 {troubled.size}개</p>
+        <strong>{troubled.size === 1 ? displayText(open[0].app.name) : "앱 " + troubled.size + "개"}에 <em>문제 {open.length}개</em>가 열려 있어요</strong>
+      </div> : <div className="ax-ok">
+        <Sheep />
+        <div><strong>{waiting === apps.length ? "첫 기록을 기다려요" : "다 괜찮아요"}</strong>
+          <span>{waiting === apps.length ? "연결한 앱을 한 번 써 보면 기록이 와요"
+            : (waiting ? "앱 " + (apps.length - waiting) + "개가 평소대로 돌고 있어요" : "앱 " + apps.length + "개 모두 평소대로 돌고 있어요") +
+              (newest ? " · 마지막 기록 " + relative(newest) : "")}</span></div>
+      </div>}
+      <Stale online={online} error={error} at={at} retry={() => void run()} />
+      {open.length > 0 && <>
+        <div className="ax-sec"><h2 id="ax-open">열린 문제</h2>
+          {open.length > shownAtFirst && <button type="button" aria-expanded={all} aria-controls="ax-open-list" onClick={() => setAll(v => !v)}>
+            {all ? "접기" : "모두 보기 " + open.length}</button>}</div>
+        <ul className="ax-list" id="ax-open-list" aria-labelledby="ax-open">
+          {(all ? open : open.slice(0, shownAtFirst)).map(item => <IssueRow key={item.incident.id} item={item} />)}
+        </ul>
+      </>}
+      <div className="ax-sec"><h2>내 앱</h2>{apps.length < 3 && <Link to="/apps/new">앱 등록</Link>}</div>
+      <AppRows apps={apps} label="내 앱" />
+    </>;
+  }
+  return <AppFrame title="쉽앤핑" tab="alerts" badge={badge} actions={account} refresh={run}>{body}</AppFrame>;
+}
+
+/* ---------- 내 앱 탭 ---------- */
+
+export function AppMine({ api }: { api: Gateway }) {
+  const load = useCallback(() => api.apps(), [api]);
+  const { data, error, at, run } = useLoad(load);
+  const online = useOnline();
+  const open = data?.reduce((sum, app) => sum + app.issues, 0);
+  return <AppFrame title="내 앱" tab="apps" badge={open} refresh={run}>
+    {!data ? error ? <LoadFailed title="앱 목록을 불러오지 못했어요" retry={() => void run()} /> : <Loading />
+      : <>
+        <Stale online={online} error={error} at={at} retry={() => void run()} />
+        {data.length ? <>
+          <div className="ax-sec"><h2>등록한 앱 {data.length}개 / 3개</h2></div>
+          <AppRows apps={data} label="등록한 앱" />
+        </> : <div className="ax-empty"><Sheep /><h2>아직 등록한 앱이 없어요</h2>
+          <p>앱을 등록하면 코딩 AI에 붙여 넣을 연결 요청문을 드려요.</p></div>}
+        <div style={{ padding: 16 }}>
+          {data.length < 3 ? <Link className="ax-btn" to="/apps/new">앱 등록하기</Link>
+            : <button type="button" className="ax-btn tonal" disabled>앱 등록하기</button>}
+          <p className="ax-note" style={{ margin: "8px 0 0" }}>무료 베타는 회원당 앱 3개까지예요.</p>
+        </div>
+      </>}
+  </AppFrame>;
+}
+
+/* ---------- 설정 탭 ---------- */
+
+export function AppSettingsTab({ onLogout }: { onLogout: (deviceOnly?: boolean) => Promise<void> }) {
+  return <AppFrame title="설정" tab="settings">
+    <div className="ax-sec"><h2>알림</h2></div>
+    <ul className="ax-list" aria-label="알림">
+      <Row to="/apps/notifications" icon="bell" label="알림 받을 곳" sub="이 휴대폰 · 슬랙 · 이메일" trail={<Icon name="go" size={18} />} />
+    </ul>
+    <div className="ax-sec"><h2>계정</h2></div>
+    <ul className="ax-list" aria-label="계정">
+      <Row one to="/account" icon="user" label="내 계정" trail={<Icon name="go" size={18} />} />
+    </ul>
+    <div style={{ padding: 16 }} className="ax-logout"><LogoutButton logout={onLogout} /></div>
+  </AppFrame>;
+}
+
+/* ---------- 앱 개요 ---------- */
+
+export function AppOverview({ api }: { api: Gateway }) {
+  const { id = "" } = useParams();
+  const load = useCallback(() => api.monitor(id), [api, id]);
+  const { data, error, at, run } = useLoad(load);
+  const online = useOnline();
+  const base = "/apps/" + encodeURIComponent(id);
+  const open = data?.incidents.filter(i => i.status === "open") ?? [];
+  const settings = <Link className="ax-iconbtn" to={base + "/settings"} aria-label="앱 설정"><Icon name="gear" size={24} /></Link>;
+  let body: ReactNode;
+  if (!data) body = error ? <LoadFailed title="기록을 불러오지 못했어요" retry={() => void run()} /> : <Loading />;
+  else {
+    const features = data.features.filter(f => !f.hidden);
+    const last = data.versions.map(v => v.last_seen_at).sort().at(-1);
+    const app: AppSummary = { id, name: data.name, created_at: "", first_record_at: last ?? null, issues: open.length, last: last ?? null };
+    body = <>
+      {!last && !data.stats.length ? <>
+        <div className="ax-empty" style={{ paddingBottom: 8 }}><Sheep /><h2>첫 기록을 기다리고 있어요</h2>
+          <p>연결을 마치고 앱을 한 번 써 보면 1분 안에 첫 기록이 와요.</p></div>
+        <div style={{ padding: 16 }}><Link className="ax-btn tonal" to={base + "/connect"}>연결 다시 보기</Link></div>
+      </> : <>
+        <div className="ax-sum">
+          <p>{[last && "마지막 기록 " + relative(last), "기능 " + features.length + "개"].filter(Boolean).join(" · ")}</p>
+          <strong className="is-small">{open.length ? <><em>문제 {open.length}개</em>가 열려 있어요</> : "열린 문제가 없어요"}</strong>
+        </div>
+        <Stale online={online} error={error} at={at} retry={() => void run()} />
+        {open.length > 0 && <>
+          <div className="ax-sec"><h2>열린 문제</h2></div>
+          <ul className="ax-list" aria-label="열린 문제">
+            {open.map(incident => <IssueRow key={incident.id} withApp={false} item={{ app, incident, feature: featureOf(data, incident) }} />)}
+          </ul>
+        </>}
+      </>}
+      <div className="ax-sec"><h2>이 앱 살펴보기</h2></div>
+      <ul className="ax-list" aria-label="이 앱 살펴보기">
+        <Row to={base + "/issues"} icon="alert" label="문제 기록" sub={"전체 " + data.incidents.length + "건 · 열림 " + open.length + "건"} trail={<Icon name="go" size={18} />} />
+        <Row to={base + "/features"} icon="list" label="기능" sub={features.length + "개"} trail={<Icon name="go" size={18} />} />
+        <Row to={base + "/server"} icon="server" label="서버 상태" sub="CPU · 메모리" trail={<Icon name="go" size={18} />} />
+        <Row to={base + "/probes"} icon="globe" label="바깥에서 확인" sub="쉽앤핑이 앱 주소를 직접 불러 봐요" trail={<Icon name="go" size={18} />} />
+        <Row to={base + "/notifications"} icon="bell" label="알림 설정" trail={<Icon name="go" size={18} />} />
+      </ul>
+    </>;
+  }
+  return <AppFrame title={data ? displayText(data.name) : "앱"} back="/apps" tab="apps" badge={open.length || undefined}
+    actions={settings} refresh={run}>{body}</AppFrame>;
+}
+
+/* ---------- 문제 상세: 근거·AI 원인 → 해결까지 5단계 → 아래 조치 막대 ---------- */
+
+export const stepNames = ["찾음", "원인", "요청문", "배포", "확인"] as const;
+/**
+ * 지금 단계(0부터, 5면 모두 끝남). 찾음·원인은 문제가 열리면서 판정 근거와 함께 끝난다.
+ * 요청문은 이 기기에서 복사했거나 이미 새 버전이 보이면 끝, 배포는 문제 뒤 새 버전이 보이면 끝, 확인은 해결 판정.
+ * 잠잠해짐·닫음은 단계로 나타내지 않는다(null).
+ */
+export function resolveStage(state: Incident["status"], deployed: boolean, copied: boolean): number | null {
+  if (state === "resolved") return 5;
+  if (state !== "open") return null;
+  if (deployed) return 4;
+  return copied ? 3 : 2;
+}
+export function ResolveSteps({ stage }: { stage: number }) {
+  return <ol className="ax-steps" aria-label="해결까지 5단계">
+    {stepNames.map((name, n) => {
+      const state = n < stage ? "done" : n === stage ? "now" : "todo";
+      return <li key={name} className={state} aria-current={state === "now" ? "step" : undefined}>
+        <span className="ax-bar" aria-hidden="true" />{name}
+        <span className="sp-vh">{state === "done" ? " 끝남" : state === "now" ? " 지금 단계" : " 남음"}</span>
+      </li>;
+    })}
+  </ol>;
+}
+const copiedKey = "ship-ping-copied-issues";
+function copiedIssues(): string[] {
+  try {
+    const list: unknown = JSON.parse(localStorage.getItem(copiedKey) ?? "[]");
+    return Array.isArray(list) ? list.filter((v): v is string => typeof v === "string") : [];
+  } catch { return []; }
+}
+function rememberCopied(id: string) {
+  try { localStorage.setItem(copiedKey, JSON.stringify([id, ...copiedIssues().filter(v => v !== id)].slice(0, 20))); }
+  catch { /* 이 화면 상태로만 기억한다. */ }
+}
+function compare(i: Incident): [string, string, string, string] | null {
+  const m = i.metric_worst ?? i.metric_at_open;
+  if (!m) return null;
+  if (i.kind === "slow" && m.slow_rule !== "saturation") {
+    const usual = m.baseline_p50 ?? m.baseline;
+    if (usual == null || m.p50 == null) return null;
+    return ["평소", approximateDuration(usual), "최근 " + (m.window === 10 ? 10 : 30) + "분" + (m.total == null ? "" : " · " + displayText(String(m.total)) + "건"),
+      approximateDuration(m.p50)];
+  }
+  if (i.kind === "failure" && m.total != null && m.failures != null && !m.stall && !m.interruptions)
+    return ["최근 30분 사용", displayText(String(m.total)) + "건", "실패", displayText(String(m.failures)) + "건"];
+  return null;
+}
+function nextText(stage: number, i: Incident, ctx: ReturnType<typeof issueContext>) {
+  const { input, proof, streak, version } = ctx;
+  if (stage === 5) return i.kind === "slow" ? "업데이트 후 최근 사용이 평소 속도로 끝나 해결됐어요." : "해결됐어요.";
+  if (input.externalIncident) return externalRecoveryRule + "인지 확인하고 있어요.";
+  if (input.saturation) return saturationRecoveryRule;
+  if (i.kind === "silent") return "다음 살아 있음 신호를 기다리고 있어요.";
+  if (stage === 2) return "아래 단추로 요청문을 복사해 코딩 AI에 붙여 넣으세요.";
+  if (stage === 3) return "고친 버전을 배포해 주세요. 배포하면 여기서 확인해 드려요.";
+  if (proof?.latest_success == null) return "버전 " + displayVersion(version ?? "") + " 배포를 봤어요. 업데이트 후 첫 사용을 기다리고 있어요.";
+  if (!proof.latest_success) return "업데이트 후에도 최근 사용이 실패했어요. 요청문을 다시 보내 보세요.";
+  return "업데이트 후 " + streak + "건 성공, " + (streak < 5 ? 5 - streak + "건 더 확인할게요." : "해결 판정을 기다리고 있어요.");
+}
+
+function MoreSheet({ base, open, onDismiss, close }: { base: string; open: boolean; onDismiss?: () => void; close: () => void }) {
+  const first = useRef<HTMLAnchorElement>(null);
+  useEffect(() => {
+    first.current?.focus();
+    const key = (event: KeyboardEvent) => { if (event.key === "Escape") close(); };
+    document.addEventListener("keydown", key);
+    return () => document.removeEventListener("keydown", key);
+  }, [close]);
+  return <>
+    <button type="button" className="ax-scrim" aria-label="더 보기 닫기" onClick={close} />
+    <div className="ax-sheet" role="dialog" aria-modal="true" aria-labelledby="ax-more-title">
+      <h2 id="ax-more-title">더 보기</h2>
+      <Link ref={first} to={base}><Icon name="home" size={24} />앱 개요 보기</Link>
+      {open && onDismiss && <button type="button" onClick={() => { close(); onDismiss(); }}><Icon name="minus" size={24} />문제 아님으로 닫기</button>}
+      <button type="button" onClick={close}><Icon name="x" size={24} />닫기</button>
+    </div>
+  </>;
+}
+
+/** 알림·깊은 링크로 상세를 바로 열면 부모(홈)를 먼저 깔아, 뒤로 가기가 앱을 닫지 않고 홈으로 가게 한다. */
+function useParentUnder(parent: string) {
+  const navigate = useNavigate();
+  const location = useLocation();
+  const done = useRef(false);
+  useEffect(() => {
+    if (done.current || location.key !== "default") return;
+    done.current = true;
+    navigate(parent, { replace: true });
+    navigate(location.pathname + location.search + location.hash, { state: location.state });
+  }, [navigate, location, parent]);
+}
+
+export function AppIssue({ api }: { api: Gateway }) {
+  const { id = "", issue = "" } = useParams();
+  useParentUnder("/apps");
+  const load = useCallback(() => api.monitor(id, undefined, issue), [api, id, issue]);
+  const { data, error, at, run } = useLoad(load);
+  const online = useOnline();
+  const [copied, setCopied] = useState(() => copiedIssues().includes(issue));
+  const [more, setMore] = useState(false);
+  const [feedback, setFeedback] = useState("");
+  const moreButton = useRef<HTMLButtonElement>(null);
+  const closeMore = useCallback(() => { setMore(false); moreButton.current?.focus(); }, []);
+  const base = "/apps/" + encodeURIComponent(id);
+  const incident = data?.incidents.find(i => i.id === issue);
+  const feature = data && incident ? featureOf(data, incident) : undefined;
+  const ctx = useMemo(() => data && incident && feature ? issueContext(data, feature, incident) : undefined, [data, incident, feature]);
+  const prompt = useMemo(() => ctx ? buildIssuePrompt(ctx.input) : undefined, [ctx]);
+  async function dismiss() {
+    if (!incident) return;
+    try {
+      await api.dismiss(incident.id);
+      setFeedback("문제 아님으로 닫았어요");
+      await run();
+    } catch {
+      setFeedback("닫지 못했어요. 다시 시도해 주세요.");
+    }
+  }
+  let body: ReactNode, bottom: ReactNode;
+  if (!data) body = error ? <LoadFailed title="기록을 불러오지 못했어요" retry={() => void run()} /> : <Loading />;
+  else if (!incident || !feature || !ctx || !prompt) body = <div className="ax-empty">
+    <span className="ax-empty-icon" aria-hidden="true"><Icon name="alert" size={24} /></span>
+    <h2>문제 기록을 찾지 못했어요</h2><p>이미 정리된 문제일 수 있어요.</p>
+    <Link className="ax-btn inline" to={base}>앱 개요 보기</Link></div>;
+  else {
+    const stage = resolveStage(incident.status, ctx.version != null, copied);
+    const cmp = compare(incident);
+    const open = incident.status === "open";
+    const tone = open ? "" : incident.status === "resolved" ? " ok" : " wait";
+    const copyTitle = prompt.strongCount ? "그 줄 빼고 요청문 복사" : ctx.again ? "다시 보낼 요청문 복사" : "AI에 보낼 요청문 복사";
+    body = <>
+      <section className="ax-dhead" aria-labelledby="ax-issue-title">
+        <div className="ax-meta">
+          <span className={"ax-live" + tone}><Icon name={open ? "alert" : incident.status === "resolved" ? "ok" : "minus"} size={16} />{statusName[incident.status]}</span>
+          <span className="ax-num">{open ? elapsed(incident.opened_at) + "째 · " : ""}{clock(incident.opened_at)}부터</span>
+        </div>
+        <h2 id="ax-issue-title">{title(feature, incident)}</h2>
+        {cmp ? <dl className="ax-cmp"><div><dt>{cmp[0]}</dt><dd>{cmp[1]}</dd></div><div><dt>{cmp[2]}</dt><dd className="now">{cmp[3]}</dd></div></dl>
+          : <p>{details(incident, incident.metric_worst ?? incident.metric_at_open, feature)}</p>}
+      </section>
+      <Stale online={online} error={error} at={at} retry={() => void run()} />
+      <section className="ax-card" aria-labelledby="ax-why">
+        <h3 id="ax-why"><Icon name="alert" size={18} />{prompt.diagnosis.title}</h3>
+        <p className="ax-muted">확신 {prompt.diagnosis.confidence} · 근거 {prompt.diagnosis.reasons.length}개</p>
+        <ul>{prompt.diagnosis.reasons.map(reason => <li key={reason}>{reason}</li>)}</ul>
+      </section>
+      {api.aiReport && incident.kind !== "silent" && <section className="ax-card ax-ai" aria-label="AI가 찾은 원인">
+        <AiReport api={api.aiReport} app={id} incident={incident.id} />
+      </section>}
+      <section className="ax-card" aria-labelledby="ax-hand">
+        <h3 id="ax-hand">코딩 AI에 맡기기</h3>
+        <p>아래 단추로 요청문을 복사해 코딩 AI에 붙여 넣으세요. 비밀 키는 들어가지 않고, 이메일·전화번호는 가린 뒤 복사돼요.</p>
+        {prompt.strongCount > 0 && <p role="alert">오류 기록에 지시처럼 보이는 문장이 {prompt.strongCount}줄 있어요. 그 줄은 빼고 복사해요.</p>}
+        <details><summary>보낼 내용 미리 보기</summary><pre tabIndex={0}>{prompt.text}</pre></details>
+      </section>
+      <section className="ax-card" aria-labelledby="ax-steps-title">
+        <h3 id="ax-steps-title">해결까지</h3>
+        {stage == null ? <p>{statusName[incident.status]}</p> : <>
+          <ResolveSteps stage={stage} />
+          <p>{nextText(stage, incident, ctx)}</p>
+        </>}
+      </section>
+      <p role="status" className="ax-note">{feedback}</p>
+    </>;
+    bottom = <>
+      <div className="ax-actbar">
+        {open && <Copy compact text={prompt.text} title={copyTitle} onCopy={() => {
+          copyFeedback();
+          rememberCopied(incident.id);
+          setCopied(true);
+        }} />}
+        <button ref={moreButton} type="button" className="ax-iconbtn" aria-label="더 보기" aria-haspopup="dialog" aria-expanded={more}
+          onClick={() => setMore(true)}><Icon name="more" size={24} /></button>
+      </div>
+      {more && <MoreSheet base={base} open={open} onDismiss={() => void dismiss()} close={closeMore} />}
+    </>;
+  }
+  return <AppFrame title={data ? displayText(data.name) : "문제 상세"} back="/apps" bottom={bottom}>{body}</AppFrame>;
+}
+
+/* ---------- 앱 틀 안의 웹 페이지 ---------- */
+
+const pageLabels: Record<string, string> = {
+  "/issues": "문제", "/features": "기능", "/server": "서버 상태", "/probes": "외부 확인", "/notifications": "알림 설정",
+  "/settings": "앱 설정", "/connect": "연결", "/ai-activity": "AI 활동", "/more": "더보기",
+};
+/** 제목 줄 이름과 뒤로 갈 곳. 앱 안 페이지는 앱 개요로, 기능 상세는 기능 목록으로. */
+export function pageInfo(pathname: string, appName?: string): { title: string; parent: string; tab: Tab } {
+  if (pathname === "/account") return { title: "내 계정", parent: "/apps/settings", tab: "settings" };
+  if (pathname === "/apps/notifications") return { title: "알림 설정", parent: "/apps/settings", tab: "settings" };
+  if (pathname === "/apps/new") return { title: "앱 등록", parent: "/apps/mine", tab: "apps" };
+  if (pathname === "/apps/phone") return { title: "휴대폰에서 열기", parent: "/apps/mine", tab: "apps" };
+  if (pathname.startsWith("/github")) return { title: "GitHub 연결", parent: "/apps/settings", tab: "settings" };
+  const match = pathname.match(/^\/apps\/([^/]+)(\/[^/]+)?(\/.+)?$/);
+  if (!match) return { title: "쉽앤핑", parent: "/apps", tab: "apps" };
+  const base = "/apps/" + match[1];
+  const section = match[2] ?? "";
+  const name = appName ? displayText(appName) : pageLabels[section] ?? "앱";
+  return { title: name, parent: match[3] ? base + section : base, tab: "apps" };
+}
+export function AppPage({ children }: { children: ReactNode }) {
+  const { pathname } = useLocation();
+  const [heading, setHeading] = useState<{ id: string; name: string }>();
+  const report = useCallback((next: { id: string; name: string }) =>
+    setHeading(previous => previous?.id === next.id && previous.name === next.name ? previous : { id: next.id, name: next.name }), []);
+  const appId = pathname.match(/^\/apps\/([^/]+)/)?.[1];
+  const known = heading && heading.id === appId ? heading : undefined;
+  const info = pageInfo(pathname, known?.name);
+  const shellApp = useMemo(() => known ? { id: known.id, name: known.name } : undefined, [known]);
+  return <AppFrame key={pathname} title={info.title} back={info.parent} asHeading={false} tab={info.tab}>
+    <div className="ax-web">
+      <ShellApp.Provider value={shellApp}>
+        <CurrentAppName.Provider value={report}>{children}</CurrentAppName.Provider>
+      </ShellApp.Provider>
+    </div>
+  </AppFrame>;
+}

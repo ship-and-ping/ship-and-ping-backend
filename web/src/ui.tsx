@@ -24,6 +24,7 @@ const paths = {
   x: "M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18Z M9 9l6 6 M15 9l-6 6",
   minus: "M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18Z M8 12h8",
   check: "M5 12.5l4.5 4.5L19 7.5",
+  refresh: "M20 11a8 8 0 1 0-2.3 5.7 M20 4v7h-7",
 };
 export type IconName = keyof typeof paths;
 export function Icon({ name, size = 20 }: { name: IconName; size?: number }) {
