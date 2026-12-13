@@ -9,19 +9,20 @@ import { mockPage, now } from "./fixtures.mjs";
 
 const dir = resolve("../docs/design/app-2026-12-v2/after");
 await mkdir(dir, { recursive: true });
+// 준비 선택자는 그 장면에만 있는 요소다. 다른 장면(예: 문제가 있어야 할 홈이 "다 괜찮아요")이 그려지면 기다리다 실패한다.
 const scenes = [
-  ["home-problem", "홈 · 열린 문제", "/apps", "failure", ".ax-list"],
+  ["home-problem", "홈 · 열린 문제", "/apps", "failure", "#ax-open-list"],
   ["home-ok", "홈 · 다 괜찮아요", "/apps", "normal", ".ax-ok"],
-  ["home-empty", "홈 · 앱 없음", "/apps", "empty", ".ax-empty"],
+  ["home-empty", "홈 · 앱 없음", "/apps", "empty", ".ax-empty:not([role=alert]) a[href='/apps/new']"],
   ["home-loading", "홈 · 로딩", "/apps", "loading", ".ax-skel"],
-  ["home-error", "홈 · 오류", "/apps", "error", "[role=alert]"],
-  ["issue-failure", "문제 상세 · 실패", "/apps/demo/issues/example", "failure", ".ax-steps"],
-  ["issue-slow", "문제 상세 · 느림", "/apps/demo/issues/example", "slow", ".ax-steps"],
-  ["issue-resolved", "문제 상세 · 해결", "/apps/demo/issues/example", "resolved", ".ax-steps"],
-  ["overview", "앱 개요", "/apps/demo", "failure", ".ax-list"],
-  ["overview-waiting", "앱 개요 · 기록 없음", "/apps/demo", "waiting", ".ax-empty"],
-  ["mine", "내 앱 탭", "/apps/mine", "normal", ".ax-list"],
-  ["settings", "설정 탭", "/apps/settings", "normal", ".ax-list"],
+  ["home-error", "홈 · 오류", "/apps", "error", ".ax-empty[role=alert]"],
+  ["issue-failure", "문제 상세 · 실패", "/apps/demo/issues/example", "failure", ".ax-cmp dt:text-is('실패')"],
+  ["issue-slow", "문제 상세 · 느림", "/apps/demo/issues/example", "slow", ".ax-cmp dt:text-is('평소')"],
+  ["issue-resolved", "문제 상세 · 해결", "/apps/demo/issues/example", "resolved", ".ax-dhead .ax-live.ok"],
+  ["overview", "앱 개요", "/apps/demo", "failure", ".ax-list[aria-label='열린 문제']"],
+  ["overview-waiting", "앱 개요 · 기록 없음", "/apps/demo", "waiting", "a.ax-btn[href='/apps/demo/connect']"],
+  ["mine", "내 앱 탭", "/apps/mine", "normal", ".ax-list[aria-label='등록한 앱']"],
+  ["settings", "설정 탭", "/apps/settings", "normal", ".ax-logout"],
   ["features", "기능(웹 부품, 앱 틀)", "/apps/demo/features", "normal", ".ax-web h1"],
 ];
 const profiles = [[390, "light"], [390, "dark"], [360, "light"], [360, "dark"]];

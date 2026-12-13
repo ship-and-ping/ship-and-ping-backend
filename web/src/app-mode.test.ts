@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { copyFeedback, detectAppMode, markAppMode, twaReferrer } from "./app-mode";
+import { copyFeedback, detectAppMode, isStandalone, markAppMode, twaReferrer } from "./app-mode";
 
 function fakeWindow({ standalone = false, referrer = "", session = new Map<string, string>(), reduced = false } = {}) {
   const local = { setItem: vi.fn(), getItem: vi.fn() };
@@ -15,6 +15,13 @@ function fakeWindow({ standalone = false, referrer = "", session = new Map<strin
 describe("앱 모드 판정은 한 곳(detectAppMode)에서 한다", () => {
   it("display-mode: standalone이면 앱 모드다(TWA·설치형 PWA)", () => {
     expect(detectAppMode(fakeWindow({ standalone: true }).win)).toBe(true);
+  });
+  it("iOS Safari 홈 화면 앱(navigator.standalone)도 설치형이다 — push.ts와 같은 판정 하나", () => {
+    const { win } = fakeWindow();
+    const home = Object.assign(win, { navigator: { standalone: true } as unknown as Navigator });
+    expect(isStandalone(home)).toBe(true);
+    expect(detectAppMode(home)).toBe(true);
+    expect(isStandalone(fakeWindow().win)).toBe(false);
   });
   it("브라우저 탭(standalone 아님, referrer 없음)은 앱 모드가 아니다", () => {
     expect(detectAppMode(fakeWindow().win)).toBe(false);

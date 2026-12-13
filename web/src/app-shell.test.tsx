@@ -1,11 +1,45 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { MemoryRouter, useLocation } from "react-router-dom";
+import { BrowserRouter, MemoryRouter, useLocation } from "react-router-dom";
 import { axe } from "vitest-axe";
 import { App } from "./App";
 import { pageInfo, resolveStage, stepNames } from "./AppMode";
 import type { AppSummary, Gateway } from "./data";
 import type { Monitor } from "./monitor-data";
+import appThemeCss from "./styles/app-theme.css?raw";
+import appShellCss from "./styles/app-shell.css?raw";
+
+/** 앱 전용 CSS를 규칙 단위로 읽는다: 선택자, 키프레임 이름, 그 밖의 @규칙. @media·@supports 안도 들어가 본다. */
+type CssRule = { kind: "selector" | "keyframes" | "other"; text: string };
+function cssRules(css: string): CssRule[] {
+  const text = css.replace(/\/\*[\s\S]*?\*\//g, "");
+  const out: CssRule[] = [];
+  let i = 0;
+  while (i < text.length) {
+    const open = text.indexOf("{", i), semi = text.indexOf(";", i);
+    if (open < 0) break;
+    if (semi >= 0 && semi < open) { out.push({ kind: "other", text: text.slice(i, semi).trim() }); i = semi + 1; continue; }
+    let depth = 1, end = open + 1;
+    while (depth && end < text.length) { if (text[end] === "{") depth++; else if (text[end] === "}") depth--; end++; }
+    const prelude = text.slice(i, open).trim();
+    const body = text.slice(open + 1, end - 1);
+    if (/^@(media|supports)\b/.test(prelude)) out.push(...cssRules(body));
+    else if (prelude.startsWith("@keyframes")) out.push({ kind: "keyframes", text: prelude.replace("@keyframes", "").trim() });
+    else if (prelude.startsWith("@")) out.push({ kind: "other", text: prelude });
+    else {
+      let level = 0, from = 0;
+      for (let n = 0; n <= prelude.length; n++) {
+        const c = prelude[n];
+        if (c === "(") level++;
+        else if (c === ")") level--;
+        else if ((c === "," && !level) || n === prelude.length) { out.push({ kind: "selector", text: prelude.slice(from, n).trim() }); from = n + 1; }
+      }
+    }
+    i = end;
+  }
+  return out;
+}
+const scoped = /^(html|:root|html:root)?\[data-app-mode\](?=$|[\s.:#[>~+])/;
 
 const at = (minutes: number) => new Date(Date.now() - minutes * 60000).toISOString();
 const moim: AppSummary = { id: "a", name: "모임모아", first_record_at: at(600), created_at: at(900), issues: 1, last: at(1) };
@@ -63,7 +97,7 @@ afterEach(() => {
 });
 
 describe("앱 모드 홈(알림 탭)", () => {
-  it("퍼플 띠의 한 문장, 모든 앱의 열린 문제, 내 앱을 보여 준다", async () => {
+  it("머리 띠의 한 문장, 모든 앱의 열린 문제, 내 앱을 보여 준다", async () => {
     const { api } = open("/apps");
     expect(await screen.findByRole("heading", { level: 1, name: "쉽앤핑" })).toBeTruthy();
     expect(await screen.findByText("문제 1개")).toBeTruthy();
@@ -158,6 +192,104 @@ describe("아래 탭 이동", () => {
     fireEvent.click(tabs().getByRole("link", { name: /알림/ }));
     expect(await screen.findByRole("heading", { level: 1, name: "쉽앤핑" })).toBeTruthy();
     expect(path()).toBe("/apps");
+  });
+  it.each([["/apps/a", "모임모아"], ["/apps/settings", "설정"], ["/apps/mine", "내 앱"], ["/apps/a/features", "기능"], ["/account", "내 계정"]])(
+    "%s: 알림 탭 배지는 어디서나 모든 앱의 열린 문제 합계", async (route, heading) => {
+      open(route, fake({ apps: [moim, { ...book, issues: 2 }] }));
+      await screen.findAllByRole("heading", { name: heading });
+      await waitFor(() => expect(tabs().getByRole("link", { name: /알림/ }).textContent).toBe("알림3건 열림"));
+    });
+  it("열린 문제가 없으면 배지가 없다", async () => {
+    open("/apps/settings", fake({ apps: [{ ...moim, issues: 0 }, book] }));
+    await screen.findByRole("heading", { level: 1, name: "설정" });
+    await waitFor(() => expect(document.querySelector(".ax-badge")).toBeNull());
+    expect(tabs().getByRole("link", { name: /알림/ }).textContent).toBe("알림");
+  });
+});
+
+describe("기록(뒤로 가기)", () => {
+  const idx = () => (window.history.state as { idx?: number } | null)?.idx;
+  function openBrowser(route: string, api = fake()) {
+    window.history.replaceState(null, "", route);
+    render(<BrowserRouter><Probe /><App api={api} ingest="https://ingest.example.invalid" appMode /></BrowserRouter>);
+    return api;
+  }
+  it("홈 → 앱 개요에서 알림 탭을 누르면 홈을 새로 쌓지 않고 처음 홈 자리로 돌아간다", async () => {
+    openBrowser("/apps");
+    await screen.findByText("문제 1개");
+    expect(idx()).toBe(0);
+    fireEvent.click(within(screen.getByRole("list", { name: "내 앱" })).getByRole("link", { name: /독서노트/ }));
+    await screen.findByRole("list", { name: "이 앱 살펴보기" });
+    expect(idx()).toBe(1);
+    fireEvent.click(tabs().getByRole("link", { name: /알림/ }));
+    await waitFor(() => expect(path()).toBe("/apps"));
+    expect(idx()).toBe(0);
+  });
+  it("useBack: 앱 안 기록이 있으면 한 칸 뒤로", async () => {
+    openBrowser("/apps");
+    await screen.findByText("문제 1개");
+    fireEvent.click(within(screen.getByRole("list", { name: "내 앱" })).getByRole("link", { name: /독서노트/ }));
+    await screen.findByRole("list", { name: "이 앱 살펴보기" });
+    fireEvent.click(screen.getByRole("button", { name: "뒤로 가기" }));
+    await waitFor(() => expect(path()).toBe("/apps"));
+    expect(idx()).toBe(0);
+  });
+  it("useBack: 처음 연 화면이면 앱이 닫히지 않게 부모 화면으로 바꿔 끼운다", async () => {
+    openBrowser("/apps/a/features");
+    await screen.findByRole("heading", { level: 1, name: "기능" });
+    expect(idx()).toBe(0);
+    const length = window.history.length;
+    fireEvent.click(screen.getByRole("button", { name: "뒤로 가기" }));
+    await waitFor(() => expect(path()).toBe("/apps/a"));
+    expect(idx()).toBe(0);
+    expect(window.history.length).toBe(length);
+  });
+});
+
+describe("당겨서 새로고침", () => {
+  const touch = (type: "touchStart" | "touchMove" | "touchEnd", x: number, y: number) =>
+    fireEvent[type](window, { touches: type === "touchEnd" ? [] : [{ clientX: x, clientY: y }] });
+  async function home() {
+    const api = fake();
+    open("/apps", api);
+    await screen.findByText("문제 1개");
+    await waitFor(() => expect(api.apps).toHaveBeenCalled());
+    const before = (api.apps as ReturnType<typeof vi.fn>).mock.calls.length;
+    return { api, before, calls: () => (api.apps as ReturnType<typeof vi.fn>).mock.calls.length };
+  }
+  it("맨 위에서 72px 넘게 끌어내리면 다시 불러온다", async () => {
+    const { before, calls } = await home();
+    touch("touchStart", 100, 100);
+    touch("touchMove", 100, 140);
+    touch("touchMove", 100, 260);
+    expect(document.querySelector(".ax-ptr")).toBeTruthy();
+    touch("touchEnd", 100, 260);
+    await waitFor(() => expect(calls()).toBeGreaterThan(before));
+    await waitFor(() => expect(document.querySelector(".ax-body")?.getAttribute("style") ?? "").not.toMatch(/translateY\([1-9]/));
+  });
+  it("조금만 끌거나 옆으로 밀면 불러오지 않는다", async () => {
+    const { before, calls } = await home();
+    touch("touchStart", 100, 100);
+    touch("touchMove", 100, 140);
+    touch("touchEnd", 100, 140);
+    touch("touchStart", 100, 100);
+    touch("touchMove", 260, 130);
+    touch("touchMove", 300, 200);
+    touch("touchEnd", 300, 200);
+    await new Promise(done => setTimeout(done, 50));
+    expect(calls()).toBe(before);
+  });
+  it("[data-no-pull] 안에서 시작한 끌기는 무시한다", async () => {
+    const { before, calls } = await home();
+    const zone = document.createElement("div");
+    zone.setAttribute("data-no-pull", "");
+    document.body.append(zone);
+    fireEvent.touchStart(zone, { touches: [{ clientX: 100, clientY: 100 }] });
+    touch("touchMove", 100, 300);
+    touch("touchEnd", 100, 300);
+    await new Promise(done => setTimeout(done, 50));
+    expect(calls()).toBe(before);
+    zone.remove();
   });
 });
 
@@ -281,17 +413,25 @@ describe("브라우저(웹) 화면은 그대로다", () => {
       expect(web.container.querySelector(".sp-shell")).toBeTruthy();
       expect(document.documentElement.hasAttribute("data-app-mode")).toBe(false);
     });
-  it("appMode를 주지 않으면(jsdom의 브라우저 탭) 웹 화면과 같은 HTML", async () => {
-    const data = monitor();
-    const explicit = open("/apps/a/issues/i", fake({ data }), false);
-    await screen.findByRole("heading", { level: 1, name: webIssueTitle });
-    const markup = (node: Node) => new XMLSerializer().serializeToString(node);
-    const webHtml = markup(explicit.container);
-    cleanup();
-    const implicit = render(<MemoryRouter initialEntries={["/apps/a/issues/i"]}><Probe /><App api={fake({ data })} ingest="https://ingest.example.invalid" /></MemoryRouter>);
-    await screen.findByRole("heading", { level: 1, name: webIssueTitle });
-    expect(markup(implicit.container)).toBe(webHtml);
+  it("앱 전용 CSS의 모든 규칙은 [data-app-mode] 안에서만 걸린다(키프레임 이름은 ax-)", () => {
+    const found = [...cssRules(appThemeCss), ...cssRules(appShellCss)];
+    expect(found.filter(rule => rule.kind === "selector").length).toBeGreaterThan(50);
+    const outside = found.filter(rule => rule.kind === "selector" && !scoped.test(rule.text));
+    expect(outside).toEqual([]);
+    const keyframes = found.filter(rule => rule.kind === "keyframes");
+    expect(keyframes.filter(rule => !rule.text.startsWith("ax-"))).toEqual([]);
+    expect(found.filter(rule => rule.kind === "other")).toEqual([]);
   });
+  it.each(["/apps", "/apps/a", "/apps/a/issues/i", "/apps/mine", "/account"])(
+    "%s: 앱 모드를 주지 않으면(jsdom의 브라우저 탭) 앱 틀이 없고 앱 CSS 규칙에 걸리는 요소가 하나도 없다", async route => {
+      const web = render(<MemoryRouter initialEntries={[route]}><Probe /><App api={fake()} ingest="https://ingest.example.invalid" /></MemoryRouter>);
+      await screen.findAllByRole("heading", { level: 1 });
+      expect(document.documentElement.hasAttribute("data-app-mode")).toBe(false);
+      expect(web.container.querySelector(".ax, .ax-top, .ax-nav, .ax-actbar, .ax-badge, .ax-web")).toBeNull();
+      const selectors = [...cssRules(appThemeCss), ...cssRules(appShellCss)].filter(rule => rule.kind === "selector")
+        .map(rule => rule.text.replace(/::[\w-]+/g, "").replace(/:(active|hover|focus-visible)/g, ""));
+      expect(selectors.filter(selector => document.querySelector(selector))).toEqual([]);
+    });
   it("웹 문제 상세는 예전처럼 본문 복사 + 아래 고정 복사, 위치 줄, 웹 머리말", async () => {
     open("/apps/a/issues/i", fake(), false);
     await screen.findByRole("heading", { level: 1, name: webIssueTitle });

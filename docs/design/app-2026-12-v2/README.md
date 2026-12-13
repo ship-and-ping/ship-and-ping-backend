@@ -186,24 +186,25 @@ C의 "진짜" 진행 중 알림(잠금 화면 고정)을 원하면 안드로이�
 
 | 무엇 | 어디 |
 |---|---|
-| 앱 모드 판정(한 곳) | [`web/src/app-mode.ts`](../../../web/src/app-mode.ts) `detectAppMode` — 주 신호 `matchMedia('(display-mode: standalone)')`, 보조 신호 referrer `android-app://com.shipandping.app`을 **sessionStorage에만** 기억. `main.tsx`가 첫 렌더 전에 `<html data-app-mode>`를 붙이고, `App`은 `appMode` 값 하나로만 갈라진다 |
-| 화면 | [`web/src/AppMode.tsx`](../../../web/src/AppMode.tsx) — 틀(퍼플 제목 줄 + 아래 탭 3칸 알림·내 앱·설정), 홈(한 문장 + 열린 문제 + 내 앱), 문제 상세(머리 "무엇이·얼마나" → 판정 근거 → AI 원인 → 코딩 AI에 맡기기 → 해결까지 5단계 → 아래 조치 막대 하나), 앱 개요("이 앱 살펴보기"), 내 앱, 설정. 기능·서버·외부 확인·알림 설정·앱 설정·연결·내 계정은 **웹 부품 그대로** 앱 틀 안에(`AppPage`, 위치 줄만 숨김) |
+| 앱 모드 판정(한 곳) | [`web/src/app-mode.ts`](../../../web/src/app-mode.ts) `detectAppMode` — 주 신호 `isStandalone`(`display-mode: standalone` 또는 iOS `navigator.standalone`, `push.ts`의 `standalone()`도 이 함수 하나를 쓴다), 보조 신호 referrer `android-app://com.shipandping.app`을 **sessionStorage에만** 기억. `main.tsx`가 첫 렌더 전에 `<html data-app-mode>`를 붙이고, `App`은 `appMode` 값 하나로만 갈라진다 |
+| 화면 | [`web/src/AppMode.tsx`](../../../web/src/AppMode.tsx) — 틀(밤하늘 제목 줄 + 아래 탭 3칸 알림·내 앱·설정, 알림 칸 배지는 어느 화면에서나 모든 앱의 열린 문제 합계 `AppBadgeProvider`), 홈(한 문장 + 열린 문제 + 내 앱), 문제 상세(머리 "무엇이·얼마나" → 판정 근거 → AI 원인 → 코딩 AI에 맡기기 → 해결까지 5단계 → 아래 조치 막대 하나), 앱 개요("이 앱 살펴보기"), 내 앱, 설정. 기능·서버·외부 확인·알림 설정·앱 설정·연결·내 계정은 **웹 부품 그대로** 앱 틀 안에(`AppPage`, 위치 줄만 숨김) |
 | 앱 전용 토큰 | [`web/src/styles/app-theme.css`](../../../web/src/styles/app-theme.css) — 색·바탕·그림자·제목 줄 색은 모두 `--app-*`(`[data-app-mode]` 범위). 값은 **밤하늘 테마**(12장)이고, 다른 색 테마를 고르면 이 파일 값만 바꾼다. TDS 글자 `--app-t1`~`--app-t7`, 48dp, 64/80 틀 높이 |
-| 틀 스타일 | [`web/src/styles/app-shell.css`](../../../web/src/styles/app-shell.css) — `[data-app-mode] .ax` 안에서만. 색은 `--app-*`만 참조(직접 색 없음) |
+| 틀 스타일 | [`web/src/styles/app-shell.css`](../../../web/src/styles/app-shell.css) — `[data-app-mode] .ax` 안에서만. 색은 `--app-*`만 참조(직접 색 없음). 600px 이상(데스크톱 설치형 PWA·태블릿)이면 `.ax`와 고정 막대·시트를 가운데 480px로 |
 | 데이터 | 새 DB 함수·마이그레이션·Worker 변경 **없음**. "모든 앱의 열린 문제"는 기존 `apps()`(앱별 열린 문제 수) + 열린 문제가 있는 앱만 기존 `monitor(app)`로 읽는다(RLS 범위 그대로) |
 | 5단계 판정 | `resolveStage` — 찾음·원인은 문제가 열리며 끝(판정 근거가 함께 나옴), 요청문 = 이 기기에서 복사함(localStorage `ship-ping-copied-issues`, 문제 id만 최대 20개) 또는 새 버전이 보임, 배포 = 문제 뒤 새 버전이 보임(`verification.version`), 확인 = 해결 판정. 잠잠해짐·닫음은 막대 대신 글 |
-| 뒤로 가기 | 상세의 뒤로 → 홈. 알림·깊은 링크로 상세를 바로 열면 홈을 먼저 깔고(`replace`) 상세를 쌓는다. 탭 바꾸기는 기록을 쌓지 않고, 홈이 아닌 탭에서 알림 탭 → 홈으로 되돌아간다 |
+| 뒤로 가기 | 상세의 뒤로 → 홈. 알림·깊은 링크로 상세를 바로 열면 홈을 먼저 깔고(`replace`) 상세를 쌓는다. 알림 탭은 어디서 눌러도 새 홈을 쌓지 않고 기록 속 홈 자리로 돌아간다(앱 개요에서 눌러도 홈이 겹치지 않음). 홈에서 다른 탭으로는 한 칸 쌓고, 다른 탭끼리는 바꿔 끼운다 |
 | 움직임 | 목록 → 상세 오른쪽 24px + 투명도 280ms, 뒤로 200ms. 탭은 알약 바탕만 200ms. 당겨서 새로고침(스크롤 맨 위, `[data-no-pull]` 밖, 세로 > 가로, 72px 걸림, 넘으면 0.5배, 0.7초 회전). 누름 `scale(.97)`·상태층. 5단계 칸 채움 700ms. 동작 줄이기면 투명도만(회전 1.6초) |
 | 길게 누르기 | 앱 틀 안의 단추·링크만 `contextmenu`를 막고 `user-select: none`. 원인 문장·요청문 미리 보기는 고를 수 있다 |
 | 진동 | 요청문 복사 성공 때만 `navigator.vibrate(10)`. 없거나 동작 줄이기면 하지 않음 |
-| 테스트 | [`web/src/app-mode.test.ts`](../../../web/src/app-mode.test.ts)(판정·진동), [`web/src/app-shell.test.tsx`](../../../web/src/app-shell.test.tsx)(홈·탭·상세 5단계·복사·뒤로·앱 개요·상태 화면·axe·제목 구조·탭 순서, **웹 불변**: 앱 모드가 아니면 앱 틀이 없고 `appMode` 기본값 렌더가 `appMode={false}`와 같은 HTML) |
-| 캡처 | [`web/qa/app-mode-shots.mjs`](../../../web/qa/app-mode-shots.mjs)(`npm run qa:app-mode`) — 가짜 Supabase(`qa/fixtures.mjs`), 390·360 × 밝은·어두운, 화면 13개 → `after/` |
+| 테스트 | [`web/src/app-mode.test.ts`](../../../web/src/app-mode.test.ts)(판정·진동), [`web/src/app-shell.test.tsx`](../../../web/src/app-shell.test.tsx)(홈·탭·배지 합계·상세 5단계·복사·뒤로(`useBack`, 알림 탭 기록)·당겨서 새로고침·앱 개요·상태 화면·axe·제목 구조·탭 순서, **웹 불변**: 앱 CSS 두 파일의 모든 규칙이 `[data-app-mode]` 범위 안인지 파일을 읽어 검사하고, 앱 모드가 아닌 렌더에서 앱 틀 요소와 그 규칙에 걸리는 요소가 하나도 없는지 검사) |
+| 캡처 | [`web/qa/app-mode-shots.mjs`](../../../web/qa/app-mode-shots.mjs)(`npm run qa:app-mode`) — 가짜 Supabase(`qa/fixtures.mjs`, 교차 출처라 `access-control-expose-headers: content-range`로 문제 수를 넘김), 390·360 × 밝은·어두운, 화면 13개 → `after/`. 장면마다 그 장면에만 있는 요소를 기다려 틀린 장면이면 실패한다 |
 
 **하지 않은 것 / 다음 업로드 때**
 - 재업로드 항목: 12.5절 표로 옮겼다(밤하늘 테마로 상태 표시줄·내비게이션 띠·스플래시 값이 바뀜). 시작 주소 표시(`/apps?source=twa`)도 거기 있다.
 - 오프라인으로 앱을 새로 열 때의 앱 껍데기 캐시(서비스 워커 범위). 지금은 열려 있는 화면에서 연결이 끊기면 띠만 보이고, 연결이 돌아오면 저절로 다시 불러온다.
 - 알림 고쳐 쓰기(`tag`·Worker 단계 푸시), B·C의 나머지.
 - 로그인 만료 화면은 기존 로그인 화면(앱에서는 메일 번호 로그인이 이미 보임, `AuthPage`)을 그대로 쓴다. 로그인 뒤 보던 문제로 돌아가는 것도 기존 동작(`loginIssue`).
+- PR #108 검수에서 뒤로 미룬 것: 진동 설정 분리, 배지 글자 크기, TWA에서 Chrome으로 링크를 열 때 sessionStorage 앱 모드 표시가 따라가는지.
 - 실기기(TWA) 확인: referrer 값, 당겨서 새로고침과 Chrome 기본 동작이 겹치지 않는지, 안전 영역, `contextmenu` 막기.
 
 ## 12. 앱 테마 — 포트폴리오의 밤하늘 (2026-12-14)

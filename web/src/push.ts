@@ -1,4 +1,6 @@
-type InstallEvent = Event & { prompt(): Promise<void>; userChoice: Promise<{ outcome: string }> };
+import { isStandalone } from "./app-mode";
+
+type InstallEvent =Event & { prompt(): Promise<void>; userChoice: Promise<{ outcome: string }> };
 let installEvent: InstallEvent | undefined;
 function updateInstall(event?: InstallEvent) {
   installEvent = event;
@@ -25,9 +27,9 @@ export function deviceType() {
   if (/iPhone|iPod/.test(navigator.userAgent)) return "iPhone";
   return /Android/.test(navigator.userAgent) ? "Android" : "PC";
 }
+/** 설치형 판정은 app-mode.ts의 isStandalone 하나로 한다(테스트가 이 함수를 바꿔 끼우므로 이름은 남긴다). */
 export function standalone() {
-  return (navigator as Navigator & {standalone?: boolean}).standalone === true ||
-    Boolean(window.matchMedia?.("(display-mode: standalone)").matches);
+  return isStandalone();
 }
 export function notifyPushChange() {
   window.dispatchEvent(new Event("push-device-change"));

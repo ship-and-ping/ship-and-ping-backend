@@ -31,7 +31,7 @@ import { finishedSetup, PushSetup } from "./PushSetup";
 import { standalone } from "./push";
 import { ToastProvider, useToast } from "./Toast";
 import { appMode as detectedAppMode } from "./app-mode";
-import { AppHome, AppIssue, AppMine, AppOverview, AppPage, AppSettingsTab } from "./AppMode";
+import { AppBadgeProvider, AppHome, AppIssue, AppMine, AppOverview, AppPage, AppSettingsTab } from "./AppMode";
 
 const loginIssueKey = "ship-ping-login-issue";
 function readLoginIssue() {
@@ -481,7 +481,9 @@ function AppRoutes({ api, ingest, appMode }: { api: Gateway; ingest: string; app
   // 내 계정·GitHub 연결은 /apps 밖이라 틀만 따로 고른다.
   const frame = (key: string, children: ReactNode) => appMode
     ? <AppPage key={key}>{children}</AppPage> : <Shell key={key} onLogout={logout}>{children}</Shell>;
+  // 앱 모드의 알림 탭 배지(모든 앱 합계). 브라우저 화면에서는 아무것도 불러오거나 그리지 않는다.
   return (
+    <AppBadgeProvider api={api} active={appMode} member={user}>
     <Routes>
       <Route path="/phone-setup" element={!user ? <Navigate replace to="/login"/> :
         finishedSetup(user) ? <Navigate replace to="/apps"/> : <PushSetup key={user} api={api} member={user}/>}/>
@@ -532,5 +534,6 @@ function AppRoutes({ api, ingest, appMode }: { api: Gateway; ingest: string; app
       />
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>
+    </AppBadgeProvider>
   );
 }

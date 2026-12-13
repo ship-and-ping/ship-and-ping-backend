@@ -240,3 +240,9 @@ html[data-app-mode] .toast { background: var(--app-raise); }
   [data-app-mode] .ax-nav .ax-pill { transition: none; }
 }
 @keyframes ax-fade { from { opacity: 0; } }
+
+/* 넓은 화면(데스크톱 설치형 PWA·태블릿): 휴대폰 너비 480px을 가운데에. 고정된 아래 탭·조치 막대·시트도 같은 너비 */
+@media (min-width: 600px) {
+  [data-app-mode] .ax { width: 100%; max-width: 480px; margin-inline: auto; }
+  [data-app-mode] :is(.ax-nav, .ax-actbar, .ax-sheet) { left: calc(50% - 240px); right: calc(50% - 240px); }
+}

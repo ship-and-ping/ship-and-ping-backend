@@ -10,7 +10,13 @@ export const twaReferrer = "android-app://com.shipandping.app";
 const rememberKey = "ship-ping-app-mode";
 const referrerPattern = /^android-app:\/\/com\.shipandping\.app\/?$/;
 
-type ModeWindow = Pick<Window, "matchMedia" | "sessionStorage"> & { document: Pick<Document, "referrer"> };
+type ModeWindow = Pick<Window, "matchMedia" | "sessionStorage"> & { document: Pick<Document, "referrer">; navigator?: Navigator };
+
+/** 홈 화면에 설치해 연 화면인지: display-mode: standalone, 또는 iOS Safari의 navigator.standalone. 쉽앤핑 전체가 이 함수 하나만 쓴다. */
+export function isStandalone(win: Pick<Window, "matchMedia"> & { navigator?: Navigator } = window): boolean {
+  return (win.navigator as (Navigator & { standalone?: boolean }) | undefined)?.standalone === true ||
+    Boolean(win.matchMedia?.("(display-mode: standalone)").matches);
+}
 
 export function detectAppMode(win: ModeWindow = window): boolean {
   let remembered = false;
@@ -20,7 +26,7 @@ export function detectAppMode(win: ModeWindow = window): boolean {
   } catch {
     /* 저장소를 못 쓰면 display-mode만 본다. */
   }
-  return remembered || Boolean(win.matchMedia?.("(display-mode: standalone)").matches);
+  return remembered || isStandalone(win);
 }
 
 let cached: boolean | undefined;

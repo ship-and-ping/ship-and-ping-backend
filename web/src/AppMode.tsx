@@ -3,7 +3,7 @@
  * 브라우저 화면(Shell·Monitor)은 그대로 두고 App.tsx가 appMode일 때만 이 파일의 화면으로 갈라 보낸다.
  * 색은 app-theme.css의 --app-* 토큰만 쓴다.
  */
-import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { Link, useLocation, useNavigate, useNavigationType, useParams } from "react-router-dom";
 import type { AppSummary, Gateway } from "./data";
 import type { Feature, Incident, Monitor } from "./monitor-data";
@@ -49,12 +49,16 @@ const tabs: readonly (readonly [Tab, string, string, IconName])[] = [
   ["settings", "설정", "/apps/settings", "gear"],
 ];
 
+/** 브라우저 기록에서 지금 위치(react-router가 history.state.idx에 남긴다). */
+const historyIdx = () => (window.history.state as { idx?: number } | null)?.idx ?? 0;
+/** 홈(알림 탭)이 놓인 기록 위치. 알림 탭을 누르면 새 홈을 쌓지 않고 이 자리로 돌아간다. */
+let homeIdx: number | undefined;
+
 /** 뒤로: 앱 안 기록이 있으면 그대로 뒤로, 처음 연 화면이면 부모 화면으로 바꾼다(앱이 닫히지 않게). */
 function useBack(parent: string) {
   const navigate = useNavigate();
   return useCallback(() => {
-    const idx = (window.history.state as { idx?: number } | null)?.idx ?? 0;
-    if (idx > 0) navigate(-1);
+    if (historyIdx() > 0) navigate(-1);
     else navigate(parent, { replace: true });
   }, [navigate, parent]);
 }
@@ -187,18 +191,47 @@ function usePull(refresh?: () => Promise<unknown>) {
 
 /* ---------- 틀: 제목 줄 + 아래 탭 ---------- */
 
-function TabBar({ current, badge }: { current?: Tab; badge?: number }) {
+/**
+ * 알림 탭 배지: 어느 화면에서나 모든 앱의 열린 문제 합계(App이 앱 모드에서 AppBadgeProvider로 감싼다).
+ * 처음 한 번 앱 목록을 읽고, 홈·내 앱이 새로 불러올 때마다 그 합계로 고친다.
+ */
+const BadgeContext = createContext<{ total?: number; report: (total: number) => void }>({ report: () => {} });
+export const openTotal = (apps: AppSummary[]) => apps.reduce((sum, app) => sum + app.issues, 0);
+export function AppBadgeProvider({ api, active, member, children }: { api: Gateway; active: boolean; member?: string | null; children: ReactNode }) {
+  const [total, setTotal] = useState<number>();
+  useEffect(() => {
+    setTotal(undefined);
+    if (!active || !member) return;
+    let live = true;
+    const load = () => void api.apps().then(apps => { if (live) setTotal(openTotal(apps)); }, () => { /* 배지만 비운다 */ });
+    load();
+    window.addEventListener("online", load);
+    return () => {
+      live = false;
+      window.removeEventListener("online", load);
+    };
+  }, [api, active, member]);
+  const value = useMemo(() => ({ total, report: setTotal }), [total]);
+  return <BadgeContext.Provider value={value}>{children}</BadgeContext.Provider>;
+}
+function useReportBadge(total: number | undefined) {
+  const { report } = useContext(BadgeContext);
+  useEffect(() => { if (total != null) report(total); }, [report, total]);
+}
+
+function TabBar({ current }: { current?: Tab }) {
   const navigate = useNavigate();
-  const { state } = useLocation();
-  const fromHome = Boolean((state as { fromHome?: boolean } | null)?.fromHome);
-  // 탭 바꾸기는 기록을 쌓지 않는다. 홈이 아닌 탭에서 뒤로 → 홈, 홈에서 뒤로 → 앱 종료.
+  const { total: badge } = useContext(BadgeContext);
+  // 탭 바꾸기: 알림 탭은 새로 쌓지 않고 기록 속 홈 자리로 돌아간다(홈이 여러 번 쌓이지 않게).
+  // 홈에서 다른 탭으로는 한 칸 쌓고(뒤로 → 홈), 다른 탭끼리는 바꿔 끼운다. 홈에서 뒤로 → 앱 종료.
   function go(tab: Tab, path: string) {
     if (tab === current) return;
     if (tab === "alerts") {
-      if (fromHome && ((window.history.state as { idx?: number } | null)?.idx ?? 0) > 0) navigate(-1);
+      const idx = historyIdx();
+      if (homeIdx != null && homeIdx < idx) navigate(homeIdx - idx);
       else navigate(path, { replace: true });
-    } else if (current === "alerts") navigate(path, { state: { fromHome: true } });
-    else navigate(path, { replace: true, state: { fromHome } });
+    } else if (current === "alerts") navigate(path);
+    else navigate(path, { replace: true });
   }
   return <nav className="ax-nav" aria-label="아래 탭">
     {tabs.map(([tab, label, path, icon]) => <Link key={tab} to={path} aria-current={tab === current ? "page" : undefined}
@@ -209,8 +242,8 @@ function TabBar({ current, badge }: { current?: Tab; badge?: number }) {
   </nav>;
 }
 
-export function AppFrame({ title: heading, back, asHeading = true, tab, badge, actions, bottom, refresh, children }: {
-  title: string; back?: string; asHeading?: boolean; tab?: Tab; badge?: number; actions?: ReactNode;
+export function AppFrame({ title: heading, back, asHeading = true, tab, actions, bottom, refresh, children }: {
+  title: string; back?: string; asHeading?: boolean; tab?: Tab; actions?: ReactNode;
   bottom?: ReactNode; refresh?: () => Promise<unknown>; children: ReactNode;
 }) {
   const h1 = useRef<HTMLHeadingElement>(null);
@@ -240,7 +273,7 @@ export function AppFrame({ title: heading, back, asHeading = true, tab, badge, a
       style={pull.style}>
       {children}
     </main>
-    {tab && <TabBar current={tab} badge={badge} />}
+    {tab && <TabBar current={tab} />}
     {bottom}
   </div>;
 }
@@ -330,7 +363,8 @@ export function AppHome({ api }: { api: Gateway }) {
   const { data, error, at, run } = useLoad(load);
   const online = useOnline();
   const [all, setAll] = useState(false);
-  const badge = data?.open.length;
+  useReportBadge(data && openTotal(data.apps));
+  useEffect(() => { homeIdx = historyIdx(); }, []);
   const account = <Link className="ax-iconbtn" to="/account" aria-label="내 계정"><Icon name="user" size={24} /></Link>;
   let body: ReactNode;
   if (!data) body = error ? <LoadFailed title="앱 목록을 불러오지 못했어요" retry={() => void run()} /> : <Loading />;
@@ -368,7 +402,7 @@ export function AppHome({ api }: { api: Gateway }) {
       <AppRows apps={apps} label="내 앱" />
     </>;
   }
-  return <AppFrame title="쉽앤핑" tab="alerts" badge={badge} actions={account} refresh={run}>{body}</AppFrame>;
+  return <AppFrame title="쉽앤핑" tab="alerts" actions={account} refresh={run}>{body}</AppFrame>;
 }
 
 /* ---------- 내 앱 탭 ---------- */
@@ -377,8 +411,8 @@ export function AppMine({ api }: { api: Gateway }) {
   const load = useCallback(() => api.apps(), [api]);
   const { data, error, at, run } = useLoad(load);
   const online = useOnline();
-  const open = data?.reduce((sum, app) => sum + app.issues, 0);
-  return <AppFrame title="내 앱" tab="apps" badge={open} refresh={run}>
+  useReportBadge(data && openTotal(data));
+  return <AppFrame title="내 앱" tab="apps" refresh={run}>
     {!data ? error ? <LoadFailed title="앱 목록을 불러오지 못했어요" retry={() => void run()} /> : <Loading />
       : <>
         <Stale online={online} error={error} at={at} retry={() => void run()} />
@@ -456,7 +490,7 @@ export function AppOverview({ api }: { api: Gateway }) {
       </ul>
     </>;
   }
-  return <AppFrame title={data ? displayText(data.name) : "앱"} back="/apps" tab="apps" badge={open.length || undefined}
+  return <AppFrame title={data ? displayText(data.name) : "앱"} back="/apps" tab="apps"
     actions={settings} refresh={run}>{body}</AppFrame>;
 }
 
@@ -550,6 +584,7 @@ function useParentUnder(parent: string) {
     if (done.current || location.key !== "default") return;
     done.current = true;
     navigate(parent, { replace: true });
+    if (parent === "/apps") homeIdx = historyIdx();
     navigate(location.pathname + location.search + location.hash, { state: location.state });
   }, [navigate, location, parent]);
 }
