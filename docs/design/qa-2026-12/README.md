@@ -5,7 +5,7 @@
 | 구분 | 상태 |
 |---|---|
 | 설계 제안 | 이 문서의 표 전부, 목업 3개 |
-| 구현 확인 | 1단계는 코드 수정 없음. 2단계(8장)는 단위 테스트까지 확인, 고친 뒤 캡처·전/후 비교는 남음 |
+| 구현 확인 | 1단계는 코드 수정 없음. 2단계(8장)는 단위 테스트 + 고친 뒤 캡처(`after/`)·전/후 비교(`compare/`)로 확인 |
 | 사용자 테스트 | 하지 않음 — **검증 필요** |
 
 판단 기준의 우선순위: [디자인 시스템](../../design-system.md)(특히 11장 T76 회원 화면) → [사용자 흐름](../../monitoring-service-ux.md) → 레퍼런스·도구. 두 문서와 다른 제안은 "사용자 선택"으로 표시했다.
@@ -175,7 +175,18 @@
 |---|---|
 | `npm run typecheck`·`lint`·`build` | 통과 |
 | `npm test` | 44파일 3483개 통과. 새 테스트: `src/design-qa.test.tsx`(M1·M7·M10·L3), `design-qa-css.test.ts`(M2·M9·L1·L2·L6·휴대폰 순서), `monitor.test.tsx`(H1 구조·진한 단추 1개·지난 문제·L5, H3 순서·단계), `ai-report.test.tsx`(판정 위치 규칙). 테스트와 구현을 같은 단계에서 썼고, 고치기 전 코드에서 실패하는지는 따로 확인하지 않았다 |
-| 고친 뒤 캡처 `node qa/t120-design-qa.mjs --after` → `after/` | **아직 안 함.** 작업자 기기 가드 때문에 매니저 실행을 요청했으나 응답 없이 끝났다. 캡처 뒤 `uiflow:design-compare`로 1440·390 전/후 비교(앱 개요·문제 상세)를 만들어야 한다 |
+| 고친 뒤 캡처 `node qa/t120-design-qa.mjs --after` → [`after/`](after/) | 매니저가 대신 실행(커밋 972eada 기준): 84장, 가로 넘침 없음, 실패 없음. 실측은 [`after/measure.json`](after/measure.json) |
+| 캡처로 본 것 | 앱 개요 1440: 상태 문장 "기능 3개가 느려졌어요" + 진한 단추 [문제 3개 보기] 하나, 숫자 카드 4개, 열린 문제 줄 목록 + [요청문 복사] 글자 단추, 지난 문제만. 앱 개요 390: 상태 → 열린 문제 → 숫자 2×2. 문제 상세 1440: 제목 한 문장, "AI가 찾은 원인" 카드 하나 + 쉽앤핑 판정 보조 줄, 확인 3단계. 문제 상세 390: 진한 복사 단추는 아래 고정 하나만 |
+| 캡처를 보고 고친 것 | 과부하 문제의 확인 카드 아래 6줄 기준 문단이 남아 있어 [확인 기준 자세히] 안으로 접었다(커밋 d19281f). 매니저가 문제 상세만 다시 캡처(`--after issue`, `after/issue-*.jpg`가 수정 뒤 화면, `measure.json`은 전체 값 유지) |
+| 전/후 비교 이미지 | [`compare/`](compare/) — `uiflow:design-compare`의 `sheet.py`(두 장을 "고치기 전/고친 뒤"로 나란히, 절반 크기)로 매니저가 대신 만듦(작업자 가드가 플러그인 python 실행을 막음). [앱 개요 1440](compare/overview-1440.png) · [앱 개요 390](compare/overview-390.png) · [문제 상세 1440](compare/issue-1440.png) · [문제 상세 390](compare/issue-390.png). 그 밖의 화면은 아래 표의 같은 파일명 쌍 |
+
+| 화면 | 1440 전 / 후 | 390 전 / 후 |
+|---|---|---|
+| 앱 개요 | [전](before/overview-1440.jpg) / [후](after/overview-1440.jpg) | [전](before/overview-390.jpg) / [후](after/overview-390.jpg) |
+| 문제 상세 | [전](before/issue-1440.jpg) / [후](after/issue-1440.jpg) | [전](before/issue-390.jpg) / [후](after/issue-390.jpg) |
+| 기능 목록(M2) | [전](before/features-1440.jpg) / [후](after/features-1440.jpg) | [전](before/features-390.jpg) / [후](after/features-390.jpg) |
+| 알림 설정(M7) | [전](before/notifications-1440.jpg) / [후](after/notifications-1440.jpg) | [전](before/notifications-390.jpg) / [후](after/notifications-390.jpg) |
+| 최악 데이터(M9·M11) | [전](before/overview-worst-1440.jpg) / [후](after/overview-worst-1440.jpg) | [전](before/overview-worst-390.jpg) / [후](after/overview-worst-390.jpg) |
 | 사용자 테스트 | 하지 않음 — **검증 필요** |
 
 ## 7. 확인 못 한 것 (가정)
