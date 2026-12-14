@@ -10,12 +10,13 @@ export async function mockPage(page, state, member, origin) {
     }));
   }, user);
   const waiting = ["waiting","prompt","masked"].includes(state);
-  const problem = ["failure","slow","unconfirmed","resolved"].includes(state);
+  const problem = ["failure","slow","unconfirmed","resolved","silent"].includes(state);
   const app = { id: "demo", name: "모임모아", first_record_at: waiting ? null : at, created_at: at };
   const feature = { id: "apply", name: "모임 신청", kind: "auto", method: "POST",
     route: "/events/:id", hidden: false, name_source: "confirmed", baselines: null, slow_threshold_ms: 5000 };
   const metric = { total: 20, failures: 6, baseline: 1100, p50: 3400, unconfirmed: 3 };
-  const incident = { id: "example", feature_id: "apply", kind: state === "resolved" ? "failure" : state,
+  // silent(살아 있음 신호 끊김)은 기능이 아니라 앱 전체 문제라 feature_id가 없다.
+  const incident = { id: "example", feature_id: state === "silent" ? null : "apply", kind: state === "resolved" ? "failure" : state,
     status: state === "resolved" ? "resolved" : "open", opened_at: at, opened_version: "1.0",
     closed_at: state === "resolved" ? now : null, resolved_version: state === "resolved" ? "1.1" : null,
     metric_at_open: metric, metric_worst: metric, notifications: [] };

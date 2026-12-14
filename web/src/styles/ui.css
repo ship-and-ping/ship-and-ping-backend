@@ -249,7 +249,7 @@
 .sp-textbtn:active { background: var(--sp-surface-2); }
 .sp-textbtn[data-state="done"] { text-decoration: none; color: var(--sp-ok-ink); }
 
-/* ---------- 앱 상태 요약: 상태 문장 카드(맨 위) → 숫자 카드 → 열린 문제 줄 목록 ---------- */
+/* ---------- 앱 상태 요약: 상태 문장 카드(맨 위) → 열린 문제 줄 목록 → 숫자 카드(휴대폰·PC 같은 순서, T125) ---------- */
 /* 줄 전체가 링크라(::after) 줄 안 글자 단추를 그 위로 올린다 */
 .sp-irow .sp-copy { position: relative; z-index: 1; }
 .sp-rows.is-past .sp-irow { grid-template-columns: auto minmax(0, 1fr) auto; }
@@ -322,6 +322,10 @@
 .sp-shell .timeline li { max-width: none; }
 .sp-dismiss p { margin: 0; color: var(--sp-ink-2); }
 .sp-shell .sp-dismiss p { font-size: var(--sp-type-sub); }
+/* 닫기 확인: 묻는 말 → 경고 → [취소] [문제 아님으로 닫기](T126) */
+.sp-dismiss [role="group"] { display: grid; gap: var(--sp-space-2); }
+.sp-dismiss p strong { color: var(--sp-ink); }
+.sp-dismiss-actions { display: flex; flex-wrap: wrap; gap: var(--sp-space-2); margin-top: var(--sp-space-1); }
 .sp-gloss { display: grid; gap: var(--sp-space-1); margin: 0; }
 .sp-gloss dt { font-weight: var(--sp-weight-bold); color: var(--sp-ink); margin-top: var(--sp-space-2); }
 .sp-gloss dt:first-child { margin-top: 0; }

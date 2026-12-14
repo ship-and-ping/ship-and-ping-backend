@@ -9,14 +9,15 @@ import type { AppSummary, Gateway } from "./data";
 import type { Feature, Incident, Monitor } from "./monitor-data";
 import { approximateDuration } from "./monitor-data";
 import { copyFeedback } from "./app-mode";
+import { forgetHome, historyIdx, homeSpot, rememberHome } from "./app-history";
 import { Copy } from "./Connect";
 import { AiReport } from "./AiReport";
 import { CurrentAppName } from "./Layout";
 import { LogoutButton } from "./LogoutButton";
 import { Sheep } from "./Sheep";
 import { status as statusName } from "./IncidentSummary";
-import { buildIssuePrompt, displayVersion, externalRecoveryRule, saturationRecoveryRule } from "./issue-prompt";
-import { details, heartbeat, issueContext, title } from "./incident-view";
+import { buildIssuePrompt, displayVersion, externalRecoveryRule, heartbeatResolution, saturationRecoveryRule } from "./issue-prompt";
+import { details, dismissAsk, dismissWarn, heartbeat, issueContext, title } from "./incident-view";
 import { displayText } from "./normalize";
 import { Icon, ShellApp, type IconName } from "./ui";
 import "./styles/app-theme.css";
@@ -48,17 +49,6 @@ const tabs: readonly (readonly [Tab, string, string, IconName])[] = [
   ["apps", "내 앱", "/apps/mine", "apps"],
   ["settings", "설정", "/apps/settings", "gear"],
 ];
-
-/** 브라우저 기록에서 지금 위치(react-router가 history.state.idx에 남긴다). */
-const historyIdx = () => (window.history.state as { idx?: number } | null)?.idx ?? 0;
-/**
- * 홈(알림 탭)이 놓인 기록 위치. 알림 탭을 누르면 새 홈을 쌓지 않고 이 자리로 돌아간다.
- * 회원이 바뀌거나 로그아웃하면 AppBadgeProvider가 비운다(지난 로그인의 기록 자리로 돌아가지 않게, T125).
- * 새로고침하면 모듈이 다시 읽혀 저절로 비고, 홈을 다시 열 때 그 자리로 채운다.
- */
-let homeIdx: number | undefined;
-/** 시험용: 지금 기억한 홈 자리. */
-export const rememberedHome = () => homeIdx;
 
 /** 뒤로: 앱 안 기록이 있으면 그대로 뒤로, 처음 연 화면이면 부모 화면으로 바꾼다(앱이 닫히지 않게). */
 function useBack(parent: string) {
@@ -110,6 +100,17 @@ function useOnline() {
     };
   }, []);
   return online;
+}
+/** 본문이 제목 줄 밑으로 스크롤됐는지. 그때만 제목 줄 아래에 경계를 그어 내용과 나눈다(T126). */
+function useScrolled() {
+  const [scrolled, setScrolled] = useState(() => window.scrollY > 0);
+  useEffect(() => {
+    const update = () => setScrolled(window.scrollY > 0);
+    update();
+    window.addEventListener("scroll", update, { passive: true });
+    return () => window.removeEventListener("scroll", update);
+  }, []);
+  return scrolled;
 }
 /** 0.3초가 넘을 때만 뼈대를 보인다. */
 function useLate(ms = 300) {
@@ -214,23 +215,31 @@ const BadgeContext = createContext<Badge>({ report: () => {}, refresh: async () 
 export const openTotal = (apps: AppSummary[]) => apps.reduce((sum, app) => sum + app.issues, 0);
 export function AppBadgeProvider({ api, active, member, children }: { api: Gateway; active: boolean; member?: string | null; children: ReactNode }) {
   const [total, setTotal] = useState<number>();
-  const pending = useRef<Promise<AppSummary[]>>(undefined);
+  // 가는 요청은 누구의 것인지와 함께 둔다. 회원이 바뀐 뒤 화면이 먼저 apps()를 불러도(자식 효과가 먼저 돈다) 지난 회원의 요청을 나눠 받지 않는다(T126).
+  const pending = useRef<{ member?: string | null; request: Promise<AppSummary[]> }>(undefined);
   const apps = useCallback((fresh = false) => {
-    if (fresh || !pending.current) {
-      const request: Promise<AppSummary[]> = api.apps().finally(() => { if (pending.current === request) pending.current = undefined; });
-      pending.current = request;
-    }
-    return pending.current;
-  }, [api]);
+    const shared = pending.current;
+    if (!fresh && shared && shared.member === member) return shared.request;
+    const request: Promise<AppSummary[]> = api.apps().finally(() => { if (pending.current?.request === request) pending.current = undefined; });
+    pending.current = { member, request };
+    return request;
+  }, [api, member]);
   const on = active && !!member;
+  // 지금 회원. 늦게 온 답이 다른 회원의 배지를 덮지 않게 답을 쓰기 전에 견준다.
+  const currentMember = useRef(member);
   const refresh = useCallback(async () => {
     if (!on) return;
-    try { setTotal(openTotal(await apps(true))); } catch { /* 배지는 그대로 둔다 */ }
-  }, [apps, on]);
-  // 로그아웃하거나 다른 회원으로 바뀌면 지난 로그인의 홈 자리를 잊는다. 처음 정해질 때(없음 → 회원)는 홈이 막 채운 값을 지우지 않는다.
+    try {
+      const list = await apps(true);
+      if (currentMember.current === member) setTotal(openTotal(list));
+    } catch { /* 배지는 그대로 둔다 */ }
+  }, [apps, on, member]);
+  // 로그아웃하거나 다른 회원으로 바뀌면 지난 로그인의 홈 자리와 가는 요청을 잊는다. 처음 정해질 때(없음 → 회원)는 홈이 막 채운 값을 지우지 않는다.
   const lastMember = useRef(member);
   useEffect(() => {
-    if (lastMember.current && lastMember.current !== member) homeIdx = undefined;
+    currentMember.current = member;
+    if (lastMember.current !== member) pending.current = undefined;
+    if (lastMember.current && lastMember.current !== member) forgetHome();
     lastMember.current = member;
   }, [member]);
   useEffect(() => {
@@ -246,7 +255,9 @@ export function AppBadgeProvider({ api, active, member, children }: { api: Gatew
       window.removeEventListener("online", load);
     };
   }, [apps, on, member]);
-  const value = useMemo(() => ({ total, report: setTotal, apps: on ? apps : undefined, refresh }), [total, apps, on, refresh]);
+  // 화면이 알린 합계도 같은 회원일 때만 쓴다(화면은 회원마다 새로 그리지만, 그 전에 시작한 불러오기가 늦게 올 수 있다).
+  const report = useCallback((next: number) => { if (currentMember.current === member) setTotal(next); }, [member]);
+  const value = useMemo(() => ({ total, report, apps: on ? apps : undefined, refresh }), [total, report, apps, on, refresh]);
   return <BadgeContext.Provider value={value}>{children}</BadgeContext.Provider>;
 }
 function useReportBadge(total: number | undefined) {
@@ -262,8 +273,8 @@ function TabBar({ current }: { current?: Tab }) {
   function go(tab: Tab, path: string) {
     if (tab === current) return;
     if (tab === "alerts") {
-      const idx = historyIdx();
-      if (homeIdx != null && homeIdx < idx) navigate(homeIdx - idx);
+      const idx = historyIdx(), home = homeSpot();
+      if (home != null && home < idx) navigate(home - idx);
       else navigate(path, { replace: true });
     } else if (current === "alerts") navigate(path);
     else navigate(path, { replace: true });
@@ -284,8 +295,11 @@ export function AppFrame({ title: heading, back, asHeading = true, tab, actions,
   const h1 = useRef<HTMLHeadingElement>(null);
   const navType = useNavigationType();
   const { key } = useLocation();
+  // 들어올 때의 방향만 본다. 같은 화면에서 시트를 열고 닫는 기록(같은 주소)으로는 화면 전환 움직임을 다시 돌리지 않는다(T126).
+  const [cameBack] = useState(() => navType === "POP" && key !== "default");
   const goBack = useBack(back ?? "/apps");
   const pull = usePull(refresh);
+  const scrolled = useScrolled();
   useEffect(() => { h1.current?.focus({ preventScroll: true }); }, []);
   useEffect(() => {
     // 단추·링크를 길게 눌러도 브라우저 링크 메뉴가 뜨지 않게. 글은 그대로 고를 수 있다.
@@ -298,13 +312,13 @@ export function AppFrame({ title: heading, back, asHeading = true, tab, actions,
   const layout = tab ? "" : bottom ? " has-actbar" : " no-tabs";
   return <div className={"ax" + layout}>
     <a className="skip" href="#main">본문으로 가기</a>
-    <header className={"ax-top" + (back ? " has-back" : "")}>
+    <header className={"ax-top" + (back ? " has-back" : "") + (scrolled ? " is-scrolled" : "")}>
       {back && <button type="button" className="ax-iconbtn" aria-label="뒤로 가기" onClick={goBack}><Icon name="back" size={24} /></button>}
       {asHeading ? <h1 ref={h1} tabIndex={-1}>{heading}</h1> : <span className="ax-title">{heading}</span>}
       {actions}
     </header>
     {pull.indicator}
-    <main id="main" className={"ax-body ax-enter" + (navType === "POP" && key !== "default" ? " is-back" : "") + (pull.settle ? " settle" : "")}
+    <main id="main" className={"ax-body ax-enter" + (cameBack ? " is-back" : "") + (pull.settle ? " settle" : "")}
       style={pull.style}>
       {children}
     </main>
@@ -400,7 +414,7 @@ export function AppHome({ api }: { api: Gateway }) {
   const online = useOnline();
   const [all, setAll] = useState(false);
   useReportBadge(data && openTotal(data.apps));
-  useEffect(() => { homeIdx = historyIdx(); }, []);
+  useEffect(() => { rememberHome(); }, []);
   const account = <Link className="ax-iconbtn" to="/account" aria-label="내 계정"><Icon name="user" size={24} /></Link>;
   let body: ReactNode;
   if (!data) body = error ? <LoadFailed title="앱 목록을 불러오지 못했어요" retry={() => void run()} /> : <Loading />;
@@ -583,12 +597,17 @@ function compare(i: Incident): [string, string, string, string] | null {
     return ["최근 30분 사용", displayText(String(m.total)) + "건", "실패", displayText(String(m.failures)) + "건"];
   return null;
 }
-function nextText(stage: number, i: Incident, ctx: ReturnType<typeof issueContext>) {
+/** 살아 있음 신호 끊김(silent)의 '해결까지' 문장. 웹 문제 상세의 확인 문장과 같은 말을 쓴다. */
+export function silentText(state: Incident["status"]) {
+  if (state === "open") return "다음 살아 있음 신호를 기다리고 있어요. " + heartbeatResolution + "돼요.";
+  if (state === "resolved") return "살아 있음 신호가 다시 도착했어요.";
+  return statusName[state];
+}
+function nextText(stage: number,i: Incident, ctx: ReturnType<typeof issueContext>) {
   const { input, proof, streak, version } = ctx;
   if (stage === 5) return i.kind === "slow" ? "업데이트 후 최근 사용이 평소 속도로 끝나 해결됐어요." : "해결됐어요.";
   if (input.externalIncident) return externalRecoveryRule + "인지 확인하고 있어요.";
   if (input.saturation) return saturationRecoveryRule;
-  if (i.kind === "silent") return "다음 살아 있음 신호를 기다리고 있어요.";
   if (stage === 2) return "아래 단추로 요청문을 복사해 코딩 AI에 붙여 넣으세요.";
   if (stage === 3) return "고친 버전을 배포해 주세요. 배포하면 여기서 확인해 드려요.";
   if (proof?.latest_success == null) return "버전 " + displayVersion(version ?? "") + " 배포를 봤어요. 업데이트 후 첫 사용을 기다리고 있어요.";
@@ -596,22 +615,33 @@ function nextText(stage: number, i: Incident, ctx: ReturnType<typeof issueContex
   return "업데이트 후 " + streak + "건 성공, " + (streak < 5 ? 5 - streak + "건 더 확인할게요." : "해결 판정을 기다리고 있어요.");
 }
 
+/**
+ * 더 보기 시트. 열면 기록을 한 칸 쌓으므로(AppIssue) 휴대폰 뒤로 가기는 화면을 떠나지 않고 시트만 닫는다.
+ * '문제 아님으로 닫기'는 바로 닫지 않고 시트 안에서 한 번 더 묻는다. 취소가 앞에 있어 두 번 눌러도 닫히지 않는다.
+ */
 function MoreSheet({ base, open, onDismiss, close }: { base: string; open: boolean; onDismiss?: () => void; close: () => void }) {
-  const first = useRef<HTMLAnchorElement>(null);
+  const first = useRef<HTMLAnchorElement & HTMLButtonElement>(null);
+  const [asking, setAsking] = useState(false);
   useEffect(() => {
-    first.current?.focus();
     const key = (event: KeyboardEvent) => { if (event.key === "Escape") close(); };
     document.addEventListener("keydown", key);
     return () => document.removeEventListener("keydown", key);
   }, [close]);
+  useEffect(() => { first.current?.focus(); }, [asking]);
   return <>
     <button type="button" className="ax-scrim" aria-label="더 보기 닫기" onClick={close} />
-    <div className="ax-sheet" role="dialog" aria-modal="true" aria-labelledby="ax-more-title">
+    {asking ? <div className="ax-sheet" role="alertdialog" aria-modal="true" aria-labelledby="ax-more-title" aria-describedby="ax-more-warn">
+      <h2 id="ax-more-title" className="is-ask">{dismissAsk}</h2>
+      <p id="ax-more-warn">{dismissWarn}</p>
+      <button ref={first} type="button" onClick={close}><Icon name="x" size={24} />취소</button>
+      <button type="button" onClick={() => { close(); onDismiss?.(); }}><Icon name="minus" size={24} />문제 아님으로 닫기</button>
+    </div> : <div className="ax-sheet" role="dialog" aria-modal="true" aria-labelledby="ax-more-title">
       <h2 id="ax-more-title">더 보기</h2>
-      <Link ref={first} to={base}><Icon name="home" size={24} />앱 개요 보기</Link>
-      {open && onDismiss && <button type="button" onClick={() => { close(); onDismiss(); }}><Icon name="minus" size={24} />문제 아님으로 닫기</button>}
+      {/* 시트 기록 자리를 앱 개요로 바꿔 끼운다: 앱 개요에서 뒤로 가면 시트가 다시 열리지 않고 문제 상세로 간다. */}
+      <Link ref={first} to={base} replace><Icon name="home" size={24} />앱 개요 보기</Link>
+      {open && onDismiss && <button type="button" onClick={() => setAsking(true)}><Icon name="minus" size={24} />문제 아님으로 닫기</button>}
       <button type="button" onClick={close}><Icon name="x" size={24} />닫기</button>
-    </div>
+    </div>}
   </>;
 }
 
@@ -624,7 +654,7 @@ function useParentUnder(parent: string) {
     if (done.current || location.key !== "default") return;
     done.current = true;
     navigate(parent, { replace: true });
-    if (parent === "/apps") homeIdx = historyIdx();
+    if (parent === "/apps") rememberHome();
     navigate(location.pathname + location.search + location.hash, { state: location.state });
   }, [navigate, location, parent]);
 }
@@ -637,10 +667,29 @@ export function AppIssue({ api }: { api: Gateway }) {
   const { refresh: refreshBadge } = useContext(BadgeContext);
   const online = useOnline();
   const [copied, setCopied] = useState(() => copiedIssues().includes(issue));
-  const [more, setMore] = useState(false);
   const [feedback, setFeedback] = useState("");
   const moreButton = useRef<HTMLButtonElement>(null);
-  const closeMore = useCallback(() => { setMore(false); moreButton.current?.focus(); }, []);
+  // 더 보기 시트는 기록 한 칸(같은 주소 + state.sheet)으로 연다. 뒤로 가기(휴대폰 단추 포함)는 그 칸을 빼며 시트만 닫는다(T126).
+  const navigate = useNavigate();
+  const location = useLocation();
+  const more = (location.state as { sheet?: string } | null)?.sheet === "more";
+  const here = location.pathname + location.search + location.hash;
+  // 이 화면에서 연 시트면 바로 앞 기록이 시트 없는 이 화면이다. 새로고침 등으로 시트가 열린 채 들어왔으면 앞 기록을 모르니 바꿔 끼운다.
+  const pushed = useRef(false);
+  const openMore = () => {
+    pushed.current = true;
+    navigate(here, { state: { ...(location.state as object | null), sheet: "more" } });
+  };
+  const closeMore = useCallback(() => {
+    if (pushed.current) navigate(-1);
+    else navigate(here, { replace: true, state: { ...(location.state as object | null), sheet: undefined } });
+    pushed.current = false;
+  }, [navigate, here, location.state]);
+  const wasOpen = useRef(more);
+  useEffect(() => {
+    if (wasOpen.current && !more) moreButton.current?.focus();
+    wasOpen.current = more;
+  }, [more]);
   const base = "/apps/" + encodeURIComponent(id);
   const incident = data?.incidents.find(i => i.id === issue);
   const feature = data && incident ? featureOf(data, incident) : undefined;
@@ -664,7 +713,8 @@ export function AppIssue({ api }: { api: Gateway }) {
     <h2>문제 기록을 찾지 못했어요</h2><p>이미 정리된 문제일 수 있어요.</p>
     <Link className="ax-btn inline" to={base}>앱 개요 보기</Link></div>;
   else {
-    const stage = resolveStage(incident.status, ctx.version != null, copied);
+    // 살아 있음 신호 끊김은 요청문·배포로 고치는 문제가 아니라(웹은 '수집기 전송 재개'), 5단계 대신 기다리는 신호만 말한다(T126).
+    const stage = incident.kind === "silent" ? null : resolveStage(incident.status, ctx.version != null, copied);
     const cmp = compare(incident);
     const open = incident.status === "open";
     const tone = open ? "" : incident.status === "resolved" ? " ok" : " wait";
@@ -696,7 +746,7 @@ export function AppIssue({ api }: { api: Gateway }) {
       </section>
       <section className="ax-card" aria-labelledby="ax-steps-title">
         <h3 id="ax-steps-title">해결까지</h3>
-        {stage == null ? <p>{statusName[incident.status]}</p> : <>
+        {stage == null ? <p>{incident.kind === "silent" ? silentText(incident.status) : statusName[incident.status]}</p> : <>
           <ResolveSteps stage={stage} />
           <p>{nextText(stage, incident, ctx)}</p>
         </>}
@@ -711,7 +761,7 @@ export function AppIssue({ api }: { api: Gateway }) {
           setCopied(true);
         }} />}
         <button ref={moreButton} type="button" className="ax-iconbtn" aria-label="더 보기" aria-haspopup="dialog" aria-expanded={more}
-          onClick={() => setMore(true)}><Icon name="more" size={24} /></button>
+          onClick={() => { if (!more) openMore(); }}><Icon name="more" size={24} /></button>
       </div>
       {more && <MoreSheet base={base} open={open} onDismiss={() => void dismiss()} close={closeMore} />}
     </>;

@@ -424,26 +424,26 @@ function AppRoutes({ api, ingest, appMode }: { api: Gateway; ingest: string; app
   const afterLogin = loginIssue ? <Navigate replace to={loginIssue}/> :
     githubResume ? <Navigate replace to={githubResume}/> :
     user && standalone() && !finishedSetup(user) ? <Navigate replace to="/phone-setup"/> : <AfterLogin api={api}/>;
+  // /apps 바로 아래 고정 경로(앱이 아닌 페이지). 앱 모드의 :id(앱 개요)가 이 이름을 앱 ID로 잡아 오류 화면을 그리지 않도록
+  // 웹·앱 모드 모두 이 목록을 :id보다 먼저 고정 경로로 둔다(T126). 새 고정 경로는 여기에만 더한다.
+  const fixedPages: readonly (readonly [string, ReactNode])[] = user ? [
+    ["new", <Register api={api} enter={(id, key) => {
+      issued.current = { id, owner: user, key };
+      navigate("/apps/" + id + "/connect", { replace: true });
+    }}/>],
+    ["notifications", <Notifications api={api} origin={ingest} />],
+    ["phone", <PhoneHandoff api={api}/>],
+  ] : [];
   // 브라우저 화면의 앱 페이지들. 앱 모드에서는 홈·앱 개요·문제 상세를 뺀 나머지를 이 부품 그대로 앱 틀 안에 둔다.
   const webApps = user && (
               <Routes>
                 <Route index element={<Apps api={api} />} />
-                <Route path="phone" element={<PhoneHandoff api={api}/>}/>
+                {fixedPages.map(([path, element]) => <Route key={path} path={path} element={element}/>)}
+                {/* 앱 모드에만 있는 탭 주소. 브라우저에서 열면 앱 ID로 읽지 않고 맞는 웹 화면으로 보낸다. */}
+                <Route path="mine" element={<Navigate to="/apps" replace />} />
+                <Route path="settings" element={<Navigate to="/account" replace />} />
                 <Route path=":id/settings" element={<AppSettings api={api}/>}/>
-                <Route path="notifications" element={<Notifications api={api} origin={ingest} />} />
                 <Route path=":id/notifications" element={<Notifications api={api} origin={ingest} />} />
-                <Route
-                  path="new"
-                  element={
-                    <Register
-                      api={api}
-                      enter={(id, key) => {
-                        issued.current = { id, owner: user, key };
-                        navigate("/apps/" + id + "/connect", { replace: true });
-                      }}
-                    />
-                  }
-                />
                 <Route
                   path=":id/connect"
                   element={
@@ -516,6 +516,7 @@ function AppRoutes({ api, ingest, appMode }: { api: Gateway; ingest: string; app
               <Route index element={<AppHome api={api}/>}/>
               <Route path="mine" element={<AppMine api={api}/>}/>
               <Route path="settings" element={<AppSettingsTab onLogout={logout}/>}/>
+              {fixedPages.map(([path, element]) => <Route key={path} path={path} element={<AppPage>{element}</AppPage>}/>)}
               <Route path=":id" element={<AppOverview api={api}/>}/>
               <Route path=":id/issues/:issue" element={<AppIssue api={api}/>}/>
               <Route path="*" element={<AppPage>{webApps}</AppPage>}/>

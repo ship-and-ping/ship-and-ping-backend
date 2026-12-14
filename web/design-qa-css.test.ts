@@ -6,6 +6,15 @@ import { expect, it } from "vitest";
 const ui = readFileSync("src/styles/ui.css", "utf8");
 const appCss = readFileSync("src/styles/app.css", "utf8");
 const dashboard = readFileSync("src/styles/dashboard.css", "utf8");
+// 가장 안쪽 규칙을 모두 {선택자, 선언} 목록으로 꺼낸다(@media 안 포함, 주석 제거).
+function plainRules(css: string) {
+  const text = css.replace(/\/\*[\s\S]*?\*\//g, "");
+  return [...text.matchAll(/([^{}]+)\{([^{}]*)\}/g)].map(([, sel, body]) => {
+    const decls = new Map<string, string>();
+    for (const d of body.split(";")) { const at = d.indexOf(":"); if (at > 0) decls.set(d.slice(0, at).trim(), d.slice(at + 1).trim()); }
+    return { selectors: sel.split(",").map(s => s.trim()), decls };
+  });
+}
 
 it("M2: 표 안 문제 기능은 이름을 빨갛게 하지 않고 상태 배지는 바탕 없이 아이콘 + 글자로 둔다", () => {
   const rule = ui.match(/\.sp-table tr\.is-bad th a \{([^}]*)\}/)?.[1] ?? "";
@@ -19,7 +28,12 @@ it("M9: 사용 흐름의 기능 고르기는 폭이 20rem을 넘지 않는다", 
 it("H1·H3: 개요는 휴대폰·PC 모두 문서 순서(열린 문제 → 숫자 카드) 그대로. 문제 상세의 진한 복사 단추는 아래 고정 단추 하나만", () => {
   const phone = ui.slice(ui.indexOf("@media (max-width: 1023px)"));
   // order로 순서를 바꾸면 보이는 순서와 탭 이동 순서가 달라진다(T125: PC의 order도 없앰).
-  expect(ui).not.toMatch(/\.status-overview > [^{]*\{[^}]*\border\s*:/);
+  // 선택자 목록의 몇 번째에 있든, `.status-overview >`로 시작하지 않든(.open-issues만, 자손 선택자 등) 모두 본다(T126).
+  const overview = [ui, appCss, dashboard].flatMap(plainRules)
+    .filter(rule => rule.selectors.some(s => /\.(status-overview|open-issues)\b/.test(s)));
+  expect(overview.filter(rule => rule.decls.has("order"))).toEqual([]);
+  // 읽기 도구가 다른 선택자 사이에 낀 규칙도 잡는지(예전 정규식이 놓치던 모양).
+  expect(plainRules(".a, .sp-main .open-issues { color: red; order: 1 }")[0].decls.get("order")).toBe("1");
   expect(phone).toMatch(/\.sp-main:has\(\.issue-dock\) \.issue-copy \{ display: none; \}/);
 });
 it("L1: 토스트 닫힘은 ease-in을 쓰지 않는다", () => {
@@ -87,6 +101,12 @@ it("복사 단추 옆 빈 알림 칸(role=status)은 display:none 대신 시각�
   expect(rules).toHaveLength(1);
   expect(selectors).toContain(".sp-vh");
   expect(ui.match(/clip-path: inset\(50%\); white-space: nowrap;/g)).toHaveLength(1);
+});
+it("로그인 카드: 첫 칸이 폼이면(설치한 앱의 이메일 코드 로그인·가입) 맨 위에 빈 구분선을 긋지 않는다(T126)", () => {
+  const first = plainRules(appCss).filter(rule => rule.selectors.includes(".public .panel > form:first-child"));
+  expect(first).toHaveLength(1);
+  expect(first[0].decls.get("border-top")).toBe("0");
+  expect(first[0].decls.get("padding-top")).toBe("0");
 });
 it("L6: 앱 카드 hover는 정밀 포인터에서만", () => {
   const scoped = /@media \(hover: hover\) and \(pointer: fine\) \{\s*\.app-card:hover/;

@@ -15,6 +15,9 @@ import {
 } from "./monitor-data";
 
 export const day = 86400000;
+/** '문제 아님으로 닫기' 확인 문구. 웹 문제 상세와 앱 모드 더 보기 시트가 같은 말로 한 번 더 묻는다(T126). */
+export const dismissAsk = "문제 아님으로 닫을까요?";
+export const dismissWarn = "같은 기능의 같은 문제는 24시간 동안 다시 열리지 않아요. 실제 문제라면 그동안 알림이 오지 않아요.";
 export const kindName = { failure: "실패", slow: "느림", unconfirmed: "결과 미확인", silent: "기록 끊김" };
 export const heartbeat: Feature = { id: "", name: "앱", method: null, route: null, slow_threshold_ms: 0, baselines: null };
 export const when = (s: string) => new Date(s).toLocaleString("ko-KR", { year: "numeric", month: "numeric", day: "numeric", hour: "numeric", minute: "2-digit", timeZone: "Asia/Seoul" });
