@@ -687,7 +687,7 @@ function Issue({
     if (proof?.volume_unverified) return volumeUnverifiedMessage;
     if (i.kind === "silent") return i.status === "resolved" ? "살아 있음 신호가 다시 도착했어요." : "다음 살아 있음 신호를 기다리고 있어요.";
     // 배포로 해결·같은 버전 회복을 나눠 쓰고 끝난 시각을 붙인다(T132, 앱 모드 closedText와 같은 recoveryText).
-    if (i.status === "resolved") return input.stall ? closedAt(i) + ", 완료 흐름이 돌아와 해결됐어요." : recoveryText(i, f.name, true);
+    if (i.status === "resolved") return input.stall ? (i.closed_at ? closedAt(i) + ", " : "") + "완료 흐름이 돌아와 해결됐어요." : recoveryText(i, f.name, true);
     if (version == null) return "고친 버전을 배포하면 여기서 확인해 드려요";
     if (proof?.latest_success == null) return "업데이트 후 첫 사용을 기다리고 있어요";
     if (slow) return "업데이트 후에도 최근 사용이 " + time(duration ?? null) + " 걸렸어요.";
