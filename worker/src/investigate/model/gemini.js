@@ -19,10 +19,14 @@ export function geminiModel(env) {
  * - 3 이후 모델과 -latest 별칭: thinkingLevel을 쓴다. 완전히 끌 수 없고 minimal은 gemini-3.8-flash·Gemini 4가 거부한다.
  *   low는 3.x Flash·Flash-Lite·Gemini 4가 모두 받는 가장 낮은 값이라, 별칭이 다음 세대로 옮겨 가도 400이 나지 않는다.
  *   Gemini 4는 두 칸을 같이 보내면 400이므로 하나만 보낸다.
+ * - 2.5 Pro: 생각을 끌 수 없고 thinkingBudget 최소가 128이라 그 값을 보낸다.
+ * - 이미지·음성(tts)·실시간(live) 모델: 보고서 JSON을 만드는 텍스트 모델이 아니라 생각 설정을 보내지 않는다.
  * - 그 밖(이름 모양을 모르는 모델): 보내지 않는다(모르는 칸으로 400이 나지 않게).
  */
 export function thinkingConfig(model) {
+  if (/(?:^|-)(?:image|tts|live)(?:-|$)/.test(model)) return undefined;
   if (/^gemini-2\.5-flash(?:-lite)?(?:-|$)/.test(model)) return { thinkingBudget: 0 };
+  if (/^gemini-2\.5-pro(?:-|$)/.test(model)) return { thinkingBudget: 128 };
   if (/^gemini-(?:flash|flash-lite|pro)-latest$/.test(model) || /^gemini-(?:[3-9]|\d{2,})(?:[.-]|$)/.test(model)) {
     return { thinkingLevel: "low" };
   }

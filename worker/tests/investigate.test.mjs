@@ -957,6 +957,16 @@ test("thinking config matches each model family's field (Gemini thinking docs, 2
     "gemini-3.5-flash-lite": { thinkingLevel: "low" },
     "gemini-2.5-flash": { thinkingBudget: 0 },     // 2.5는 thinkingLevel을 받지 않는다
     "gemini-2.5-flash-lite": { thinkingBudget: 0 },
+    "gemini-2.5-pro": { thinkingBudget: 128 },     // 2.5 Pro는 끌 수 없고 최소가 128
+    "gemini-2.5-pro-preview-06-05": { thinkingBudget: 128 },
+    // 이미지·음성·실시간 모델은 보고서 JSON용 텍스트 모델이 아니라 생각 설정을 보내지 않는다.
+    "gemini-2.5-flash-image": undefined,
+    "gemini-2.5-flash-image-preview": undefined,
+    "gemini-2.5-flash-preview-tts": undefined,
+    "gemini-2.5-pro-preview-tts": undefined,
+    "gemini-3-pro-image-preview": undefined,
+    "gemini-live-2.5-flash-preview": undefined,
+    "gemini-2.5-flash-live-preview": undefined,
     "gemini-2.0-flash": undefined,
     "gemma-3-27b-it": undefined,
   };

@@ -56,6 +56,8 @@ begin
   'feature',case when f.id is not null then jsonb_build_object('id',f.id,'kind',f.kind,'name',coalesce(private.ai_text(f.name),'기능'),
    'method',f.method,'route',private.ai_text(private.route(f.route)),'slow_threshold_ms',f.slow_threshold_ms,'baselines',null) end,
   -- 같이 생긴 문제(concurrentIssues ±10분, saturationGroupSize ±2분)를 고를 이웃 문제와 기능 이름.
+  -- 이웃이 50개를 넘으면 시작 시각(onset)이나 열린 시각에 가까운 것부터 남긴다(concurrentIssues가 onset 거리순으로 고른다).
+  -- 돌려주는 순서는 대시보드 목록과 같은 열린 시각 내림차순이다.
   'features',(select coalesce(jsonb_agg(jsonb_build_object('id',x.id,'name',coalesce(private.ai_text(x.name),'기능')) order by x.id),'[]')
    from public.features x where x.app_id=i.app_id),
   'incidents',(select coalesce(jsonb_agg(jsonb_build_object('id',x.id,'feature_id',x.feature_id,'kind',x.kind,'status',x.status,
@@ -63,7 +65,8 @@ begin
      'metric_at_open',x.metric_at_open,'metric_worst',x.metric_worst,'notifications','[]'::jsonb) order by x.opened_at desc,x.id),'[]')
    from (select * from public.incidents x where x.app_id=i.app_id and x.id<>i.id
      and x.opened_at between least(i.opened_at,onset)-interval '15 minutes' and greatest(i.opened_at,onset)+interval '15 minutes'
-     order by x.opened_at desc,x.id limit 50) x),
+     order by least(abs(extract(epoch from x.opened_at-onset)),abs(extract(epoch from x.opened_at-i.opened_at))),
+       x.opened_at desc,x.id limit 50) x),
   -- 배포 비교·최근 배포 여부(issueContext의 versions·noRecentDeployment·hadPreviousVersion).
   'versions',(select coalesce(jsonb_agg(jsonb_build_object('version',v.version,'first_seen_at',v.first_seen_at,'last_seen_at',v.last_seen_at)
      order by v.first_seen_at desc,v.version),'[]')

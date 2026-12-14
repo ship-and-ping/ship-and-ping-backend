@@ -175,6 +175,10 @@ T114 메모 앱 실제 시험에서 운영 `private.ai_jobs` 2건이 모두 실�
 
 방법 비교와 시험은 PR 설명에 적었다. 고른 이유를 줄이면 이렇다. 생각 설정만 바꾸면 별칭이 다음 세대로 옮겨 갈 때 다시 느려질 수 있다. 제한 시간만 늘리면 매번 오래 기다리고 출력 상한 안에서 생각이 답을 밀어낼 수 있다. 더 빠른 Flash-Lite로 바꾸면 원인 분석 품질이 떨어진다. 그래서 Flash를 유지하고, 생각을 낮추고, 제한 시간에 여유를 두는 세 가지를 함께 했다. 요청문을 고치기 전처럼 대시보드 문맥이 빠지면 외부 호출 근거가 사라지는 것을 web 시험(`ai-runner-prompt.test.ts`)으로 고정했다.
 
+**배포 순서**: DB 마이그레이션(`20261214000100_ai_runner_prompt.sql`)을 먼저 올리고 Worker를 다음에 배포한다. 순서가 반대면 새 Worker의 수집 단계가 아직 없는 RPC `ai_runner_prompt`를 불러 404를 받는다. 그러면 job이 두 번 더 잡힌 뒤 `reason=attempts`로 실패하고, 그사이 생긴 문제는 원인 보고서를 받지 못한다. DB를 먼저 올리는 쪽은 안전하다. 옛 Worker가 새 함수를 부르지 않기 때문이다. 자세한 내용은 [Worker README](../../worker/README.md#단계와-예산)에 있다.
+
+**검수 뒤 보강(T130 수정 1)**: DB 응답 모양과 대시보드 값이 다시 갈라지지 않게 계약 검사를 넣었다. 키 목록은 pgTAP 파일(`supabase/tests/ai_runner_prompt.sql`)의 `$shape$` 블록 한 곳에 둔다. pgTAP은 실제 `ai_runner_prompt` 응답을 이 목록과 맞대고, web 시험은 같은 블록을 읽어 픽스처와 `loadMonitor`의 select 열을 맞댄다. 이웃 문제가 50개를 넘으면 시작 시각에 가까운 것부터 남긴다. 모델 쪽에서는 이미지·음성·실시간 모델에 생각 설정을 보내지 않고, `gemini-2.5-pro`에는 끌 수 없는 생각의 최소값인 `thinkingBudget: 128`을 보낸다.
+
 ## 근거
 
 - 명세: 매니저 레포 `projects/ship-and-ping/docs/specs/2026-12-07-ai-agent-spec.md`(2026-12-08 확정), 계획 `docs/plans/2026-12-08-ai-agent-stage-a-plan.md`
