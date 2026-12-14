@@ -33,7 +33,10 @@ export default defineConfig(({ mode }) => ({
   ],
   build: { rollupOptions: { output: { manualChunks: { supabase: ["@supabase/supabase-js"] } } } },
   // 테스트에서만 DB 마이그레이션을 ?raw로 읽어 웹 상수와 같은지 본다(github-connect.test.tsx 보관 기간).
-  ...(mode === "test" ? { server: { fs: { allow: [".", "../supabase/migrations"] } } } : {}),
+  // T130: ai_runner_prompt 응답 모양 계약(pgTAP 파일 안 $shape$ 블록)도 ai-runner-prompt.test.ts가 같은 방식으로 읽는다.
+  ...(mode === "test"
+    ? { server: { fs: { allow: [".", "../supabase/migrations", "../supabase/tests"] } } }
+    : {}),
   // ?raw는 CSS 순서·특이도 테스트(MonitorToolbar.test.tsx)가 글자로만 읽는다. 일반 import는 계속 비운다.
   test: { environment: "jsdom", css: { include: [/\/styles\/chart\.css$/, /\/styles\/[\w-]+\.css\?raw$/] } },
 }));

@@ -12,8 +12,14 @@ import { chooseModel } from "./model/index.js";
 
 export const INVESTIGATE_CRON = "*/2 * * * *";
 
-const RUN_BUDGET_MS = 25_000;  // 실행 하나의 벽시계 예산(RPC·토큰 5초씩 + AI 20초가 겹치지 않게)
-const AI_TIMEOUT_MS = 20_000;
+// 실행 하나의 벽시계 예산. ① 수집은 GitHub 읽기(하나에 5초)를 25초 안에서 멈춘다.
+// ② AI 호출은 토큰 확인·start_ai_call(5초씩) + AI 45초 + 마무리 3초가 들어가게 60초(T130).
+// Cron은 2분마다이고 job 잠금은 3분이라 60초 실행이 다음 회차나 다른 실행과 겹치지 않는다. 응답을 기다리는 시간은
+// Workers CPU 시간에 들지 않고, Cron 실행의 벽시계 한도(15분)보다 훨씬 짧다.
+const RUN_BUDGET_MS = 25_000;
+const CALL_BUDGET_MS = 60_000;
+// T130: 20초에서 45초로. 운영 첫 시험 2건이 생각하는 모델의 응답을 20초 안에 받지 못했다(생각 설정은 model/gemini.js).
+const AI_TIMEOUT_MS = 45_000;
 const FINISH_MARGIN_MS = 3_000; // AI 뒤 finish/fail RPC를 부를 시간
 const PAYLOAD_MAX_BYTES = 98_304; // private.ai_payloads.body 상한과 같다
 const step = () => AbortSignal.timeout(5000);
@@ -206,6 +212,9 @@ async function collect(env, deps, job, run) {
   const context = await rpc(env, "ai_runner_context", { p_job: job.id });
   if (!context?.incident) return; // 그사이 끝난 job
   const incident = context.incident;
+  // T130: 요청문은 대시보드와 같은 재료(ai_runner_prompt)로 만든다. 검색어는 지금처럼 ai_incident 값으로 고른다.
+  const prompt = await rpc(env, "ai_runner_prompt", { p_job: job.id });
+  if (!prompt?.incident) return; // 그사이 끝난 job
   const terms = searchTerms(incident);
   const github = githubRead(token.token, token.fullName);
   const notes = [];
@@ -268,7 +277,12 @@ async function collect(env, deps, job, run) {
   }
 
   let issue = "";
-  try { issue = String(deps.issuePrompt(incident) ?? ""); } catch { issue = ""; }
+  try {
+    issue = String(deps.issuePrompt(prompt) ?? "");
+  } catch (error) {
+    console.error(`ai_prompt_error where=${error?.name ?? "unknown"} job=${job.id}`);
+    issue = "";
+  }
   const cleanIssue = redact(issue);
   redactions += cleanIssue.count;
   let { body } = buildPayload({ issue: cleanIssue.text, files: sent });
@@ -297,12 +311,22 @@ async function call(env, deps, job, model, run) {
     return; // 잠금이 풀리면 다음 회차에 다시 잡힌다. 아직 호출 기록을 쓰지 않았다.
   }
   if (await rpc(env, "start_ai_call", { p_job: job.id, p_prompt_version: PROMPT_VERSION }) !== true) return;
-  const result = await model.investigate({ system: SYSTEM, user: job.body, schema: REPORT_SCHEMA, timeoutMs: Math.min(aiTimeout, left) });
+  const timeoutMs = Math.min(aiTimeout, left);
+  const started = run.now();
+  const result = await model.investigate({ system: SYSTEM, user: job.body, schema: REPORT_SCHEMA, timeoutMs });
+  // T130: 시간 초과가 우리 제한에 걸린 것인지(elapsed≈timeout), 응답 머리를 못 받았는지 본문을 읽다 끊겼는지(phase),
+  // 어떤 모델·생각 설정·크기였는지 남긴다. 요청문·코드·응답 본문은 찍지 않는다.
+  const facts = `model=${model.model} thinking=${model.thinking ?? "none"} elapsed_ms=${Math.max(0, run.now() - started)} ` +
+    `timeout_ms=${timeoutMs} bytes=${byteLength(job.body)} attempt=${job.attempts ?? 0} job=${job.id}`;
   if (!result.ok) {
-    console.error(`ai_call_error reason=${result.reason} status=${result.status ?? 0} job=${job.id}`);
-    if (result.reason === "rate_limited" && (job.attempts ?? 0) < 2) return; // 429는 한 번만 다음 회차에 다시
+    console.error(`ai_call_error reason=${result.reason} status=${result.status ?? 0} phase=${result.phase ?? "-"} ` +
+      `finish=${result.finish ?? "-"} ${facts}`);
+    // 429와 시간 초과는 한 번만 다음 회차(잠금 3분 뒤)에 다시 한다. 두 번째도 같으면 그 이유로 끝낸다.
+    if ((result.reason === "rate_limited" || result.reason === "timeout") && (job.attempts ?? 0) < 2) return;
     return fail(env, job, result.reason);
   }
+  console.log(`ai_call_done input=${result.usage?.input_tokens ?? 0} output=${result.usage?.output_tokens ?? 0} ` +
+    `thoughts=${result.thoughts ?? 0} ${facts}`);
   const report = checkReport(result.text, Array.isArray(job.files) ? job.files : []);
   if (!report) {
     console.error(`ai_call_error reason=bad_response job=${job.id}`);
@@ -312,12 +336,13 @@ async function call(env, deps, job, model, run) {
 }
 
 /**
- * 2분 Cron 한 번. deps.issuePrompt(incident)는 대시보드·MCP와 같은 요청문(buildIssuePrompt)을, deps.isStrong은
- * issue-prompt.ts의 주입 문장 검사를 준다(entry.js가 넘긴다). 시험은 now·aiTimeoutMs·runBudgetMs를 바꿀 수 있다.
+ * 2분 Cron 한 번. deps.issuePrompt(ai_runner_prompt 응답)는 대시보드와 같은 요청문(issue.js)을, deps.isStrong은
+ * issue-prompt.ts의 주입 문장 검사를 준다(entry.js가 넘긴다). 시험은 now·aiTimeoutMs·runBudgetMs·callBudgetMs를 바꿀 수 있다.
  */
 export async function runInvestigation(env, deps) {
   const now = deps.now ?? Date.now;
-  const run = { now, deadline: now() + (deps.runBudgetMs ?? RUN_BUDGET_MS) };
+  const begun = now();
+  const run = { now, deadline: begun + (deps.runBudgetMs ?? RUN_BUDGET_MS) };
   if (!ready(env)) return "off";
   const model = chooseModel(env);
   if (!model) return "off";
@@ -325,7 +350,7 @@ export async function runInvestigation(env, deps) {
   try {
     const job = await rpc(env, "claim_ai_job", { p_stage: "call" });
     if (job) {
-      await call(env, deps, job, model, run);
+      await call(env, deps, job, model, { now, deadline: begun + (deps.callBudgetMs ?? CALL_BUDGET_MS) });
       return stage;
     }
     stage = "collect";

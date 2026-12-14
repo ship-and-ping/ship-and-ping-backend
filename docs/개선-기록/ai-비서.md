@@ -164,6 +164,21 @@ T115는 **진행 중**이다. 수정2까지 커밋했고(2026-12-08 기준 수�
 | 알림 한 줄 | "AI 원인 보고: …" 푸시 또는 Slack |
 | AI 활동 기록 | 읽은 파일·AI 호출·보고서 저장 기록과 끄기 버튼 |
 
+## 10. 운영 첫 시험에서 나온 실패 2건(T130, 2026-12-14)
+
+T114 메모 앱 실제 시험에서 운영 `private.ai_jobs` 2건이 모두 실패해, 운영에서는 원인 보고서가 한 번도 만들어지지 않았다.
+
+| 실패 | 확인한 원인 | 고친 것 |
+|---|---|---|
+| **Gemini 시간 초과**: ①′(14:20:02→14:20:22), ②(14:34:01→14:34:21) 모두 `reason=timeout` | 두 건 모두 호출 시작부터 정확히 20초 뒤 끝났다. 이는 실행기의 `AI_TIMEOUT_MS = 20_000`이다. 보낸 내용은 4.7~5.1KB로 작았다. 기본 모델 `gemini-flash-latest`는 3세대 이후 Flash를 가리키는 별칭이고, 이 모델들은 기본으로 생각한다(기본 수준 medium~high, 생각 토큰은 `maxOutputTokens` 4096 안에 든다). 이 생각을 끄거나 줄이는 설정(`thinkingConfig`) 없이 불렀다 | 모델 이름에 맞는 생각 설정을 보낸다. 3 이후·별칭은 `thinkingLevel: "low"`, 2.5 Flash는 `thinkingBudget: 0`이다. 제한 시간은 20초에서 45초로 늘렸다(AI 호출 실행 예산은 60초, Cron 2분·잠금 3분과 겹치지 않음). 출력 상한은 8192로 올렸고 시간 초과는 한 번 다시 시도한다. 로그에는 모델·생각 설정·걸린 시간·끊긴 단계·`MAX_TOKENS`를 남긴다 |
+| **요청문 근거 누락**: AI에게 보낸 요청문의 판단이 '종류 불명 · 확신 낮음' | 실행기가 MCP용 `private.ai_incident` 값으로 요청문을 만들었다. 그래서 대시보드가 쓰는 `incident_prompt_context`(외부 호출 비중 T106·메모리 흐름·요청량 비교), 서버 기록, 해결 확인, 같이 생긴 문제가 빠졌다. ADR은 '대시보드와 같은 요청문'을 약속했다 | 새 RPC `ai_runner_prompt`(service role 전용)가 대시보드와 같은 DB 함수를 그 job 앱 소유자 권한으로 불러 한 번에 돌려준다. Worker는 대시보드와 같은 `issueContext` → `buildIssuePrompt`로 요청문을 만든다. 가림은 기존과 같다(`ai_text`·`error_name` + Worker `redact.js`) |
+
+방법 비교와 시험은 PR 설명에 적었다. 고른 이유를 줄이면 이렇다. 생각 설정만 바꾸면 별칭이 다음 세대로 옮겨 갈 때 다시 느려질 수 있다. 제한 시간만 늘리면 매번 오래 기다리고 출력 상한 안에서 생각이 답을 밀어낼 수 있다. 더 빠른 Flash-Lite로 바꾸면 원인 분석 품질이 떨어진다. 그래서 Flash를 유지하고, 생각을 낮추고, 제한 시간에 여유를 두는 세 가지를 함께 했다. 요청문을 고치기 전처럼 대시보드 문맥이 빠지면 외부 호출 근거가 사라지는 것을 web 시험(`ai-runner-prompt.test.ts`)으로 고정했다.
+
+**배포 순서**: DB 마이그레이션(`20261214000100_ai_runner_prompt.sql`)을 먼저 올리고 Worker를 다음에 배포한다. 순서가 반대면 새 Worker의 수집 단계가 아직 없는 RPC `ai_runner_prompt`를 불러 404를 받는다. 그러면 job이 두 번 더 잡힌 뒤 `reason=attempts`로 실패하고, 그사이 생긴 문제는 원인 보고서를 받지 못한다. DB를 먼저 올리는 쪽은 안전하다. 옛 Worker가 새 함수를 부르지 않기 때문이다. 자세한 내용은 [Worker README](../../worker/README.md#단계와-예산)에 있다.
+
+**검수 뒤 보강(T130 수정 1)**: DB 응답 모양과 대시보드 값이 다시 갈라지지 않게 계약 검사를 넣었다. 키 목록은 pgTAP 파일(`supabase/tests/ai_runner_prompt.sql`)의 `$shape$` 블록 한 곳에 둔다. pgTAP은 실제 `ai_runner_prompt` 응답을 이 목록과 맞대고, web 시험은 같은 블록을 읽어 픽스처와 `loadMonitor`의 select 열을 맞댄다. 이웃 문제가 50개를 넘으면 시작 시각에 가까운 것부터 남긴다. 모델 쪽에서는 이미지·음성·실시간 모델에 생각 설정을 보내지 않고, `gemini-2.5-pro`에는 끌 수 없는 생각의 최소값인 `thinkingBudget: 128`을 보낸다.
+
 ## 근거
 
 - 명세: 매니저 레포 `projects/ship-and-ping/docs/specs/2026-12-07-ai-agent-spec.md`(2026-12-08 확정), 계획 `docs/plans/2026-12-08-ai-agent-stage-a-plan.md`
