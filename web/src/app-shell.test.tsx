@@ -3,42 +3,93 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-li
 import { BrowserRouter, MemoryRouter, useLocation } from "react-router-dom";
 import { axe } from "vitest-axe";
 import { App } from "./App";
-import { pageInfo, resolveStage, stepNames } from "./AppMode";
+import { pageInfo, rememberedHome, resolveStage, stepNames } from "./AppMode";
 import type { AppSummary, Gateway } from "./data";
 import type { Monitor } from "./monitor-data";
-import appThemeCss from "./styles/app-theme.css?raw";
-import appShellCss from "./styles/app-shell.css?raw";
+/** 앱 전용 CSS 전부(styles/app-*.css). 새 파일을 더해도 아래 범위 검사에 저절로 들어간다(T125). */
+const appCss = import.meta.glob<string>("./styles/app-*.css", { query: "?raw", import: "default", eager: true });
 
-/** 앱 전용 CSS를 규칙 단위로 읽는다: 선택자, 키프레임 이름, 그 밖의 @규칙. @media·@supports 안도 들어가 본다. */
+/** 문자열("…", '…')이나 주석이 i에서 시작하면 그 끝 다음 위치, 아니면 i. */
+function skipToken(text: string, i: number) {
+  if (text.startsWith("/*", i)) { const end = text.indexOf("*/", i + 2); return end < 0 ? text.length : end + 2; }
+  const quote = text[i];
+  if (quote !== '"' && quote !== "'") return i;
+  let n = i + 1;
+  while (n < text.length && text[n] !== quote) n += text[n] === "\\" ? 2 : 1;
+  return Math.min(n + 1, text.length);
+}
+/** 문자열·주석 밖에서 from 뒤 처음 나오는 chars 중 하나의 위치(없으면 -1). */
+function findOutside(text: string, from: number, chars: string) {
+  for (let i = from; i < text.length;) {
+    const next = skipToken(text, i);
+    if (next !== i) { i = next; continue; }
+    if (chars.includes(text[i])) return i;
+    i++;
+  }
+  return -1;
+}
+/** 주석만 지운다(문자열 안의 주석 표시는 그대로). */
+function stripComments(css: string) {
+  let out = "";
+  for (let i = 0; i < css.length;) {
+    const next = skipToken(css, i);
+    if (next === i) { out += css[i++]; continue; }
+    out += css.startsWith("/*", i) ? " " : css.slice(i, next);
+    i = next;
+  }
+  return out;
+}
+/** 선택자 목록을 쉼표로 나눈다. 괄호·대괄호·문자열 안의 쉼표는 나누지 않는다. */
+function splitSelectors(prelude: string) {
+  const out: string[] = [];
+  let level = 0, from = 0;
+  for (let n = 0; n < prelude.length;) {
+    const next = skipToken(prelude, n);
+    if (next !== n) { n = next; continue; }
+    const c = prelude[n];
+    if (c === "(" || c === "[") level++;
+    else if (c === ")" || c === "]") level--;
+    else if (c === "," && !level) { out.push(prelude.slice(from, n).trim()); from = n + 1; }
+    n++;
+  }
+  out.push(prelude.slice(from).trim());
+  return out;
+}
+/** 앱 전용 CSS를 규칙 단위로 읽는다: 선택자, 키프레임 이름, 그 밖의 @규칙. @media·@supports 안도 들어가 본다. 문자열·주석 안의 중괄호는 세지 않는다. */
 type CssRule = { kind: "selector" | "keyframes" | "other"; text: string };
 function cssRules(css: string): CssRule[] {
-  const text = css.replace(/\/\*[\s\S]*?\*\//g, "");
+  const text = stripComments(css);
   const out: CssRule[] = [];
   let i = 0;
   while (i < text.length) {
-    const open = text.indexOf("{", i), semi = text.indexOf(";", i);
-    if (open < 0) break;
-    if (semi >= 0 && semi < open) { out.push({ kind: "other", text: text.slice(i, semi).trim() }); i = semi + 1; continue; }
-    let depth = 1, end = open + 1;
-    while (depth && end < text.length) { if (text[end] === "{") depth++; else if (text[end] === "}") depth--; end++; }
-    const prelude = text.slice(i, open).trim();
-    const body = text.slice(open + 1, end - 1);
+    const stop = findOutside(text, i, "{;}");
+    if (stop < 0) {
+      if (text.slice(i).trim()) out.push({ kind: "other", text: text.slice(i).trim() });
+      break;
+    }
+    if (text[stop] !== "{") {
+      if (text.slice(i, stop).trim()) out.push({ kind: "other", text: text.slice(i, stop).trim() });
+      i = stop + 1;
+      continue;
+    }
+    let depth = 1, end = stop + 1;
+    while (depth) {
+      const next = findOutside(text, end, "{}");
+      if (next < 0) { end = text.length + 1; break; }
+      depth += text[next] === "{" ? 1 : -1;
+      end = next + 1;
+    }
+    const prelude = text.slice(i, stop).trim();
+    const body = text.slice(stop + 1, end - 1);
     if (/^@(media|supports)\b/.test(prelude)) out.push(...cssRules(body));
     else if (prelude.startsWith("@keyframes")) out.push({ kind: "keyframes", text: prelude.replace("@keyframes", "").trim() });
     else if (prelude.startsWith("@")) out.push({ kind: "other", text: prelude });
-    else {
-      let level = 0, from = 0;
-      for (let n = 0; n <= prelude.length; n++) {
-        const c = prelude[n];
-        if (c === "(") level++;
-        else if (c === ")") level--;
-        else if ((c === "," && !level) || n === prelude.length) { out.push({ kind: "selector", text: prelude.slice(from, n).trim() }); from = n + 1; }
-      }
-    }
+    else out.push(...splitSelectors(prelude).map(text => ({ kind: "selector" as const, text })));
     i = end;
   }
   return out;
 }
+const appRules = () => Object.values(appCss).flatMap(cssRules);
 const scoped = /^(html|:root|html:root)?\[data-app-mode\](?=$|[\s.:#[>~+])/;
 
 const at = (minutes: number) => new Date(Date.now() - minutes * 60000).toISOString();
@@ -199,6 +250,38 @@ describe("아래 탭 이동", () => {
       await screen.findAllByRole("heading", { name: heading });
       await waitFor(() => expect(tabs().getByRole("link", { name: /알림/ }).textContent).toBe("알림3건 열림"));
     });
+  it.each([["/apps", "쉽앤핑"], ["/apps/mine", "내 앱"]])("%s: 처음 열면 앱 목록은 한 번만 부른다(배지와 화면이 나눠 받음)", async (route, heading) => {
+    const { api } = open(route);
+    await screen.findByRole("heading", { level: 1, name: heading });
+    await waitFor(() => expect(tabs().getByRole("link", { name: /알림/ }).textContent).toBe("알림1건 열림"));
+    expect(api.apps).toHaveBeenCalledTimes(1);
+  });
+  it("문제 상세에서 '문제 아님'으로 닫으면 배지를 바로 새로 읽는다", async () => {
+    const { api } = open("/apps/a/issues/i");
+    fireEvent.click(await screen.findByRole("button", { name: "더 보기" }));
+    (api.apps as ReturnType<typeof vi.fn>).mockResolvedValue([{ ...moim, issues: 0 }, book]);
+    fireEvent.click(within(screen.getByRole("dialog", { name: "더 보기" })).getByRole("button", { name: "문제 아님으로 닫기" }));
+    expect(await screen.findByText("문제 아님으로 닫았어요")).toBeTruthy();
+    // 앱 개요는 배지를 스스로 고치지 않으므로(홈을 거치지 않고 바로 간다), 배지가 비었다면 닫을 때 새로 읽은 것이다.
+    fireEvent.click(screen.getByRole("button", { name: "더 보기" }));
+    fireEvent.click(within(screen.getByRole("dialog", { name: "더 보기" })).getByRole("link", { name: "앱 개요 보기" }));
+    await screen.findByRole("list", { name: "이 앱 살펴보기" });
+    expect(api.apps).toHaveBeenCalledTimes(2);
+    expect(document.querySelector(".ax-badge")).toBeNull();
+  });
+  it("앱 개요를 당겨서 새로고침하면 배지도 새로 읽는다", async () => {
+    const { api } = open("/apps/a");
+    await screen.findByRole("list", { name: "이 앱 살펴보기" });
+    await waitFor(() => expect(tabs().getByRole("link", { name: /알림/ }).textContent).toBe("알림1건 열림"));
+    (api.apps as ReturnType<typeof vi.fn>).mockResolvedValue([{ ...moim, issues: 0 }, book]);
+    const touch = (type: "touchStart" | "touchMove" | "touchEnd", y: number) =>
+      fireEvent[type](window, { touches: type === "touchEnd" ? [] : [{ clientX: 100, clientY: y }] });
+    touch("touchStart", 100);
+    touch("touchMove", 140);
+    touch("touchMove", 260);
+    touch("touchEnd", 260);
+    await waitFor(() => expect(document.querySelector(".ax-badge")).toBeNull());
+  });
   it("열린 문제가 없으면 배지가 없다", async () => {
     open("/apps/settings", fake({ apps: [{ ...moim, issues: 0 }, book] }));
     await screen.findByRole("heading", { level: 1, name: "설정" });
@@ -224,6 +307,15 @@ describe("기록(뒤로 가기)", () => {
     fireEvent.click(tabs().getByRole("link", { name: /알림/ }));
     await waitFor(() => expect(path()).toBe("/apps"));
     expect(idx()).toBe(0);
+  });
+  it("로그아웃하면 기억한 홈 자리를 비운다(다음 로그인에서 지난 기록 자리로 돌아가지 않게)", async () => {
+    openBrowser("/apps");
+    await screen.findByText("문제 1개");
+    expect(rememberedHome()).toBe(0);
+    fireEvent.click(tabs().getByRole("link", { name: "설정" }));
+    fireEvent.click(await screen.findByRole("button", { name: "로그아웃" }));
+    await waitFor(() => expect(path()).toBe("/login"));
+    expect(rememberedHome()).toBeUndefined();
   });
   it("useBack: 앱 안 기록이 있으면 한 칸 뒤로", async () => {
     openBrowser("/apps");
@@ -413,24 +505,38 @@ describe("브라우저(웹) 화면은 그대로다", () => {
       expect(web.container.querySelector(".sp-shell")).toBeTruthy();
       expect(document.documentElement.hasAttribute("data-app-mode")).toBe(false);
     });
-  it("앱 전용 CSS의 모든 규칙은 [data-app-mode] 안에서만 걸린다(키프레임 이름은 ax-)", () => {
-    const found = [...cssRules(appThemeCss), ...cssRules(appShellCss)];
-    expect(found.filter(rule => rule.kind === "selector").length).toBeGreaterThan(50);
-    const outside = found.filter(rule => rule.kind === "selector" && !scoped.test(rule.text));
+  it("CSS 규칙 읽기: 문자열·주석 안의 중괄호·쉼표·주석 표시에 속지 않는다", () => {
+    const css = `[data-app-mode] .a::before { content: "}{/*"; } /* x { */
+      @media (min-width: 1px) { [data-app-mode] .b[title="a,b"], [data-app-mode] :is(.c, .d) { content: '\\'}' } }
+      @keyframes ax-in { from { opacity: 0 } }`;
+    expect(cssRules(css)).toEqual([
+      { kind: "selector", text: "[data-app-mode] .a::before" },
+      { kind: "selector", text: '[data-app-mode] .b[title="a,b"]' },
+      { kind: "selector", text: "[data-app-mode] :is(.c, .d)" },
+      { kind: "keyframes", text: "ax-in" },
+    ]);
+  });
+  it("앱 전용 CSS(styles/app-*.css 전부)의 모든 규칙은 [data-app-mode] 안에서만 걸린다(키프레임 이름은 ax-)", () => {
+    expect(Object.keys(appCss).sort()).toEqual(expect.arrayContaining(["./styles/app-shell.css", "./styles/app-theme.css"]));
+    const found = appRules();
+    const selectors = found.filter(rule => rule.kind === "selector");
+    expect(selectors.length).toBeGreaterThan(50);
+    // 읽은 선택자는 모두 올바른 선택자다(잘못 끊겼으면 querySelector가 던진다).
+    for (const rule of selectors) expect(() => document.querySelector(rule.text.replace(/::[\w-]+/g, ""))).not.toThrow();
+    const outside = selectors.filter(rule => !scoped.test(rule.text));
     expect(outside).toEqual([]);
     const keyframes = found.filter(rule => rule.kind === "keyframes");
     expect(keyframes.filter(rule => !rule.text.startsWith("ax-"))).toEqual([]);
     expect(found.filter(rule => rule.kind === "other")).toEqual([]);
   });
   it.each(["/apps", "/apps/a", "/apps/a/issues/i", "/apps/mine", "/account"])(
-    "%s: 앱 모드를 주지 않으면(jsdom의 브라우저 탭) 앱 틀이 없고 앱 CSS 규칙에 걸리는 요소가 하나도 없다", async route => {
+    "%s: 앱 모드를 주지 않으면(jsdom의 브라우저 탭) 앱 틀이 없고 앱 CSS가 걸리지 않는다", async route => {
       const web = render(<MemoryRouter initialEntries={[route]}><Probe /><App api={fake()} ingest="https://ingest.example.invalid" /></MemoryRouter>);
       await screen.findAllByRole("heading", { level: 1 });
+      // 앱 CSS 규칙은 모두 [data-app-mode] 아래에만 있으므로(위 검사), 이 표시가 없으면 어느 규칙도 걸리지 않는다.
       expect(document.documentElement.hasAttribute("data-app-mode")).toBe(false);
+      expect(document.querySelector("[data-app-mode]")).toBeNull();
       expect(web.container.querySelector(".ax, .ax-top, .ax-nav, .ax-actbar, .ax-badge, .ax-web")).toBeNull();
-      const selectors = [...cssRules(appThemeCss), ...cssRules(appShellCss)].filter(rule => rule.kind === "selector")
-        .map(rule => rule.text.replace(/::[\w-]+/g, "").replace(/:(active|hover|focus-visible)/g, ""));
-      expect(selectors.filter(selector => document.querySelector(selector))).toEqual([]);
     });
   it("웹 문제 상세는 예전처럼 본문 복사 + 아래 고정 복사, 위치 줄, 웹 머리말", async () => {
     open("/apps/a/issues/i", fake(), false);

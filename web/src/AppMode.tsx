@@ -51,8 +51,14 @@ const tabs: readonly (readonly [Tab, string, string, IconName])[] = [
 
 /** 브라우저 기록에서 지금 위치(react-router가 history.state.idx에 남긴다). */
 const historyIdx = () => (window.history.state as { idx?: number } | null)?.idx ?? 0;
-/** 홈(알림 탭)이 놓인 기록 위치. 알림 탭을 누르면 새 홈을 쌓지 않고 이 자리로 돌아간다. */
+/**
+ * 홈(알림 탭)이 놓인 기록 위치. 알림 탭을 누르면 새 홈을 쌓지 않고 이 자리로 돌아간다.
+ * 회원이 바뀌거나 로그아웃하면 AppBadgeProvider가 비운다(지난 로그인의 기록 자리로 돌아가지 않게, T125).
+ * 새로고침하면 모듈이 다시 읽혀 저절로 비고, 홈을 다시 열 때 그 자리로 채운다.
+ */
 let homeIdx: number | undefined;
+/** 시험용: 지금 기억한 홈 자리. */
+export const rememberedHome = () => homeIdx;
 
 /** 뒤로: 앱 안 기록이 있으면 그대로 뒤로, 처음 연 화면이면 부모 화면으로 바꾼다(앱이 닫히지 않게). */
 function useBack(parent: string) {
@@ -194,24 +200,53 @@ function usePull(refresh?: () => Promise<unknown>) {
 /**
  * 알림 탭 배지: 어느 화면에서나 모든 앱의 열린 문제 합계(App이 앱 모드에서 AppBadgeProvider로 감싼다).
  * 처음 한 번 앱 목록을 읽고, 홈·내 앱이 새로 불러올 때마다 그 합계로 고친다.
+ * 앱 목록 요청은 apps()로 함께 쓴다: 이미 가는 요청이 있으면 그 답을 나눠 받아, 처음 홈·내 앱을 열 때 한 번만 부른다(T125).
+ * 문제를 닫거나 앱 개요를 새로고침하면 refresh()로 새로 읽어 배지를 바로 고친다.
  */
-const BadgeContext = createContext<{ total?: number; report: (total: number) => void }>({ report: () => {} });
+type Badge = {
+  total?: number;
+  report: (total: number) => void;
+  /** 앱 목록. fresh면 가는 요청을 나눠 받지 않고 새로 부른다(바꾼 뒤 읽기). */
+  apps?: (fresh?: boolean) => Promise<AppSummary[]>;
+  refresh: () => Promise<void>;
+};
+const BadgeContext = createContext<Badge>({ report: () => {}, refresh: async () => {} });
 export const openTotal = (apps: AppSummary[]) => apps.reduce((sum, app) => sum + app.issues, 0);
 export function AppBadgeProvider({ api, active, member, children }: { api: Gateway; active: boolean; member?: string | null; children: ReactNode }) {
   const [total, setTotal] = useState<number>();
+  const pending = useRef<Promise<AppSummary[]>>(undefined);
+  const apps = useCallback((fresh = false) => {
+    if (fresh || !pending.current) {
+      const request: Promise<AppSummary[]> = api.apps().finally(() => { if (pending.current === request) pending.current = undefined; });
+      pending.current = request;
+    }
+    return pending.current;
+  }, [api]);
+  const on = active && !!member;
+  const refresh = useCallback(async () => {
+    if (!on) return;
+    try { setTotal(openTotal(await apps(true))); } catch { /* 배지는 그대로 둔다 */ }
+  }, [apps, on]);
+  // 로그아웃하거나 다른 회원으로 바뀌면 지난 로그인의 홈 자리를 잊는다. 처음 정해질 때(없음 → 회원)는 홈이 막 채운 값을 지우지 않는다.
+  const lastMember = useRef(member);
+  useEffect(() => {
+    if (lastMember.current && lastMember.current !== member) homeIdx = undefined;
+    lastMember.current = member;
+  }, [member]);
   useEffect(() => {
     setTotal(undefined);
-    if (!active || !member) return;
+    if (!on) return;
     let live = true;
-    const load = () => void api.apps().then(apps => { if (live) setTotal(openTotal(apps)); }, () => { /* 배지만 비운다 */ });
+    // 화면(홈·내 앱)의 효과가 먼저 돌아 요청을 시작했으면 그 요청을 나눠 받는다.
+    const load = () => void apps().then(list => { if (live) setTotal(openTotal(list)); }, () => { /* 배지만 비운다 */ });
     load();
     window.addEventListener("online", load);
     return () => {
       live = false;
       window.removeEventListener("online", load);
     };
-  }, [api, active, member]);
-  const value = useMemo(() => ({ total, report: setTotal }), [total]);
+  }, [apps, on, member]);
+  const value = useMemo(() => ({ total, report: setTotal, apps: on ? apps : undefined, refresh }), [total, apps, on, refresh]);
   return <BadgeContext.Provider value={value}>{children}</BadgeContext.Provider>;
 }
 function useReportBadge(total: number | undefined) {
@@ -348,8 +383,8 @@ function Stale({ online, error, at, retry }: { online: boolean; error: boolean; 
 /* ---------- 홈(알림 탭) ---------- */
 
 /** 모든 앱의 열린 문제: 앱 목록(apps) + 열린 문제가 있는 앱만 기존 조회(monitor)로. 새 DB 조회 없음. */
-export async function loadOpenIssues(api: Gateway) {
-  const apps = await api.apps();
+export async function loadOpenIssues(api: Gateway, list: () => Promise<AppSummary[]> = () => api.apps()) {
+  const apps = await list();
   const lists = await Promise.all(apps.filter(app => app.issues > 0).map(async app => {
     const data = await api.monitor(app.id);
     return data.incidents.filter(i => i.status === "open").map(incident => ({ app, incident, feature: featureOf(data, incident) }));
@@ -359,7 +394,8 @@ export async function loadOpenIssues(api: Gateway) {
 }
 const shownAtFirst = 3;
 export function AppHome({ api }: { api: Gateway }) {
-  const load = useCallback(() => loadOpenIssues(api), [api]);
+  const { apps: shared } = useContext(BadgeContext);
+  const load = useCallback(() => loadOpenIssues(api, shared), [api, shared]);
   const { data, error, at, run } = useLoad(load);
   const online = useOnline();
   const [all, setAll] = useState(false);
@@ -408,7 +444,8 @@ export function AppHome({ api }: { api: Gateway }) {
 /* ---------- 내 앱 탭 ---------- */
 
 export function AppMine({ api }: { api: Gateway }) {
-  const load = useCallback(() => api.apps(), [api]);
+  const { apps: shared } = useContext(BadgeContext);
+  const load = useCallback(() => shared ? shared() : api.apps(), [api, shared]);
   const { data, error, at, run } = useLoad(load);
   const online = useOnline();
   useReportBadge(data && openTotal(data));
@@ -452,6 +489,9 @@ export function AppOverview({ api }: { api: Gateway }) {
   const { id = "" } = useParams();
   const load = useCallback(() => api.monitor(id), [api, id]);
   const { data, error, at, run } = useLoad(load);
+  const { refresh: refreshBadge } = useContext(BadgeContext);
+  // 당겨서 새로고침하면 이 앱 기록과 함께 알림 탭 배지(모든 앱 합계)도 새로 읽는다(T125).
+  const refresh = useCallback(() => Promise.all([run(), refreshBadge()]), [run, refreshBadge]);
   const online = useOnline();
   const base = "/apps/" + encodeURIComponent(id);
   const open = data?.incidents.filter(i => i.status === "open") ?? [];
@@ -491,7 +531,7 @@ export function AppOverview({ api }: { api: Gateway }) {
     </>;
   }
   return <AppFrame title={data ? displayText(data.name) : "앱"} back="/apps" tab="apps"
-    actions={settings} refresh={run}>{body}</AppFrame>;
+    actions={settings} refresh={refresh}>{body}</AppFrame>;
 }
 
 /* ---------- 문제 상세: 근거·AI 원인 → 해결까지 5단계 → 아래 조치 막대 ---------- */
@@ -594,6 +634,7 @@ export function AppIssue({ api }: { api: Gateway }) {
   useParentUnder("/apps");
   const load = useCallback(() => api.monitor(id, undefined, issue), [api, id, issue]);
   const { data, error, at, run } = useLoad(load);
+  const { refresh: refreshBadge } = useContext(BadgeContext);
   const online = useOnline();
   const [copied, setCopied] = useState(() => copiedIssues().includes(issue));
   const [more, setMore] = useState(false);
@@ -610,7 +651,8 @@ export function AppIssue({ api }: { api: Gateway }) {
     try {
       await api.dismiss(incident.id);
       setFeedback("문제 아님으로 닫았어요");
-      await run();
+      // 상세와 함께 알림 탭 배지(모든 앱의 열린 문제 합계)도 바로 줄인다(T125).
+      await Promise.all([run(), refreshBadge()]);
     } catch {
       setFeedback("닫지 못했어요. 다시 시도해 주세요.");
     }
