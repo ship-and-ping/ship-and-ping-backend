@@ -87,12 +87,15 @@ SUPABASE_URL과 SUPABASE_SECRET_KEY가 모두 비어 있고 INGEST_DRY_RUN=true�
 | 단계 | 순서 | 서브요청(최대) |
 |---|---|---|
 | ① 수집 | 잡기 → 허용 목록 → 설치 토큰(레포 하나·읽기, 응답 id 확인) → `ai_runner_context` → `ai_runner_prompt`(T130, 대시보드와 같은 요청문 재료) → 배포 비교 1 → 코드 검색 최대 3 → 파일 최대 8(contents JSON, 일반 파일이고 응답 경로가 같을 때만 — 심볼릭 링크는 `symlink`로 제외) → 금지 파일·개인 키 제외 → 보낼 줄 고르기 → 그 줄만 가리기 → 요청문 만들기·가리기 → `save_ai_collection` | 잡기 2 + 토큰 1 + 문맥 2 + 비교 1 + 검색 3 + 파일 8 + 저장 1 = 18. 토큰이 404면 `GET /app` 1 + `fail_ai_job` 1로 그 자리에서 끝나 5 |
-| ② AI 호출 | 잡기 → 허용 목록 → 사본 해시 확인 → 설치 토큰으로 접근 확인(GitHub는 읽지 않음) → `start_ai_call`(전체 하루 한도) → 저장된 사본 그대로 Gemini → 응답 검사 → `finish_ai_job` 또는 `fail_ai_job` | 잡기 1 + 토큰 1 + 호출 기록 1 + AI 1 + 끝 1 = 5. 토큰이 404면 `GET /app` 1 + `fail_ai_job` 1로 끝나 4 |
+| ② AI 호출 | 잡기 → 허용 목록 → 사본 해시 확인 → 설치 토큰으로 접근 확인(GitHub는 읽지 않음) → `start_ai_call`(전체 하루 한도, 묶인 문제가 모두 닫혔으면 skipped `closed`, 호출 수 `calls` 세기) → 저장된 사본 그대로 Gemini → `note_ai_call`(걸린 시간·생각 토큰, T131) → 응답 검사 → `finish_ai_job` 또는 `fail_ai_job` | 잡기 1 + 토큰 1 + 호출 기록 1 + AI 1 + 수치 1 + 끝 1 = 6. 토큰이 404면 `GET /app` 1 + `fail_ai_job` 1로 끝나 4. 무료 등급 한도 50 안 |
 
+- **배포 순서(T131)**: DB 마이그레이션(`20261214000200_T131_ai_runner_group.sql`)을 먼저 올리고 Worker를 다음에 배포한다. 반대로 하면 새 Worker의 `note_ai_call`이 404를 받는다. 이 기록은 실패해도 로그 `ai_note_error status=404` 한 줄만 남기고 보고서 저장은 계속하므로 조사는 막히지 않지만, 그동안의 호출 수치가 DB에 남지 않는다. 또 옛 DB는 잡을 때마다 `attempts`를 세어 두 번째 잡기에서 끝내므로 T131의 다시 시도 고침(아래 재시도)이 적용되지 않는다. DB를 먼저 올려도 옛 Worker(45초 제한)는 그대로 동작한다. 옛 Worker는 `attempts`로 다시 시도를 정하고 새 DB는 호출 단계 잡기를 4번까지 허용하므로, 시간 초과는 전처럼 한 번 다시 부른다. 묶기·닫힌 문제 건너뛰기는 DB만으로 바로 켜진다. 배포 뒤 확인은 아래 운영자 확인의 `call_log` 쿼리로 한다.
 - **배포 순서(T130)**: DB 마이그레이션(`20261214000100_ai_runner_prompt.sql`)을 먼저 올리고 Worker를 다음에 배포한다. 반대로 하면 ① 수집이 없는 RPC `ai_runner_prompt`를 불러 PostgREST 404를 받는다. 이때 로그에 `ai_runner_error stage=collect … status=404`가 남고, job은 잠금이 지나 두 번 더 잡힌 뒤 `failed`(`reason=attempts`)로 끝난다. 이 RPC에는 `lookup_key_access`처럼 옛 함수로 돌아가는 길이 없다. 그사이 생긴 문제는 원인 보고서를 받지 못한다. DB를 먼저 올려도 옛 Worker는 새 함수를 부르지 않으므로 영향이 없다.
-- **벽시계**: ① 수집 실행은 25초, ② AI 호출 실행은 60초 안에 끝내도록 잡는다(T130에서 ②만 25초 → 60초). RPC·GitHub 요청은 각각 5초, AI 호출은 45초(T130에서 20초 → 45초)에서 남은 시간(끝 RPC 3초 몫을 뺀 값)만큼으로 줄인다. Cron이 2분마다이고 job 잠금이 3분이라 60초 실행은 다음 회차와 겹치지 않는다. 남은 시간이 5초가 안 되면 `start_ai_call`도 부르지 않고 다음 회차로 미룬다(하루 호출 수를 쓰지 않는다). ①은 예산 끝 8초 안쪽이면 더 읽지 않고 모은 것만 저장한다(목록에 `time_limit`). Cloudflare 공식 한도(2026-12-08 확인)는 Cron 실행의 벽시계가 15분, 무료 등급 CPU가 실행당 10ms라 벽시계가 아니라 CPU가 빠듯한 쪽이다.
+- **벽시계(T131)**: ① 수집 실행은 25초, ② AI 호출 실행은 120초 안에 끝내도록 잡는다(T130 60초 → T131 120초). RPC·GitHub 요청은 각각 5초, AI 호출은 90초(T130 45초 → T131 90초)에서 남은 시간(끝 RPC 두 개 몫 10초를 뺀 값)만큼으로 줄인다. 2차 시험(2026-12-14)에서 성공한 호출은 약 38·40초였고 나머지 8번은 45초를 넘었다. 응답이 제한 바로 위아래에 몰려 있었으므로 성공 시간의 두 배 남짓을 기다린다. job 잠금(3분)은 예산(120초)보다 길어 실행 중인 job을 다시 잡지 않는다. Cron이 2분마다라 긴 실행은 다음 회차와 잠깐 겹칠 수 있지만, 다음 회차는 잠긴 job을 건너뛰어 다른 job을 맡는다. 남은 시간이 45초(성공한 응답보다 조금 긴 시간)가 안 되면 `start_ai_call`도 부르지 않고 다음 회차로 미룬다(하루 호출 수와 호출 횟수를 쓰지 않는다). ①은 예산 끝 8초 안쪽이면 더 읽지 않고 모은 것만 저장한다(목록에 `time_limit`). Cloudflare 공식 한도([Workers limits](https://developers.cloudflare.com/workers/platform/limits/), 2026-12-14 다시 확인)에 따르면 Cron 실행의 벽시계는 15분이고 무료 등급 CPU는 실행당 10ms다. fetch·DB 응답을 기다리는 시간은 CPU에 들지 않으므로 무료 등급 그대로 기다림을 늘릴 수 있다. 빠듯한 쪽은 벽시계가 아니라 CPU다.
 - **CPU 추정**: ①의 CPU는 JSON 파싱(검색 응답 64KB 상한 ×3, 비교 응답 256KB 상한, 파일 응답 최대 8개 × 약 180KB base64), 파일마다 개인 키 머리 검사와 줄 고르기(받은 파일 전체, 단순 검색), 가리기(보낼 줄만 — 합계 60KB 안팎, 정규식 16개), SHA-256 한 번, 앱 JWT 서명(WebCrypto, 네이티브)이다. 처음 구현은 받은 파일 전체(최대 128KB × 8)를 가렸고, 이메일·이름=값 정규식이 `@` 없는 긴 한 줄에서 줄 길이의 제곱으로 늘 수 있었다. 수정1에서 ① 보낼 줄을 먼저 고른 뒤 그 줄만 가리고, ② 2000자를 넘는 줄은 통째로 `[가림:긴 줄]`로 바꾸고, ③ 그 두 정규식이 글자 덩어리 첫 글자에서만 시작하게 해(뒤돌아보기) 시작 위치마다 덩어리를 한 번만 훑게 했다(선형). CI 로그에 `redact 60KB: …ms`와 최악 입력 8가지(128KB 한 줄, `@` 없는 2000자 줄, 비밀 단어 반복, 닫히지 않은 따옴표 등)의 `redact worst-case …: …ms`가 남고 시험은 각각 50ms 미만을 확인한다. 10ms를 넘는 것이 운영 Metrics(T114)에서 보이면 `select.js`의 `LIMITS.totalBytes`·`compareBytes`를 낮춘다. ②는 응답 파싱·검사뿐이라 1ms 안팎으로 본다.
-- **재시도**: GitHub 5xx·네트워크 오류, RPC 오류, 시간 부족은 아무것도 끝내지 않고 잠금(`locked_until` 3분)이 지나면 다시 잡힌다(단계마다 두 번까지, DB가 센다). Gemini 429와 시간 초과(T130)는 첫 시도에서만 다음 회차로 미룬다. 이때 `start_ai_call`이 이미 하루 호출 1회를 썼으므로 다시 하면 1회를 더 쓴다.
+- **재시도**: GitHub 5xx·네트워크 오류, RPC 오류, 시간 부족은 아무것도 끝내지 않고 잠금(`locked_until` 3분)이 지나면 다시 잡힌다. 수집 단계는 잡기 두 번까지다. 호출 단계(T131)는 **실제 AI 호출 수**(`ai_jobs.calls`, `start_ai_call`이 센다)로 두 번까지, 호출 없이 돌아간 회차까지 센 잡기는 네 번까지다. 전에는 잡을 때마다 센 `attempts`가 2가 되면 끝냈다. 그래서 2차 시험 ④ 날씨 조사는 18:26 한 번 호출한 뒤 18:30 회차가 호출 없이 끝나자 두 번째 호출 없이 `attempts`로 끝났다. Gemini 429와 시간 초과(T130)는 첫 호출에서만 다음 회차로 미룬다. 이때 `start_ai_call`이 이미 하루 호출 1회를 썼으므로 다시 하면 1회를 더 쓴다.
+- **같은 원인 묶기(T131)**: 문제가 열릴 때 같은 앱·같은 연 버전·같은 종류(`failure`·`slow` 등)이고 아직 열린 문제의 조사가 있으며 두 문제가 연 시각이 5분 안이면, 새 조사를 만들지 않고 그 조사에 문제를 잇는다(`private.ai_job_incidents`). 이은 문제는 체험·하루 상한을 쓰지 않고, 화면(`ai_report`·`ai_sent_payload`)은 같은 보고서·보낸 내용과 묶인 문제 목록 `group_incidents`를 돌려준다. 요청문은 맨 처음 문제로 만들고, 같이 생긴 문제는 요청문의 이웃 문제 목록에 이미 들어간다.
+- **닫힌 문제(T131)**: 묶인 문제가 모두 닫혔으면 잡을 때와 `start_ai_call`에서 skipped(`closed`)로 끝내고 체험을 돌려준다. 호출 중에 닫히면 보고서는 붙이고, `ai_report` 알림은 묶인 문제 중 아직 열린 문제에만 만든다. 열린 문제가 없으면 알림을 만들지 않는다. 전에는 알림을 만든 뒤 발송기가 '종결된 문제'로 버렸다.
 
 ### 실패 이유(`ai_jobs.reason`)
 
@@ -103,15 +106,19 @@ SUPABASE_URL과 SUPABASE_SECRET_KEY가 모두 비어 있고 INGEST_DRY_RUN=true�
 | `github_auth`·`github_forbidden`·`github_config`·`repo_mismatch` | 토큰 발급 401·403·422(또는 확인 안 된 404), 응답 레포가 job과 다름 | 지움 |
 | `payload_mismatch` | 저장된 사본의 SHA-256이 다름 | 지움 |
 | `timeout`·`rate_limited`·`ai_http`·`ai_unavailable`·`blocked`·`bad_response` | Gemini 호출 뒤 실패(시간 초과 두 번째, 429 두 번째, HTTP 오류, 연결 실패, 안전 차단, 형식 오류) | 남김(보낸 내용 보기, 14일) |
+| `attempts` | 수집 잡기 2번, 또는 호출 2번·호출 단계 잡기 4번에도 끝나지 못함(T131) | 호출 전이면 지움, 뒤면 남김 |
+| `closed`(skipped, T131) | 묶인 문제가 모두 닫힘(잡을 때 또는 호출 바로 앞). 체험을 돌려준다 | 지움(호출 전) |
 
 실패해도 문제 화면과 MCP의 요청문은 그대로라 기존 기능은 영향이 없다. 로그에는 `ai_token_error status=… reason=… job=…`, `ai_call_error …`, `ai_prompt_error where=… job=…`, `ai_runner_error stage=… where=… status=…` 한 줄만 남고 코드·토큰·레포 이름·요청문은 남지 않는다.
 
 T130부터 AI 호출은 성공·실패 모두 한 줄을 남겨 원인을 가를 수 있다.
 
 ```
-ai_call_error reason=timeout status=0 phase=headers finish=- model=gemini-flash-latest thinking=thinkingLevel:low elapsed_ms=45002 timeout_ms=45000 bytes=4812 attempt=1 job=…
-ai_call_done input=1650 output=420 thoughts=380 model=gemini-flash-latest thinking=thinkingLevel:low elapsed_ms=9120 timeout_ms=45000 bytes=4812 attempt=1 job=…
+ai_call_error reason=timeout status=0 phase=headers finish=- model=gemini-flash-latest thinking=thinkingLevel:low elapsed_ms=90002 timeout_ms=90000 bytes=4812 call=1 claim=1 job=…
+ai_call_done input=1650 output=420 thoughts=380 model=gemini-flash-latest thinking=thinkingLevel:low elapsed_ms=9120 timeout_ms=90000 bytes=4812 call=2 claim=3 job=…
 ```
+
+`call`은 이 job의 몇 번째 AI 호출인지, `claim`은 몇 번째 잡기인지다(T131, 전에는 `attempt`). 같은 수치를 `note_ai_call`이 `private.ai_jobs.call_log`(최근 4개)에도 남긴다. 2차 시험에서는 Worker 로그를 볼 사람이 없어 생각 토큰과 걸린 시간을 재지 못했기 때문이다. 숫자와 정해진 모양의 짧은 이름(`result`·`phase`·`finish`·`model`·`thinking`)만 받고 요청문·코드·응답 본문은 받지 않는다.
 
 - `elapsed_ms`가 `timeout_ms`와 같으면 우리 제한에 걸린 것이고, 훨씬 짧은 `timeout`은 그 회차의 남은 예산이 짧았던 것이다.
 - `phase=headers`는 Gemini가 응답 머리를 보내기 전(생성 중), `phase=body`는 본문을 받다 끊긴 것이다.
@@ -122,6 +129,12 @@ ai_call_done input=1650 output=420 thoughts=380 model=gemini-flash-latest thinki
 ```sql
 select reason, count(*) from private.ai_jobs
 where status = 'failed' and finished_at > now() - interval '1 day' group by reason;
+
+-- T131: 호출마다 걸린 시간·생각 토큰(성공)·끊긴 단계(실패). 생각 설정·제한 시간을 다시 정할 근거다.
+select id, status, reason, calls, attempts, e->>'result' result, (e->>'elapsed_ms')::int elapsed_ms,
+  (e->>'thoughts')::int thoughts, (e->>'output_tokens')::int output_tokens, e->>'phase' phase
+from private.ai_jobs, jsonb_array_elements(call_log) e
+where created_at > now() - interval '1 day' order by created_at, e->>'at';
 ```
 
 `github_auth`가 여럿이면 원인별로 이 순서로 본다. ① Cloudflare 비밀값 `GITHUB_APP_ID`가 GitHub 앱 설정의 App ID와 같은가 ② `GITHUB_APP_PRIVATE_KEY`가 PKCS#8(`-----BEGIN PRIVATE KEY-----`)인가(PKCS#1 `BEGIN RSA PRIVATE KEY`면 `openssl pkcs8 -topk8 -nocrypt`로 바꿔 다시 넣는다) ③ `wrangler.toml` `GITHUB_APP_SLUG`가 앱 주소의 slug와 같은가(다르면 404가 `github_auth`로 남는다) ④ 앱 권한이 Contents·Metadata 읽기인가(422 `github_config`). 서버 시각 오차는 앱 JWT가 60초 앞에서 시작해 흡수한다.
@@ -130,6 +143,7 @@ where status = 'failed' and finished_at > now() - interval '1 day' group by reas
 
 - `AI_PROVIDER`는 기본 `gemini`이고 지금은 이것만 있다. 모델은 `AI_MODEL`(`wrangler.toml` `[env.production.vars]`, T111 선언)이 비면 `gemini-flash-latest`를 쓴다. 이 이름은 Google이 최신 Flash 모델로 옮겨 주는 별칭이라, 모델 세대가 바뀌어도 코드를 고치지 않는다. 특정 모델로 고정하려면 `AI_MODEL`에 이름(예: Google AI Studio 모델 목록의 Flash 계열 이름)을 넣는 PR을 낸다. 이름 형식이 이상하면 기본값으로 돌아간다.
 - **생각 설정(T130)**: 별칭이 가리키는 3세대 이후 Flash는 생각하는 모델이고 기본 생각 수준이 medium~high다. 운영 첫 시험(2026-12-14) 두 건이 5KB 요청에도 20초 안에 답을 받지 못했다. 그래서 `generationConfig.thinkingConfig`를 모델 이름으로 골라 보낸다([Gemini thinking 문서](https://ai.google.dev/gemini-api/docs/generate-content/thinking), 2026-12-14 확인). 3 이후와 `-latest` 별칭은 `thinkingLevel: "low"`(3.x는 완전히 끌 수 없고 `minimal`은 3.8 Flash·Gemini 4가 거부해 모두가 받는 가장 낮은 값), 2.5 Flash·Flash-Lite는 `thinkingBudget: 0`(2.5는 `thinkingLevel`을 받지 않음), 2.5 Pro는 `thinkingBudget: 128`(생각을 끌 수 없고 최소가 128)을 보낸다. 이미지·음성(`tts`)·실시간(`live`) 모델과 모르는 이름에는 보내지 않는다. 두 칸을 같이 보내면 Gemini 4가 400을 주므로 하나만 보낸다. `maxOutputTokens`는 생각 토큰을 포함하므로 8192로 올렸다. 모두 무료 등급 그대로다.
+- **T131에서 바꾸지 않은 것**: 2차 시험에서 성공한 ①″ 호출은 입력 3,174·출력 473 토큰에 약 40초가 걸렸다. 출력 473토큰과 입력 3천 토큰을 처리하는 데는 몇 초면 되므로, 나머지 30초 남짓은 생각이나 무료 등급 대기열에서 쓴 시간으로 본다. 그래서 출력 상한을 낮추거나 보내는 글(5.6~6.1KB)을 줄여도 시간은 거의 줄지 않는다. 출력 상한을 낮추면 생각이 상한을 다 써서 `MAX_TOKENS`로 끝날 위험만 커진다. 생각을 `low`보다 낮추는 `minimal`은 T130 조사대로 일부 모델이 400으로 거절하고, 원인 분석 품질도 떨어질 수 있다. 무엇보다 지금은 생각 토큰을 잰 값이 없다. 그래서 T131은 생각 설정을 그대로 두고 제한 시간만 늘렸다. 대신 `call_log`에 생각 토큰을 남기게 했다. 다음 시험에서 `thoughts`가 출력보다 훨씬 크고 시간과 함께 늘어나면, 그때 `minimal`이나 생각 예산 고정을 비교한다.
 - 무료 등급 한도(분당 요청·분당 입력 토큰·하루 요청)는 모델마다 다르고 Google이 자주 바꾼다. 2026-12-08 공식 문서([rate limits](https://ai.google.dev/gemini-api/docs/rate-limits))는 수치를 AI Studio 화면에서 보도록 안내해, 이 문서에는 숫자를 적지 않는다. 쉽앤핑 쪽 상한은 하루 50회(`private.ai_settings.daily_call_cap`)이고 한 번에 약 2만 토큰(코드 60KB)을 보낸다. 배포 전에 AI Studio의 Flash 무료 등급 하루 요청 수가 50보다 충분히 큰지 확인한다.
 - 키는 Cloudflare 비밀값 `GEMINI_API_KEY`를 헤더 `x-goog-api-key`로만 보낸다. 이 값이 없으면(또는 GitHub 앱 비밀값이 없으면) 실행기는 아무 job도 잡지 않는다.
 
