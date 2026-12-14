@@ -27,7 +27,7 @@ import {
   type Feature,
   type Incident,
 } from "./monitor-data";
-import { day, details, dismissAsk, dismissWarn, heartbeat, issueContext, kindName, observedAt, route, time, title, when } from "./incident-view";
+import { day, details, dismissAsk, dismissScope, dismissWarn, heartbeat, issueContext, kindName, observedAt, route, time, title, when } from "./incident-view";
 
 type AppRef = { id: string; name: string };
 /** 앱 단위 기록을 함께 쓰는 네 페이지. 주소만 다르고 같은 조회 결과를 본다. */
@@ -664,7 +664,14 @@ function Issue({
     [dismissed, setDismissed] = useState(false),
     [asking, setAsking] = useState(false);
   const cancelAsk = useRef<HTMLButtonElement>(null);
-  useEffect(() => { if (asking) cancelAsk.current?.focus(); }, [asking]);
+  const openAsk = useRef<HTMLButtonElement>(null);
+  // 확인을 열면 취소로, 취소로 닫으면 다시 '문제 아님으로 닫기' 단추로 초점을 돌린다(초점이 사라지지 않게, T127).
+  const wasAsking = useRef(false);
+  useEffect(() => {
+    if (asking) cancelAsk.current?.focus();
+    else if (wasAsking.current) openAsk.current?.focus();
+    wasAsking.current = asking;
+  }, [asking]);
   const { proof, version, fresh, after, streak, duration, slow, again, metric, input } = issueContext(data, f, i);
   function verificationMessage() {
     if (input.externalIncident) return externalRecoveryRule + (i.status === "resolved" ? "으로 해결을 확인했어요." : "인지 확인하고 있어요.");
@@ -874,7 +881,7 @@ function Issue({
               {/* 실수로 실제 문제를 닫지 않게 한 번 더 묻는다. 앱 모드 더 보기 시트와 같은 문구·순서(취소 먼저, T126). */}
               {asking ? <div role="group" aria-labelledby="dismiss-ask" aria-describedby="dismiss-warn">
                 <p id="dismiss-ask"><strong>{dismissAsk}</strong></p>
-                <p id="dismiss-warn">{dismissWarn}</p>
+                <p id="dismiss-warn">{dismissWarn(i.kind)}</p>
                 <div className="sp-dismiss-actions">
                   <button ref={cancelAsk} className="secondary" disabled={busy} onClick={() => setAsking(false)}>취소</button>
                   <button className="secondary" disabled={busy} aria-busy={busy} onClick={close}>
@@ -882,8 +889,8 @@ function Issue({
                   </button>
                 </div>
               </div> : <>
-                <p>닫으면 같은 기능의 같은 문제는 24시간 동안 다시 열리지 않아요.</p>
-                <button className="secondary" onClick={() => setAsking(true)}>문제 아님으로 닫기</button>
+                <p>닫으면 {dismissScope(i.kind)}</p>
+                <button ref={openAsk} className="secondary" onClick={() => setAsking(true)}>문제 아님으로 닫기</button>
               </>}
             </section>
           )}

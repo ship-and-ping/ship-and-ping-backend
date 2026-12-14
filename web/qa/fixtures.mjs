@@ -10,13 +10,16 @@ export async function mockPage(page, state, member, origin) {
     }));
   }, user);
   const waiting = ["waiting","prompt","masked"].includes(state);
-  const problem = ["failure","slow","unconfirmed","resolved","silent"].includes(state);
-  const app = { id: "demo", name: "모임모아", first_record_at: waiting ? null : at, created_at: at };
-  const feature = { id: "apply", name: "모임 신청", kind: "auto", method: "POST",
+  // long: 극단값(T127 break-ui) — 공백 없는 40자 앱 이름(DB 상한), 긴 기능 이름, 다섯 자리 건수의 실패 문제.
+  const long = state === "long";
+  const problem = ["failure","slow","unconfirmed","resolved","silent","long"].includes(state);
+  const app = { id: "demo", name: long ? "MoimMoaBookingServiceProductionAPIv2Beta" : "모임모아", first_record_at: waiting ? null : at, created_at: at };
+  const feature = { id: "apply", name: long ? "모임 신청서 제출과 결제 확인까지 이어지는 전체 흐름" : "모임 신청", kind: "auto", method: "POST",
     route: "/events/:id", hidden: false, name_source: "confirmed", baselines: null, slow_threshold_ms: 5000 };
-  const metric = { total: 20, failures: 6, baseline: 1100, p50: 3400, unconfirmed: 3 };
+  const metric = long ? { total: 123456, failures: 12345, baseline: 1100, p50: 3400, unconfirmed: 3 }
+    : { total: 20, failures: 6, baseline: 1100, p50: 3400, unconfirmed: 3 };
   // silent(살아 있음 신호 끊김)은 기능이 아니라 앱 전체 문제라 feature_id가 없다.
-  const incident = { id: "example", feature_id: state === "silent" ? null : "apply", kind: state === "resolved" ? "failure" : state,
+  const incident = { id: "example", feature_id: state === "silent" ? null : "apply", kind: state === "resolved" || long ? "failure" : state,
     status: state === "resolved" ? "resolved" : "open", opened_at: at, opened_version: "1.0",
     closed_at: state === "resolved" ? now : null, resolved_version: state === "resolved" ? "1.1" : null,
     metric_at_open: metric, metric_worst: metric, notifications: [] };
@@ -71,8 +74,8 @@ export async function mockPage(page, state, member, origin) {
       features: waiting || url.searchParams.get("kind") === "eq.deep" ? [] : [feature],
       app_versions: waiting ? [] : [{ version: "1.0", first_seen_at: at, last_seen_at: at }],
       incidents: problem ? [incident] : [],
-      stats_5m: waiting ? [] : [{ feature_id: "apply", version: "1.0", bucket: at, total: 20,
-        failures: state === "failure" ? 6 : 0, hist: [0,0,0,0,14] }],
+      stats_5m: waiting ? [] : [{ feature_id: "apply", version: "1.0", bucket: at, total: long ? 123456 : 20,
+        failures: state === "failure" ? 6 : long ? 12345 : 0, hist: long ? [0,0,0,0,111111] : [0,0,0,0,14] }],
       feature_map_suggestions: [], error_samples: [], attempts: [], app_key_list: [], demo_insights: [],
       notification_settings: { email: true, connected: false, broken: false, channel: null, push:true, subscribed:false },
       list_push_devices: [],
@@ -80,7 +83,7 @@ export async function mockPage(page, state, member, origin) {
       incident_verification: { version: null, consecutive_successes: 0 },
       incident_server_context: {since:at, until:now, peaks:{process_cpu_pct:28}},
       incident_prompt_context: { slow_start: state === "slow" ? at : null, usual_rpm: 1, incident_rpm: 4,
-        client_errors: 0, server_errors: state === "failure" ? 6 : 0 },
+        client_errors: 0, server_errors: state === "failure" ? 6 : long ? 12345 : 0 },
     };
     if (!Object.hasOwn(rows, name)) throw Error("Missing QA fixture: " + name);
     if (name === "stats_5m" && ["many","few","cluster"].includes(state)) {
