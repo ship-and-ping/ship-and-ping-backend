@@ -1,5 +1,5 @@
 // 회원 화면이 함께 쓰는 부품. 글자 크기·정렬·간격은 styles/ui.css 한 곳에서 정한다.
-import { createContext, useContext, useId, type ReactNode, type Ref } from "react";
+import { createContext, useContext, useEffect, useId, useRef, type ReactNode, type Ref } from "react";
 import { Link } from "react-router-dom";
 import { displayText } from "./normalize";
 
@@ -107,11 +107,25 @@ export function StatePill({ state, children, className = "", icon }: {
     <Icon name={icon ?? pill[state][0]} size={15} />{children ?? pill[state][1]}</span>;
 }
 
-/** 목록 위 거르기 단추 묶음. */
+/**
+ * 목록 위 거르기 단추 묶음.
+ * 앱 틀에서는 한 줄 가로 밀기라(app-shell.css) 뒤쪽 단추가 기본 선택이면(열린 문제 0건 → '전체') 화면 밖에서 잘린다.
+ * 처음 그릴 때와 선택이 바뀔 때 선택 단추를 보이는 곳으로 민다. 이미 보이면 움직이지 않는다(nearest).
+ * 처음 그릴 때와 동작 줄이기에서는 바로, 그 밖에는 부드럽게(T129). 웹은 줄바꿈이라 늘 보여 그대로다.
+ */
 export function Chips<T extends string>({ label, options, value, onChange }: {
   label: string; options: readonly (readonly [T, string, number])[]; value: T; onChange: (next: T) => void;
 }) {
-  return <div className="sp-chips" role="group" aria-label={label}>
+  const box = useRef<HTMLDivElement>(null);
+  const shown = useRef<T>(undefined);
+  useEffect(() => {
+    const changed = shown.current !== undefined && shown.current !== value;
+    shown.current = value;
+    const reduce = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+    box.current?.querySelector<HTMLElement>('[aria-pressed="true"]')?.scrollIntoView?.(
+      { inline: "nearest", block: "nearest", behavior: changed && !reduce ? "smooth" : "auto" });
+  }, [value]);
+  return <div ref={box} className="sp-chips" role="group" aria-label={label}>
     {options.map(([key, name, count]) => <button key={key} type="button" className="sp-chip" aria-pressed={value === key}
       onClick={() => onChange(key)}>{name} <span className="sp-num">{count}</span></button>)}
   </div>;
