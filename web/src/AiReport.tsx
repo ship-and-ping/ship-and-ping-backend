@@ -72,7 +72,11 @@ function Status({ api, incident, state, app, prompt }: {
     <p>이 문제에는 AI 조사가 없어요. GitHub 레포를 연결하면 다음 문제부터 AI가 관련 코드를 읽고 원인 보고서를 붙여 드려요.</p>
     <Link to={settings}>GitHub 레포 연결하기</Link>
   </>;
-  if (working.includes(state.status)) return <p role="status"><StatePill state="wait">조사 중</StatePill> AI가 원인을 조사하는 중이에요. 보통 몇 분 안에 끝나요.</p>;
+  // 묶인 문제 안내는 조사 중·실패에도 보인다(T131 검수 nit). 끝난 보고서는 AiReportDetails가 그린다.
+  if (working.includes(state.status)) return <>
+    <p role="status"><StatePill state="wait">조사 중</StatePill> AI가 원인을 조사하는 중이에요. 보통 몇 분 안에 끝나요.</p>
+    <AiGroupNote incident={incident} state={state} />
+  </>;
   const message = state.status === "done" ? reportRemoved : jobReason(state.reason);
   const hint = promptHint(prompt);
   // AI를 부른 뒤 실패(시간 초과 등)했으면 사본은 남아 있다(ai_end_job은 called_at이 없을 때만 지운다). 보낸 것을 보여 주는 약속은
@@ -80,6 +84,7 @@ function Status({ api, incident, state, app, prompt }: {
   const sent = state.status === "failed" && state.called_at != null;
   return <>
     <p>{message}</p>
+    <AiGroupNote incident={incident} state={state} />
     {sent && <p className="ai-muted">AI에게 보내기는 했어요. 무엇을 보냈는지는 아래에서 볼 수 있어요.</p>}
     {hint && <p className="ai-muted">{hint}</p>}
     {state.reason && ["github_auth", "github_forbidden", "github_config", "repo_mismatch", "uninstalled"].includes(state.reason) &&
