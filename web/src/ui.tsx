@@ -38,6 +38,11 @@ export function Icon({ name, size = 20 }: { name: IconName; size?: number }) {
 
 /** 왼쪽 메뉴가 알고 있는 지금 앱. 페이지가 앱 이름을 아직 모를 때 현재 위치 줄이 이 값을 쓴다. */
 export const ShellApp = createContext<{ id: string; name: string } | undefined>(undefined);
+/**
+ * 웹 부품이 앱 틀(안드로이드 앱·설치형 PWA, AppMode.tsx의 AppPage) 안에 그려지는지. 참일 때만 앱에 맞는 문구·동작으로 바꾼다.
+ * 브라우저 화면에서는 늘 거짓이라 웹 화면은 그대로다(T128).
+ */
+export const InAppFrame = createContext(false);
 
 type Crumb = [label: string, to?: string];
 /** 현재 위치 줄(내 앱 › 앱 › 페이지)과 페이지 제목, 오른쪽 도구. */

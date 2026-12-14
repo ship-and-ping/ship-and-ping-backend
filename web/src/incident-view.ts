@@ -24,6 +24,16 @@ export const dismissWarn = (kind: Incident["kind"]) => dismissScope(kind) + " �
 export const kindName = { failure: "실패", slow: "느림", unconfirmed: "결과 미확인", silent: "기록 끊김" };
 export const heartbeat: Feature = { id: "", name: "앱", method: null, route: null, slow_threshold_ms: 0, baselines: null };
 export const when = (s: string) => new Date(s).toLocaleString("ko-KR", { year: "numeric", month: "numeric", day: "numeric", hour: "numeric", minute: "2-digit", timeZone: "Asia/Seoul" });
+const closedVerb = { resolved: "해결", quiet: "잠잠해짐", dismissed: "닫음" } as const;
+/**
+ * 앱 틀의 문제 목록에서 끝난 문제 보조 줄 앞에 붙이는 '언제 끝났는지'. 예: "12월 14일 오후 3:20 해결 · ".
+ * 열린 문제나 끝난 시각이 없으면 빈 글자(T128: 해결된 문제 목록에 날짜가 없었다). 웹 목록에는 쓰지 않는다.
+ */
+export function closedLine(i: Pick<Incident, "status" | "closed_at">) {
+  if (i.status === "open" || !i.closed_at) return "";
+  return new Date(i.closed_at).toLocaleString("ko-KR", { month: "long", day: "numeric", hour: "numeric", minute: "2-digit", timeZone: "Asia/Seoul" })
+    + " " + closedVerb[i.status] + " · ";
+}
 export const time = (ms: number | string | null) =>
   typeof ms === "string" ? displayText(ms) : formatDuration(ms);
 

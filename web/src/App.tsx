@@ -516,7 +516,9 @@ function AppRoutes({ api, ingest, appMode }: { api: Gateway; ingest: string; app
               <Route index element={<AppHome api={api}/>}/>
               <Route path="mine" element={<AppMine api={api}/>}/>
               <Route path="settings" element={<AppSettingsTab onLogout={logout}/>}/>
-              {fixedPages.map(([path, element]) => <Route key={path} path={path} element={<AppPage>{element}</AppPage>}/>)}
+              {/* 이미 휴대폰 앱 안이라 휴대폰 설치 안내(QR)는 맞지 않다. 이 휴대폰 알림을 켜는 알림 설정으로 보낸다(T128 N2). */}
+              <Route path="phone" element={<Navigate to="/apps/notifications" replace/>}/>
+              {fixedPages.filter(([path]) => path !== "phone").map(([path, element]) => <Route key={path} path={path} element={<AppPage>{element}</AppPage>}/>)}
               <Route path=":id" element={<AppOverview api={api}/>}/>
               <Route path=":id/issues/:issue" element={<AppIssue api={api}/>}/>
               <Route path="*" element={<AppPage>{webApps}</AppPage>}/>
