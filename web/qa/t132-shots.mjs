@@ -65,7 +65,6 @@ const scenes = [
   ["web-recovered-390", false, false, 390, "light", true],
   ["web-open-1440", false, true, 1440, "light", false],
   ["app-recovered-390", true, false, 390, "light", true],
-  ["app-recovered-390-dark", true, false, 390, "dark", true],
   ["app-open-390", true, true, 390, "light", false],
 ];
 const server = await createServer({ server: { host: "127.0.0.1", port: 4192, strictPort: true, hmr: false },

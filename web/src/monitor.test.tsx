@@ -701,6 +701,10 @@ it("같은 버전 회복은 배포 없이 회복했다고 쓰고 끝난 시각�
   expect(hero.querySelector("h2")?.textContent).toBe("12월 14일 오후 5:45, 배포 없이 같은 버전(1759fad)에서 메모에 날씨 붙이기가 평소 속도로 돌아와 해결됐어요.");
   // 원인 판정('업데이트 후 고장으로 보여요' 등)은 원인 카드의 추정이라 여기서 보지 않는다. 해결 문장·단계만 본다.
   expect(hero.textContent).not.toContain("업데이트 후");
+  // 캡처에서 찾음: '고쳐졌는지 확인' 카드 아래 문장도 배포 없이 회복했다고 쓴다.
+  const verification = container.querySelector("#verification")!.closest("section, .sp-card")!;
+  expect(verification.textContent).not.toContain("업데이트 후");
+  expect(verification.textContent).toContain("배포 없이 같은 버전에서 기준 아래로 돌아온 최근 사용 기록으로 해결을 확인했어요.");
   expect(container.textContent).toContain("배포 없이 회복");
   expect(container.textContent).toContain("같은 버전 · 1759fad");
   expect(container.textContent).not.toContain("고친 버전 배포");
