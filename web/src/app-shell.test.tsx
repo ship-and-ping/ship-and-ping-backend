@@ -707,7 +707,8 @@ describe("제목 줄 경계와 당겨서 새로고침 범위(T126)", () => {
     const top = document.querySelector(".ax-top")!;
     expect(top.classList.contains("is-scrolled")).toBe(false);
     Object.defineProperty(window, "scrollY", { configurable: true, value: 120 });
-    fireEvent.scroll(window);
+    // 브라우저는 문서 스크롤 때 document에서 scroll을 쏘고 window까지 올라온다(본문 .ax는 스크롤 상자가 아님).
+    document.dispatchEvent(new Event("scroll", { bubbles: true }));
     await waitFor(() => expect(top.classList.contains("is-scrolled")).toBe(true));
     Object.defineProperty(window, "scrollY", { configurable: true, value: 0 });
     fireEvent.scroll(window);

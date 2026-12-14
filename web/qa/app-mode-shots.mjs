@@ -31,8 +31,9 @@ const scenes = [
     ["click button[aria-label='더 보기']"]],
   ["issue-dismiss-ask", "문제 상세 · 닫기 확인", "/apps/demo/issues/example", "failure", ".ax-sheet[role=alertdialog]",
     ["click button[aria-label='더 보기']", "click .ax-sheet button:has-text('문제 아님으로 닫기')"]],
+  // 신호 끊김 상세는 AI 보고서·비교 칸이 없어 844px보다 짧다. 요청문 미리 보기를 펼쳐 길게 한 뒤 '해결까지'로 스크롤한다.
   ["issue-silent", "문제 상세 · 신호 끊김(해결까지, 스크롤)", "/apps/demo/issues/example", "silent", ".ax-top.is-scrolled",
-    ["scroll #ax-steps-title"]],
+    ["click .ax-card summary", "scroll #ax-steps-title"]],
   ["login", "로그인(설치한 앱)", "/login", "login", ".otp-login"],
 ];
 const profiles = [[390, "light"], [390, "dark"], [360, "light"], [360, "dark"]];
@@ -67,7 +68,11 @@ try {
           const target = page.locator(rest.join(" ")).first();
           await target.waitFor({ timeout: 12000 });
           if (verb === "click") await target.click();
-          else await target.evaluate(el => el.scrollIntoView({ block: "center" }));
+          else {
+            // 앱 모드 본문은 문서(window)가 스크롤한다(.ax는 스크롤 상자가 아님). 내용이 짧아 스크롤이 안 되면 기다리지 않고 까닭을 알린다.
+            const scrolled = await target.evaluate(el => { el.scrollIntoView({ block: "center" }); return window.scrollY; });
+            if (!(scrolled > 0)) throw Error("스크롤할 만큼 내용이 길지 않아요: " + name + " (" + step + ")");
+          }
         }
         await page.locator(ready).first().waitFor({ timeout: 12000 });
         if (!(await page.locator("html[data-app-mode]").count())) throw Error("앱 모드가 켜지지 않았어요: " + name);
