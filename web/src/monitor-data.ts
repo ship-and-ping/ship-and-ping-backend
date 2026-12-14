@@ -512,9 +512,16 @@ export function summarize(rows: Stat[], thresholds?: ReadonlyMap<string, number>
   };
 }
 
+/**
+ * 걸린 시간 한 값. 1초 미만은 ms로 쓴다(T132: 평소 4ms가 초 단위 반올림으로 '약 0초'가 됐다).
+ * 반올림해 1000ms가 되는 값부터 초로, 0보다 크고 1ms 미만이면 '1ms 미만'으로 쓴다. 웹·앱 모드·요청문이 같이 쓴다.
+ */
 export function formatDuration(ms: number | null) {
   if (ms === null) return "기록 없음";
-  return ms === Infinity ? "30초 초과" : +(ms / 1000).toFixed(2) + "초";
+  if (ms === Infinity) return "30초 초과";
+  if (ms > 0 && ms < 0.5) return "1ms 미만";
+  if (Math.round(ms) < 1000) return Math.round(ms) + "ms";
+  return +(ms / 1000).toFixed(2) + "초";
 }
 
 /** 실패율 표기. 실패가 있는데 반올림으로 0%가 되거나, 성공이 남았는데 100%가 되지 않게 한다. */

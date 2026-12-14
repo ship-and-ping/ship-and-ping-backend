@@ -69,7 +69,7 @@ it("요약 카드에서 시간 칸마다 값과 빈 기록을 읽고 모든 그�
   const row = {bucket:new Date(now - 60000).toISOString(), feature_id:"f", version:"1",
     total:1234, failures:617, hist:[0,617], success_durations:{"100":617}};
   const {container} = render(<Chart rows={[row]} days={1} now={now} baseline={100} thresholds={new Map([["f",200]])}/>);
-  for (const [name,value] of [["사용 건수","1,234건"],["실패율","50%"],["보통 속도","0.1초"],["만족도","100%"]]) {
+  for (const [name,value] of [["사용 건수","1,234건"],["실패율","50%"],["보통 속도","100ms"],["만족도","100%"]]) {
     const slider = screen.getByRole("slider", {name});
     const card = slider.closest("article")!;
     const grid = card.querySelectorAll('line[stroke-dasharray="2 4"]');
@@ -298,7 +298,7 @@ it("빈 시간은 0건으로 표시하고 사용과 걸린 시간에 각각 눈�
   expect(Array.from(table.tBodies[0].rows).filter(row => row.cells[1].textContent === "0").length).toBeGreaterThanOrEqual(23);
   const mark = within(usage).getByRole("slider", { name: "사용과 실패" });
   expect(usage.querySelector('rect[fill="var(--sp-chart)"][height="75%"]')).toBeTruthy();
-  expect(within(duration).getByText("선택한 기간 보통 약 0.1초")).toBeTruthy();
+  expect(within(duration).getByText("선택한 기간 보통 약 100ms")).toBeTruthy();
   for (const figure of [usage, duration]) {
     const grid = figure.querySelectorAll('line[stroke-dasharray="2 4"]');
     expect(grid.length).toBeGreaterThanOrEqual(3);
@@ -310,8 +310,8 @@ it("빈 시간은 0건으로 표시하고 사용과 걸린 시간에 각각 눈�
   const cursor = () => [usage,duration].map(panel => panel.querySelector<HTMLElement>(".flow-selection")?.style.left);
   expect(cursor()).toEqual([expect.any(String), cursor()[0]]);
   expect(screen.getAllByRole("tooltip")).toHaveLength(1);
-  expect(tip.textContent).toMatch(/(오전|오후).*사용 4건.*실패 1건.*보통 시간 약 0.1초/);
-  expect(within(duration).getByText("약 0.1초", {selector: ".isolated-value"})).toBeTruthy();
+  expect(tip.textContent).toMatch(/(오전|오후).*사용 4건.*실패 1건.*보통 시간 약 100ms/);
+  expect(within(duration).getByText("약 100ms", {selector: ".isolated-value"})).toBeTruthy();
   fireEvent.keyDown(mark, { key: "Escape" });
   expect(within(usage).queryByRole("tooltip")).toBeNull();
   fireEvent.keyDown(mark, { key: "ArrowLeft" });
@@ -406,7 +406,7 @@ it("시간 기록 사이의 빈 구간에서 선을 끊는다", async () => {
   expect(lines).toHaveLength(2);
   for (const line of lines) expect(line.getAttribute("d")).toMatch(/^M[^M]+L[^ML]+$/);
   expect(screen.queryByText(/아직 사용 기록이 적어요/)).toBeNull();
-  expect(within(duration).getByText("선택한 기간 보통 약 0.1초")).toBeTruthy();
+  expect(within(duration).getByText("선택한 기간 보통 약 100ms")).toBeTruthy();
 });
 it("앱 홈의 기능 목록에 기능 지도의 이름을 바로 표시한다", async () => {
   setup("/apps/a#features", [], rows => {
@@ -599,7 +599,7 @@ it("앱 홈에서 기능 상세까지 가린 JSX를 쓰고 기간과 느림 기�
   const row = within(table).getAllByRole("row")[1];
   // 속도는 접었다 펴는 단추 없이 표의 숫자 열로 항상 보인다.
   expect(within(row).getAllByRole("cell").map(cell => cell.textContent)).toEqual(
-    ["문제 있어요", "4건", "1건", "약 0.1초", "0.05초~0.1초"]);
+    ["문제 있어요", "4건", "1건", "약 100ms", "50ms~100ms"]);
   const link = within(row).getByRole("link");
   expect(link.textContent).toContain("<b>&lt;b&gt; [가림]");
   fireEvent.click(link);
@@ -657,20 +657,25 @@ it.each([
   ["failure", "open", { total: 3, failures: 3, consecutive: true }, "신청에서 3건 연속 실패했어요", "최근 30분 3건 중 실패 3건", seen, "문제 있어요"],
   ["slow", "open", { p50: 6000 }, "신청이 느려졌어요", "기준 5초 → 최근 30분 약 6초", seen, "문제 있어요"],
   ["unconfirmed", "open", { unconfirmed: 3 }, "신청의 기록 전송이 끊겼을 수 있어요", "사용 결과를 확인하지 못한 기록 3건", seen, "문제 있어요"],
-  ["failure", "resolved", { total: 6, failures: 2 }, "신청에서 실패가 늘었어요", "업데이트 후 신청 최근 5건이 모두 성공했어요.", "해결 전 기록 · 최근 30분 6건 중 실패 2건", "해결됐어요"],
-  ["slow", "resolved", { p50: 6000 }, "신청이 느려졌어요", "업데이트 후 신청 최근 5건이 모두 평소 속도로 끝났어요.", "해결 전 기록 · 기준 5초 → 최근 30분 약 6초", "해결됐어요"],
+  // T132: 해결 문장은 끝난 시각과 회복 종류(여기서는 새 버전 v2로 해결)를 쓴다.
+  ["failure", "resolved", { total: 6, failures: 2 }, "신청에서 실패가 늘었어요",
+    /^\d{1,2}월 \d{1,2}일 오[전후] \d{1,2}:\d{2}, 업데이트\(버전 b01151f\) 후 신청 최근 5건이 모두 성공해 해결됐어요\.$/, "해결 전 기록 · 최근 30분 6건 중 실패 2건", "해결됐어요"],
+  ["slow", "resolved", { p50: 6000 }, "신청이 느려졌어요",
+    /^\d{1,2}월 \d{1,2}일 오[전후] \d{1,2}:\d{2}, 업데이트\(버전 b01151f\) 후 신청 최근 5건이 모두 평소 속도로 끝나 해결됐어요\.$/, "해결 전 기록 · 기준 5초 → 최근 30분 약 6초", "해결됐어요"],
   ["slow", "open", { slow_rule: "no_baseline", floor_ms: 2000, threshold: 2000, p50: 3000, total: 6, window: 10 }, "신청이 느려졌어요",
     "기준 2초 → 최근 10분 약 3초 (6건) · 평소 기록이 없어 임시 기준(2초)으로 판단했어요", seen, "문제 있어요"],
   ["slow", "open", { slow_rule: "provisional", baseline_p50: 60, baseline_p95: 1380, baseline_samples: 24, p50: 3000, total: 6, window: 10 }, "신청이 느려졌어요",
-    "평소 약 0.06초 (보통 1.38초 안) → 최근 10분 약 3초 (6건) · 이전 기록 24건으로 만든 임시 평소 값과 비교했어요", seen, "문제 있어요"],
+    "평소 약 60ms (보통 1.38초 안) → 최근 10분 약 3초 (6건) · 이전 기록 24건으로 만든 임시 평소 값과 비교했어요", seen, "문제 있어요"],
   // 잠잠함·닫힘 제목은 지금 시각에서 나온 날짜가 들어가 날짜 모양까지 정규식으로 맞춘다.
-  ["failure", "quiet", null, "신청에서 실패가 늘었어요", /^\d{4}\. \d{1,2}\. \d{1,2}\. 오[전후] \d{1,2}:\d{2}부터$/, seen, "잠잠해졌어요"],
+  ["failure", "quiet", null, "신청에서 실패가 늘었어요",
+    /^\d{1,2}월 \d{1,2}일 오[전후] \d{1,2}:\d{2}, 새 버전 없이 2시간 동안 기준을 넘지 않아 잠잠해짐으로 닫았어요\. 고쳐졌는지는 확인하지 못했어요\.$/, "부터", "잠잠해졌어요"],
   ["failure", "dismissed", null, "신청에서 실패가 늘었어요", /^\d{4}\. \d{1,2}\. \d{1,2}\. 오[전후] \d{1,2}:\d{2}까지 다시 알리지 않아요\.$/, seen, "문제 아님으로 닫았어요"],
 ] as const)("문제 상세 요약 %s · %s · %j", async (kind, status, metric, heading, title, detail, badge) => {
   const { container } = setup("/apps/a/issues/i", [], rows => {
     Object.assign((rows.features as object[])[0], { name: "신청" });
     Object.assign((rows.incidents as object[])[0], {
-      kind, status, metric_at_open: metric, closed_at: status === "dismissed" ? new Date().toISOString() : null,
+      kind, status, metric_at_open: metric, closed_at: status === "open" ? null : new Date().toISOString(),
+      resolved_version: status === "resolved" ? "b01151f" : null,
     });
   });
   expect((await screen.findByRole("heading", { level: 1, name: /신청/ })).textContent).toBe(heading);
@@ -681,6 +686,24 @@ it.each([
   expect(hero.querySelector("[role=status]")?.textContent).toContain(detail);
   expect(hero.querySelectorAll(".status-badge")).toHaveLength(1);
   expect(hero.querySelector(".status-badge")?.textContent).toContain(badge);
+});
+// T132(T114 2차 ②): 배포 없이 같은 버전에서 회복해 닫힌 느려짐을 '업데이트 후'라고 쓰지 않고, '고친 버전 배포' 단계도 켜지 않는다.
+it("같은 버전 회복은 배포 없이 회복했다고 쓰고 끝난 시각을 붙인다", async () => {
+  const { container } = setup("/apps/a/issues/i", [], rows => {
+    Object.assign((rows.features as object[])[0], { name: "메모에 날씨 붙이기" });
+    Object.assign((rows.incidents as object[])[0], {
+      kind: "slow", status: "resolved", opened_version: "1759fad", resolved_version: null, metric_at_open: { p50: 2510 },
+      metric_worst: { p50: 2510, resolution: "recovered" }, closed_at: "2026-12-14T08:45:05Z",
+    });
+  });
+  await screen.findByRole("heading", { level: 1, name: /메모에 날씨 붙이기/ });
+  const hero = container.querySelector(".hero-card")!;
+  expect(hero.querySelector("h2")?.textContent).toBe("12월 14일 오후 5:45, 배포 없이 같은 버전(1759fad)에서 메모에 날씨 붙이기가 평소 속도로 돌아와 해결됐어요.");
+  // 원인 판정('업데이트 후 고장으로 보여요' 등)은 원인 카드의 추정이라 여기서 보지 않는다. 해결 문장·단계만 본다.
+  expect(hero.textContent).not.toContain("업데이트 후");
+  expect(container.textContent).toContain("배포 없이 회복");
+  expect(container.textContent).toContain("같은 버전 · 1759fad");
+  expect(container.textContent).not.toContain("고친 버전 배포");
 });
 it("숨긴 기능은 목록에서 빠지고 해당 문제 상세는 열린다", async () => {
   const { container, requests } = setup("/apps/a", [], (rows) => {

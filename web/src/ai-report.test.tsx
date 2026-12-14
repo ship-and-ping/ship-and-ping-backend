@@ -1,7 +1,7 @@
 import { afterEach, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
-import { AiReport } from "./AiReport";
+import { AiReport, promptHint } from "./AiReport";
 import { AiActivity } from "./AiActivity";
 import { excludedReason } from "./ai-reasons";
 import { aiReportState, evidenceLink, looksLikeCommand, sentFiles, type AiReportApi, type AiReportState } from "./ai-report-api";
@@ -94,7 +94,7 @@ it("keeps the ship-and-ping verdict as the title when the AI report fails to loa
   render(<MemoryRouter><AiReport api={api} app="app-1" incident="inc-1" verdict={verdict} /></MemoryRouter>);
   const card = screen.getByRole("region", { name: plainCause });
   const ai = within(card).getByRole("region", { name: "AI 조사" });
-  await waitFor(() => expect(ai.textContent).toBe("AI 조사AI 보고서를 불러오지 못했어요. 아래 요청문은 그대로 쓸 수 있어요."));
+  await waitFor(() => expect(ai.textContent).toBe("AI 조사AI 보고서를 불러오지 못했어요. " + promptHint("card")));
   expect(within(card).getByRole("heading", { level: 2 }).textContent).toBe("과부하로 보여요");
   expect(card.textContent).toContain("확신: 높음");
   expect(card.textContent).toContain("서버 CPU 100%");
@@ -169,7 +169,43 @@ it.each([
   show(fakeApi({ ...job, files: [], report: null }));
   const card = await screen.findByRole("region", { name: plainCause });
   expect(card.textContent).toContain(message);
-  if (job.status !== "queued" && job.status !== "calling") expect(card.textContent).toContain("아래 요청문은 그대로 쓸 수 있어요");
+  // T132: 웹 문제 상세는 원인 카드 아래 '코딩 AI에 고쳐 달라고 하기' 카드에 요청문이 있다. 그곳을 이름으로 가리킨다.
+  if (job.status !== "queued" && job.status !== "calling") expect(card.textContent).toContain(promptHint("card"));
+  // AI를 부르기 전에 끝났으면(called_at 없음) 보낸 것이 없으니 보낸 내용 보기도 없다.
+  expect(screen.queryByRole("button", { name: "AI에게 보낸 내용 그대로 보기" })).toBeNull();
+});
+
+// T132(T114 찾은 문제 5): AI를 부른 뒤 시간 초과로 실패해도 보낸 사본은 14일 남는다. 실패해도 보낸 내용을 보여 준다.
+it("shows the text already sent to the AI when the call timed out", async () => {
+  const payload = vi.fn(async () => ({ body: "<<<k 문제 요청문>>>\n[가림:키]\n<<<k 끝>>>", sha256: "b".repeat(64),
+    redactions: 1, prompt_version: "a1", created_at: "2026-12-14T08:24:01Z", expires_at: "2026-12-28T08:24:01Z", files: sentFiles(files) }));
+  const timeout = { ...done, status: "failed", reason: "timeout", report: null, finished_at: "2026-12-14T08:28:46Z" };
+  show(fakeApi(timeout, { payload }));
+  const card = await screen.findByRole("region", { name: plainCause });
+  expect(card.textContent).toContain("AI 응답이 늦어 기다리지 못했어요.");
+  expect(card.textContent).toContain("AI에게 보내기는 했어요. 무엇을 보냈는지는 아래에서 볼 수 있어요.");
+  expect(card.textContent).toContain(promptHint("card"));
+  fireEvent.click(within(card).getByRole("button", { name: "AI에게 보낸 내용 그대로 보기" }));
+  const sent = await screen.findByRole("region", { name: "AI에게 보낸 내용" });
+  expect(payload).toHaveBeenCalledWith("inc-1");
+  expect(sent.textContent).toContain("b".repeat(64));
+  expect(sent.textContent).toContain("가린 곳 1군데");
+});
+it("lists what was sent after the copy expired, for a failed call", async () => {
+  const payload = vi.fn(async () => null);
+  show(fakeApi({ ...done, status: "failed", reason: "timeout", report: null, payload_expires_at: null }, { payload }));
+  fireEvent.click(await screen.findByRole("button", { name: "AI에게 보낸 내용 그대로 보기" }));
+  const sent = await screen.findByRole("region", { name: "AI에게 보낸 내용" });
+  expect(payload).not.toHaveBeenCalled();
+  expect(sent.textContent).toContain("일이 지나 지웠어요");
+  expect(sent.textContent).toContain("src/memo.py");
+});
+it.each([
+  ["card", "아래 '코딩 AI에 고쳐 달라고 하기'의 요청문"],
+  ["button", "맨 아래 요청문 복사 단추"],
+] as const)("says where the request text is on the screen (%s)", (place, text) => {
+  expect(promptHint(place)).toContain(text);
+  expect(promptHint(null)).toBe("");
 });
 
 it("invites connecting GitHub when the incident has no AI job", async () => {

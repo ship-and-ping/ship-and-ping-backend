@@ -8,6 +8,7 @@ import { act } from "@testing-library/react";
 import { AppBadgeProvider, appDetails, appVerdict, BadgeContext, badgeText, pageInfo, resolveStage, silentText, stepNames } from "./AppMode";
 import { closedLine, details, dismissScope, dismissWarn } from "./incident-view";
 import type { AiReportApi, AiReportState } from "./ai-report-api";
+import { promptHint } from "./AiReport";
 import { homeSpot } from "./app-history";
 import type { AppSummary, Gateway } from "./data";
 import type { Monitor } from "./monitor-data";
@@ -943,13 +944,15 @@ describe("T127 앱 모드 문제 상세: 원인 카드 하나·해결까지 하�
     expect(summary.querySelector(".sp-vh")?.textContent).toBe(", ");
     expect(summary.closest("section")).toBe(steps.getByText("해결까지").closest("section"));
   });
-  it.each([["dismissed", "문제 아님으로 닫았어요"], ["quiet", "잠잠해졌어요"]] as const)(
+  // T132: 잠잠해짐은 끝난 시각과 '배포 없이 기준 아래라 닫음, 고쳐졌는지는 모름'을 쓴다.
+  it.each([["dismissed", /^문제 아님으로 닫았어요$/],
+    ["quiet", /^\d{1,2}월 \d{1,2}일 오[전후] \d{1,2}:\d{2}, 새 버전 없이 2시간 동안 기준을 넘지 않아 잠잠해짐으로 닫았어요\. 고쳐졌는지는 확인하지 못했어요\.$/]] as const)(
     "H2: 닫힌(%s) 문제는 5단계 대신 상태 한 문장, 복사 안내를 걷고 아래 막대는 [앱 개요 보기] + 더 보기", async (state, text) => {
       const data = monitor(d => { d.incidents[0] = { ...d.incidents[0], status: state, closed_at: at(2) }; });
       open("/apps/a/issues/i", fake({ data }));
       const steps = within((await screen.findByRole("heading", { level: 3, name: "해결까지" })).closest("section")!);
       expect(steps.queryByRole("list", { name: "해결까지 5단계" })).toBeNull();
-      expect(document.querySelector(".ax-next")?.textContent).toBe(text);
+      expect(document.querySelector(".ax-next")?.textContent).toMatch(text);
       expect(screen.queryByText(/복사/)).toBeNull();
       expect(document.querySelector(".ax-preview, .ax-safe, .ax-checked")).toBeNull();
       const bar = within(document.querySelector<HTMLElement>(".ax-actbar")!);
@@ -958,6 +961,54 @@ describe("T127 앱 모드 문제 상세: 원인 카드 하나·해결까지 하�
       expect(cards()[0].querySelector("h3")?.textContent).toBe("해결까지");
       expect(document.querySelector(".ax-live.wait")).toBeTruthy();
     });
+  // T132(T114 2차 찾은 문제 10): 회복 종류에 맞는 문장과 끝난 시각.
+  it("해결: 새 버전으로 해결되면 5단계를 다 채우고 '업데이트(버전 …) 후'와 끝난 시각을 쓴다", async () => {
+    const data = monitor(d => {
+      d.incidents[1] = { ...d.incidents[1], opened_version: "1759fad", resolved_version: "b01151f", closed_at: "2026-12-14T07:49:06Z" };
+    });
+    open("/apps/a/issues/old", fake({ data }));
+    await screen.findByRole("heading", { level: 2, name: "모임 목록이 느려졌어요" });
+    expect(screen.getByRole("list", { name: "해결까지 5단계" })).toBeTruthy();
+    expect(document.querySelector(".ax-next")?.textContent)
+      .toBe("12월 14일 오후 4:49, 업데이트(버전 b01151f) 후 모임 목록 최근 5건이 모두 평소 속도로 끝나 해결됐어요.");
+  });
+  it("해결: 버전 값이 형식에 맞지 않으면 문장에 버전을 넣지 않는다", async () => {
+    open("/apps/a/issues/old");
+    await screen.findByRole("heading", { level: 2, name: "모임 목록이 느려졌어요" });
+    expect(document.querySelector(".ax-next")?.textContent)
+      .toMatch(/^\d{1,2}월 \d{1,2}일 오[전후] \d{1,2}:\d{2}, 업데이트 후 모임 목록 최근 5건이 모두 평소 속도로 끝나 해결됐어요\.$/);
+  });
+  it("해결: 배포 없이 같은 버전에서 회복하면 '업데이트 후'라고 쓰지 않고, 요청문·배포 단계를 켜지 않는다", async () => {
+    const data = monitor(d => {
+      d.incidents[1] = { ...d.incidents[1], opened_version: "1759fad", resolved_version: null, closed_at: "2026-12-14T08:45:05Z",
+        metric_worst: { p50: 2510, resolution: "recovered" } };
+    });
+    open("/apps/a/issues/old", fake({ data }));
+    await screen.findByRole("heading", { level: 2, name: "모임 목록이 느려졌어요" });
+    expect(screen.queryByRole("list", { name: "해결까지 5단계" })).toBeNull();
+    expect(document.querySelector(".ax-next")?.textContent)
+      .toBe("12월 14일 오후 5:45, 배포 없이 같은 버전(1759fad)에서 모임 목록이 평소 속도로 돌아와 해결됐어요.");
+    expect(document.body.textContent).not.toContain("업데이트 후");
+  });
+  it("AI 조사: 시간 초과로 실패해도 보낸 내용 보기를 보이고, 열린 문제는 아래 복사 단추를 가리킨다", async () => {
+    const failed: AiReportState = { ...done, status: "failed", reason: "timeout", report: null,
+      called_at: at(5), payload_expires_at: at(-60 * 24 * 14) };
+    open("/apps/a/issues/i", withAi(Promise.resolve(failed)));
+    const ai = within((await screen.findByRole("heading", { level: 4, name: "AI 조사" })).closest("div")!);
+    expect(await ai.findByText("AI 응답이 늦어 기다리지 못했어요.")).toBeTruthy();
+    expect(ai.getByRole("button", { name: "AI에게 보낸 내용 그대로 보기" })).toBeTruthy();
+    expect(ai.getByText(promptHint("button"))).toBeTruthy();
+    expect(document.querySelector(".ax-actbar")?.textContent).toContain("요청문 복사");
+  });
+  it("AI 조사: 끝난 문제에는 복사 단추가 없으니 요청문을 가리키지 않는다", async () => {
+    const failed: AiReportState = { ...done, status: "failed", reason: "timeout", report: null, called_at: at(5), payload_expires_at: null };
+    const api = withAi(Promise.resolve(failed));
+    open("/apps/a/issues/old", api);
+    const ai = within((await screen.findByRole("heading", { level: 4, name: "AI 조사" })).closest("div")!);
+    expect(await ai.findByText("AI 응답이 늦어 기다리지 못했어요.")).toBeTruthy();
+    expect(ai.getByRole("button", { name: "AI에게 보낸 내용 그대로 보기" })).toBeTruthy();
+    expect(ai.queryByText(/요청문/)).toBeNull();
+  });
   it("H2: 해결된 문제는 복사 안내를 모두 걷고, 아래 막대는 [앱 개요 보기] + 더 보기", async () => {
     open("/apps/a/issues/old");
     await screen.findByRole("heading", { level: 2, name: "모임 목록이 느려졌어요" });

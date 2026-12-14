@@ -17,8 +17,8 @@ import { CurrentAppName } from "./Layout";
 import { LogoutButton } from "./LogoutButton";
 import { Sheep } from "./Sheep";
 import { status as statusName } from "./IncidentSummary";
-import { buildIssuePrompt, displayVersion, externalRecoveryRule, heartbeatResolution, saturationRecoveryRule } from "./issue-prompt";
-import { details, dismissAsk, dismissWarn, heartbeat, issueContext, title } from "./incident-view";
+import { buildIssuePrompt, displayVersion, externalRecoveryRule, heartbeatResolution, saturationRecoveryRule, volumeUnverifiedMessage } from "./issue-prompt";
+import { closedAt, details, dismissAsk, dismissWarn, heartbeat, issueContext, recoveryKind, recoveryText, title } from "./incident-view";
 import { displayText } from "./normalize";
 import { Icon, InAppFrame, ShellApp, type IconName } from "./ui";
 import "./styles/app-theme.css";
@@ -633,9 +633,26 @@ export function silentText(state: Incident["status"]) {
   if (state === "resolved") return "살아 있음 신호가 다시 도착했어요.";
   return statusName[state];
 }
+/**
+ * 끝난 문제(해결·잠잠해짐)의 '해결까지' 문장. 끝난 시각을 앞에 붙이고, 회복 종류에 맞게 쓴다(T132). 바깥 확인·과부하·멈춤은
+ * 자기 기준으로 풀렸다고 말한다. 같은 버전 회복·잠잠해짐은 배포가 없었으므로 5단계를 그리지 않는다(appStage).
+ */
+export function closedText(i: Incident, feature: string, ctx: Pick<ReturnType<typeof issueContext>, "input" | "proof">) {
+  const at = closedAt(i);
+  const timed = (text: string) => at ? at + ", " + text : text;
+  if (i.status === "quiet" && ctx.proof?.volume_unverified) return timed(volumeUnverifiedMessage);
+  if (i.status === "resolved" && ctx.input.externalIncident) return timed(externalRecoveryRule + "으로 해결을 확인했어요.");
+  if (i.status === "resolved" && ctx.input.saturation) return timed("과부하가 풀린 것을 확인했어요.");
+  if (i.status === "resolved" && ctx.input.stall) return timed("완료 흐름이 돌아와 해결됐어요.");
+  return recoveryText(i, feature, true);
+}
+/** 앱 모드 5단계의 지금 단계. 배포 없이 끝난 문제(같은 버전 회복·잠잠해짐)와 기록 끊김은 단계를 그리지 않는다(null). */
+export function appStage(i: Incident, deployed: boolean, copied: boolean) {
+  if (i.kind === "silent" || recoveryKind(i) === "same_version") return null;
+  return resolveStage(i.status, deployed, copied);
+}
 function nextText(stage: number,i: Incident, ctx: ReturnType<typeof issueContext>) {
   const { input, proof, streak, version } = ctx;
-  if (stage === 5) return i.kind === "slow" ? "업데이트 후 최근 사용이 평소 속도로 끝나 해결됐어요." : "해결됐어요.";
   if (input.externalIncident) return externalRecoveryRule + "인지 확인하고 있어요.";
   if (input.saturation) return saturationRecoveryRule;
   if (stage === 2) return "아래 단추로 요청문을 복사해 코딩 AI에 붙여 넣으세요.";
@@ -700,11 +717,13 @@ function VerdictHead({ verdict }: { verdict: Verdict }) {
   </>;
 }
 /** AI 보고서가 있으면 AI 원인이 제목이고 쉽앤핑 판정은 맨 아래 보조 줄. 없으면(조사 중·없음·실패) 판정이 제목이고 AI 조사 상태를 그 아래에. */
-function AiCause({ api, app, incident, verdict }: { api: AiReportApi; app: string; incident: string; verdict: Verdict }) {
+function AiCause({ api, app, incident, verdict, open }: { api: AiReportApi; app: string; incident: string; verdict: Verdict; open: boolean }) {
   const { state, failed, finished } = useAiReport(api, incident);
+  // 요청문 복사 단추는 열린 문제의 아래 막대에만 있다. 끝난 문제는 요청문을 말하지 않는다(T132).
   if (!finished) return <section className="ax-card" aria-labelledby="ax-why">
     <VerdictHead verdict={verdict} />
-    <div className="ax-ai-wait"><h4>AI 조사</h4><AiPending state={state} failed={failed} app={app} /></div>
+    <div className="ax-ai-wait"><h4>AI 조사</h4>
+      <AiPending api={api} incident={incident} state={state} failed={failed} app={app} prompt={open ? "button" : null} /></div>
   </section>;
   const { report } = finished;
   // 영역 이름은 짧게(웹과 같은 'AI가 찾은 원인'). 제목(h3)은 AI 요약이라 길 수 있어 영역 이름으로 쓰지 않는다.
@@ -717,7 +736,8 @@ function AiCause({ api, app, incident, verdict }: { api: AiReportApi; app: strin
 }
 function CauseCard({ ai, app, incident, verdict }: { ai?: AiReportApi; app: string; incident: Incident; verdict: Verdict }) {
   // 앱 전체 기록 끊김(silent)은 코드 조사를 하지 않는다(ADR 2.3).
-  if (ai && incident.kind !== "silent") return <AiCause api={ai} app={app} incident={incident.id} verdict={verdict} />;
+  if (ai && incident.kind !== "silent")
+    return <AiCause api={ai} app={app} incident={incident.id} verdict={verdict} open={incident.status === "open"} />;
   return <section className="ax-card" aria-labelledby="ax-why"><VerdictHead verdict={verdict} /></section>;
 }
 
@@ -796,7 +816,8 @@ export function AppIssue({ api }: { api: Gateway }) {
     <Link className="ax-btn inline" to={base}>앱 개요 보기</Link></div>;
   else {
     // 살아 있음 신호 끊김은 요청문·배포로 고치는 문제가 아니라(웹은 '수집기 전송 재개'), 5단계 대신 기다리는 신호만 말한다(T126).
-    const stage = incident.kind === "silent" ? null : resolveStage(incident.status, ctx.version != null, copied);
+    const stage = appStage(incident, ctx.version != null, copied);
+    const ended = incident.status === "resolved" || incident.status === "quiet";
     const cmp = compare(incident);
     const open = incident.status === "open";
     const tone = open ? "" : incident.status === "resolved" ? " ok" : " wait";
@@ -805,9 +826,10 @@ export function AppIssue({ api }: { api: Gateway }) {
     // 할 일 안내는 '해결까지' 카드 한 곳에만(T127 H2 안 A). 해결·닫힘이면 복사 관련 글을 모두 걷는다.
     const steps = <section className="ax-card" aria-labelledby="ax-steps-title">
       <h3 id="ax-steps-title">해결까지</h3>
-      {stage == null ? <p className="ax-next">{incident.kind === "silent" ? silentText(incident.status) : statusName[incident.status]}</p> : <>
+      {stage == null ? <p className="ax-next">{incident.kind === "silent" ? silentText(incident.status)
+        : ended ? closedText(incident, feature.name, ctx) : statusName[incident.status]}</p> : <>
         <ResolveSteps stage={stage} />
-        <p className="ax-next">{nextText(stage, incident, ctx)}</p>
+        <p className="ax-next">{ended ? closedText(incident, feature.name, ctx) : nextText(stage, incident, ctx)}</p>
       </>}
       {open && <>
         <p className="ax-safe"><Icon name="lock" size={16} />비밀 키는 빠지고, 이메일·전화번호는 가린 뒤 복사돼요.</p>

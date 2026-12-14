@@ -42,5 +42,5 @@ it("does not mark an exact p95 timing as slow when the public histogram rounds i
     success_durations:{"240":10}, total:10, failures:0}];
   const view = render(<Chart rows={rows} now={now} days={1} baseline={200} p95={240} />);
   expect(view.container.querySelector("circle.above-range")).toBeNull();
-  expect(view.getByText("선택한 기간 보통 약 0.24초")).toBeTruthy();
+  expect(view.getByText("선택한 기간 보통 약 240ms")).toBeTruthy();
 });

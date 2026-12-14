@@ -10,7 +10,7 @@ import "./styles/ai-report.css";
 /*
  * 문제 화면의 AI 원인 보고서(ADR 2026-12-08 5·7.3). AI가 쓴 글은 믿지 않는 데이터라 React 글자로만 그린다:
  * 마크다운·HTML을 해석하지 않고, 글 안의 주소를 링크로 바꾸지 않는다. 링크는 evidenceLink가 서버 값으로 만든
- * 레포 파일 주소와 앱 안 경로뿐이다. 보고서가 없을 때는 이유만 알리고, 아래 요청문은 그대로 둔다.
+ * 레포 파일 주소와 앱 안 경로뿐이다. 보고서가 없을 때는 이유와 요청문이 있는 곳을 알리고, AI에게 이미 보냈으면 보낸 내용도 보여 준다.
  */
 
 const working = ["queued", "collecting", "collected", "calling"];
@@ -53,7 +53,20 @@ function Evidence({ state }: { state: AiReportState }) {
   </ul>;
 }
 
-function Status({ state, app }: { state: AiReportState | null; app: string }) {
+/**
+ * 보고서가 없을 때 쓸 요청문이 화면 어디에 있나(T132). 웹 문제 상세는 원인 카드 아래 '코딩 AI에 고쳐 달라고 하기' 카드,
+ * 앱 모드 열린 문제는 맨 아래 복사 단추에 있다. 앱 모드의 끝난 문제는 복사 단추가 없어 요청문을 말하지 않는다.
+ */
+export type PromptPlace = "card" | "button" | null;
+export function promptHint(place: PromptPlace) {
+  if (place === "card") return "아래 '코딩 AI에 고쳐 달라고 하기'의 요청문을 코딩 AI에 붙여 넣어 원인을 찾아볼 수 있어요.";
+  if (place === "button") return "맨 아래 요청문 복사 단추로 복사해 코딩 AI에 붙여 넣어 원인을 찾아볼 수 있어요.";
+  return "";
+}
+
+function Status({ api, incident, state, app, prompt }: {
+  api: AiReportApi; incident: string; state: AiReportState | null; app: string; prompt: PromptPlace;
+}) {
   const settings = "/apps/" + encodeURIComponent(app) + "/settings#ai-github";
   if (!state) return <>
     <p>이 문제에는 AI 조사가 없어요. GitHub 레포를 연결하면 다음 문제부터 AI가 관련 코드를 읽고 원인 보고서를 붙여 드려요.</p>
@@ -61,11 +74,17 @@ function Status({ state, app }: { state: AiReportState | null; app: string }) {
   </>;
   if (working.includes(state.status)) return <p role="status"><StatePill state="wait">조사 중</StatePill> AI가 원인을 조사하는 중이에요. 보통 몇 분 안에 끝나요.</p>;
   const message = state.status === "done" ? reportRemoved : jobReason(state.reason);
+  const hint = promptHint(prompt);
+  // AI를 부른 뒤 실패(시간 초과 등)했으면 사본은 남아 있다(ai_end_job은 called_at이 없을 때만 지운다). 보낸 것을 보여 주는 약속은
+  // 실패한 호출에도 지킨다(T114 찾은 문제 5). 보관 기간이 지나면 AiSentPayload가 목록만 보여 준다.
+  const sent = state.status === "failed" && state.called_at != null;
   return <>
     <p>{message}</p>
-    <p className="ai-muted">아래 요청문은 그대로 쓸 수 있어요. 코딩 AI에 붙여 넣어 원인을 찾아보세요.</p>
+    {sent && <p className="ai-muted">AI에게 보내기는 했어요. 무엇을 보냈는지는 아래에서 볼 수 있어요.</p>}
+    {hint && <p className="ai-muted">{hint}</p>}
     {state.reason && ["github_auth", "github_forbidden", "github_config", "repo_mismatch", "uninstalled"].includes(state.reason) &&
       <Link to={settings}>GitHub 연결 확인하기</Link>}
+    {sent && <AiSentPayload api={api} incident={incident} files={state.files} kept={!!state.payload_expires_at} />}
   </>;
 }
 
@@ -105,10 +124,13 @@ export function useAiReport(api: AiReportApi, incident: string) {
 export const aiConfidence = (report: AiReportBody) => confidence[report.confidence];
 export const aiCategory = (report: AiReportBody) => category[report.category];
 /** 보고서가 아직 없을 때의 안내(불러오는 중·조사 없음·실패 이유). */
-export function AiPending({ state, failed, app }: { state: AiReportState | null | undefined; failed: boolean; app: string }) {
-  return failed ? <p>AI 보고서를 불러오지 못했어요. 아래 요청문은 그대로 쓸 수 있어요.</p>
+export function AiPending({ api, incident, state, failed, app, prompt }: {
+  api: AiReportApi; incident: string; state: AiReportState | null | undefined; failed: boolean; app: string; prompt: PromptPlace;
+}) {
+  const hint = promptHint(prompt);
+  return failed ? <p>AI 보고서를 불러오지 못했어요.{hint && " " + hint}</p>
     : state === undefined ? <p role="status">AI 보고서를 확인하는 중</p>
-    : <Status state={state} app={app} />;
+    : <Status api={api} incident={incident} state={state} app={app} prompt={prompt} />;
 }
 /** 보고서 요약 아래의 본문: 주의 문구, 원인 설명, 근거, 분류, 확인할 것, 보낸 내용. */
 export function AiReportDetails({ api, incident, finished }: { api: AiReportApi; incident: string; finished: FinishedReport }) {
@@ -134,7 +156,8 @@ export function AiReportDetails({ api, incident, finished }: { api: AiReportApi;
 export function AiReport({ api, app, incident, verdict }: { api: AiReportApi; app: string; incident: string; verdict?: Verdict }) {
   const { state, failed, finished } = useAiReport(api, incident);
   const report = finished?.report;
-  const pending = <AiPending state={state} failed={failed} app={app} />;
+  // 웹 문제 상세는 열림·끝남 모두 원인 카드 아래에 요청문 카드를 둔다(Monitor.tsx Issue).
+  const pending = <AiPending api={api} incident={incident} state={state} failed={failed} app={app} prompt="card" />;
   if (!finished || !report) return <Card aria-label="원인" className="ai-report" title={verdict?.title ?? "원인"}>
     {verdict && <VerdictBody verdict={verdict} />}
     {verdict ? <section aria-label="AI 조사" className="ai-pending"><h3>AI 조사</h3>{pending}</section> : pending}

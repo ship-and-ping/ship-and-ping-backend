@@ -119,7 +119,8 @@ describe("시험 ② 외부 서비스 지연", () => {
     ["외부 호출이 응답의 일부뿐", { recent_share_pct: 30 }],
     ["외부 호출이 조금만 느려짐", { recent_ms: 60 }],
     ["외부 호출 한 번뿐", { recent_count: 1 }],
-    ["평소 비중도 이미 높음", { usual_share_pct: 90 }],
+    // T132 전에는 { usual_share_pct: 90 }(3ms → 2,500ms)도 여기 있었다. 호출당 800배 느려진 그 경우는 이제 외부 지연이다(아래 2차 ②).
+    ["평소 비중도 이미 높고 호출 시간은 2.5배만 늘어남", { usual_share_pct: 90, usual_ms: 1000, version_usual_ms: 1000 }],
     ["평소 기록 없음", { usual_ms: undefined, usual_share_pct: undefined, usual_count: undefined }],
   ])("외부 비중이 크게 늘었다고 볼 수 없으면 외부 지연으로 올리지 않는다 · %s", (_, change) => {
     const { diagnosis } = buildIssuePrompt({ ...s2, context: { ...s2Context, external_share: { ...s2External, ...change } } });
@@ -128,6 +129,57 @@ describe("시험 ② 외부 서비스 지연", () => {
   it("외부 지연 조건이 맞으면 배포 직후 여러 기능이 함께 느려져도 외부 지연이 우선이다", () => {
     const { diagnosis } = buildIssuePrompt({ ...s2, related: s4.related, versionFirstSeen: at("01:10") });
     expect(diagnosis.type).toBe("external");
+  });
+});
+
+// T132: 2026-12-14 T114 2차 ②. 평소에도 응답의 89%가 날씨 호출이라 100%가 돼도 비중은 11%p만 올랐다.
+// 그래서 외부 규칙을 지나쳐, 27분 전 첫 기록된 1759fad(①″ 되돌리기) 때문에 '업데이트 후 고장'이 됐다.
+const at14 = (kst: string) => new Date(Date.parse("2026-12-14T" + kst + ":00+09:00")).toISOString();
+const b2Flow = (["17:15", "17:16", "17:17", "17:18", "17:19", "17:20"]).map((kst, n) => ({ minute_at: at14(kst), basis: "exact" as const,
+  requests: 24 + (n % 2), process_cpu_pct: 1, in_flight: 1, process_mem_mb: 52, version: "1759fad",
+  process_started_at: Date.parse(at14("16:47")) / 1000 }));
+const b2External = { recent_ms: 2506, recent_count: 37, recent_share_pct: 100, usual_ms: 24, usual_count: 180,
+  usual_share_pct: 89, version_usual_ms: 24, version_usual_count: 60 };
+const b2Context: PromptContext = { slow_start: at14("17:15"), incident_start: at14("17:15"), usual_rpm: 29.4, incident_rpm: 25.1,
+  server_errors: 0, client_errors: 0, flow_minutes: b2Flow, server_connected: true, rpm_fixed: true, external_share: b2External };
+const b2: IssueInput = { feature: "메모에 날씨 붙이기", route: "/api/notes/:id/weather", method: "GET", kind: "slow",
+  versions: ["1759fad", "b01151f"], openedVersion: "1759fad", hadPreviousVersion: true, versionFirstSeen: at14("16:48"),
+  opened: new Date(Date.parse(at14("17:20")) + 6000).toISOString(), errors: [], related: [], openingRpm: 6.1, currentRpm: 5.8,
+  total: 37, window: 10, p50: 2510, baseline: 4, worst: 2530, context: b2Context };
+
+describe("T132 시험 ② 2차(평소에도 외부 호출이 대부분인 기능)", () => {
+  it("평소 24ms·89% → 2,506ms·100%(37회)면 비중이 11%p만 올라도 호출 시간 배수로 외부 서비스 지연이다", () => {
+    const { diagnosis, text } = buildIssuePrompt(b2);
+    expect(diagnosis.type).toBe("external");
+    expect(diagnosis.confidence).toBe("보통");
+    expect(diagnosis.reasons.join(" ")).toContain("느려진 응답 시간의 100%가 외부 호출이에요(평소 89%). 외부 호출 평균이 평소 24ms에서 2,506ms로 늘었어요(약 104배).");
+    expect(diagnosis.reasons.join(" ")).toContain("새 버전은 사건 전에도 같은 외부 호출을 평소 속도(평균 24ms)로 처리했어요");
+    expect(text).not.toContain("업데이트 후 고장");
+  });
+  it("전: 비중 상승(20%p)만 보던 규칙이면 30분 안 배포 규칙으로 '업데이트 후 고장'이 된다", () => {
+    // 배수 조건이 맞지 않게(평소 호출도 1,200ms였다고) 바꾸면 비중 규칙만 남는다.
+    const { diagnosis } = buildIssuePrompt({ ...b2, context: { ...b2Context,
+      external_share: { ...b2External, usual_ms: 1200, version_usual_ms: 1200 } } });
+    expect(diagnosis.type).toBe("release");
+  });
+  it.each([
+    ["조금 늘어남(24ms → 60ms, 2.5배)", { recent_ms: 60, recent_share_pct: 92 }],
+    ["몇 배만 늘어남(300ms → 900ms, 3배)", { usual_ms: 300, version_usual_ms: 300, recent_ms: 900, recent_share_pct: 95 }],
+    ["배수는 크지만 늘어난 시간이 짧음(24ms → 480ms, +456ms)", { recent_ms: 480, recent_share_pct: 97 }],
+    ["늘어난 시간은 길지만 4.9배(200ms → 980ms)", { usual_ms: 200, version_usual_ms: 200, recent_ms: 980, recent_share_pct: 96 }],
+    ["외부 호출이 응답의 절반 미만", { recent_share_pct: 45 }],
+    ["외부 호출 한 번뿐", { recent_count: 1 }],
+  ])("오경보 막기: 호출 시간이 충분히 늘지 않았으면 외부 지연으로 올리지 않는다 · %s", (_, change) => {
+    const { diagnosis } = buildIssuePrompt({ ...b2, context: { ...b2Context, external_share: { ...b2External, ...change } } });
+    expect(diagnosis.type).not.toBe("external");
+  });
+  it("경계: 정확히 5배·+500ms(125ms → 625ms)면 외부 지연이다", () => {
+    const external = { ...b2External, usual_ms: 125, version_usual_ms: 125, recent_ms: 625, recent_share_pct: 96 };
+    expect(buildIssuePrompt({ ...b2, context: { ...b2Context, external_share: external } }).diagnosis.type).toBe("external");
+  });
+  it("새 버전이 사건 전에 이미 같은 호출을 느리게 했으면 배수만으로 외부 지연이라 하지 않는다", () => {
+    const external = { ...b2External, version_usual_ms: 2400 };
+    expect(buildIssuePrompt({ ...b2, context: { ...b2Context, external_share: external } }).diagnosis.type).not.toBe("external");
   });
 });
 
