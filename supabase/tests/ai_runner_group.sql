@@ -4,6 +4,7 @@ begin;
 create extension if not exists pgtap with schema extensions;
 set search_path=public,extensions;
 select no_plan();
+-- set_config 이름은 대소문자를 가리지 않는다: 'test.A'는 'test.a'(앱 id)를 덮어쓰므로 문제 이름은 겹치지 않게 짓는다.
 
 insert into auth.users(id) values ('00000000-0000-4000-a000-00000000a131');
 select set_config('test.a','00000000-0000-4000-a000-00000000a131',true);
@@ -59,9 +60,9 @@ select ok(has_function_privilege('service_role','note_ai_call(uuid,jsonb)','exec
 ---------------------------------------------------------------------------
 -- 1. 묶기: 같은 버전·같은 종류·연 시각 5분 안 → 조사 하나, 사용량 한 번.
 ---------------------------------------------------------------------------
-select set_config('test.A',pg_temp.open(1,'slow','v1',now())::text,true);
-select is((pg_temp.job(current_setting('test.A')::uuid)).status,'queued','first incident queues a job');
-select set_config('test.jobA',(pg_temp.job(current_setting('test.A')::uuid)).id::text,true);
+select set_config('test.first',pg_temp.open(1,'slow','v1',now())::text,true);
+select is((pg_temp.job(current_setting('test.first')::uuid)).status,'queued','first incident queues a job');
+select set_config('test.jobA',(pg_temp.job(current_setting('test.first')::uuid)).id::text,true);
 select set_config('test.B',pg_temp.open(2,'slow','v1',now()+interval '1 minute')::text,true);
 select ok((pg_temp.job(current_setting('test.B')::uuid)).id is null,'same cause 1 min later: no second job');
 select is((select job_id::text from private.ai_job_incidents where incident_id=current_setting('test.B')::uuid),
@@ -84,9 +85,9 @@ select set_config('request.jwt.claims',current_setting('test.session_a'),true);
 set local role authenticated;
 select is((ai_report(current_setting('test.B')::uuid))->>'status','queued','joined incident reads the shared job');
 select is((ai_report(current_setting('test.B')::uuid))->'group_incidents',
- jsonb_build_array(current_setting('test.A'),current_setting('test.F'),current_setting('test.B')),
+ jsonb_build_array(current_setting('test.first'),current_setting('test.F'),current_setting('test.B')),
  'group lists the first incident, then by open time');
-select is((ai_report(current_setting('test.A')::uuid))->'group_incidents',(ai_report(current_setting('test.F')::uuid))->'group_incidents',
+select is((ai_report(current_setting('test.first')::uuid))->'group_incidents',(ai_report(current_setting('test.F')::uuid))->'group_incidents',
  'every member sees the same group');
 select is((ai_report(current_setting('test.C')::uuid))->'group_incidents',jsonb_build_array(current_setting('test.C')),
  'a single incident is its own group');
@@ -99,14 +100,14 @@ update private.ai_jobs set status='skipped',reason='stale',finished_at=now(),loc
 ---------------------------------------------------------------------------
 -- 2. 닫힌 문제: 묶인 문제 하나라도 열려 있으면 계속, 모두 닫히면 호출 직전에 skipped(closed)·체험 돌려주기.
 ---------------------------------------------------------------------------
-select pg_temp.close(current_setting('test.A')::uuid);
-select ok(pg_temp.collect(current_setting('test.A')::uuid,'body-A'),'first incident closed, others open: still collected');
+select pg_temp.close(current_setting('test.first')::uuid);
+select ok(pg_temp.collect(current_setting('test.first')::uuid,'body-A'),'first incident closed, others open: still collected');
 select ok((claim_ai_job('call'))->>'id'=current_setting('test.jobA'),'and claimed for the call');
 select pg_temp.close(current_setting('test.B')::uuid);
 select pg_temp.close(current_setting('test.F')::uuid);
 select ok(not start_ai_call(current_setting('test.jobA')::uuid,'a1'),'all closed right before the call: no call');
-select is((pg_temp.job(current_setting('test.A')::uuid)).reason,'closed','job skipped as closed');
-select is((pg_temp.job(current_setting('test.A')::uuid)).status,'skipped','status skipped');
+select is((pg_temp.job(current_setting('test.first')::uuid)).reason,'closed','job skipped as closed');
+select is((pg_temp.job(current_setting('test.first')::uuid)).status,'skipped','status skipped');
 select is(pg_temp.usage('call',current_setting('test.jobA')::uuid),0::bigint,'no daily call spent');
 select is(pg_temp.usage('trial_refund',current_setting('test.jobA')::uuid),1::bigint,'trial refunded once');
 select ok(not exists(select from private.ai_payloads where job_id=current_setting('test.jobA')::uuid),'unsent payload deleted');
