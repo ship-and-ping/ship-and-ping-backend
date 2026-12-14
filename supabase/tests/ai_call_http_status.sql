@@ -20,7 +20,7 @@ reset role;
 
 insert into incidents(app_id,feature_id,kind,status,opened_at,opened_version)
  values (current_setting('test.a')::uuid,'00000000-0000-4000-f000-000000001331','failure','open',now(),'v1');
-select set_config('test.job',(select id::text from private.ai_jobs j join incidents i on i.id=j.incident_id
+select set_config('test.job',(select j.id::text from private.ai_jobs j join incidents i on i.id=j.incident_id
  where i.app_id=current_setting('test.a')::uuid),true);
 select ok(current_setting('test.job') <> '','job created');
 select claim_ai_job('collect');
