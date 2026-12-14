@@ -59,27 +59,32 @@ html[data-app-mode] .toast { background: var(--app-raise); }
 [data-app-mode] .ax.no-tabs .ax-body { padding-bottom: calc(env(safe-area-inset-bottom, 0px) + 24px); }
 [data-app-mode] .ax.has-actbar .ax-body { padding-bottom: calc(var(--app-touch) + 24px + env(safe-area-inset-bottom, 0px) + 16px); }
 
-/* 머리 띠: 한 문장 */
-[data-app-mode] .ax-sum { background: var(--app-band); color: var(--app-top-ink); padding: 4px var(--app-edge) 20px; }
+/* 간격 단계(T127 10장): 화면 가장자리 16(--app-edge) · 구역 위 24 · 카드 사이 12 · 카드 안 16 · 제목과 내용 8.
+   상자(목록·카드)와 단추 묶음은 모두 가장자리 16에 맞춘다(전에는 상자 12, 단추 16으로 어긋났다). */
+
+/* 머리 띠: 한 문장. 띠 아래 16 + 다음 구역 위 24 */
+[data-app-mode] .ax-sum { background: var(--app-band); color: var(--app-top-ink); padding: 4px var(--app-edge) 16px; }
 [data-app-mode] .ax-sum p { margin: 0; font-size: var(--app-t6); line-height: var(--app-t6-lh); color: var(--app-top-ink-2); }
-[data-app-mode] .ax-sum strong { display: block; font-size: var(--app-t2); line-height: var(--app-t2-lh); letter-spacing: -.03em; font-weight: 800; }
+/* 긴 앱 이름(공백 없는 40자)도 화면 안에서 꺾고(M7), 마지막 말만 다음 줄로 떨어지지 않게 줄 길이를 고르게(L3) */
+[data-app-mode] .ax-sum strong { display: block; font-size: var(--app-t2); line-height: var(--app-t2-lh); letter-spacing: -.03em; font-weight: 800; overflow-wrap: anywhere; text-wrap: balance; }
 [data-app-mode] .ax-sum strong.is-small { font-size: var(--app-t3); line-height: var(--app-t3-lh); }
 [data-app-mode] .ax-sum em { font-style: normal; color: var(--app-top-bad); }
-[data-app-mode] .ax-ok { display: flex; align-items: center; gap: 14px; padding: 20px var(--app-edge) 28px; background: var(--app-band); color: var(--app-top-ink); }
+[data-app-mode] .ax-ok { display: flex; align-items: center; gap: 16px; padding: 16px var(--app-edge); background: var(--app-band); color: var(--app-top-ink); }
+[data-app-mode] .ax-ok > div { min-width: 0; }
 [data-app-mode] .ax-ok .sheep { width: 72px; height: 72px; flex: none; }
 [data-app-mode] .ax-ok .sheep svg { width: 100%; height: 100%; }
 [data-app-mode] .ax-ok strong { display: block; font-size: var(--app-t2); line-height: var(--app-t2-lh); font-weight: 800; letter-spacing: -.03em; }
 [data-app-mode] .ax-ok span { display: block; font-size: var(--app-t6); line-height: var(--app-t6-lh); color: var(--app-top-ink-2); }
 
 /* 구역 제목 + 묶음 목록 */
-[data-app-mode] .ax-sec { padding: 20px var(--app-edge) 8px; display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+[data-app-mode] .ax-sec { padding: 24px var(--app-edge) 8px; display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 [data-app-mode] .ax-sec h2 { margin: 0; font-size: var(--app-t6); line-height: var(--app-t6-lh); font-weight: 700; color: var(--app-ink-2); }
 [data-app-mode] .ax .ax-sec :is(a, button) {
   min-height: var(--app-touch); margin: -12px 0; padding: 0 4px; display: inline-flex; align-items: center;
   border: 0; background: transparent; color: var(--app-ink); box-shadow: none;
   font: inherit; font-size: var(--app-t6); font-weight: 500; text-decoration: none;
 }
-[data-app-mode] .ax-list { list-style: none; margin: 0 12px; padding: 0; background: var(--app-surface); border-radius: 16px; overflow: hidden; box-shadow: inset 0 0 0 1px var(--app-line); }
+[data-app-mode] .ax-list { list-style: none; margin: 0 var(--app-edge); padding: 0; background: var(--app-surface); border-radius: 16px; overflow: hidden; box-shadow: inset 0 0 0 1px var(--app-line); }
 [data-app-mode] .ax-list > li { position: relative; }
 [data-app-mode] .ax-list > li + li::before { content: ""; position: absolute; top: 0; left: 70px; right: 0; height: 1px; background: var(--app-line); z-index: 1; }
 [data-app-mode] .ax-row {
@@ -98,6 +103,11 @@ html[data-app-mode] .toast { background: var(--app-raise); }
 [data-app-mode] .ax-tx small { display: block; font-size: var(--app-t6); line-height: var(--app-t6-lh); color: var(--app-ink-2); overflow-wrap: anywhere; }
 [data-app-mode] .ax-trail { flex: none; display: flex; align-items: center; gap: 2px; color: var(--app-ink-2); font-size: var(--app-t7); line-height: var(--app-t7-lh); text-align: right; }
 [data-app-mode] .ax-note { margin: 12px var(--app-edge) 0; font-size: var(--app-t7); line-height: var(--app-t7-lh); color: var(--app-ink-2); }
+/* 비어 있는 알림 자리(role=status)는 화면 낭독기가 바뀜을 읽도록 남기되 간격만 없앤다 */
+[data-app-mode] .ax-note:empty { margin: 0; }
+/* 목록 아래 단추 묶음(앱 등록하기·로그아웃·연결 다시 보기): 목록과 16 */
+[data-app-mode] .ax-block { padding: 16px var(--app-edge) 0; }
+[data-app-mode] .ax-block .ax-note { margin: 8px 0 0; }
 [data-app-mode] .ax-num { font-feature-settings: "tnum"; }
 
 /* 아래 탭 3칸(Material 3 내비게이션 바) */
@@ -116,7 +126,7 @@ html[data-app-mode] .toast { background: var(--app-raise); }
 [data-app-mode] .ax-nav a[aria-current="page"] .ax-pill { background: var(--app-tab-pill); }
 [data-app-mode] .ax-badge {
   position: absolute; top: -2px; left: calc(50% + 6px); min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px;
-  background: var(--app-badge); color: var(--app-on-badge); font-size: 11px; font-weight: 700; line-height: 18px; text-align: center;
+  background: var(--app-badge); color: var(--app-on-badge); font-size: .75rem; font-weight: 700; line-height: 18px; text-align: center; white-space: nowrap;
 }
 
 /* 아래 조치 막대: 주 단추 하나 + 더 보기 */
@@ -137,14 +147,16 @@ html[data-app-mode] .toast { background: var(--app-raise); }
 [data-app-mode] .ax .ax-btn.tonal,
 [data-app-mode] .ax .ax-actbar .ax-iconbtn { background: var(--app-surface-2); color: var(--app-ink); border-radius: 14px; }
 [data-app-mode] .ax .ax-btn.inline { width: auto; }
+/* 해결·닫힘 뒤 조치 막대: [앱 개요 보기] 회색 단추가 남은 폭을 채우고 오른쪽에 더 보기(T127 H2) */
+[data-app-mode] .ax .ax-actbar .ax-btn { flex: 1; width: auto; min-width: 0; }
 
 /* 문제 상세 머리 */
-[data-app-mode] .ax-dhead { background: var(--app-band); color: var(--app-top-ink); padding: 4px var(--app-edge) 22px; }
+[data-app-mode] .ax-dhead { background: var(--app-band); color: var(--app-top-ink); padding: 4px var(--app-edge) 16px; }
 [data-app-mode] .ax-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: var(--app-t6); line-height: var(--app-t6-lh); color: var(--app-top-ink-2); }
 [data-app-mode] .ax-live { display: inline-flex; align-items: center; gap: 6px; height: 26px; padding: 0 10px; border-radius: 999px; background: var(--app-top-bad-soft); color: var(--app-top-bad); font-size: var(--app-t7); font-weight: 700; }
 [data-app-mode] .ax-live.ok { background: var(--app-top-panel); color: var(--app-top-ok); }
 [data-app-mode] .ax-live.wait { background: var(--app-top-panel); color: var(--app-top-ink-2); }
-[data-app-mode] .ax-dhead h2 { margin: 10px 0 4px; font-size: var(--app-t2); line-height: var(--app-t2-lh); letter-spacing: -.03em; font-weight: 800; overflow-wrap: anywhere; }
+[data-app-mode] .ax-dhead h2 { margin: 8px 0 4px; font-size: var(--app-t2); line-height: var(--app-t2-lh); letter-spacing: -.03em; font-weight: 800; overflow-wrap: anywhere; text-wrap: balance; }
 [data-app-mode] .ax-dhead > p { margin: 0; font-size: var(--app-t6); line-height: var(--app-t6-lh); color: var(--app-top-ink-2); }
 [data-app-mode] .ax-cmp { display: flex; margin: 16px 0 0; border-radius: 14px; background: var(--app-top-panel); box-shadow: inset 0 0 0 1px var(--app-top-edge); }
 [data-app-mode] .ax-cmp > div { flex: 1; min-width: 0; padding: 10px 14px; }
@@ -154,16 +166,41 @@ html[data-app-mode] .toast { background: var(--app-raise); }
 [data-app-mode] .ax-cmp dd.now { color: var(--app-top-bad); }
 
 /* 카드 */
-[data-app-mode] .ax-card { margin: 12px; padding: 18px 18px 16px; background: var(--app-surface); border-radius: 16px; box-shadow: inset 0 0 0 1px var(--app-line); }
-[data-app-mode] .ax-card > h3 { margin: 0 0 8px; font-size: var(--app-t5); line-height: var(--app-t5-lh); display: flex; align-items: center; gap: 8px; }
+[data-app-mode] .ax-card { margin: 12px var(--app-edge); padding: 16px; background: var(--app-surface); border-radius: 16px; box-shadow: inset 0 0 0 1px var(--app-line); }
+[data-app-mode] .ax-card > :last-child { margin-bottom: 0; }
+[data-app-mode] .ax-card > h3 { margin: 0 0 8px; font-size: var(--app-t5); line-height: var(--app-t5-lh); display: flex; align-items: center; gap: 8px; overflow-wrap: anywhere; }
 [data-app-mode] .ax-card p, [data-app-mode] .ax-card li { font-size: var(--app-t6); line-height: var(--app-t6-lh); }
 [data-app-mode] .ax-card p { margin: 0 0 8px; }
 [data-app-mode] .ax-card ul { margin: 0 0 8px; padding-left: 20px; }
 [data-app-mode] .ax-muted { color: var(--app-ink-2); }
 [data-app-mode] .ax-card details summary { min-height: var(--app-touch); display: flex; align-items: center; font-size: var(--app-t6); color: var(--app-ink-2); cursor: pointer; }
-[data-app-mode] .ax-card pre { margin: 0; padding: 10px 12px; border-radius: 10px; background: var(--app-surface-2); font-family: var(--sp-mono); font-size: .8125rem; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; max-height: 50vh; overflow: auto; user-select: text; }
-/* AI 원인 보고서는 웹 부품을 그대로 쓴다. 카드 안 카드가 되지 않게 겉모양만 덜어 낸다. */
-[data-app-mode] .ax-ai > .sp-card { margin: 0; padding: 0; background: none; box-shadow: none; border: 0; }
+/* 요청문은 고정폭 글꼴이라 한글이 넓게 벌어진다. 낱말 단위 줄바꿈(keep-all)을 풀어 한 줄을 꽉 채운다 */
+[data-app-mode] .ax-card pre { margin: 0; padding: 12px; border-radius: 12px; background: var(--app-surface-2); font-family: var(--sp-mono); font-size: .8125rem; line-height: 1.5; white-space: pre-wrap; word-break: normal; overflow-wrap: anywhere; max-height: 50vh; overflow: auto; user-select: text; }
+
+/* 해결까지 카드 안: 지금 할 일 한 문장(t5/700) → 안전 한 줄 → 확인 시각 → 미리 보기 줄(T127 H2·H4).
+   할 일 문장은 마지막 줄에 한 낱말만 남지 않게 text-wrap: pretty(T127 수정1) */
+[data-app-mode] .ax-card .ax-next { font-size: var(--app-t5); line-height: var(--app-t5-lh); font-weight: 700; color: var(--app-ink); text-wrap: pretty; }
+[data-app-mode] .ax-card :is(.ax-safe, .ax-checked) { display: flex; align-items: flex-start; gap: 6px; font-size: var(--app-t7); line-height: var(--app-t7-lh); color: var(--app-ink-2); }
+[data-app-mode] .ax-card :is(.ax-safe, .ax-checked) svg { margin-top: 1px; }
+[data-app-mode] .ax-card .ax-checked .ax-num { color: var(--app-ink); }
+[data-app-mode] .ax-card details.ax-preview { margin: 8px -16px -16px; box-shadow: inset 0 1px 0 var(--app-line); }
+[data-app-mode] .ax-card details.ax-preview summary {
+  min-height: var(--app-row-1); padding: 0 16px; justify-content: space-between; gap: 8px; list-style: none; color: var(--app-ink);
+}
+[data-app-mode] .ax-card details.ax-preview summary::-webkit-details-marker { display: none; }
+[data-app-mode] .ax-card details.ax-preview summary small { display: inline-flex; align-items: center; gap: 4px; flex: none; font-size: var(--app-t7); color: var(--app-ink-2); }
+[data-app-mode] .ax-card details.ax-preview summary svg { transition: transform 200ms var(--app-ease-out); }
+[data-app-mode] .ax-card details.ax-preview[open] summary svg { transform: rotate(180deg); }
+[data-app-mode] .ax-card details.ax-preview pre { margin: 0 16px 16px; }
+
+/* 원인 카드 하나(T127 H1): 출처 줄 → AI 원인 제목 → 본문 → 쉽앤핑 판정 보조 줄. AI 보고서 본문은 웹 부품(AiReportDetails) 그대로 */
+[data-app-mode] .ax-card .ax-src { margin: 0 0 4px; font-size: var(--app-t7); line-height: var(--app-t7-lh); color: var(--app-ink-2); }
+[data-app-mode] .ax-card .ax-verdict { margin: 12px 0 0; padding-top: 12px; box-shadow: inset 0 1px 0 var(--app-line); font-size: var(--app-t7); line-height: var(--app-t7-lh); color: var(--app-ink-2); }
+[data-app-mode] .ax-ai section { margin: 12px 0 0; }
+[data-app-mode] .ax-ai section h3, [data-app-mode] .ax-ai-wait h4 { margin: 0 0 4px; font-size: var(--app-t6); line-height: var(--app-t6-lh); font-weight: 700; }
+[data-app-mode] .ax-ai :is(.sp-note, .ai-muted) { margin: 8px 0 0; font-size: var(--app-t7); line-height: var(--app-t7-lh); color: var(--app-ink-2); }
+[data-app-mode] .ax-ai-wait { margin-top: 12px; padding-top: 12px; box-shadow: inset 0 1px 0 var(--app-line); }
+[data-app-mode] .ax-ai-wait p { margin: 0; color: var(--app-ink-2); }
 
 /* 해결까지 5단계(찾음 → 원인 → 요청문 → 배포 → 확인). 시안 C의 막대를 A 카드 안에 */
 [data-app-mode] .ax-steps { list-style: none; margin: 8px 0 12px; padding: 0; display: grid; grid-template-columns: repeat(5, 1fr); gap: 4px; }
@@ -185,6 +222,9 @@ html[data-app-mode] .toast { background: var(--app-raise); }
 [data-app-mode] .ax-empty h2 { margin: 12px 0 6px; font-size: var(--app-t4); line-height: var(--app-t4-lh); letter-spacing: -.02em; }
 [data-app-mode] .ax-empty p { margin: 0 auto 20px; max-width: 30ch; font-size: var(--app-t6); line-height: var(--app-t6-lh); color: var(--app-ink-2); }
 [data-app-mode] .ax-empty .ax-btn { width: auto; }
+/* 빈 화면 바로 아래에 단추 묶음이 올 때(앱 개요 · 첫 기록 대기) */
+[data-app-mode] .ax-empty.is-lead { padding-bottom: 0; }
+[data-app-mode] .ax-empty.is-lead p { margin-bottom: 0; }
 [data-app-mode] .ax-strip { display: flex; align-items: center; gap: 8px; margin: 0; padding: 10px var(--app-edge); font-size: var(--app-t7); line-height: var(--app-t7-lh); background: var(--app-wait-soft); color: var(--app-ink); }
 [data-app-mode] .ax-strip button { margin-left: auto; min-height: 36px; padding: 0 12px; font-size: var(--app-t7); }
 [data-app-mode] .ax-skel { display: block; background: var(--app-surface-2); border-radius: 8px; animation: ax-skel 1.4s ease-in-out infinite; }
@@ -211,7 +251,7 @@ html[data-app-mode] .toast { background: var(--app-raise); }
   background: var(--app-raise); box-shadow: var(--app-shadow-sheet);
   animation: ax-sheet var(--app-dur-enter) var(--app-ease-emph);
 }
-[data-app-mode] .ax-sheet h2 { margin: 8px var(--app-edge) 4px; font-size: var(--app-t6); color: var(--app-ink-2); }
+[data-app-mode] .ax-sheet h2 { margin: 8px var(--app-edge) 4px; font-size: var(--app-t6); line-height: var(--app-t6-lh); color: var(--app-ink-2); }
 /* 닫기 확인: 묻는 말은 크게, 경고는 보조 글자로(T126) */
 [data-app-mode] .ax-sheet h2.is-ask { margin-bottom: 4px; font-size: var(--app-t4); line-height: var(--app-t4-lh); color: var(--app-ink); }
 [data-app-mode] .ax-sheet p { margin: 0 var(--app-edge) 8px; font-size: var(--app-t6); line-height: var(--app-t6-lh); color: var(--app-ink-2); }
@@ -227,6 +267,8 @@ html[data-app-mode] .toast { background: var(--app-raise); }
 /* 앱 틀 안의 웹 페이지(기능·서버·알림 설정 등): 내용은 웹 부품 그대로, 위치 줄만 숨긴다 */
 [data-app-mode] .ax-web { padding: 8px var(--app-edge) 0; }
 [data-app-mode] .ax-web .sp-crumb { display: none; }
+/* 페이지가 열릴 때 초점을 받는 웹 제목(h1 tabindex=-1)에 앱의 초점 상자가 남지 않게. 웹의 같은 규칙보다 앱 규칙이 앞서서 다시 쓴다(T127 H3) */
+[data-app-mode] .ax-web h1[tabindex="-1"]:focus { outline: none; }
 /* 제목 줄과 같은 웹 페이지 제목은 화면에서만 숨긴다(AppPage가 같을 때만 same-title을 붙임, 화면 낭독기에는 남김, T126) */
 [data-app-mode] .ax-web.same-title h1 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 /* 웹 고르기 상자는 .workspace 안에서만 꾸며져 앱 틀에서는 브라우저 기본 모양이다. 48dp 높이·앱 색으로(T126) */
@@ -235,6 +277,15 @@ html[data-app-mode] .toast { background: var(--app-raise); }
   width: 100%; min-height: 48px; padding: 0 12px; border: 1px solid var(--app-line-strong); border-radius: 12px;
   background: var(--app-surface); color: var(--app-ink); font: inherit; font-size: var(--app-t5);
 }
+/* 위 규칙이 기록 화면 도구 줄의 '자동 1분' 고르기 상자까지 폭 100%·테두리 상자로 바꿔 '방금 갱신' 아래로 떨어뜨렸다.
+   도구 줄 안에서는 웹처럼 테두리 없는 알약으로 되돌려 '방금 갱신' 옆 한 줄에 둔다(T127 수정1) */
+[data-app-mode] .ax-web .monitor-toolbar .auto-control {
+  width: auto; min-height: var(--app-touch); padding: 0 4px 0 8px; border: 0; border-radius: 999px;
+  background: transparent; color: var(--app-ink-2); font-size: var(--app-t6);
+}
+/* 설치한 앱의 메일 코드 로그인: 웹 카드(.otp-login)가 justify-items: start라 이메일 칸이 아래 비밀번호 칸보다 좁다.
+   앱에서는 칸을 카드 폭에 맞춘다. 브라우저 로그인은 그대로(T127 수정1) */
+[data-app-mode] .otp-login > label { justify-self: stretch; }
 
 /* 누름 반응: 단추는 크기, 넓은 줄은 바탕 상태층 */
 [data-app-mode] .ax :is(.ax-btn, .ax-iconbtn, .sp-copy > button) { transition: transform var(--sp-dur-press) var(--app-ease-out), background-color 100ms linear; }
@@ -255,6 +306,7 @@ html[data-app-mode] .toast { background: var(--app-raise); }
   [data-app-mode] .ax-bar::after { transition: opacity 150ms linear; }
   [data-app-mode] .ax-sheet { animation: ax-fade 150ms linear; }
   [data-app-mode] .ax-nav .ax-pill { transition: none; }
+  [data-app-mode] .ax-card details.ax-preview summary svg { transition: none; }
 }
 @keyframes ax-fade { from { opacity: 0; } }
 

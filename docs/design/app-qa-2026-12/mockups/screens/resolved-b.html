@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="ko" data-app-mode>
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<title>안 B · 문제 상세(해결됨) — H2</title>
+<link rel="stylesheet" href="screen.css" />
+</head>
+<body>
+<!-- 안 B: 해결·닫힘이면 아래 조치 막대를 없애고 더 보기는 제목 줄 오른쪽(Material 위 앱 바의 더 보기). 카드 순서는 지금 그대로, 복사 카드만 뺀다. 가짜 데이터. -->
+<div class="ax no-tabs">
+  <header class="ax-top has-back">
+    <button type="button" class="ax-iconbtn" aria-label="뒤로 가기"><i data-i="back" data-s="24"></i></button>
+    <h1>모임모아</h1>
+    <button type="button" class="ax-iconbtn" aria-label="더 보기"><i data-i="more" data-s="24"></i></button>
+  </header>
+  <main id="main" class="ax-body">
+    <section class="ax-dhead" aria-labelledby="t">
+      <div class="ax-meta">
+        <span class="ax-live ok"><i data-i="ok" data-s="16"></i>해결됐어요</span>
+        <span class="ax-num">오후 6:00 ~ 7:24</span>
+      </div>
+      <h2 id="t">모임 신청에서 실패가 늘었어요</h2>
+      <dl class="ax-cmp"><div><dt>그때 최근 30분 사용</dt><dd>20건</dd></div><div><dt>실패</dt><dd class="now">6건</dd></div></dl>
+    </section>
+
+    <section class="ax-card" aria-labelledby="ai">
+      <h3 id="ai">AI가 찾은 원인</h3>
+      <p>신청 저장 전에 정원 확인이 빠져 실패해요.</p>
+      <p class="qa-file">src/routes/meetings/apply.ts:42</p>
+    </section>
+
+    <section class="ax-card" aria-labelledby="steps">
+      <h3 id="steps">해결까지</h3>
+      <ol class="ax-steps" aria-label="해결까지 5단계">
+        <li class="done"><span class="ax-bar"></span>찾음</li>
+        <li class="done"><span class="ax-bar"></span>원인</li>
+        <li class="done"><span class="ax-bar"></span>요청문</li>
+        <li class="done"><span class="ax-bar"></span>배포</li>
+        <li class="done"><span class="ax-bar"></span>확인</li>
+      </ol>
+      <p>버전 1.4.2 배포 뒤 최근 사용 15건이 모두 성공해 해결됐어요.</p>
+    </section>
+  </main>
+</div>
+<script src="icons.js"></script>
+</body>
+</html>

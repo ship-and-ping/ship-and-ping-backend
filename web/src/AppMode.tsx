@@ -11,7 +11,8 @@ import { approximateDuration } from "./monitor-data";
 import { copyFeedback } from "./app-mode";
 import { forgetHome, historyIdx, homeSpot, rememberHome } from "./app-history";
 import { Copy } from "./Connect";
-import { AiReport } from "./AiReport";
+import { aiCategory, aiConfidence, AiPending, AiReportDetails, useAiReport } from "./AiReport";
+import { stripBidi, type AiReportApi } from "./ai-report-api";
 import { CurrentAppName } from "./Layout";
 import { LogoutButton } from "./LogoutButton";
 import { Sheep } from "./Sheep";
@@ -43,12 +44,20 @@ const clock = (at: string) => new Date(at).toLocaleTimeString("ko-KR", { hour: "
 const featureOf = (data: Monitor, i: Incident): Feature | undefined =>
   i.kind === "silent" ? heartbeat : data.features.find(f => f.id === i.feature_id);
 
+/** 건수는 천 단위 쉼표로(T127 L4). 숫자가 아닌 값은 그대로 글자로 쓴다. */
+const count = (value: unknown) => typeof value === "number" && Number.isFinite(value) ? value.toLocaleString("ko-KR") : displayText(String(value));
+/** 웹 공용 문장(incident-view details)의 'N건'에 앱 화면에서만 천 단위 쉼표를 넣는다. 웹 문제 목록은 그대로(T127 수정1). */
+export const appDetails = (text: string) => text.replace(/\d{4,}(?=건)/g, n => Number(n).toLocaleString("ko-KR"));
+
 type Tab = "alerts" | "apps" | "settings";
+// 첫 탭은 '홈'(T127 M5: 내용이 알림 목록이 아니라 홈이다). 설정 탭은 톱니 있는 cog(M6: gear는 해로 읽힘).
 const tabs: readonly (readonly [Tab, string, string, IconName])[] = [
-  ["alerts", "알림", "/apps", "bell"],
+  ["alerts", "홈", "/apps", "home"],
   ["apps", "내 앱", "/apps/mine", "apps"],
-  ["settings", "설정", "/apps/settings", "gear"],
+  ["settings", "설정", "/apps/settings", "cog"],
 ];
+/** 탭 배지는 99를 넘으면 "99+"로 줄인다. 화면 낭독기에는 실제 수(T127 L5). */
+export const badgeText = (total: number) => total > 99 ? "99+" : String(total);
 
 /** 뒤로: 앱 안 기록이 있으면 그대로 뒤로, 처음 연 화면이면 부모 화면으로 바꾼다(앱이 닫히지 않게). */
 function useBack(parent: string) {
@@ -65,15 +74,18 @@ function useLoad<T>(load: () => Promise<T>) {
   const [error, setError] = useState(false);
   const [at, setAt] = useState(0);
   const active = useRef(true);
+  // 요청 순번: 먼저 보낸 요청이 늦게 오면(당겨서 새로고침 뒤 이전 읽기가 늦게 도착 등) 새 답을 덮지 않게 마지막 요청의 답만 쓴다.
+  const latest = useRef(0);
   const run = useCallback(async () => {
+    const turn = ++latest.current;
     try {
       const value = await load();
-      if (!active.current) return;
+      if (!active.current || turn !== latest.current) return;
       setData(value);
       setError(false);
       setAt(Date.now());
     } catch {
-      if (active.current) setError(true);
+      if (active.current && turn === latest.current) setError(true);
     }
   }, [load]);
   useEffect(() => {
@@ -211,7 +223,8 @@ type Badge = {
   apps?: (fresh?: boolean) => Promise<AppSummary[]>;
   refresh: () => Promise<void>;
 };
-const BadgeContext = createContext<Badge>({ report: () => {}, refresh: async () => {} });
+/** 시험이 지난 회원의 report·refresh를 붙잡아 회원이 바뀐 뒤 불러 볼 수 있게 내보낸다(T127). */
+export const BadgeContext = createContext<Badge>({ report: () => {}, refresh: async () => {} });
 export const openTotal = (apps: AppSummary[]) => apps.reduce((sum, app) => sum + app.issues, 0);
 export function AppBadgeProvider({ api, active, member, children }: { api: Gateway; active: boolean; member?: string | null; children: ReactNode }) {
   const [total, setTotal] = useState<number>();
@@ -283,7 +296,10 @@ function TabBar({ current }: { current?: Tab }) {
     {tabs.map(([tab, label, path, icon]) => <Link key={tab} to={path} aria-current={tab === current ? "page" : undefined}
       onClick={event => { event.preventDefault(); go(tab, path); }}>
       <span className="ax-pill"><Icon name={icon} size={24} /></span>{label}
-      {tab === "alerts" && badge ? <span className="ax-badge">{badge}<span className="sp-vh">건 열림</span></span> : null}
+      {/* 화면 낭독기 이름은 '홈, 1건 열림'(탭 이름과 배지 사이 쉼표·띄어쓰기). 99를 넘으면 화면은 99+, 낭독기는 실제 수 */}
+      {tab === "alerts" && badge ? <span className="ax-badge">{badge > 99
+        ? <><span aria-hidden="true">{badgeText(badge)}</span><span className="sp-vh">, {badge}건 열림</span></>
+        : <><span className="sp-vh">, </span>{badge}<span className="sp-vh">건 열림</span></>}</span> : null}
     </Link>)}
   </nav>;
 }
@@ -310,6 +326,8 @@ export function AppFrame({ title: heading, back, asHeading = true, tab, actions,
     return () => document.removeEventListener("contextmenu", stop);
   }, []);
   const layout = tab ? "" : bottom ? " has-actbar" : " no-tabs";
+  // 아래 탭 화면(홈·내 앱·설정)끼리는 내용을 바로 바꾼다. 미끄러져 들어오는 움직임은 목록 → 상세(뒤로 단추가 있는 화면)에만(T127 M4).
+  const enter = tab && !back ? "" : " ax-enter" + (cameBack ? " is-back" : "");
   return <div className={"ax" + layout}>
     <a className="skip" href="#main">본문으로 가기</a>
     <header className={"ax-top" + (back ? " has-back" : "") + (scrolled ? " is-scrolled" : "")}>
@@ -318,7 +336,7 @@ export function AppFrame({ title: heading, back, asHeading = true, tab, actions,
       {actions}
     </header>
     {pull.indicator}
-    <main id="main" className={"ax-body ax-enter" + (cameBack ? " is-back" : "") + (pull.settle ? " settle" : "")}
+    <main id="main" className={"ax-body" + enter + (pull.settle ? " settle" : "")}
       style={pull.style}>
       {children}
     </main>
@@ -354,7 +372,7 @@ function AppRows({ apps, label }: { apps: AppSummary[]; label: string }) {
 type OpenIssue = { app: AppSummary; incident: Incident; feature?: Feature };
 function IssueRow({ item, withApp = true }: { item: OpenIssue; withApp?: boolean }) {
   const { app, incident, feature } = item;
-  const sub = [withApp && displayText(app.name), details(incident, incident.metric_at_open, feature), elapsed(incident.opened_at) + "째"]
+  const sub = [withApp && displayText(app.name), appDetails(details(incident, incident.metric_at_open, feature)), elapsed(incident.opened_at) + "째"]
     .filter(Boolean).join(" · ");
   return <Row to={"/apps/" + encodeURIComponent(app.id) + "/issues/" + encodeURIComponent(incident.id)} tone="bad" icon="alert"
     label={title(feature, incident)} sub={sub} trail={<Icon name="go" size={18} />} />;
@@ -379,7 +397,7 @@ function LoadFailed({ title: text, retry }: { title: string; retry: () => void }
   return <div className="ax-empty" role="alert">
     <span className="ax-empty-icon" aria-hidden="true"><Icon name="alert" size={24} /></span>
     <h2>{text}</h2>
-    <p>잠시 뒤 다시 불러와 주세요. 계속 안 되면 브라우저에서 열어 확인해 주세요.</p>
+    <p>계속 안 되면 잠시 뒤 다시 열어 주세요. 인터넷 연결도 확인해 주세요.</p>
     <button type="button" className="ax-btn inline" onClick={retry}><Icon name="refresh" size={18} />다시 불러오기</button>
   </div>;
 }
@@ -435,9 +453,10 @@ export function AppHome({ api }: { api: Gateway }) {
       </div> : <div className="ax-ok">
         <Sheep />
         <div><strong>{waiting === apps.length ? "첫 기록을 기다려요" : "다 괜찮아요"}</strong>
+          {/* 두 사실은 줄을 나눠 쓴다. 한 줄로 이으면 360폭에서 가운뎃점만 줄 끝에 남는다(T127 10장). */}
           <span>{waiting === apps.length ? "연결한 앱을 한 번 써 보면 기록이 와요"
-            : (waiting ? "앱 " + (apps.length - waiting) + "개가 평소대로 돌고 있어요" : "앱 " + apps.length + "개 모두 평소대로 돌고 있어요") +
-              (newest ? " · 마지막 기록 " + relative(newest) : "")}</span></div>
+            : waiting ? "앱 " + (apps.length - waiting) + "개가 평소대로 돌고 있어요" : "앱 " + apps.length + "개 모두 평소대로 돌고 있어요"}</span>
+          {waiting !== apps.length && newest && <span>마지막 기록 {relative(newest)}</span>}</div>
       </div>}
       <Stale online={online} error={error} at={at} retry={() => void run()} />
       {open.length > 0 && <>
@@ -448,7 +467,7 @@ export function AppHome({ api }: { api: Gateway }) {
           {(all ? open : open.slice(0, shownAtFirst)).map(item => <IssueRow key={item.incident.id} item={item} />)}
         </ul>
       </>}
-      <div className="ax-sec"><h2>내 앱</h2>{apps.length < 3 && <Link to="/apps/new">앱 등록</Link>}</div>
+      <div className="ax-sec"><h2>내 앱</h2>{apps.length < 3 && <Link to="/apps/new">앱 등록하기</Link>}</div>
       <AppRows apps={apps} label="내 앱" />
     </>;
   }
@@ -472,10 +491,11 @@ export function AppMine({ api }: { api: Gateway }) {
           <AppRows apps={data} label="등록한 앱" />
         </> : <div className="ax-empty"><Sheep /><h2>아직 등록한 앱이 없어요</h2>
           <p>앱을 등록하면 코딩 AI에 붙여 넣을 연결 요청문을 드려요.</p></div>}
-        <div style={{ padding: 16 }}>
-          {data.length < 3 ? <Link className="ax-btn" to="/apps/new">앱 등록하기</Link>
+        {/* 앱이 이미 있으면 등록 단추는 회색: 화면에서 가장 센 요소가 목록이 되게(T127 L2). */}
+        <div className="ax-block">
+          {data.length < 3 ? <Link className={"ax-btn" + (data.length ? " tonal" : "")} to="/apps/new">앱 등록하기</Link>
             : <button type="button" className="ax-btn tonal" disabled>앱 등록하기</button>}
-          <p className="ax-note" style={{ margin: "8px 0 0" }}>무료 베타는 회원당 앱 3개까지예요.</p>
+          <p className="ax-note">무료 베타는 회원당 앱 3개까지예요.</p>
         </div>
       </>}
   </AppFrame>;
@@ -493,7 +513,7 @@ export function AppSettingsTab({ onLogout }: { onLogout: (deviceOnly?: boolean) 
     <ul className="ax-list" aria-label="계정">
       <Row one to="/account" icon="user" label="내 계정" trail={<Icon name="go" size={18} />} />
     </ul>
-    <div style={{ padding: 16 }} className="ax-logout"><LogoutButton logout={onLogout} /></div>
+    <div className="ax-block ax-logout"><LogoutButton logout={onLogout} /></div>
   </AppFrame>;
 }
 
@@ -509,7 +529,7 @@ export function AppOverview({ api }: { api: Gateway }) {
   const online = useOnline();
   const base = "/apps/" + encodeURIComponent(id);
   const open = data?.incidents.filter(i => i.status === "open") ?? [];
-  const settings = <Link className="ax-iconbtn" to={base + "/settings"} aria-label="앱 설정"><Icon name="gear" size={24} /></Link>;
+  const settings = <Link className="ax-iconbtn" to={base + "/settings"} aria-label="앱 설정"><Icon name="tune" size={24} /></Link>;
   let body: ReactNode;
   if (!data) body = error ? <LoadFailed title="기록을 불러오지 못했어요" retry={() => void run()} /> : <Loading />;
   else {
@@ -518,9 +538,9 @@ export function AppOverview({ api }: { api: Gateway }) {
     const app: AppSummary = { id, name: data.name, created_at: "", first_record_at: last ?? null, issues: open.length, last: last ?? null };
     body = <>
       {!last && !data.stats.length ? <>
-        <div className="ax-empty" style={{ paddingBottom: 8 }}><Sheep /><h2>첫 기록을 기다리고 있어요</h2>
+        <div className="ax-empty is-lead"><Sheep /><h2>첫 기록을 기다리고 있어요</h2>
           <p>연결을 마치고 앱을 한 번 써 보면 1분 안에 첫 기록이 와요.</p></div>
-        <div style={{ padding: 16 }}><Link className="ax-btn tonal" to={base + "/connect"}>연결 다시 보기</Link></div>
+        <div className="ax-block"><Link className="ax-btn tonal" to={base + "/connect"}>연결 다시 보기</Link></div>
       </> : <>
         <div className="ax-sum">
           <p>{[last && "마지막 기록 " + relative(last), "기능 " + features.length + "개"].filter(Boolean).join(" · ")}</p>
@@ -590,11 +610,11 @@ function compare(i: Incident): [string, string, string, string] | null {
   if (i.kind === "slow" && m.slow_rule !== "saturation") {
     const usual = m.baseline_p50 ?? m.baseline;
     if (usual == null || m.p50 == null) return null;
-    return ["평소", approximateDuration(usual), "최근 " + (m.window === 10 ? 10 : 30) + "분" + (m.total == null ? "" : " · " + displayText(String(m.total)) + "건"),
+    return ["평소", approximateDuration(usual), "최근 " + (m.window === 10 ? 10 : 30) + "분" + (m.total == null ? "" : " · " + count(m.total) + "건"),
       approximateDuration(m.p50)];
   }
   if (i.kind === "failure" && m.total != null && m.failures != null && !m.stall && !m.interruptions)
-    return ["최근 30분 사용", displayText(String(m.total)) + "건", "실패", displayText(String(m.failures)) + "건"];
+    return ["최근 30분 사용", count(m.total) + "건", "실패", count(m.failures) + "건"];
   return null;
 }
 /** 살아 있음 신호 끊김(silent)의 '해결까지' 문장. 웹 문제 상세의 확인 문장과 같은 말을 쓴다. */
@@ -619,7 +639,9 @@ function nextText(stage: number,i: Incident, ctx: ReturnType<typeof issueContext
  * 더 보기 시트. 열면 기록을 한 칸 쌓으므로(AppIssue) 휴대폰 뒤로 가기는 화면을 떠나지 않고 시트만 닫는다.
  * '문제 아님으로 닫기'는 바로 닫지 않고 시트 안에서 한 번 더 묻는다. 취소가 앞에 있어 두 번 눌러도 닫히지 않는다.
  */
-function MoreSheet({ base, open, onDismiss, close }: { base: string; open: boolean; onDismiss?: () => void; close: () => void }) {
+function MoreSheet({ base, open, kind, onDismiss, close }: {
+  base: string; open: boolean; kind: Incident["kind"]; onDismiss?: () => void; close: () => void;
+}) {
   const first = useRef<HTMLAnchorElement & HTMLButtonElement>(null);
   const [asking, setAsking] = useState(false);
   useEffect(() => {
@@ -632,7 +654,7 @@ function MoreSheet({ base, open, onDismiss, close }: { base: string; open: boole
     <button type="button" className="ax-scrim" aria-label="더 보기 닫기" onClick={close} />
     {asking ? <div className="ax-sheet" role="alertdialog" aria-modal="true" aria-labelledby="ax-more-title" aria-describedby="ax-more-warn">
       <h2 id="ax-more-title" className="is-ask">{dismissAsk}</h2>
-      <p id="ax-more-warn">{dismissWarn}</p>
+      <p id="ax-more-warn">{dismissWarn(kind)}</p>
       <button ref={first} type="button" onClick={close}><Icon name="x" size={24} />취소</button>
       <button type="button" onClick={() => { close(); onDismiss?.(); }}><Icon name="minus" size={24} />문제 아님으로 닫기</button>
     </div> : <div className="ax-sheet" role="dialog" aria-modal="true" aria-labelledby="ax-more-title">
@@ -643,6 +665,50 @@ function MoreSheet({ base, open, onDismiss, close }: { base: string; open: boole
       <button type="button" onClick={close}><Icon name="x" size={24} />닫기</button>
     </div>}
   </>;
+}
+
+/* ---------- 원인 카드 하나(T127 H1 안 A, 웹 T120 H3과 같은 규칙) ---------- */
+
+type Diagnosis = { type: string; title: string; confidence: string; reasons: string[] };
+/**
+ * 앱 화면에 쓰는 쉽앤핑 판정 문구. 원문은 요청문(코딩 AI가 읽음)에 그대로 두고, 화면에서만 쉬운 말로 바꾼다:
+ * '종류 불명으로 보여요'는 "원인을 아직 가리지 못했어요", '확신 낮음'은 "아직 확실하지 않아요".
+ */
+export function appVerdict(d: Diagnosis) {
+  return {
+    title: d.type === "unknown" ? "원인을 아직 가리지 못했어요" : d.title,
+    sure: d.confidence === "낮음" ? "아직 확실하지 않아요" : "확신 " + d.confidence,
+    reasons: d.reasons,
+  };
+}
+type Verdict = ReturnType<typeof appVerdict>;
+function VerdictHead({ verdict }: { verdict: Verdict }) {
+  return <>
+    <h3 id="ax-why"><Icon name="alert" size={18} />{verdict.title}</h3>
+    <p className="ax-muted">{verdict.sure} · 근거 {verdict.reasons.length}개</p>
+    <ul>{verdict.reasons.map(reason => <li key={reason}>{reason}</li>)}</ul>
+  </>;
+}
+/** AI 보고서가 있으면 AI 원인이 제목이고 쉽앤핑 판정은 맨 아래 보조 줄. 없으면(조사 중·없음·실패) 판정이 제목이고 AI 조사 상태를 그 아래에. */
+function AiCause({ api, app, incident, verdict }: { api: AiReportApi; app: string; incident: string; verdict: Verdict }) {
+  const { state, failed, finished } = useAiReport(api, incident);
+  if (!finished) return <section className="ax-card" aria-labelledby="ax-why">
+    <VerdictHead verdict={verdict} />
+    <div className="ax-ai-wait"><h4>AI 조사</h4><AiPending state={state} failed={failed} app={app} /></div>
+  </section>;
+  const { report } = finished;
+  // 영역 이름은 짧게(웹과 같은 'AI가 찾은 원인'). 제목(h3)은 AI 요약이라 길 수 있어 영역 이름으로 쓰지 않는다.
+  return <section className="ax-card ax-ai" aria-label="AI가 찾은 원인">
+    <p className="ax-src">AI가 찾은 원인 · {aiConfidence(report)} · {aiCategory(report)}</p>
+    <h3 id="ax-why">{stripBidi(report.summary) || "원인 요약 없음"}</h3>
+    <AiReportDetails api={api} incident={incident} finished={finished} />
+    <p className="ax-verdict">쉽앤핑 판정: {verdict.title} · {verdict.sure} · 근거 {verdict.reasons.length}개</p>
+  </section>;
+}
+function CauseCard({ ai, app, incident, verdict }: { ai?: AiReportApi; app: string; incident: Incident; verdict: Verdict }) {
+  // 앱 전체 기록 끊김(silent)은 코드 조사를 하지 않는다(ADR 2.3).
+  if (ai && incident.kind !== "silent") return <AiCause api={ai} app={app} incident={incident.id} verdict={verdict} />;
+  return <section className="ax-card" aria-labelledby="ax-why"><VerdictHead verdict={verdict} /></section>;
 }
 
 /** 알림·깊은 링크로 상세를 바로 열면 부모(홈)를 먼저 깔아, 뒤로 가기가 앱을 닫지 않고 홈으로 가게 한다. */
@@ -665,6 +731,14 @@ export function AppIssue({ api }: { api: Gateway }) {
   const load = useCallback(() => api.monitor(id, undefined, issue), [api, id, issue]);
   const { data, error, at, run } = useLoad(load);
   const { refresh: refreshBadge } = useContext(BadgeContext);
+  // 해결 확인(T127 H4 안 A): 당겨서 새로고침하거나 다른 앱(코딩 AI)에서 돌아오면 이 문제와 홈 탭 배지를 다시 읽는다.
+  // 알림을 눌러 이미 열린 창이 앞으로 올 때도 화면이 다시 보이므로(visibilitychange) 같은 길로 새로 읽힌다.
+  const refresh = useCallback(() => Promise.all([run(), refreshBadge()]), [run, refreshBadge]);
+  useEffect(() => {
+    const back = () => { if (document.visibilityState === "visible") void refresh(); };
+    document.addEventListener("visibilitychange", back);
+    return () => document.removeEventListener("visibilitychange", back);
+  }, [refresh]);
   const online = useOnline();
   const [copied, setCopied] = useState(() => copiedIssues().includes(issue));
   const [feedback, setFeedback] = useState("");
@@ -672,19 +746,17 @@ export function AppIssue({ api }: { api: Gateway }) {
   // 더 보기 시트는 기록 한 칸(같은 주소 + state.sheet)으로 연다. 뒤로 가기(휴대폰 단추 포함)는 그 칸을 빼며 시트만 닫는다(T126).
   const navigate = useNavigate();
   const location = useLocation();
-  const more = (location.state as { sheet?: string } | null)?.sheet === "more";
+  const sheetState = location.state as { sheet?: string; stacked?: boolean } | null;
+  const more = sheetState?.sheet === "more";
   const here = location.pathname + location.search + location.hash;
-  // 이 화면에서 연 시트면 바로 앞 기록이 시트 없는 이 화면이다. 새로고침 등으로 시트가 열린 채 들어왔으면 앞 기록을 모르니 바꿔 끼운다.
-  const pushed = useRef(false);
-  const openMore = () => {
-    pushed.current = true;
-    navigate(here, { state: { ...(location.state as object | null), sheet: "more" } });
-  };
+  // 이 화면에서 연 시트는 기록에 stacked를 함께 남긴다: 바로 앞 기록이 시트 없는 이 화면이라 닫기는 뒤로 한 칸이다.
+  // 기록(state)에 남기므로 새로고침한 뒤에도 그대로다(T127: 화면 안 기억만 쓰면 새로고침 뒤 닫을 때 같은 화면이 두 칸 쌓였다).
+  // stacked가 없으면(시트가 열린 채 처음 들어옴) 앞 기록을 모르니 시트 없는 칸으로 바꿔 끼운다.
+  const openMore = () => navigate(here, { state: { ...sheetState, sheet: "more", stacked: true } });
   const closeMore = useCallback(() => {
-    if (pushed.current) navigate(-1);
-    else navigate(here, { replace: true, state: { ...(location.state as object | null), sheet: undefined } });
-    pushed.current = false;
-  }, [navigate, here, location.state]);
+    if (sheetState?.stacked) navigate(-1);
+    else navigate(here, { replace: true, state: { ...sheetState, sheet: undefined, stacked: undefined } });
+  }, [navigate, here, sheetState]);
   const wasOpen = useRef(more);
   useEffect(() => {
     if (wasOpen.current && !more) moreButton.current?.focus();
@@ -719,6 +791,26 @@ export function AppIssue({ api }: { api: Gateway }) {
     const open = incident.status === "open";
     const tone = open ? "" : incident.status === "resolved" ? " ok" : " wait";
     const copyTitle = prompt.strongCount ? "그 줄 빼고 요청문 복사" : ctx.again ? "다시 보낼 요청문 복사" : "AI에 보낼 요청문 복사";
+    const cause = <CauseCard ai={api.aiReport} app={id} incident={incident} verdict={appVerdict(prompt.diagnosis)} />;
+    // 할 일 안내는 '해결까지' 카드 한 곳에만(T127 H2 안 A). 해결·닫힘이면 복사 관련 글을 모두 걷는다.
+    const steps = <section className="ax-card" aria-labelledby="ax-steps-title">
+      <h3 id="ax-steps-title">해결까지</h3>
+      {stage == null ? <p className="ax-next">{incident.kind === "silent" ? silentText(incident.status) : statusName[incident.status]}</p> : <>
+        <ResolveSteps stage={stage} />
+        <p className="ax-next">{nextText(stage, incident, ctx)}</p>
+      </>}
+      {open && <>
+        <p className="ax-safe"><Icon name="lock" size={16} />비밀 키는 빠지고, 이메일·전화번호는 가린 뒤 복사돼요.</p>
+        {prompt.strongCount > 0 && <p role="alert">오류 기록에 지시처럼 보이는 문장이 {prompt.strongCount}줄 있어요. 그 줄은 빼고 복사해요.</p>}
+        <p className="ax-checked"><Icon name="refresh" size={16} />
+          <span><span className="ax-num">{clock(new Date(at).toISOString())}</span>에 확인했어요 · 당기면 다시 확인해요</span></p>
+        <details className="ax-preview">
+          {/* 화면 낭독기 이름이 '보낼 내용 미리 보기, 26줄'로 끊어 읽히게 */}
+          <summary>보낼 내용 미리 보기<span className="sp-vh">, </span><small>{prompt.text.split("\n").length}줄<Icon name="down" size={16} /></small></summary>
+          <pre tabIndex={0}>{prompt.text}</pre>
+        </details>
+      </>}
+    </section>;
     body = <>
       <section className="ax-dhead" aria-labelledby="ax-issue-title">
         <div className="ax-meta">
@@ -727,46 +819,27 @@ export function AppIssue({ api }: { api: Gateway }) {
         </div>
         <h2 id="ax-issue-title">{title(feature, incident)}</h2>
         {cmp ? <dl className="ax-cmp"><div><dt>{cmp[0]}</dt><dd>{cmp[1]}</dd></div><div><dt>{cmp[2]}</dt><dd className="now">{cmp[3]}</dd></div></dl>
-          : <p>{details(incident, incident.metric_worst ?? incident.metric_at_open, feature)}</p>}
+          : <p>{appDetails(details(incident, incident.metric_worst ?? incident.metric_at_open, feature))}</p>}
       </section>
       <Stale online={online} error={error} at={at} retry={() => void run()} />
-      <section className="ax-card" aria-labelledby="ax-why">
-        <h3 id="ax-why"><Icon name="alert" size={18} />{prompt.diagnosis.title}</h3>
-        <p className="ax-muted">확신 {prompt.diagnosis.confidence} · 근거 {prompt.diagnosis.reasons.length}개</p>
-        <ul>{prompt.diagnosis.reasons.map(reason => <li key={reason}>{reason}</li>)}</ul>
-      </section>
-      {api.aiReport && incident.kind !== "silent" && <section className="ax-card ax-ai" aria-label="AI가 찾은 원인">
-        <AiReport api={api.aiReport} app={id} incident={incident.id} />
-      </section>}
-      <section className="ax-card" aria-labelledby="ax-hand">
-        <h3 id="ax-hand">코딩 AI에 맡기기</h3>
-        <p>아래 단추로 요청문을 복사해 코딩 AI에 붙여 넣으세요. 비밀 키는 들어가지 않고, 이메일·전화번호는 가린 뒤 복사돼요.</p>
-        {prompt.strongCount > 0 && <p role="alert">오류 기록에 지시처럼 보이는 문장이 {prompt.strongCount}줄 있어요. 그 줄은 빼고 복사해요.</p>}
-        <details><summary>보낼 내용 미리 보기</summary><pre tabIndex={0}>{prompt.text}</pre></details>
-      </section>
-      <section className="ax-card" aria-labelledby="ax-steps-title">
-        <h3 id="ax-steps-title">해결까지</h3>
-        {stage == null ? <p>{incident.kind === "silent" ? silentText(incident.status) : statusName[incident.status]}</p> : <>
-          <ResolveSteps stage={stage} />
-          <p>{nextText(stage, incident, ctx)}</p>
-        </>}
-      </section>
+      {/* 열린 문제는 원인 → 할 일, 끝난 문제는 결과(해결까지)가 먼저 */}
+      {open ? <>{cause}{steps}</> : <>{steps}{cause}</>}
       <p role="status" className="ax-note">{feedback}</p>
     </>;
     bottom = <>
       <div className="ax-actbar">
-        {open && <Copy compact text={prompt.text} title={copyTitle} onCopy={() => {
+        {open ? <Copy compact text={prompt.text} title={copyTitle} onCopy={() => {
           copyFeedback();
           rememberCopied(incident.id);
           setCopied(true);
-        }} />}
+        }} /> : <Link className="ax-btn tonal" to={base}>앱 개요 보기</Link>}
         <button ref={moreButton} type="button" className="ax-iconbtn" aria-label="더 보기" aria-haspopup="dialog" aria-expanded={more}
           onClick={() => { if (!more) openMore(); }}><Icon name="more" size={24} /></button>
       </div>
-      {more && <MoreSheet base={base} open={open} onDismiss={() => void dismiss()} close={closeMore} />}
+      {more && <MoreSheet base={base} open={open} kind={incident.kind} onDismiss={() => void dismiss()} close={closeMore} />}
     </>;
   }
-  return <AppFrame title={data ? displayText(data.name) : "문제 상세"} back="/apps" bottom={bottom}>{body}</AppFrame>;
+  return <AppFrame title={data ? displayText(data.name) : "문제 상세"} back="/apps" bottom={bottom} refresh={refresh}>{body}</AppFrame>;
 }
 
 /* ---------- 앱 틀 안의 웹 페이지 ---------- */
@@ -811,8 +884,9 @@ export function AppPage({ children }: { children: ReactNode }) {
     watch.observe(box, { childList: true, subtree: true, characterData: true });
     return () => watch.disconnect();
   }, [info.title]);
+  // sp-shell: 웹 부품의 휴대폰 규칙(ui.css의 .sp-shell 범위 규칙: 표 → 줄 목록, 제목 줄바꿈, 누름 지연 방지 등)이 앱 틀 안에서도 걸리게(T127 H3).
   return <AppFrame key={pathname} title={info.title} back={info.parent} asHeading={false} tab={info.tab}>
-    <div ref={web} className={"ax-web" + (sameTitle ? " same-title" : "")}>
+    <div ref={web} className={"ax-web sp-shell" + (sameTitle ? " same-title" : "")}>
       <ShellApp.Provider value={shellApp}>
         <CurrentAppName.Provider value={report}>{children}</CurrentAppName.Provider>
       </ShellApp.Provider>

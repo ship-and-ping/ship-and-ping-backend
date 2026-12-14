@@ -5,6 +5,8 @@ import dashboardCss from "./styles/dashboard.css?raw";
 import tokensCss from "./styles/tokens.css?raw";
 import appCss from "./styles/app.css?raw";
 import uiCss from "./styles/ui.css?raw";
+import appThemeCss from "./styles/app-theme.css?raw";
+import appShellCss from "./styles/app-shell.css?raw";
 
 afterEach(cleanup);
 
@@ -119,6 +121,38 @@ it("전역 app.css가 뒤에 붙어도 도구 줄 모양을 되살리지 않는�
   } finally {
     page.remove();
     sheets.forEach(s => s.remove());
+  }
+});
+
+it("앱 틀(.ax-web) 안에서도 '자동 1분' 고르기 상자는 폭 100% 테두리 상자가 되지 않고 '방금 갱신' 옆 알약으로 남는다(T127 수정1)", () => {
+  // 앱 CSS의 `[data-app-mode] .ax-web select { width: 100% … }`가 도구 줄 상자까지 덮던 문제.
+  const sheets = [dashboardCss, tokensCss, appCss, uiCss, appThemeCss, appShellCss].map(css => {
+    const style = document.createElement("style");
+    style.textContent = css;
+    document.head.append(style);
+    return style;
+  });
+  document.documentElement.setAttribute("data-app-mode", "");
+  const page = document.createElement("div");
+  page.className = "ax";
+  document.body.append(page);
+  try {
+    const { container } = render(<div className="ax-web sp-shell"><div className="monitor">
+      <MonitorToolbar days={1} onPeriod={vi.fn()} interval={60} onInterval={vi.fn()} refresh={vi.fn()} busy={false} updated={Date.now()} />
+    </div></div>, { container: page });
+    const auto = container.querySelector(".auto-control")!;
+    // 같은 묶음(.refresh-status) 안, '방금 갱신' 바로 뒤에 있다.
+    expect(auto.previousElementSibling?.textContent).toBe("방금 갱신");
+    expect(cascaded(auto, "width")).toBe("auto");
+    expect(cascaded(auto, "border")).toBe("0");
+    expect(cascaded(auto, "background")).toBe("transparent");
+    expect(cascaded(auto, "border-radius")).toBe("999px");
+    expect(cascaded(auto, "min-height")).toBe("var(--app-touch)");
+    expect(cascaded(auto, "font-size")).toBe("var(--app-t6)");
+  } finally {
+    page.remove();
+    sheets.forEach(s => s.remove());
+    document.documentElement.removeAttribute("data-app-mode");
   }
 });
 

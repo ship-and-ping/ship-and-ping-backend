@@ -35,6 +35,13 @@ const scenes = [
   ["issue-silent", "문제 상세 · 신호 끊김(해결까지, 스크롤)", "/apps/demo/issues/example", "silent", ".ax-top.is-scrolled",
     ["click .ax-card summary", "scroll #ax-steps-title"]],
   ["login", "로그인(설치한 앱)", "/login", "login", ".otp-login"],
+  // T127: 문제 상세 아래쪽(원인 → 해결까지 → 미리 보기 줄)을 한 장에 보려고 전체 길이로도 찍는다.
+  ["issue-failure-full", "문제 상세 · 실패(전체 길이)", "/apps/demo/issues/example", "failure", ".ax-checked", [], true],
+  ["issue-resolved-full", "문제 상세 · 해결(전체 길이)", "/apps/demo/issues/example", "resolved", ".ax-actbar a.ax-btn", [], true],
+  // T127 break-ui: 공백 없는 40자 앱 이름, 긴 기능 이름, 다섯·여섯 자리 건수
+  ["home-long", "홈 · 긴 앱 이름·큰 숫자", "/apps", "long", "#ax-open-list"],
+  ["issue-long", "문제 상세 · 긴 이름·큰 숫자(전체 길이)", "/apps/demo/issues/example", "long", ".ax-cmp", [], true],
+  ["features-long", "기능 · 긴 기능 이름·큰 숫자(웹 부품, 앱 틀)", "/apps/demo/features", "long", ".ax-web h1"],
 ];
 const profiles = [[390, "light"], [390, "dark"], [360, "light"], [360, "dark"]];
 const server = await createServer({ server: { host: "127.0.0.1", port: 4181, strictPort: true, hmr: false },
@@ -48,7 +55,7 @@ try {
   browser = await chromium.launch({ channel: "chrome" }).catch(() => chromium.launch());
   const origin = "http://127.0.0.1:4181";
   for (const [width, colorScheme] of profiles) {
-    for (const [name, title, path, state, ready, steps = []] of scenes) {
+    for (const [name, title, path, state, ready, steps = [], full = false] of scenes) {
       const page = await browser.newPage({ viewport: { width, height: 844 }, deviceScaleFactor: 2, colorScheme, hasTouch: true, isMobile: true,
         reducedMotion: "reduce", locale: "ko-KR", timezoneId: "Asia/Seoul", serviceWorkers: "block" });
       try {
@@ -70,7 +77,12 @@ try {
           if (verb === "click") await target.click();
           else {
             // 앱 모드 본문은 문서(window)가 스크롤한다(.ax는 스크롤 상자가 아님). 내용이 짧아 스크롤이 안 되면 기다리지 않고 까닭을 알린다.
-            const scrolled = await target.evaluate(el => { el.scrollIntoView({ block: "center" }); return window.scrollY; });
+            // 대상을 제목 줄 바로 아래(맨 위)로 올린다. 가운데 맞춤은 대상이 이미 화면 위쪽에 있으면 스크롤이 일어나지 않는다(T127: 원인 카드가 짧아짐).
+            const scrolled = await target.evaluate(el => {
+              el.scrollIntoView({ block: "start" });
+              window.scrollBy(0, -88);
+              return window.scrollY;
+            });
             if (!(scrolled > 0)) throw Error("스크롤할 만큼 내용이 길지 않아요: " + name + " (" + step + ")");
           }
         }
@@ -79,8 +91,8 @@ try {
         await page.evaluate(() => document.fonts?.ready);
         await page.waitForTimeout(400);
         const file = name + "-" + width + "-" + colorScheme + ".png";
-        await page.screenshot({ path: resolve(dir, file), fullPage: false });
-        made.push({ file, title, width, colorScheme, path, state });
+        await page.screenshot({ path: resolve(dir, file), fullPage: full });
+        made.push({ file, title, width, colorScheme, path, state, ...(full ? { full_page: true } : {}) });
       } finally {
         await page.close();
       }

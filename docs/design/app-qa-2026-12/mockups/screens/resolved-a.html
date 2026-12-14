@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="ko" data-app-mode>
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<title>안 A · 문제 상세(해결됨) — H2</title>
+<link rel="stylesheet" href="screen.css" />
+</head>
+<body>
+<!-- 안 A: 해결·닫힘이면 복사 안내를 모두 걷는다. 조치 막대는 [앱 개요 보기] 회색 단추 + 더 보기. 가짜 데이터. -->
+<div class="ax has-actbar">
+  <header class="ax-top has-back">
+    <button type="button" class="ax-iconbtn" aria-label="뒤로 가기"><i data-i="back" data-s="24"></i></button>
+    <h1>모임모아</h1>
+  </header>
+  <main id="main" class="ax-body">
+    <section class="ax-dhead" aria-labelledby="t">
+      <div class="ax-meta">
+        <span class="ax-live ok"><i data-i="ok" data-s="16"></i>해결됐어요</span>
+        <span class="ax-num">오후 6:00 ~ 7:24</span>
+      </div>
+      <h2 id="t">모임 신청에서 실패가 늘었어요</h2>
+      <dl class="ax-cmp"><div><dt>그때 최근 30분 사용</dt><dd>20건</dd></div><div><dt>실패</dt><dd class="now">6건</dd></div></dl>
+    </section>
+
+    <section class="ax-card" aria-labelledby="steps">
+      <h3 id="steps">해결까지</h3>
+      <ol class="ax-steps" aria-label="해결까지 5단계">
+        <li class="done"><span class="ax-bar"></span>찾음</li>
+        <li class="done"><span class="ax-bar"></span>원인</li>
+        <li class="done"><span class="ax-bar"></span>요청문</li>
+        <li class="done"><span class="ax-bar"></span>배포</li>
+        <li class="done"><span class="ax-bar"></span>확인</li>
+      </ol>
+      <p class="qa-next">해결됐어요</p>
+      <p>버전 1.4.2 배포 뒤 최근 사용 15건이 모두 성공했어요.</p>
+    </section>
+
+    <section class="ax-card" aria-labelledby="why">
+      <p class="qa-src">AI가 찾은 원인</p>
+      <h3 id="why">신청 저장 전에 정원 확인이 빠져 실패해요</h3>
+      <p class="qa-file">src/routes/meetings/apply.ts:42</p>
+    </section>
+  </main>
+  <div class="ax-actbar">
+    <a class="ax-btn tonal" href="#">앱 개요 보기</a>
+    <button type="button" class="ax-iconbtn" aria-label="더 보기"><i data-i="more" data-s="24"></i></button>
+  </div>
+</div>
+<script src="icons.js"></script>
+</body>
+</html>

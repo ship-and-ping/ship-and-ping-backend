@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="ko" data-app-mode>
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<title>안 A · 문제 상세(열림) — H1·H2·H4</title>
+<link rel="stylesheet" href="screen.css" />
+</head>
+<body>
+<!-- 안 A: 원인 카드 하나(AI가 찾은 원인 + 쉽앤핑 판정 보조 줄) → 해결까지 카드 하나(지금 할 일 한 문장 + 안전 한 줄 + 미리 보기 줄 + 마지막 확인 시각) → 아래 조치 막대 하나. 가짜 데이터. -->
+<div class="ax has-actbar">
+  <header class="ax-top has-back">
+    <button type="button" class="ax-iconbtn" aria-label="뒤로 가기"><i data-i="back" data-s="24"></i></button>
+    <h1>모임모아</h1>
+  </header>
+  <main id="main" class="ax-body">
+    <section class="ax-dhead" aria-labelledby="t">
+      <div class="ax-meta">
+        <span class="ax-live"><i data-i="alert" data-s="16"></i>문제 있어요</span>
+        <span class="ax-num">10분째 · 오후 6:00부터</span>
+      </div>
+      <h2 id="t">모임 신청에서 실패가 늘었어요</h2>
+      <dl class="ax-cmp"><div><dt>최근 30분 사용</dt><dd>20건</dd></div><div><dt>실패</dt><dd class="now">6건</dd></div></dl>
+    </section>
+
+    <section class="ax-card" aria-labelledby="why">
+      <p class="qa-src">AI가 찾은 원인 · 확신 높음</p>
+      <h3 id="why">신청 저장 전에 정원 확인이 빠져 실패해요</h3>
+      <p>정원이 찬 모임에 신청하면 저장 단계에서 오류가 나요. 실패 6건 모두 같은 모임이에요.</p>
+      <p class="qa-file">src/routes/meetings/apply.ts:42</p>
+      <p class="qa-sub">쉽앤핑 판정: 종류를 아직 가리지 못했어요 · 근거 2개</p>
+    </section>
+
+    <section class="ax-card" aria-labelledby="steps">
+      <h3 id="steps">해결까지</h3>
+      <ol class="ax-steps" aria-label="해결까지 5단계">
+        <li class="done"><span class="ax-bar"></span>찾음</li>
+        <li class="done"><span class="ax-bar"></span>원인</li>
+        <li class="now" aria-current="step"><span class="ax-bar"></span>요청문</li>
+        <li class="todo"><span class="ax-bar"></span>배포</li>
+        <li class="todo"><span class="ax-bar"></span>확인</li>
+      </ol>
+      <p class="qa-next">요청문을 복사해 코딩 AI에 붙여 넣으세요</p>
+      <p class="qa-safe"><i data-i="lock" data-s="16"></i>비밀 키는 빠지고, 이메일·전화번호는 가려져요.</p>
+      <p class="qa-checked"><i data-i="refresh" data-s="16"></i><span><span class="ax-num">오후 6:10</span>에 확인했어요 · 당기면 다시 확인해요</span></p>
+      <details class="qa-preview"><summary>보낼 내용 미리 보기 <small>42줄 <i data-i="down" data-s="16"></i></small></summary></details>
+    </section>
+  </main>
+  <div class="ax-actbar">
+    <div class="sp-copy"><button type="button">AI에 보낼 요청문 복사</button><span role="status"></span></div>
+    <button type="button" class="ax-iconbtn" aria-label="더 보기"><i data-i="more" data-s="24"></i></button>
+  </div>
+</div>
+<script src="icons.js"></script>
+</body>
+</html>

@@ -1,0 +1,4 @@
+/* 앱(TWA·설치형 PWA)으로 열 때 JS·CSS를 읽기 전 첫 그림의 바탕을 밤하늘 맨 위 색으로(T127 M2).
+   브라우저 탭은 display-mode가 standalone이 아니라 걸리지 않는다. CSP(style-src 'self') 때문에 인라인 대신 이 파일을 쓴다.
+   값은 app-theme.css --app-bg와 같다. */
+@media (display-mode: standalone) { html { background: #070f22; } }
