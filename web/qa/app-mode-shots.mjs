@@ -77,7 +77,12 @@ try {
           if (verb === "click") await target.click();
           else {
             // 앱 모드 본문은 문서(window)가 스크롤한다(.ax는 스크롤 상자가 아님). 내용이 짧아 스크롤이 안 되면 기다리지 않고 까닭을 알린다.
-            const scrolled = await target.evaluate(el => { el.scrollIntoView({ block: "center" }); return window.scrollY; });
+            // 대상을 제목 줄 바로 아래(맨 위)로 올린다. 가운데 맞춤은 대상이 이미 화면 위쪽에 있으면 스크롤이 일어나지 않는다(T127: 원인 카드가 짧아짐).
+            const scrolled = await target.evaluate(el => {
+              el.scrollIntoView({ block: "start" });
+              window.scrollBy(0, -88);
+              return window.scrollY;
+            });
             if (!(scrolled > 0)) throw Error("스크롤할 만큼 내용이 길지 않아요: " + name + " (" + step + ")");
           }
         }
