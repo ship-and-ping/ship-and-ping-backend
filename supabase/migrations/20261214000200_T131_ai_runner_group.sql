@@ -2,10 +2,14 @@
 -- T111·T112·T130 마이그레이션은 고치지 않고 덧붙인다.
 --
 -- 1. 같은 원인으로 보이는 문제는 조사 한 건으로 묶는다(찾은 문제 4). ④ 메모리 누수 한 사건에 기능마다 조사가
---    4건 잡혀 체험·하루 상한을 4배 썼다. 새 문제가 열릴 때 같은 앱·같은 연 버전·같은 종류(failure·slow 등)이고
---    아직 열린 문제의 조사가 있으며 두 문제가 연 시각이 5분 안이면, 새 조사를 만들지 않고 그 조사에 문제를 잇는다
+--    4건 잡혀 체험·하루 상한을 4배 썼다. 새 '느림'(slow) 문제가 열릴 때 같은 앱·같은 연 버전의 느림 문제가 열려 있고
+--    그 조사가 있으며 두 문제가 연 시각이 5분 안이면, 새 조사를 만들지 않고 그 조사에 문제를 잇는다
 --    (private.ai_job_incidents). 이은 문제는 체험·하루 상한·enqueue를 쓰지 않는다. 화면의 ai_report·ai_sent_payload는
 --    이은 문제에서도 같은 조사의 보고서·보낸 내용을 돌려주고, 묶인 문제 목록(group_incidents)을 함께 준다.
+--    느림만 묶는 이유: 기능을 넘어 한 원인이 퍼지는 경우(메모리 누수·과부하·외부 지연)는 앱 전체가 느려지는 모양이고,
+--    1·2차 ④의 네 문제도 모두 slow였다. 오류(failure)는 기능마다 다른 코드 줄에서 나는 경우가 많아, 같은 버전·5분 안이라도
+--    다른 기능의 오류를 묶으면 서로 다른 원인을 한 보고서로 덮는다. 같은 기능·같은 종류의 열린 문제는 하나뿐이라
+--    (incidents_one_open) 오류는 사실상 묶지 않는다. 요청문의 '판단 종류'로 묶는 방법은 판단을 web이 계산해 DB가 모른다.
 --    5분: 1차(15:23:06·15:24:06)·2차(18:16:06·18:17:05) 모두 같은 원인의 문제가 1분 안에 열렸고, 시험 사이의
 --    서로 다른 사건은 25분 넘게 떨어져 있었다. 평가가 1분마다라 기능별 요청 수 차이로 몇 분 늦게 열리는 것까지 담는다.
 -- 2. 문제가 모두 닫힌 조사는 수집·호출하지 않는다(찾은 문제 4). ai_job_problem에 'closed'를 더해 claim_ai_job(수집·호출
@@ -72,7 +76,9 @@ create or replace function private.ai_job_problem(j private.ai_jobs) returns tex
  left join private.github_installations gi on gi.installation_id=j.installation_id
 $$;
 
--- 문제 열림 → 대기열. T131: 한도를 보기 전에 묶을 조사부터 찾는다. 묶으면 사용량을 쓰지 않는다.
+-- 문제 열림 → 대기열. T131: 한도를 보기 전에 묶을 조사부터 찾는다(느림 문제만, 같은 앱·같은 레포). 묶으면 사용량을
+-- 쓰지 않는다. 앞 조사가 이미 done이어도 잇는다: 보고서를 같이 보여 주고, 새 'AI 원인 보고' 알림은 만들지 않는다.
+-- 보고서 알림은 finish_ai_job이 한 번만 만들고, 이은 문제에는 문제 열림 알림이 따로 나가므로 같은 보고를 다시 보내지 않는다.
 create or replace function private.enqueue_ai_job() returns trigger language plpgsql security definer set search_path='' as $$
 declare link record; s private.ai_settings; today timestamptz:=date_trunc('day',now(),'UTC'); why text; job uuid; lead uuid;
 begin
@@ -84,8 +90,10 @@ begin
   if not found or not link.enabled then return null; end if;
   perform private.ai_lock_owner(link.owner_id);
   perform private.ai_lock_global();
-  if new.status='open' and link.suspended_at is null then
-   select j.id into lead from private.ai_jobs j join public.incidents li on li.id=j.incident_id
+  if new.status='open' and new.kind='slow' and link.suspended_at is null then
+   -- 맨 처음 문제가 먼저 닫혀도 묶인 문제 중 열린 것이 있으면 그 조사에 잇는다.
+   select j.id into lead from private.ai_jobs j join public.incidents li
+    on li.id=j.incident_id or li.id in (select g.incident_id from private.ai_job_incidents g where g.job_id=j.id)
    where j.app_id=new.app_id and j.installation_id=link.installation_id and j.repo_id=link.repo_id
     and j.status in ('queued','collecting','collected','calling','done')
     and li.id<>new.id and li.status='open' and li.kind=new.kind and li.opened_version=new.opened_version
@@ -232,7 +240,8 @@ begin
  return true;
 end $$;
 
--- 화면: 묶인 문제에서도 같은 조사를 읽는다. group_incidents는 묶인 문제 id(맨 처음 문제가 앞, 하나면 그 문제만).
+-- 화면: 묶인 문제에서도 같은 조사를 읽는다. group_incidents는 묶인 문제 id(맨 처음 문제가 앞, 하나면 그 문제만),
+-- group_lead_feature는 조사 기준인 맨 처음 문제의 기능 이름이다(묶인 문제 화면의 '○○ 기능 기준 조사' 안내).
 create or replace function public.ai_report(p_incident uuid) returns jsonb
 language plpgsql stable security definer set search_path='' as $$
 declare i public.incidents:=private.owned_incident(p_incident);
@@ -240,6 +249,8 @@ begin
  return (select jsonb_build_object('status',j.status,'reason',j.reason,'repo',j.full_name,'files',coalesce(j.files,'[]'),
   'injection_suspected',j.injection_suspected,'created_at',j.created_at,'called_at',j.called_at,'finished_at',j.finished_at,
   'payload_expires_at',p.expires_at,'group_incidents',to_jsonb(private.ai_job_incident_ids(j.id)),
+  'group_lead_feature',(select f.name from public.incidents li join public.features f on f.app_id=li.app_id and f.id=li.feature_id
+   where li.id=j.incident_id),
   'report',case when r.job_id is not null then jsonb_build_object('summary',r.summary,'cause',r.cause,'evidence',r.evidence,
    'confidence',r.confidence,'category',r.category,'category_reason',r.category_reason,'next_check',r.next_check,
    'model',r.model,'created_at',r.created_at) end)

@@ -324,7 +324,9 @@ async function call(env, deps, job, model, run) {
   // T131: 이번이 몇 번째 호출인가. claim 응답의 calls는 이 호출 전의 수다. 잡기 횟수(attempts)는 AI를 부르기 전에
   // 돌아간 회차도 세므로 다시 시도 판단에 쓰지 않는다(2차 시험 ④ 날씨: 18:30 회차가 호출 없이 두 번째 기회를 썼다).
   const callNo = (Number.isSafeInteger(job.calls) ? job.calls : 0) + 1;
-  const timeoutMs = Math.min(aiTimeout, left);
+  // 남은 시간은 start_ai_call이 돌아온 뒤 다시 잰다. 앞에서 잰 값을 쓰면 그 RPC 시간(최대 5초)만큼 예산을 넘어
+  // 최악 125초가 된다. 호출은 이미 기록했으니 남은 시간이 줄었어도 부르고, 제한만 남은 시간에 맞춘다.
+  const timeoutMs = Math.max(1, Math.min(aiTimeout, run.deadline - run.now() - FINISH_MARGIN_MS));
   const started = run.now();
   const result = await model.investigate({ system: SYSTEM, user: job.body, schema: REPORT_SCHEMA, timeoutMs });
   const elapsed = Math.max(0, run.now() - started);

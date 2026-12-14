@@ -881,6 +881,17 @@ test("the AI call never runs past the call budget", async () => {
   assert.equal(rpc("fail_ai_job").length, 0, "left for the next run");
 });
 
+test("T131: the AI time limit is measured after start_ai_call, so a slow RPC cannot push the run past 120 s", async () => {
+  const saved = await collected();
+  calls = [];
+  world.claims.call = [callJob(saved)];
+  world.gemini = (call, init) => new Promise((_, reject) => reject(Object.assign(new Error("t"), { name: "TimeoutError" })));
+  // start_ai_call이 돌아오는 데 25초 걸린 것처럼: 그 뒤로 읽는 시각은 25초.
+  await runInvestigation(env(), deps({ now: () => (rpc("start_ai_call").length ? 25_000 : 0) }));
+  assert.equal(rpc("start_ai_call").length, 1, "called");
+  assert.match(logged.join("\n"), /timeout_ms=85000 /, "120 s budget − 25 s spent − 10 s finish margin");
+});
+
 test("limits: when start_ai_call refuses (daily cap), Gemini is not called", async () => {
   const saved = await collected();
   calls = [];

@@ -11,8 +11,8 @@ select set_config('test.a','00000000-0000-4000-a000-00000000a131',true);
 select set_config('test.session_a',jsonb_build_object('sub',current_setting('test.a'),'role','authenticated')::text,true);
 insert into apps(id,owner_id,name) values (current_setting('test.a')::uuid,current_setting('test.a')::uuid,'앱');
 insert into features(id,app_id,kind,method,route,name)
- select ('00000000-0000-4000-f000-00000000013'||n)::uuid,current_setting('test.a')::uuid,'auto','GET','/t131/'||n,'기능'||n
- from generate_series(1,8) n;
+ select ('00000000-0000-4000-f000-'||lpad((1300+n)::text,12,'0'))::uuid,current_setting('test.a')::uuid,'auto','GET','/t131/'||n,'기능'||n
+ from generate_series(1,11) n;
 -- 묶이지 않는 문제도 여럿 만드므로 체험 한도에 걸리지 않게 늘린다(한도 세기는 사용량 행 수로 따로 본다).
 insert into private.ai_grants(owner_id,extra_trials) values (current_setting('test.a')::uuid,30);
 
@@ -30,7 +30,7 @@ insert into push_subscriptions(user_id,endpoint,p256dh,auth,user_agent)
 
 create function pg_temp.open(n integer, k text, version text, at timestamptz) returns uuid language sql as $$
  insert into incidents(app_id,feature_id,kind,status,opened_at,opened_version)
- values (current_setting('test.a')::uuid,('00000000-0000-4000-f000-00000000013'||n)::uuid,k,'open',at,version) returning id
+ values (current_setting('test.a')::uuid,('00000000-0000-4000-f000-'||lpad((1300+n)::text,12,'0'))::uuid,k,'open',at,version) returning id
 $$;
 create function pg_temp.close(incident uuid) returns void language sql as $$
  update incidents set status='resolved',closed_at=now() where id=incident
@@ -75,11 +75,50 @@ select is(pg_temp.usage('enqueue'),1::bigint,'one enqueue for three incidents');
 
 select set_config('test.C',pg_temp.open(3,'failure','v1',now()+interval '1 minute')::text,true);
 select ok((pg_temp.job(current_setting('test.C')::uuid)).id is not null,'another kind (failure vs slow) gets its own job');
+-- 오류는 기능이 다르면 같은 버전·5분 안이라도 묶지 않는다(서로 다른 코드 줄의 오류를 한 보고서로 덮지 않게).
+select set_config('test.N',pg_temp.open(9,'failure','v1',now()+interval '90 seconds')::text,true);
+select ok((pg_temp.job(current_setting('test.N')::uuid)).id is not null,'a failure in another feature gets its own job');
+select ok(not exists(select from private.ai_job_incidents where incident_id=current_setting('test.N')::uuid),'and is not joined to the open failure');
 select set_config('test.D',pg_temp.open(4,'slow','v2',now()+interval '1 minute')::text,true);
 select ok((pg_temp.job(current_setting('test.D')::uuid)).id is not null,'another version gets its own job');
-select set_config('test.E',pg_temp.open(5,'slow','v1',now()+interval '6 minutes')::text,true);
+-- 묶인 문제 중 가장 늦게 연 B(+1분)에서도 5분 넘게 떨어진 +7분.
+select set_config('test.E',pg_temp.open(5,'slow','v1',now()+interval '7 minutes')::text,true);
 select ok((pg_temp.job(current_setting('test.E')::uuid)).id is not null,'outside the 5-minute window gets its own job');
-select is(pg_temp.usage('trial_hold'),4::bigint,'each separate job holds its own trial');
+select is(pg_temp.usage('trial_hold'),5::bigint,'each separate job holds its own trial');
+
+-- 다른 앱(같은 계정·같은 레포)과 다른 계정의 앱은 같은 버전·느림·같은 시각이라도 묶지 않는다.
+insert into auth.users(id) values ('00000000-0000-4000-a000-00000000b131');
+select set_config('test.owner2','00000000-0000-4000-a000-00000000b131',true);
+insert into apps(id,owner_id,name) values
+ ('00000000-0000-4000-a000-0000000a2131',current_setting('test.a')::uuid,'앱2'),
+ ('00000000-0000-4000-a000-0000000b1131',current_setting('test.owner2')::uuid,'남의 앱');
+insert into features(id,app_id,kind,method,route,name) values
+ ('00000000-0000-4000-f000-0000000a2131','00000000-0000-4000-a000-0000000a2131','auto','GET','/t131/a2','기능a2'),
+ ('00000000-0000-4000-f000-0000000b1131','00000000-0000-4000-a000-0000000b1131','auto','GET','/t131/b1','기능b1');
+select link_github_installation(current_setting('test.owner2')::uuid,132,'{"login":"other","type":"Organization"}',
+ '[{"id":9132,"full_name":"other/app","default_branch":"main"}]');
+select set_config('request.jwt.claims',current_setting('test.session_a'),true);
+set local role authenticated;
+select choose_ai_repo('00000000-0000-4000-a000-0000000a2131'::uuid,9131);
+reset role;
+select set_config('request.jwt.claims',jsonb_build_object('sub',current_setting('test.owner2'),'role','authenticated')::text,true);
+set local role authenticated;
+select choose_ai_repo('00000000-0000-4000-a000-0000000b1131'::uuid,9132);
+reset role;
+create function pg_temp.open_in(app uuid, feature uuid) returns uuid language sql as $$
+ insert into incidents(app_id,feature_id,kind,status,opened_at,opened_version)
+ values (app,feature,'slow','open',now()+interval '1 minute','v1') returning id
+$$;
+select set_config('test.A2',pg_temp.open_in('00000000-0000-4000-a000-0000000a2131','00000000-0000-4000-f000-0000000a2131')::text,true);
+select set_config('test.B1',pg_temp.open_in('00000000-0000-4000-a000-0000000b1131','00000000-0000-4000-f000-0000000b1131')::text,true);
+select ok((pg_temp.job(current_setting('test.A2')::uuid)).id is not null
+ and not exists(select from private.ai_job_incidents where incident_id=current_setting('test.A2')::uuid),
+ 'another app of the same account on the same repo gets its own job');
+select ok((pg_temp.job(current_setting('test.B1')::uuid)).id is not null
+ and not exists(select from private.ai_job_incidents where incident_id=current_setting('test.B1')::uuid),
+ 'another account''s app gets its own job');
+select is((select count(*) from private.ai_usage where owner_id=current_setting('test.owner2')::uuid and kind='trial_hold'),1::bigint,
+ 'the other account holds its own trial');
 
 select set_config('request.jwt.claims',current_setting('test.session_a'),true);
 set local role authenticated;
@@ -89,13 +128,15 @@ select is((ai_report(current_setting('test.B')::uuid))->'group_incidents',
  'group lists the first incident, then by open time');
 select is((ai_report(current_setting('test.first')::uuid))->'group_incidents',(ai_report(current_setting('test.F')::uuid))->'group_incidents',
  'every member sees the same group');
+select is((ai_report(current_setting('test.B')::uuid))->>'group_lead_feature','기능1','joined incident names the feature the job is based on');
 select is((ai_report(current_setting('test.C')::uuid))->'group_incidents',jsonb_build_array(current_setting('test.C')),
  'a single incident is its own group');
 reset role;
 
 -- 다른 job은 끝내 두고 묶인 job만 본다.
 update private.ai_jobs set status='skipped',reason='stale',finished_at=now(),locked_until=null
- where incident_id in (current_setting('test.C')::uuid,current_setting('test.D')::uuid,current_setting('test.E')::uuid);
+ where incident_id in (current_setting('test.C')::uuid,current_setting('test.N')::uuid,current_setting('test.D')::uuid,
+  current_setting('test.E')::uuid,current_setting('test.A2')::uuid,current_setting('test.B1')::uuid);
 
 ---------------------------------------------------------------------------
 -- 2. 닫힌 문제: 묶인 문제 하나라도 열려 있으면 계속, 모두 닫히면 호출 직전에 skipped(closed)·체험 돌려주기.
@@ -180,8 +221,8 @@ select ok(fail_ai_job(current_setting('test.jobM')::uuid,'timeout'),'M ended');
 ---------------------------------------------------------------------------
 -- 5. 보고서 알림: 묶인 문제 중 열린 문제에만. 모두 닫혔으면 보고서만 붙이고 알림은 만들지 않는다.
 ---------------------------------------------------------------------------
-select set_config('test.I1',pg_temp.open(5,'failure','v6',now())::text,true);
-select set_config('test.I2',pg_temp.open(6,'failure','v6',now()+interval '30 seconds')::text,true);
+select set_config('test.I1',pg_temp.open(10,'slow','v6',now())::text,true);
+select set_config('test.I2',pg_temp.open(11,'slow','v6',now()+interval '30 seconds')::text,true);
 select set_config('test.jobI',(pg_temp.job(current_setting('test.I1')::uuid)).id::text,true);
 select ok((pg_temp.job(current_setting('test.I2')::uuid)).id is null,'I2 joins I1');
 select ok(pg_temp.collect(current_setting('test.I1')::uuid,'body-I'),'I collected');
@@ -203,6 +244,12 @@ set local role authenticated;
 select is((ai_report(current_setting('test.I2')::uuid))#>>'{report,summary}','누수: 요청마다 history에 쌓임','joined incident shows the report');
 select is((ai_sent_payload(current_setting('test.I2')::uuid))->>'body','body-I','joined incident shows the bytes sent');
 reset role;
+-- 보고서가 이미 붙은(done) 조사에도 잇는다. 보고서는 보여 주지만 'AI 원인 보고' 알림은 다시 만들지 않는다.
+select set_config('test.I3',pg_temp.open(9,'slow','v6',now()+interval '1 minute')::text,true);
+select is((select job_id::text from private.ai_job_incidents where incident_id=current_setting('test.I3')::uuid),
+ current_setting('test.jobI'),'a new incident joins the done job');
+select ok(not exists(select from notifications where incident_id=current_setting('test.I3')::uuid and event='ai_report'),
+ 'no second report notification for it');
 
 select set_config('test.J',pg_temp.open(4,'failure','v7',now())::text,true);
 select set_config('test.jobJ',(pg_temp.job(current_setting('test.J')::uuid)).id::text,true);
