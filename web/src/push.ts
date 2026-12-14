@@ -1,6 +1,6 @@
 import { isStandalone } from "./app-mode";
 
-type InstallEvent =Event & { prompt(): Promise<void>; userChoice: Promise<{ outcome: string }> };
+type InstallEvent = Event & { prompt(): Promise<void>; userChoice: Promise<{ outcome: string }> };
 let installEvent: InstallEvent | undefined;
 function updateInstall(event?: InstallEvent) {
   installEvent = event;

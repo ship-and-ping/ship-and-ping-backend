@@ -142,7 +142,7 @@ C의 "진짜" 진행 중 알림(잠금 화면 고정)을 원하면 안드로이�
 | `--app-topbar` / `--app-navbar` | 64 / 80px | Material 3 제목 줄, 아래 바 |
 | `--app-row-1` / `--app-row-2` | 56 / 72px | 한 줄·두 줄 목록 |
 | `--app-lead` · `--app-icon` · `--app-edge` | 40 · 24 · 16px | 줄 앞 원, 아이콘, 가장자리 |
-| `--app-state` | 밝은 퍼플 8% / 어두운 흰색 8% | 누름 상태층 |
+| `--app-state` | 흰색 6% (`rgb(255 255 255 / .06)`) | 누름 상태층 |
 | `--app-ease-sheet` · `--app-ease-emph` | `cubic-bezier(.32,.72,0,1)` · `cubic-bezier(.2,0,0,1)` | 시트, 컨테이너 변환 |
 | `--app-statusbar` · `--app-sysnav` | 목업에서 시스템 띠 색을 그리는 값 | 실제 값은 `AndroidManifest.xml` |
 | (B) `--cb-glass` · `--cb-glass-edge` | 바탕 72% · 위쪽 밝은 선 | 반투명 막대 |

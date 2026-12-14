@@ -139,7 +139,7 @@ it("앱 개요 맨 위는 상태 문장 카드와 주 단추 하나, 열린 문�
   expect(summary.querySelectorAll(".sp-kpi")).toHaveLength(4);
   expect(summary.querySelector(".sp-kpi-tile")).toBeNull();
   expect(within(summary).queryByText("열린 문제 수")).toBeNull();
-  // 문서 순서 = 휴대폰에서 보이는 순서 = 탭 이동 순서: 상태 → 열린 문제 → 숫자 카드(PC는 CSS order로 숫자 카드를 위로)
+  // 문서 순서 = 보이는 순서(휴대폰·PC 같음) = 탭 이동 순서: 상태 → 열린 문제 → 숫자 카드(T125)
   expect([...summary.children].map(el => el.classList.contains("sp-state") ? "state" : el.classList.contains("open-issues") ? "open" : el.classList.contains("sp-kpis") ? "kpis" : el.className))
     .toEqual(["state", "open", "kpis"]);
   const focusable = [...summary.querySelectorAll("a, button")];
@@ -177,6 +177,16 @@ it("서버 기록이 없으면 CPU 숫자 칸은 줄표로 둔다 (T120 L5)", as
   const cpu = within(summary).getByText(/^(서버|프로세스) CPU$/).parentElement!;
   expect(cpu.querySelector(".sp-kpi-value")?.textContent).toBe("—");
   expect(cpu.textContent).toContain("서버 기록을 연결하면 볼 수 있어요");
+});
+it("사용 기록이 없으면 실패율·보통 걸린 시간 숫자 칸도 줄표로 두고 까닭은 보조 줄에 (T125)", async () => {
+  setup("/apps/a", [], rows => { rows.stats_5m = []; });
+  const summary = await screen.findByRole("region", { name: "앱 상태 요약" });
+  const kpi = (label: string) => within(summary).getByText(label).parentElement!;
+  expect(kpi("실패율").querySelector(".sp-kpi-value")?.textContent).toBe("—");
+  expect(kpi("실패율").textContent).toContain("판정할 사용 기록이 없어요");
+  expect(kpi("보통 걸린 시간").querySelector(".sp-kpi-value")?.textContent).toBe("—");
+  expect(kpi("보통 걸린 시간").textContent).toContain("걸린 시간 측정값이 없어요");
+  expect(summary.textContent).not.toContain("기록 없음");
 });
 it("느림 문제의 감지 당시 값과 가장 나빴을 때 값을 구분한다", async () => {
   const slow = (rows: Record<string, unknown>) => {

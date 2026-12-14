@@ -363,8 +363,7 @@ function Home({ app, data, base, days, toolbar, loadPrompt, stale, banner }: Pag
           {first ? <Link className="button" to={base + "/issues"}>{"문제 " + open.length + "개 보기"}</Link>
             : <Link className="button secondary" to={action.to}>{action.label}</Link>}
         </section>
-        {/* 문서 순서는 휴대폰에서 보이는 순서(상태 → 열린 문제 → 숫자)와 같다. 그래야 탭 이동 순서와 맞는다(M8).
-            PC에서는 CSS order로 숫자 카드를 열린 문제 위에 둔다(ui.css). */}
+        {/* 문서 순서 = 보이는 순서 = 탭 이동 순서: 상태 → 열린 문제 → 숫자(M8). PC도 같은 순서라 주 단추 '문제 N개 보기' 흐름과 맞는다(T125). */}
         {first && <div className="sp-grid sp-grid-21 open-issues">
           <Card title={"열린 문제 " + open.length + "개"} action={<Link className="sp-more" to={base + "/issues"}>문제 전체 보기</Link>}>
             <IssueRows data={data} incidents={open} base={base} label="열린 문제" copy={loadPrompt} />
@@ -376,10 +375,12 @@ function Home({ app, data, base, days, toolbar, loadPrompt, stale, banner }: Pag
           <StatCard label="사용" value={count(period.total)}
             note={"최근 " + periodName(days) + ", 기능 " + rows.length + "개"} to={base + "/features"} />
           <StatCard label="실패율" tone={open.some(i => i.kind === "failure") ? "bad" : undefined}
-            value={failureRate(period.failures, period.eligible)}
+            value={period.eligible ? failureRate(period.failures, period.eligible) : "—"}
             note={period.eligible ? count(period.eligible) + " 중 " + count(period.failures) + " 실패" : "판정할 사용 기록이 없어요"} to={base + "/features"} />
-          <StatCard label="보통 걸린 시간" value={approximateDuration(period.median)}
-            tone={open.some(i => i.kind === "slow") ? "bad" : undefined} note="성공한 사용의 가운데 값" to={base + "/features"} />
+          {/* 기록이 없으면 큰 글씨는 줄표, 까닭은 보조 줄에(서버 CPU 카드와 같은 방식, T120 L5·T125) */}
+          <StatCard label="보통 걸린 시간" value={period.median === null ? "—" : approximateDuration(period.median)}
+            tone={open.some(i => i.kind === "slow") ? "bad" : undefined}
+            note={period.median === null ? "걸린 시간 측정값이 없어요" : "성공한 사용의 가운데 값"} to={base + "/features"} />
           <StatCard label={server && server.peaks.system_cpu_pct == null ? "프로세스 CPU" : "서버 CPU"}
             value={cpu == null ? "—" : formatMetric(cpu, "%")} tone={cpu != null && cpu >= 90 ? "bad" : undefined}
             note={cpu == null ? "서버 기록을 연결하면 볼 수 있어요" : memoryNote || "가장 최근 기록"} to={base + "/server"} />

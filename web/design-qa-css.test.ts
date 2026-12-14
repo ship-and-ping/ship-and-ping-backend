@@ -16,11 +16,10 @@ it("M9: 사용 흐름의 기능 고르기는 폭이 20rem을 넘지 않는다", 
   expect(ui).toMatch(/\.sp-shell \.metrics-board \.board-heading select \{ max-width: min\(100%, 20rem\); \}/);
   expect(ui).not.toMatch(/board-heading select \{[^}]*max-width: 100%;/);
 });
-it("H1·H3: 휴대폰은 문서 순서(열린 문제 → 숫자 카드) 그대로, PC만 숫자 카드를 위로. 문제 상세의 진한 복사 단추는 아래 고정 단추 하나만", () => {
+it("H1·H3: 개요는 휴대폰·PC 모두 문서 순서(열린 문제 → 숫자 카드) 그대로. 문제 상세의 진한 복사 단추는 아래 고정 단추 하나만", () => {
   const phone = ui.slice(ui.indexOf("@media (max-width: 1023px)"));
-  // 휴대폰에서 order로 순서를 바꾸면 보이는 순서와 탭 이동 순서가 달라진다.
-  expect(ui).not.toMatch(/\.status-overview > \.sp-kpis \{ order/);
-  expect(ui).toMatch(/@media \(min-width: 1024px\) \{\s*\.status-overview > \.open-issues \{ order: 1; \}\s*\}/);
+  // order로 순서를 바꾸면 보이는 순서와 탭 이동 순서가 달라진다(T125: PC의 order도 없앰).
+  expect(ui).not.toMatch(/\.status-overview > [^{]*\{[^}]*\border\s*:/);
   expect(phone).toMatch(/\.sp-main:has\(\.issue-dock\) \.issue-copy \{ display: none; \}/);
 });
 it("L1: 토스트 닫힘은 ease-in을 쓰지 않는다", () => {
@@ -84,6 +83,10 @@ it("복사 단추 옆 빈 알림 칸(role=status)은 display:none 대신 시각�
     expect(body).not.toMatch(/display:\s*none|visibility:\s*hidden/);
     expect(body).toMatch(/position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset\(50%\);/);
   }
+  // 숨김 선언은 .sp-vh와 한 규칙에만 둔다(T125: 같은 선언을 여러 번 되풀이하지 않게).
+  expect(rules).toHaveLength(1);
+  expect(selectors).toContain(".sp-vh");
+  expect(ui.match(/clip-path: inset\(50%\); white-space: nowrap;/g)).toHaveLength(1);
 });
 it("L6: 앱 카드 hover는 정밀 포인터에서만", () => {
   const scoped = /@media \(hover: hover\) and \(pointer: fine\) \{\s*\.app-card:hover/;
