@@ -32,7 +32,22 @@ export const jobReasons: Record<string, string> = {
   owner_daily_cap: dailyCap,
   daily_cap: dailyCap,
   stale: "조사가 오래 시작되지 않아 건너뛰었어요.",
+  // T131: 묶인 문제가 모두 닫혀 AI를 부르기 전에 멈췄다. 이때는 늘 체험을 돌려준다(ai_end_job skipped, 호출 전).
+  closed: "문제가 해결돼 AI 조사를 하지 않았어요. 무료 체험 횟수는 쓰지 않았어요.",
 };
+
+/**
+ * 같은 원인으로 묶인 문제의 안내(T131, ai_report.group_incidents). 이 문제가 기준이 아니면 어느 기능의 문제를 기준으로
+ * 조사했는지, 기준이면 함께 묶인 문제 수를 알린다. 묶이지 않은 문제는 빈 문자열.
+ */
+export function groupNote(incident: string, group: string[] | undefined, leadFeature: string | null | undefined): string {
+  if (!group || group.length < 2 || !group.includes(incident)) return "";
+  if (group[0] !== incident) {
+    return (leadFeature ? `다른 문제(${leadFeature} 기능)` : "같은 때 열린 다른 문제") +
+      "를 기준으로 조사했어요. 같은 버전에서 5분 안에 함께 느려져 같은 원인으로 보고 한 번만 조사했어요.";
+  }
+  return `같은 버전에서 5분 안에 함께 느려진 다른 문제 ${group.length - 1}개도 이 조사로 함께 봐요.`;
+}
 export const jobReasonFallback = "AI 조사를 마치지 못했어요.";
 export const jobReason = (code: string | null | undefined) => (code && jobReasons[code]) || jobReasonFallback;
 

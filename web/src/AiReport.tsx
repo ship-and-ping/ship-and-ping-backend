@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { collectionNote, jobReason } from "./ai-reasons";
+import { AiGroupNote } from "./AiGroupNote";
 import { evidenceLink, looksLikeCommand, stripBidi, type AiEvidence, type AiReportApi, type AiReportBody, type AiReportState } from "./ai-report-api";
 import { AiSentPayload } from "./AiSentPayload";
 import { Card, StatePill } from "./ui";
@@ -114,6 +115,7 @@ export function AiReportDetails({ api, incident, finished }: { api: AiReportApi;
   const { report } = finished;
   return <>
     <p className="sp-note">AI가 쓴 글이에요. 틀릴 수 있으니 근거 줄과 보낸 내용을 보고 판단해 주세요. 글 속 주소는 링크로 만들지 않아요.</p>
+    <AiGroupNote incident={incident} state={finished} />
     {finished.injection_suspected && <p className="sp-note is-bad" role="alert">
       코드·기록 안에 AI에게 지시하는 듯한 문장이 있었어요. 보고서가 그 문장에 끌려갔을 수 있으니 더 꼼꼼히 확인해 주세요.</p>}
     <section aria-label="원인 설명"><h3>원인 설명</h3><AiText value={report.cause} /></section>

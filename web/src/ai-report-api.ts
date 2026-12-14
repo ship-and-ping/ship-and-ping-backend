@@ -38,6 +38,8 @@ export interface AiReportState {
   notes: string[];
   injection_suspected: boolean; created_at: string | null; called_at: string | null; finished_at: string | null;
   payload_expires_at: string | null; report: AiReportBody | null;
+  /** 같은 원인으로 묶인 문제 id(T131, 조사 기준인 맨 처음 문제가 앞)와 그 기준 문제의 기능 이름. */
+  group_incidents?: string[]; group_lead_feature?: string | null;
 }
 export interface AiSentPayload {
   body: string; sha256: string; redactions: number; prompt_version: string | null;
@@ -107,6 +109,9 @@ export function aiReportState(raw: unknown): AiReportState | null {
     files: sentFiles(value.files), notes: sentNotes(value.files), injection_suspected: value.injection_suspected === true,
     created_at: optText(value.created_at, 40), called_at: optText(value.called_at, 40), finished_at: optText(value.finished_at, 40),
     payload_expires_at: optText(value.payload_expires_at, 40),
+    group_incidents: (Array.isArray(value.group_incidents) ? value.group_incidents : []).slice(0, 50)
+      .flatMap(id => typeof id === "string" && id.length <= 40 ? [id] : []),
+    group_lead_feature: optText(value.group_lead_feature, 120),
     report: report && {
       summary: aiText(report.summary, 120), cause: aiText(report.cause, 1500),
       evidence: (Array.isArray(report.evidence) ? report.evidence : []).slice(0, 20).flatMap(entry => {

@@ -13,14 +13,23 @@ import { chooseModel } from "./model/index.js";
 export const INVESTIGATE_CRON = "*/2 * * * *";
 
 // 실행 하나의 벽시계 예산. ① 수집은 GitHub 읽기(하나에 5초)를 25초 안에서 멈춘다.
-// ② AI 호출은 토큰 확인·start_ai_call(5초씩) + AI 45초 + 마무리 3초가 들어가게 60초(T130).
-// Cron은 2분마다이고 job 잠금은 3분이라 60초 실행이 다음 회차나 다른 실행과 겹치지 않는다. 응답을 기다리는 시간은
-// Workers CPU 시간에 들지 않고, Cron 실행의 벽시계 한도(15분)보다 훨씬 짧다.
+// ② AI 호출(T131): claim·토큰 확인·start_ai_call(5초씩) + AI 90초 + 마무리(note_ai_call·finish/fail 5초씩)가 들어가게 120초.
+// Workers 한도(developers.cloudflare.com/workers/platform/limits, 2026-12-14 확인): Cron 실행의 벽시계 한도는 15분이고,
+// 무료 등급 CPU 10ms에는 fetch·DB 응답을 기다리는 시간이 들지 않는다. 그래서 무료 등급 그대로 기다림을 늘릴 수 있다.
+// job 잠금(claim_ai_job, 3분)이 이 예산보다 길어 실행 중인 job을 다른 실행이 다시 잡지 않는다. Cron은 2분마다라
+// 120초 실행이 다음 회차와 잠깐 겹칠 수 있지만, 다음 회차는 잠긴 job을 건너뛰고 다른 job을 잡는다.
 const RUN_BUDGET_MS = 25_000;
-const CALL_BUDGET_MS = 60_000;
-// T130: 20초에서 45초로. 운영 첫 시험 2건이 생각하는 모델의 응답을 20초 안에 받지 못했다(생각 설정은 model/gemini.js).
-const AI_TIMEOUT_MS = 45_000;
-const FINISH_MARGIN_MS = 3_000; // AI 뒤 finish/fail RPC를 부를 시간
+const CALL_BUDGET_MS = 120_000;
+// T130은 20초 → 45초. T131: 2차 시험에서 성공한 호출이 약 38·40초, 나머지 8번이 45초를 넘었다. 응답이 제한 바로
+// 위아래에 몰려 성공이 운에 달렸으므로 성공 시간의 두 배 남짓인 90초로 둔다.
+const AI_TIMEOUT_MS = 90_000;
+// 남은 시간이 이보다 적으면 부르지 않는다. 성공한 호출이 38~40초였으니 그보다 짧게 부르면 하루 호출만 쓰고 끝난다.
+const MIN_CALL_MS = 45_000;
+const FINISH_MARGIN_MS = 10_000; // AI 뒤 note_ai_call·finish/fail RPC를 부를 시간
+const JOB_LOCK_MS = 180_000; // claim_ai_job의 locked_until(3분). 시험이 예산 < 잠금을 확인한다.
+export const TIMING = { RUN_BUDGET_MS, CALL_BUDGET_MS, AI_TIMEOUT_MS, MIN_CALL_MS, FINISH_MARGIN_MS, JOB_LOCK_MS };
+// 한 job에 AI를 부르는 최대 횟수(claim_ai_job·start_ai_call의 calls 2와 같다).
+const MAX_CALLS = 2;
 const PAYLOAD_MAX_BYTES = 98_304; // private.ai_payloads.body 상한과 같다
 const step = () => AbortSignal.timeout(5000);
 const githubApi = "https://api.github.com";
@@ -306,23 +315,38 @@ async function call(env, deps, job, model, run) {
   if (!token) return; // 토큰은 접근 확인으로만 쓰고 GitHub를 읽지 않는다.
   const left = run.deadline - run.now() - FINISH_MARGIN_MS;
   const aiTimeout = deps.aiTimeoutMs ?? AI_TIMEOUT_MS;
-  if (left < Math.min(5_000, aiTimeout)) {
+  if (left < Math.min(MIN_CALL_MS, aiTimeout)) {
     console.error(`ai_runner_deferred stage=call job=${job.id}`);
-    return; // 잠금이 풀리면 다음 회차에 다시 잡힌다. 아직 호출 기록을 쓰지 않았다.
+    return; // 잠금이 풀리면 다음 회차에 다시 잡힌다. 아직 호출 기록을 쓰지 않아 호출 수(calls)도 그대로다.
   }
+  // 문제가 모두 닫혔으면 DB가 skipped(closed)로 끝내고 false를 준다(T131).
   if (await rpc(env, "start_ai_call", { p_job: job.id, p_prompt_version: PROMPT_VERSION }) !== true) return;
-  const timeoutMs = Math.min(aiTimeout, left);
+  // T131: 이번이 몇 번째 호출인가. claim 응답의 calls는 이 호출 전의 수다. 잡기 횟수(attempts)는 AI를 부르기 전에
+  // 돌아간 회차도 세므로 다시 시도 판단에 쓰지 않는다(2차 시험 ④ 날씨: 18:30 회차가 호출 없이 두 번째 기회를 썼다).
+  const callNo = (Number.isSafeInteger(job.calls) ? job.calls : 0) + 1;
+  // 남은 시간은 start_ai_call이 돌아온 뒤 다시 잰다. 앞에서 잰 값을 쓰면 그 RPC 시간(최대 5초)만큼 예산을 넘어
+  // 최악 125초가 된다. 호출은 이미 기록했으니 남은 시간이 줄었어도 부르고, 제한만 남은 시간에 맞춘다.
+  const timeoutMs = Math.max(1, Math.min(aiTimeout, run.deadline - run.now() - FINISH_MARGIN_MS));
   const started = run.now();
   const result = await model.investigate({ system: SYSTEM, user: job.body, schema: REPORT_SCHEMA, timeoutMs });
+  const elapsed = Math.max(0, run.now() - started);
   // T130: 시간 초과가 우리 제한에 걸린 것인지(elapsed≈timeout), 응답 머리를 못 받았는지 본문을 읽다 끊겼는지(phase),
   // 어떤 모델·생각 설정·크기였는지 남긴다. 요청문·코드·응답 본문은 찍지 않는다.
-  const facts = `model=${model.model} thinking=${model.thinking ?? "none"} elapsed_ms=${Math.max(0, run.now() - started)} ` +
-    `timeout_ms=${timeoutMs} bytes=${byteLength(job.body)} attempt=${job.attempts ?? 0} job=${job.id}`;
+  const facts = `model=${model.model} thinking=${model.thinking ?? "none"} elapsed_ms=${elapsed} ` +
+    `timeout_ms=${timeoutMs} bytes=${byteLength(job.body)} call=${callNo} claim=${job.attempts ?? 0} job=${job.id}`;
+  // T131: 같은 수치를 DB(ai_jobs.call_log)에도 남긴다. 2차 시험에서는 Worker 로그를 볼 수 없어 생각 토큰·걸린 시간을
+  // 재지 못했다. 이 기록이 실패해도 보고서 저장은 막지 않는다(마이그레이션 전 DB면 404).
+  await rpc(env, "note_ai_call", { p_job: job.id, p_stats: {
+    result: result.ok ? "ok" : result.reason, elapsed_ms: elapsed, timeout_ms: timeoutMs, bytes: byteLength(job.body),
+    model: model.model, thinking: model.thinking ?? "none",
+    ...(result.ok ? { thoughts: result.thoughts ?? undefined, input_tokens: result.usage?.input_tokens ?? undefined,
+      output_tokens: result.usage?.output_tokens ?? undefined } : { phase: result.phase, finish: result.finish }),
+  } }).catch(error => console.error(`ai_note_error status=${error?.status ?? 0} job=${job.id}`));
   if (!result.ok) {
     console.error(`ai_call_error reason=${result.reason} status=${result.status ?? 0} phase=${result.phase ?? "-"} ` +
       `finish=${result.finish ?? "-"} ${facts}`);
-    // 429와 시간 초과는 한 번만 다음 회차(잠금 3분 뒤)에 다시 한다. 두 번째도 같으면 그 이유로 끝낸다.
-    if ((result.reason === "rate_limited" || result.reason === "timeout") && (job.attempts ?? 0) < 2) return;
+    // 429와 시간 초과는 한 번만 다음 회차(잠금 3분 뒤)에 다시 부른다. 두 번째 호출도 같으면 그 이유로 끝낸다.
+    if ((result.reason === "rate_limited" || result.reason === "timeout") && callNo < MAX_CALLS) return;
     return fail(env, job, result.reason);
   }
   console.log(`ai_call_done input=${result.usage?.input_tokens ?? 0} output=${result.usage?.output_tokens ?? 0} ` +

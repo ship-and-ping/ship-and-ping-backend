@@ -7,7 +7,7 @@ import { buildPayload, SYSTEM, PROMPT_VERSION } from "../src/investigate/prompt.
 import { checkReport } from "../src/investigate/report.js";
 import { chooseModel } from "../src/investigate/model/index.js";
 import { geminiRequest, thinkingConfig } from "../src/investigate/model/gemini.js";
-import { runInvestigation, INVESTIGATE_CRON, fileContent, redactedRanges } from "../src/investigate/index.js";
+import { runInvestigation, INVESTIGATE_CRON, TIMING, fileContent, redactedRanges } from "../src/investigate/index.js";
 
 // GitHub·Gemini·Supabase는 모두 가짜 서버다. 시험용 키는 실행마다 새로 만든다. 실제 비밀값은 어디에도 없다.
 const pair = await crypto.subtle.generateKey(
@@ -66,7 +66,7 @@ beforeEach(() => {
   calls = [];
   world = {
     claims: { collect: [collectJob], call: [] },
-    context, prompt: promptData, startOk: true,
+    context, prompt: promptData, startOk: true, noteStatus: 200,
     token: () => [201, { token: "ghs_" + "x".repeat(36), repositories: [{ id: 9001, full_name: "team/app" }] }],
     app: [200, { id: 1234, slug: "ship-and-ping-ai" }],
     compare: { files: [{ filename: "app/memo.py", status: "modified" }, { filename: ".env.example", status: "modified" },
@@ -90,6 +90,7 @@ beforeEach(() => {
       if (name === "ai_runner_context") return Response.json(world.context);
       if (name === "ai_runner_prompt") return Response.json(world.prompt);
       if (name === "start_ai_call") return Response.json(world.startOk);
+      if (name === "note_ai_call") return world.noteStatus === 200 ? Response.json(true) : new Response(null, { status: world.noteStatus });
       if (["save_ai_collection", "finish_ai_job", "fail_ai_job"].includes(name)) return Response.json(true);
       throw new Error("unexpected rpc " + name);
     }
@@ -145,7 +146,7 @@ async function collected() {
   return save.body;
 }
 function callJob(saved, extra = {}) {
-  return { id: collectJob.id, stage: "call", installation_id: 55, repo_id: 9001, full_name: "stored/old-name", attempts: 1,
+  return { id: collectJob.id, stage: "call", installation_id: 55, repo_id: 9001, full_name: "stored/old-name", attempts: 1, calls: 0,
     body: saved.p_body, sha256: saved.p_sha256, files: saved.p_files, injection_suspected: saved.p_injection, ...extra };
 }
 
@@ -755,7 +756,7 @@ test("stage ② re-checks the token, records the call, sends the stored bytes, s
   await runInvestigation(env(), deps());
   const order = calls.map(c => c.url.replace(/^https:\/\/[^/]+/, ""));
   assert.deepEqual(order.map(p => p.split("/").pop().split(":")[0]),
-    ["claim_ai_job", "access_tokens", "start_ai_call", "gemini-flash-latest", "finish_ai_job"]);
+    ["claim_ai_job", "access_tokens", "start_ai_call", "gemini-flash-latest", "note_ai_call", "finish_ai_job"]);
   assert.equal(rpc("start_ai_call")[0].body.p_prompt_version, PROMPT_VERSION);
   const ai = calls.find(c => c.url.startsWith("https://generativelanguage"));
   assert.ok(!ai.full.includes("key="), "key is sent in a header, not the URL");
@@ -768,7 +769,7 @@ test("stage ② re-checks the token, records the call, sends the stored bytes, s
   // T130: 운영 시간 초과 2건. 별칭(gemini-flash-latest)은 3세대 이후 Flash라 thinkingLevel low 하나만 보낸다.
   assert.deepEqual(ai.body.generationConfig.thinkingConfig, { thinkingLevel: "low" });
   assert.equal(ai.body.generationConfig.maxOutputTokens, 8192, "thought tokens count toward the cap");
-  assert.match(logged.join("\n"), /ai_call_done input=1200 output=180 thoughts=0 model=gemini-flash-latest thinking=thinkingLevel:low elapsed_ms=\d+ timeout_ms=\d+ bytes=\d+ attempt=1 job=1111/);
+  assert.match(logged.join("\n"), /ai_call_done input=1200 output=180 thoughts=0 model=gemini-flash-latest thinking=thinkingLevel:low elapsed_ms=\d+ timeout_ms=\d+ bytes=\d+ call=1 claim=1 job=1111/);
   const finish = rpc("finish_ai_job")[0].body;
   assert.equal(finish.p_job, collectJob.id);
   assert.equal(finish.p_report.confidence, "high");
@@ -807,7 +808,7 @@ test("injected instructions in code cannot change requests, evidence or actions"
 
 test("Gemini timeout, HTTP errors, bad JSON and safety stops fall back without a report", async () => {
   const saved = await collected();
-  // 시간 초과는 두 번째 시도(attempts 2)에서 끝낸다. 첫 시도는 아래 'timeout is retried once' 시험.
+  // 시간 초과는 두 번째 호출(앞선 호출 calls 1)에서 끝낸다. 첫 호출은 아래 'timeout is retried once' 시험.
   const cases = [
     ["timeout", (call, init) => new Promise((_, reject) => init.signal.addEventListener("abort", () => reject(init.signal.reason)))],
     ["bad_response", () => [200, geminiReply("not json {")]],
@@ -818,7 +819,7 @@ test("Gemini timeout, HTTP errors, bad JSON and safety stops fall back without a
   ];
   for (const [reason, gemini] of cases) {
     calls = [];
-    world.claims.call = [callJob(saved, { attempts: 2 })];
+    world.claims.call = [callJob(saved, { attempts: 2, calls: 1 })];
     world.gemini = gemini;
     const started = Date.now();
     await runInvestigation(env(), deps({ aiTimeoutMs: 50 }));
@@ -832,14 +833,14 @@ test("Gemini timeout, HTTP errors, bad JSON and safety stops fall back without a
 test("timeout is retried once on the next run and leaves a log that tells where it stopped", async () => {
   const saved = await collected();
   calls = [];
-  world.claims.call = [callJob(saved, { attempts: 1 })];
+  world.claims.call = [callJob(saved, { attempts: 1, calls: 0 })];
   world.gemini = (call, init) => new Promise((_, reject) => init.signal.addEventListener("abort", () => reject(init.signal.reason)));
   await runInvestigation(env(), deps({ aiTimeoutMs: 50 }));
   assert.equal(rpc("start_ai_call").length, 1, "the call is recorded");
   assert.equal(rpc("fail_ai_job").length, 0, "first timeout: left for the next run (lock 3 min)");
   assert.equal(rpc("finish_ai_job").length, 0);
   const line = logged.find(text => text.startsWith("ai_call_error"));
-  assert.match(line, /^ai_call_error reason=timeout status=0 phase=headers finish=- model=gemini-flash-latest thinking=thinkingLevel:low elapsed_ms=\d+ timeout_ms=50 bytes=\d+ attempt=1 job=1111/);
+  assert.match(line, /^ai_call_error reason=timeout status=0 phase=headers finish=- model=gemini-flash-latest thinking=thinkingLevel:low elapsed_ms=\d+ timeout_ms=50 bytes=\d+ call=1 claim=1 job=1111/);
   assert.ok(!line.includes("def save") && !line.includes("메모"), "no prompt or code in the log");
 });
 
@@ -853,7 +854,7 @@ test("MAX_TOKENS is told apart from other bad responses in the log", async () =>
   assert.match(logged.join("\n"), /ai_call_error reason=bad_response status=0 phase=- finish=MAX_TOKENS /);
 });
 
-test("the AI call waits up to 45 s inside a 60-second call budget", async () => {
+test("T131: the AI call waits up to 90 s inside a 120-second call budget", async () => {
   const saved = await collected();
   calls = [];
   world.claims.call = [callJob(saved)];
@@ -864,7 +865,7 @@ test("the AI call waits up to 45 s inside a 60-second call budget", async () => 
   });
   await runInvestigation(env(), deps({ now: () => 0 }));
   assert.ok(timeout, "called");
-  assert.match(logged.join("\n"), /timeout_ms=45000 /, "45 s, not the old 20 s");
+  assert.match(logged.join("\n"), /timeout_ms=90000 /, "90 s: the 2nd trial's successes took 38–40 s, 8 of 10 calls passed 45 s");
 });
 
 test("the AI call never runs past the call budget", async () => {
@@ -872,12 +873,23 @@ test("the AI call never runs past the call budget", async () => {
   calls = [];
   world.claims.call = [callJob(saved)];
   world.gemini = (call, init) => new Promise((_, reject) => init.signal.addEventListener("abort", () => reject(init.signal.reason)));
-  // 실행 시작은 0ms, 그 뒤 읽는 시각은 모두 59.99초: 토큰 확인을 마쳤을 때 남은 시간이 거의 없다.
+  // 실행 시작은 0ms, 그 뒤 읽는 시각은 모두 119.99초: 토큰 확인을 마쳤을 때 남은 시간이 거의 없다.
   let reads = 0;
-  await runInvestigation(env(), deps({ now: () => (reads++ === 0 ? 0 : 59_990) }));
+  await runInvestigation(env(), deps({ now: () => (reads++ === 0 ? 0 : 119_990) }));
   assert.equal(calls.filter(c => c.url.startsWith("https://generativelanguage")).length, 0, "too little time left: do not call");
   assert.equal(rpc("start_ai_call").length, 0, "and do not spend a daily call");
   assert.equal(rpc("fail_ai_job").length, 0, "left for the next run");
+});
+
+test("T131: the AI time limit is measured after start_ai_call, so a slow RPC cannot push the run past 120 s", async () => {
+  const saved = await collected();
+  calls = [];
+  world.claims.call = [callJob(saved)];
+  world.gemini = (call, init) => new Promise((_, reject) => reject(Object.assign(new Error("t"), { name: "TimeoutError" })));
+  // start_ai_call이 돌아오는 데 25초 걸린 것처럼: 그 뒤로 읽는 시각은 25초.
+  await runInvestigation(env(), deps({ now: () => (rpc("start_ai_call").length ? 25_000 : 0) }));
+  assert.equal(rpc("start_ai_call").length, 1, "called");
+  assert.match(logged.join("\n"), /timeout_ms=85000 /, "120 s budget − 25 s spent − 10 s finish margin");
 });
 
 test("limits: when start_ai_call refuses (daily cap), Gemini is not called", async () => {
@@ -895,13 +907,104 @@ test("429 is retried once on the next run, then fails", async () => {
   const saved = await collected();
   world.gemini = () => [429, { error: { message: "quota" } }];
   calls = [];
-  world.claims.call = [callJob(saved, { attempts: 1 })];
+  world.claims.call = [callJob(saved, { attempts: 1, calls: 0 })];
   await runInvestigation(env(), deps());
   assert.equal(rpc("fail_ai_job").length, 0, "first 429: retry later");
   calls = [];
-  world.claims.call = [callJob(saved, { attempts: 2 })];
+  world.claims.call = [callJob(saved, { attempts: 2, calls: 1 })];
   await runInvestigation(env(), deps());
   assert.deepEqual(rpc("fail_ai_job").map(c => c.body.p_reason), ["rate_limited"]);
+});
+
+// T131 찾은 문제 11: 2차 시험 ④ 날씨 조사는 18:26 한 번 호출(시간 초과) 뒤 18:30 회차가 호출 없이 잡기 횟수만 써서
+// 18:34에 attempts로 끝났다. 다시 시도는 잡기 횟수가 아니라 실제 호출 수(calls)로 정한다.
+test("T131: a run that stopped before the AI call does not use up the retry", async () => {
+  const saved = await collected();
+  const hang = (call, init) => new Promise((_, reject) => init.signal.addEventListener("abort", () => reject(init.signal.reason)));
+  // 한 번 호출했고(calls 1) 그 뒤 회차가 호출 없이 끝나 잡기는 3번째: 이번이 두 번째 호출이라 시간 초과면 끝낸다.
+  // 잡기 횟수만 보던 전에는 claim 2에서 호출 기회 없이 attempts로 끝났다.
+  calls = [];
+  world.claims.call = [callJob(saved, { attempts: 3, calls: 1 })];
+  world.gemini = hang;
+  await runInvestigation(env(), deps({ aiTimeoutMs: 50 }));
+  assert.equal(rpc("start_ai_call").length, 1, "the second call really happens");
+  assert.deepEqual(rpc("fail_ai_job").map(c => c.body.p_reason), ["timeout"], "and its timeout ends the job");
+  assert.match(logged.join("\n"), / call=2 claim=3 /);
+
+  // 아직 한 번도 부르지 못했으면(calls 0) 잡기가 여러 번이어도 첫 호출이다: 시간 초과는 다음 회차에 한 번 더.
+  calls = []; logged = [];
+  world.claims.call = [callJob(saved, { attempts: 2, calls: 0 })];
+  await runInvestigation(env(), deps({ aiTimeoutMs: 50 }));
+  assert.equal(rpc("fail_ai_job").length, 0, "first real call: retried next run");
+  assert.match(logged.join("\n"), / call=1 claim=2 /);
+
+  // 토큰 확인이 다시 시도할 오류(5xx)면 호출하지 않고 호출 수도 쓰지 않는다(DB의 calls는 start_ai_call만 센다).
+  calls = [];
+  world.claims.call = [callJob(saved, { attempts: 1, calls: 0 })];
+  world.token = () => [503, {}];
+  await runInvestigation(env(), deps());
+  assert.equal(rpc("start_ai_call").length, 0, "no call recorded");
+  assert.equal(rpc("fail_ai_job").length, 0, "left for the next run");
+});
+
+test("T131: each call's time, thought tokens and stop point are stored without any text", async () => {
+  const saved = await collected();
+  calls = [];
+  world.claims.call = [callJob(saved)];
+  world.gemini = () => [200, { ...geminiReply(goodReport()),
+    usageMetadata: { promptTokenCount: 3174, candidatesTokenCount: 473, thoughtsTokenCount: 2100 } }];
+  await runInvestigation(env(), deps());
+  const note = rpc("note_ai_call")[0].body;
+  assert.equal(note.p_job, collectJob.id);
+  assert.deepEqual(Object.keys(note.p_stats).sort(),
+    ["bytes", "elapsed_ms", "input_tokens", "model", "output_tokens", "result", "thinking", "thoughts", "timeout_ms"]);
+  assert.equal(note.p_stats.result, "ok");
+  assert.equal(note.p_stats.thoughts, 2100);
+  assert.equal(note.p_stats.thinking, "thinkingLevel:low");
+  assert.ok(!JSON.stringify(note).includes("def save") && !JSON.stringify(note).includes("메모"), "no prompt, code or report text");
+
+  calls = [];
+  world.claims.call = [callJob(saved)];
+  world.gemini = (call, init) => new Promise((_, reject) => init.signal.addEventListener("abort", () => reject(init.signal.reason)));
+  await runInvestigation(env(), deps({ aiTimeoutMs: 50 }));
+  const failed = rpc("note_ai_call")[0].body.p_stats;
+  assert.equal(failed.result, "timeout");
+  assert.equal(failed.phase, "headers");
+  assert.equal(failed.timeout_ms, 50);
+});
+
+test("T131: a DB without note_ai_call (deployed in the wrong order) still saves the report", async () => {
+  const saved = await collected();
+  calls = [];
+  world.claims.call = [callJob(saved)];
+  world.noteStatus = 404;
+  await runInvestigation(env(), deps());
+  assert.equal(rpc("finish_ai_job").length, 1, "report saved");
+  assert.match(logged.join("\n"), /ai_note_error status=404 job=1111/);
+});
+
+test("T131: a call with less time left than a successful answer takes is not started", async () => {
+  const saved = await collected();
+  calls = [];
+  world.claims.call = [callJob(saved)];
+  // 토큰 확인 뒤 남은 시간 30초(120 - 80 - 마무리 10): 성공한 호출(38~40초)보다 짧다.
+  let reads = 0;
+  await runInvestigation(env(), deps({ now: () => (reads++ === 0 ? 0 : 80_000) }));
+  assert.equal(rpc("start_ai_call").length, 0, "no daily call spent");
+  assert.equal(calls.filter(c => c.url.startsWith("https://generativelanguage")).length, 0);
+});
+
+test("T131: AI wait + RPC steps fit the call budget, and the budget is shorter than the job lock", () => {
+  const { CALL_BUDGET_MS, AI_TIMEOUT_MS, FINISH_MARGIN_MS, JOB_LOCK_MS, MIN_CALL_MS } = TIMING;
+  // claim·토큰·start_ai_call이 각각 5초 상한(step)이고 note·finish는 마무리 몫.
+  assert.ok(3 * 5_000 + AI_TIMEOUT_MS + FINISH_MARGIN_MS <= CALL_BUDGET_MS, "a full 90 s wait fits");
+  assert.ok(CALL_BUDGET_MS < JOB_LOCK_MS, "a running job is never claimed again");
+  assert.ok(MIN_CALL_MS <= AI_TIMEOUT_MS);
+  assert.ok(CALL_BUDGET_MS < 15 * 60_000, "well inside the Cron wall-clock limit (15 min)");
+  // 잠금 값은 DB의 claim_ai_job(T131 마이그레이션)과 같아야 한다.
+  const sql = readFileSync(new URL("../../supabase/migrations/20261214000200_T131_ai_runner_group.sql", import.meta.url), "utf8");
+  assert.match(sql, /locked_until=now\(\)\+interval '3 minutes'/);
+  assert.equal(JOB_LOCK_MS, 3 * 60_000);
 });
 
 test("stage ② refuses when the allow list changed after collection", async () => {
