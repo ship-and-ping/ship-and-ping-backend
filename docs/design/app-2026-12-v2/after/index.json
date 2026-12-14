@@ -155,6 +155,49 @@
       "state": "login"
     },
     {
+      "file": "issue-failure-full-390-light.png",
+      "title": "문제 상세 · 실패(전체 길이)",
+      "width": 390,
+      "colorScheme": "light",
+      "path": "/apps/demo/issues/example",
+      "state": "failure",
+      "full_page": true
+    },
+    {
+      "file": "issue-resolved-full-390-light.png",
+      "title": "문제 상세 · 해결(전체 길이)",
+      "width": 390,
+      "colorScheme": "light",
+      "path": "/apps/demo/issues/example",
+      "state": "resolved",
+      "full_page": true
+    },
+    {
+      "file": "home-long-390-light.png",
+      "title": "홈 · 긴 앱 이름·큰 숫자",
+      "width": 390,
+      "colorScheme": "light",
+      "path": "/apps",
+      "state": "long"
+    },
+    {
+      "file": "issue-long-390-light.png",
+      "title": "문제 상세 · 긴 이름·큰 숫자(전체 길이)",
+      "width": 390,
+      "colorScheme": "light",
+      "path": "/apps/demo/issues/example",
+      "state": "long",
+      "full_page": true
+    },
+    {
+      "file": "features-long-390-light.png",
+      "title": "기능 · 긴 기능 이름·큰 숫자(웹 부품, 앱 틀)",
+      "width": 390,
+      "colorScheme": "light",
+      "path": "/apps/demo/features",
+      "state": "long"
+    },
+    {
       "file": "home-problem-390-dark.png",
       "title": "홈 · 열린 문제",
       "width": 390,
@@ -305,6 +348,49 @@
       "colorScheme": "dark",
       "path": "/login",
       "state": "login"
+    },
+    {
+      "file": "issue-failure-full-390-dark.png",
+      "title": "문제 상세 · 실패(전체 길이)",
+      "width": 390,
+      "colorScheme": "dark",
+      "path": "/apps/demo/issues/example",
+      "state": "failure",
+      "full_page": true
+    },
+    {
+      "file": "issue-resolved-full-390-dark.png",
+      "title": "문제 상세 · 해결(전체 길이)",
+      "width": 390,
+      "colorScheme": "dark",
+      "path": "/apps/demo/issues/example",
+      "state": "resolved",
+      "full_page": true
+    },
+    {
+      "file": "home-long-390-dark.png",
+      "title": "홈 · 긴 앱 이름·큰 숫자",
+      "width": 390,
+      "colorScheme": "dark",
+      "path": "/apps",
+      "state": "long"
+    },
+    {
+      "file": "issue-long-390-dark.png",
+      "title": "문제 상세 · 긴 이름·큰 숫자(전체 길이)",
+      "width": 390,
+      "colorScheme": "dark",
+      "path": "/apps/demo/issues/example",
+      "state": "long",
+      "full_page": true
+    },
+    {
+      "file": "features-long-390-dark.png",
+      "title": "기능 · 긴 기능 이름·큰 숫자(웹 부품, 앱 틀)",
+      "width": 390,
+      "colorScheme": "dark",
+      "path": "/apps/demo/features",
+      "state": "long"
     },
     {
       "file": "home-problem-360-light.png",
@@ -459,6 +545,49 @@
       "state": "login"
     },
     {
+      "file": "issue-failure-full-360-light.png",
+      "title": "문제 상세 · 실패(전체 길이)",
+      "width": 360,
+      "colorScheme": "light",
+      "path": "/apps/demo/issues/example",
+      "state": "failure",
+      "full_page": true
+    },
+    {
+      "file": "issue-resolved-full-360-light.png",
+      "title": "문제 상세 · 해결(전체 길이)",
+      "width": 360,
+      "colorScheme": "light",
+      "path": "/apps/demo/issues/example",
+      "state": "resolved",
+      "full_page": true
+    },
+    {
+      "file": "home-long-360-light.png",
+      "title": "홈 · 긴 앱 이름·큰 숫자",
+      "width": 360,
+      "colorScheme": "light",
+      "path": "/apps",
+      "state": "long"
+    },
+    {
+      "file": "issue-long-360-light.png",
+      "title": "문제 상세 · 긴 이름·큰 숫자(전체 길이)",
+      "width": 360,
+      "colorScheme": "light",
+      "path": "/apps/demo/issues/example",
+      "state": "long",
+      "full_page": true
+    },
+    {
+      "file": "features-long-360-light.png",
+      "title": "기능 · 긴 기능 이름·큰 숫자(웹 부품, 앱 틀)",
+      "width": 360,
+      "colorScheme": "light",
+      "path": "/apps/demo/features",
+      "state": "long"
+    },
+    {
       "file": "home-problem-360-dark.png",
       "title": "홈 · 열린 문제",
       "width": 360,
@@ -609,6 +738,49 @@
       "colorScheme": "dark",
       "path": "/login",
       "state": "login"
+    },
+    {
+      "file": "issue-failure-full-360-dark.png",
+      "title": "문제 상세 · 실패(전체 길이)",
+      "width": 360,
+      "colorScheme": "dark",
+      "path": "/apps/demo/issues/example",
+      "state": "failure",
+      "full_page": true
+    },
+    {
+      "file": "issue-resolved-full-360-dark.png",
+      "title": "문제 상세 · 해결(전체 길이)",
+      "width": 360,
+      "colorScheme": "dark",
+      "path": "/apps/demo/issues/example",
+      "state": "resolved",
+      "full_page": true
+    },
+    {
+      "file": "home-long-360-dark.png",
+      "title": "홈 · 긴 앱 이름·큰 숫자",
+      "width": 360,
+      "colorScheme": "dark",
+      "path": "/apps",
+      "state": "long"
+    },
+    {
+      "file": "issue-long-360-dark.png",
+      "title": "문제 상세 · 긴 이름·큰 숫자(전체 길이)",
+      "width": 360,
+      "colorScheme": "dark",
+      "path": "/apps/demo/issues/example",
+      "state": "long",
+      "full_page": true
+    },
+    {
+      "file": "features-long-360-dark.png",
+      "title": "기능 · 긴 기능 이름·큰 숫자(웹 부품, 앱 틀)",
+      "width": 360,
+      "colorScheme": "dark",
+      "path": "/apps/demo/features",
+      "state": "long"
     }
   ]
 }
