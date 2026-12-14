@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="ko" data-app-mode>
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<title>고친 뒤 · 앱 틀 안 기능 화면 — H3</title>
+<link rel="stylesheet" href="screen.css" />
+</head>
+<body>
+<!-- H3: 앱 틀 안 웹 화면을 감싸는 .ax-web에 웹 화면 틀 클래스 sp-shell을 함께 붙인 모습(바꾸는 것은 클래스 하나).
+     ui.css의 .sp-shell 범위 규칙 106개(휴대폰 표 → 줄 목록, 제목 줄 간격, 누름 반응 등)가 그대로 걸린다.
+     표·칩·카드 마크업은 Monitor.tsx FeatureList·FeatureTable·ui.tsx Chips·Card·StatePill과 같은 구조로 옮겨 적었다.
+     기간 고르기·갱신 줄(toolbar)은 생략. 가짜 데이터. -->
+<div class="ax">
+  <header class="ax-top has-back">
+    <button type="button" class="ax-iconbtn" aria-label="뒤로 가기"><i data-i="back" data-s="24"></i></button>
+    <span class="ax-title">모임모아</span>
+  </header>
+  <main id="main" class="ax-body">
+    <div class="ax-web sp-shell">
+      <header class="sp-head"><div class="sp-head-text"><h1 tabindex="-1">기능</h1></div></header>
+      <div class="sp-chips" role="group" aria-label="기능 상태">
+        <button type="button" class="sp-chip" aria-pressed="true">전체 <span class="sp-num">4</span></button>
+        <button type="button" class="sp-chip" aria-pressed="false">문제 있어요 <span class="sp-num">1</span></button>
+        <button type="button" class="sp-chip" aria-pressed="false">괜찮아요 <span class="sp-num">2</span></button>
+        <button type="button" class="sp-chip" aria-pressed="false">사용을 기다려요 <span class="sp-num">1</span></button>
+      </div>
+      <section class="sp-card" id="features">
+        <header class="sp-card-head"><h2>기능별 상태</h2><small>최근 24시간 · 문제 있는 기능 먼저</small></header>
+        <table class="sp-table sp-feature-table" aria-label="기능별 상태">
+          <thead><tr><th scope="col">기능</th><th scope="col">상태</th><th scope="col" class="sp-r">사용</th><th scope="col" class="sp-r">실패</th><th scope="col" class="sp-r">보통 걸린 시간</th><th scope="col" class="sp-r">평소</th></tr></thead>
+          <tbody>
+            <tr class="is-bad"><th scope="row"><a href="#">모임 신청</a><span class="sp-row-summary">사용 20건, 실패 6건, 보통 약 0.5초</span></th>
+              <td><span class="sp-pill bad"><i data-i="alert" data-s="15"></i>문제 있어요</span></td>
+              <td class="sp-r sp-num">20</td><td class="sp-r sp-num">6</td><td class="sp-r sp-num">약 0.5초</td><td class="sp-r sp-num">0.3초~0.5초</td></tr>
+            <tr><th scope="row"><a href="#">모임 목록 보기</a><span class="sp-row-summary">사용 1,284건, 실패 0건, 보통 약 0.2초</span></th>
+              <td><span class="sp-pill ok"><i data-i="ok" data-s="15"></i>괜찮아요</span></td>
+              <td class="sp-r sp-num">1,284</td><td class="sp-r sp-num">0</td><td class="sp-r sp-num">약 0.2초</td><td class="sp-r sp-num">0.1초~0.3초</td></tr>
+            <tr><th scope="row"><a href="#">로그인</a><span class="sp-row-summary">사용 215건, 실패 0건, 보통 약 0.1초</span></th>
+              <td><span class="sp-pill ok"><i data-i="ok" data-s="15"></i>괜찮아요</span></td>
+              <td class="sp-r sp-num">215</td><td class="sp-r sp-num">0</td><td class="sp-r sp-num">약 0.1초</td><td class="sp-r sp-num">0.1초</td></tr>
+            <tr><th scope="row"><a href="#">모임 후기 쓰기</a><span class="sp-row-summary">사용 0건, 실패 0건</span></th>
+              <td><span class="sp-pill wait"><i data-i="wait" data-s="15"></i>사용을 기다려요</span></td>
+              <td class="sp-r sp-num">0</td><td class="sp-r sp-num">0</td><td class="sp-r sp-num">—</td><td class="sp-r sp-num">—</td></tr>
+          </tbody>
+        </table>
+      </section>
+      <div class="sp-actions"><a href="#">깊게 볼 기능 추가</a> <a href="#">연결과 기능 이름 보기</a></div>
+    </div>
+  </main>
+  <nav class="ax-nav" aria-label="아래 탭">
+    <a href="#"><span class="ax-pill"><i data-i="bell" data-s="24"></i></span>알림<span class="ax-badge">1</span></a>
+    <a href="#" aria-current="page"><span class="ax-pill"><i data-i="apps" data-s="24"></i></span>내 앱</a>
+    <a href="#"><span class="ax-pill"><i data-i="gear" data-s="24"></i></span>설정</a>
+  </nav>
+</div>
+<script src="icons.js"></script>
+</body>
+</html>

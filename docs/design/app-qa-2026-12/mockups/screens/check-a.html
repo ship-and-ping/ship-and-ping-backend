@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="ko" data-app-mode>
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<title>안 A · 해결 확인을 당겨서 새로고침 — H4</title>
+<link rel="stylesheet" href="screen.css" />
+</head>
+<body>
+<!-- 안 A: 문제 상세에도 홈과 같은 당겨서 새로고침(usePull 그대로) + 앱으로 돌아오면(visibilitychange) 저절로 다시 읽기.
+     이 장은 당겨서 놓은 뒤 도는 순간을 멈춘 모습. 가짜 데이터. -->
+<div class="ax has-actbar qa-still">
+  <header class="ax-top has-back">
+    <button type="button" class="ax-iconbtn" aria-label="뒤로 가기"><i data-i="back" data-s="24"></i></button>
+    <h1>모임모아</h1>
+  </header>
+  <div class="ax-ptr spin" aria-hidden="true"><i data-i="refresh" data-s="22"></i></div>
+  <main id="main" class="ax-body">
+    <section class="ax-dhead" aria-labelledby="t">
+      <div class="ax-meta">
+        <span class="ax-live"><i data-i="alert" data-s="16"></i>문제 있어요</span>
+        <span class="ax-num">32분째 · 오후 6:00부터</span>
+      </div>
+      <h2 id="t">모임 신청에서 실패가 늘었어요</h2>
+      <dl class="ax-cmp"><div><dt>최근 30분 사용</dt><dd>20건</dd></div><div><dt>실패</dt><dd class="now">6건</dd></div></dl>
+    </section>
+
+    <section class="ax-card" aria-labelledby="steps">
+      <h3 id="steps">해결까지</h3>
+      <ol class="ax-steps" aria-label="해결까지 5단계">
+        <li class="done"><span class="ax-bar"></span>찾음</li>
+        <li class="done"><span class="ax-bar"></span>원인</li>
+        <li class="done"><span class="ax-bar"></span>요청문</li>
+        <li class="done"><span class="ax-bar"></span>배포</li>
+        <li class="now" aria-current="step"><span class="ax-bar"></span>확인</li>
+      </ol>
+      <p class="qa-next">업데이트 후 3건 성공, 2건 더 확인할게요</p>
+      <p class="qa-checked"><i data-i="refresh" data-s="16"></i><span><span class="ax-num">오후 6:31</span>에 확인했어요 · 당기면 다시 확인해요</span></p>
+    </section>
+  </main>
+  <p class="sp-vh" role="status">새로 불러오는 중</p>
+  <div class="ax-actbar">
+    <div class="sp-copy"><button type="button">다시 보낼 요청문 복사</button><span role="status"></span></div>
+    <button type="button" class="ax-iconbtn" aria-label="더 보기"><i data-i="more" data-s="24"></i></button>
+  </div>
+</div>
+<script src="icons.js"></script>
+</body>
+</html>
