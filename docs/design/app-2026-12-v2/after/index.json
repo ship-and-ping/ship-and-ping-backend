@@ -198,6 +198,22 @@
       "state": "long"
     },
     {
+      "file": "home-pull-390-light.png",
+      "title": "홈 · 당겨서 새로고침(끄는 중)",
+      "width": 390,
+      "colorScheme": "light",
+      "path": "/apps",
+      "state": "failure"
+    },
+    {
+      "file": "issues-resolved-390-light.png",
+      "title": "문제 목록 · 해결됨(해결 시각, 거르기 한 줄)",
+      "width": 390,
+      "colorScheme": "light",
+      "path": "/apps/demo/issues",
+      "state": "resolved"
+    },
+    {
       "file": "home-problem-390-dark.png",
       "title": "홈 · 열린 문제",
       "width": 390,
@@ -391,6 +407,22 @@
       "colorScheme": "dark",
       "path": "/apps/demo/features",
       "state": "long"
+    },
+    {
+      "file": "home-pull-390-dark.png",
+      "title": "홈 · 당겨서 새로고침(끄는 중)",
+      "width": 390,
+      "colorScheme": "dark",
+      "path": "/apps",
+      "state": "failure"
+    },
+    {
+      "file": "issues-resolved-390-dark.png",
+      "title": "문제 목록 · 해결됨(해결 시각, 거르기 한 줄)",
+      "width": 390,
+      "colorScheme": "dark",
+      "path": "/apps/demo/issues",
+      "state": "resolved"
     },
     {
       "file": "home-problem-360-light.png",
@@ -588,6 +620,22 @@
       "state": "long"
     },
     {
+      "file": "home-pull-360-light.png",
+      "title": "홈 · 당겨서 새로고침(끄는 중)",
+      "width": 360,
+      "colorScheme": "light",
+      "path": "/apps",
+      "state": "failure"
+    },
+    {
+      "file": "issues-resolved-360-light.png",
+      "title": "문제 목록 · 해결됨(해결 시각, 거르기 한 줄)",
+      "width": 360,
+      "colorScheme": "light",
+      "path": "/apps/demo/issues",
+      "state": "resolved"
+    },
+    {
       "file": "home-problem-360-dark.png",
       "title": "홈 · 열린 문제",
       "width": 360,
@@ -781,6 +829,22 @@
       "colorScheme": "dark",
       "path": "/apps/demo/features",
       "state": "long"
+    },
+    {
+      "file": "home-pull-360-dark.png",
+      "title": "홈 · 당겨서 새로고침(끄는 중)",
+      "width": 360,
+      "colorScheme": "dark",
+      "path": "/apps",
+      "state": "failure"
+    },
+    {
+      "file": "issues-resolved-360-dark.png",
+      "title": "문제 목록 · 해결됨(해결 시각, 거르기 한 줄)",
+      "width": 360,
+      "colorScheme": "dark",
+      "path": "/apps/demo/issues",
+      "state": "resolved"
     }
   ]
 }
