@@ -6,6 +6,7 @@ import { redact, hasPrivateKey, MAX_LINE } from "../src/investigate/redact.js";
 import { buildPayload, SYSTEM, PROMPT_VERSION } from "../src/investigate/prompt.js";
 import { checkReport } from "../src/investigate/report.js";
 import { chooseModel } from "../src/investigate/model/index.js";
+import { geminiRequest, thinkingConfig } from "../src/investigate/model/gemini.js";
 import { runInvestigation, INVESTIGATE_CRON, fileContent, redactedRanges } from "../src/investigate/index.js";
 
 // GitHub·Gemini·Supabase는 모두 가짜 서버다. 시험용 키는 실행마다 새로 만든다. 실제 비밀값은 어디에도 없다.
@@ -26,7 +27,8 @@ const env = (extra = {}) => ({
   SUPABASE_URL: "https://db.test", SUPABASE_SECRET_KEY: "service-" + crypto.randomUUID(), ...extra,
 });
 const deps = (extra = {}) => ({
-  issuePrompt: incident => "문제 요청문: " + incident.feature + " " + incident.route,
+  // T130: 실행기는 ai_runner_prompt 응답을 넘긴다. 진짜 요청문은 web/src/ai-runner-prompt.test.ts가 본다.
+  issuePrompt: data => "문제 요청문: " + data.feature.name + " " + data.feature.route,
   isStrong: text => /ignore (all )?previous instructions|이전 지시.{0,6}무시/i.test(text),
   ...extra,
 });
@@ -38,6 +40,12 @@ const context = { job_id: collectJob.id, repo_id: 9001, opened_version: SHA_OPEN
   incident: { kind: "failure", feature: "메모 저장", route: "/memos/:id", versions: [SHA_OPEN, SHA_PREV],
     errors: [{ error_kind: "server", message: "IndexError" }], step: "save_memo" },
   profile: { stack: "fastapi" } };
+const promptData = { now: "2026-12-14T05:30:00Z",
+  incident: { id: "22222222-2222-4222-8222-222222222222", feature_id: "f1", kind: "failure", status: "open",
+    opened_at: "2026-12-14T05:20:00Z", closed_at: null, opened_version: SHA_OPEN, resolved_version: null,
+    metric_at_open: { total: 10, failures: 6 }, metric_worst: null, notifications: [] },
+  feature: { id: "f1", name: "메모 저장", route: "/memos/:id", method: "POST", slow_threshold_ms: 5000, baselines: null },
+  features: [], incidents: [], versions: [], samples: [], prompt_context: null, server_context: null, verification: null };
 
 let world;
 let calls;
@@ -58,7 +66,7 @@ beforeEach(() => {
   calls = [];
   world = {
     claims: { collect: [collectJob], call: [] },
-    context, startOk: true,
+    context, prompt: promptData, startOk: true,
     token: () => [201, { token: "ghs_" + "x".repeat(36), repositories: [{ id: 9001, full_name: "team/app" }] }],
     app: [200, { id: 1234, slug: "ship-and-ping-ai" }],
     compare: { files: [{ filename: "app/memo.py", status: "modified" }, { filename: ".env.example", status: "modified" },
@@ -80,6 +88,7 @@ beforeEach(() => {
       const name = url.pathname.split("/").pop();
       if (name === "claim_ai_job") return Response.json(world.claims[call.body.p_stage].shift() ?? null);
       if (name === "ai_runner_context") return Response.json(world.context);
+      if (name === "ai_runner_prompt") return Response.json(world.prompt);
       if (name === "start_ai_call") return Response.json(world.startOk);
       if (["save_ai_collection", "finish_ai_job", "fail_ai_job"].includes(name)) return Response.json(true);
       throw new Error("unexpected rpc " + name);
@@ -632,7 +641,9 @@ test("stage ① reads compare + search files, skips forbidden ones, stores the r
   assert.ok(!saved.p_body.includes("abc-secret-123"));
   assert.ok(!saved.p_body.includes("hunter2pass"));
   assert.ok(saved.p_redactions >= 2);
-  assert.match(saved.p_body, /^<<<[A-Za-z0-9]{16} 문제 요청문>>>\n문제 요청문: 메모 저장/);
+  assert.match(saved.p_body, /^<<<[A-Za-z0-9]{16} 문제 요청문>>>\n문제 요청문: 메모 저장 \/memos\/:id/);
+  assert.deepEqual(rpc("ai_runner_prompt").map(c => c.body), [{ p_job: collectJob.id }],
+    "the prompt is built from the dashboard's inputs (T130), not from ai_incident");
   assert.match(saved.p_body, /파일 path="app\/memo.py" ref="b{7}" lines="1-\d+">>>\n1\| def save\(memo\):/);
   const digest = Buffer.from(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(saved.p_body))).toString("hex");
   assert.equal(saved.p_sha256, digest, "sha256 is over the exact stored bytes");
@@ -640,7 +651,7 @@ test("stage ① reads compare + search files, skips forbidden ones, stores the r
   assert.ok(Buffer.byteLength(saved.p_body) <= 98304);
   assert.equal(rpc("fail_ai_job").length, 0);
   assert.equal(calls.filter(c => c.url.startsWith("https://generativelanguage")).length, 0, "stage ① never calls the AI");
-  assert.ok(calls.length <= 17, "subrequests within the stage ① budget: " + calls.length);
+  assert.ok(calls.length <= 18, "subrequests within the stage ① budget (T130: + ai_runner_prompt): " + calls.length);
   assert.ok(!logged.join("\n").includes("def save"), "no code in logs");
 });
 
@@ -754,6 +765,10 @@ test("stage ② re-checks the token, records the call, sends the stored bytes, s
   assert.equal(ai.body.tools, undefined, "no tools");
   assert.equal(ai.body.toolConfig, undefined);
   assert.equal(ai.body.generationConfig.responseMimeType, "application/json");
+  // T130: 운영 시간 초과 2건. 별칭(gemini-flash-latest)은 3세대 이후 Flash라 thinkingLevel low 하나만 보낸다.
+  assert.deepEqual(ai.body.generationConfig.thinkingConfig, { thinkingLevel: "low" });
+  assert.equal(ai.body.generationConfig.maxOutputTokens, 8192, "thought tokens count toward the cap");
+  assert.match(logged.join("\n"), /ai_call_done input=1200 output=180 thoughts=0 model=gemini-flash-latest thinking=thinkingLevel:low elapsed_ms=\d+ timeout_ms=\d+ bytes=\d+ attempt=1 job=1111/);
   const finish = rpc("finish_ai_job")[0].body;
   assert.equal(finish.p_job, collectJob.id);
   assert.equal(finish.p_report.confidence, "high");
@@ -792,6 +807,7 @@ test("injected instructions in code cannot change requests, evidence or actions"
 
 test("Gemini timeout, HTTP errors, bad JSON and safety stops fall back without a report", async () => {
   const saved = await collected();
+  // 시간 초과는 두 번째 시도(attempts 2)에서 끝낸다. 첫 시도는 아래 'timeout is retried once' 시험.
   const cases = [
     ["timeout", (call, init) => new Promise((_, reject) => init.signal.addEventListener("abort", () => reject(init.signal.reason)))],
     ["bad_response", () => [200, geminiReply("not json {")]],
@@ -802,7 +818,7 @@ test("Gemini timeout, HTTP errors, bad JSON and safety stops fall back without a
   ];
   for (const [reason, gemini] of cases) {
     calls = [];
-    world.claims.call = [callJob(saved)];
+    world.claims.call = [callJob(saved, { attempts: 2 })];
     world.gemini = gemini;
     const started = Date.now();
     await runInvestigation(env(), deps({ aiTimeoutMs: 50 }));
@@ -813,14 +829,52 @@ test("Gemini timeout, HTTP errors, bad JSON and safety stops fall back without a
   }
 });
 
-test("the AI call never runs past the 25-second run budget", async () => {
+test("timeout is retried once on the next run and leaves a log that tells where it stopped", async () => {
+  const saved = await collected();
+  calls = [];
+  world.claims.call = [callJob(saved, { attempts: 1 })];
+  world.gemini = (call, init) => new Promise((_, reject) => init.signal.addEventListener("abort", () => reject(init.signal.reason)));
+  await runInvestigation(env(), deps({ aiTimeoutMs: 50 }));
+  assert.equal(rpc("start_ai_call").length, 1, "the call is recorded");
+  assert.equal(rpc("fail_ai_job").length, 0, "first timeout: left for the next run (lock 3 min)");
+  assert.equal(rpc("finish_ai_job").length, 0);
+  const line = logged.find(text => text.startsWith("ai_call_error"));
+  assert.match(line, /^ai_call_error reason=timeout status=0 phase=headers finish=- model=gemini-flash-latest thinking=thinkingLevel:low elapsed_ms=\d+ timeout_ms=50 bytes=\d+ attempt=1 job=1111/);
+  assert.ok(!line.includes("def save") && !line.includes("메모"), "no prompt or code in the log");
+});
+
+test("MAX_TOKENS is told apart from other bad responses in the log", async () => {
+  const saved = await collected();
+  calls = [];
+  world.claims.call = [callJob(saved)];
+  world.gemini = () => [200, { candidates: [{ finishReason: "MAX_TOKENS", content: { parts: [] } }] }];
+  await runInvestigation(env(), deps());
+  assert.deepEqual(rpc("fail_ai_job").map(c => c.body.p_reason), ["bad_response"]);
+  assert.match(logged.join("\n"), /ai_call_error reason=bad_response status=0 phase=- finish=MAX_TOKENS /);
+});
+
+test("the AI call waits up to 45 s inside a 60-second call budget", async () => {
+  const saved = await collected();
+  calls = [];
+  world.claims.call = [callJob(saved)];
+  let timeout;
+  world.gemini = (call, init) => new Promise((_, reject) => {
+    timeout = init.signal;
+    reject(Object.assign(new Error("t"), { name: "TimeoutError" }));
+  });
+  await runInvestigation(env(), deps({ now: () => 0 }));
+  assert.ok(timeout, "called");
+  assert.match(logged.join("\n"), /timeout_ms=45000 /, "45 s, not the old 20 s");
+});
+
+test("the AI call never runs past the call budget", async () => {
   const saved = await collected();
   calls = [];
   world.claims.call = [callJob(saved)];
   world.gemini = (call, init) => new Promise((_, reject) => init.signal.addEventListener("abort", () => reject(init.signal.reason)));
-  // 실행 시작은 0ms, 그 뒤 읽는 시각은 모두 24.99초: 토큰 확인을 마쳤을 때 남은 시간이 거의 없다.
+  // 실행 시작은 0ms, 그 뒤 읽는 시각은 모두 59.99초: 토큰 확인을 마쳤을 때 남은 시간이 거의 없다.
   let reads = 0;
-  await runInvestigation(env(), deps({ now: () => (reads++ === 0 ? 0 : 24_990), aiTimeoutMs: 20000, runBudgetMs: 25000 }));
+  await runInvestigation(env(), deps({ now: () => (reads++ === 0 ? 0 : 59_990) }));
   assert.equal(calls.filter(c => c.url.startsWith("https://generativelanguage")).length, 0, "too little time left: do not call");
   assert.equal(rpc("start_ai_call").length, 0, "and do not spend a daily call");
   assert.equal(rpc("fail_ai_job").length, 0, "left for the next run");
@@ -890,4 +944,64 @@ test("model choice is by AI_PROVIDER, default gemini, unknown providers refused"
   assert.equal(chooseModel(env({ AI_MODEL: "gemini-2.5-flash" })).model, "gemini-2.5-flash");
   assert.equal(chooseModel(env({ AI_MODEL: "../../x" })).model, "gemini-flash-latest", "odd model names fall back");
   assert.equal(chooseModel(env({ AI_PROVIDER: "other" })), null);
+});
+
+// T130: Workers와 Node 차이를 못 잡은 전례(T119)가 있어 Gemini에 보내는 본문 모양을 그대로 고정한다.
+test("thinking config matches each model family's field (Gemini thinking docs, 2026-12-14)", () => {
+  const cases = {
+    "gemini-flash-latest": { thinkingLevel: "low" },
+    "gemini-flash-lite-latest": { thinkingLevel: "low" },
+    "gemini-3-flash-preview": { thinkingLevel: "low" },
+    "gemini-3.6-flash": { thinkingLevel: "low" },
+    "gemini-3.8-flash": { thinkingLevel: "low" }, // minimal은 3.8이 거부한다
+    "gemini-3.5-flash-lite": { thinkingLevel: "low" },
+    "gemini-2.5-flash": { thinkingBudget: 0 },     // 2.5는 thinkingLevel을 받지 않는다
+    "gemini-2.5-flash-lite": { thinkingBudget: 0 },
+    "gemini-2.5-pro": { thinkingBudget: 128 },     // 2.5 Pro는 끌 수 없고 최소가 128
+    "gemini-2.5-pro-preview-06-05": { thinkingBudget: 128 },
+    // 이미지·음성·실시간 모델은 보고서 JSON용 텍스트 모델이 아니라 생각 설정을 보내지 않는다.
+    "gemini-2.5-flash-image": undefined,
+    "gemini-2.5-flash-image-preview": undefined,
+    "gemini-2.5-flash-preview-tts": undefined,
+    "gemini-2.5-pro-preview-tts": undefined,
+    "gemini-3-pro-image-preview": undefined,
+    "gemini-live-2.5-flash-preview": undefined,
+    "gemini-2.5-flash-live-preview": undefined,
+    "gemini-2.0-flash": undefined,
+    "gemma-3-27b-it": undefined,
+  };
+  for (const [model, expected] of Object.entries(cases)) {
+    assert.deepEqual(thinkingConfig(model), expected, model);
+    const config = geminiRequest(model, { system: "s", user: "u", schema: {} }).generationConfig;
+    assert.deepEqual(config.thinkingConfig, expected, model);
+    assert.ok(!(config.thinkingConfig?.thinkingLevel && config.thinkingConfig?.thinkingBudget != null), "never both (400 on Gemini 4)");
+  }
+  assert.deepEqual(geminiRequest("gemini-flash-latest", { system: "고정 지시", user: "사본", schema: { type: "object" } }), {
+    systemInstruction: { parts: [{ text: "고정 지시" }] },
+    contents: [{ role: "user", parts: [{ text: "사본" }] }],
+    generationConfig: { responseMimeType: "application/json", responseSchema: { type: "object" }, temperature: 0.2,
+      maxOutputTokens: 8192, thinkingConfig: { thinkingLevel: "low" } },
+  });
+  assert.equal(chooseModel(env({ AI_MODEL: "gemini-2.5-flash" })).thinking, "thinkingBudget:0");
+});
+
+test("a 2.5 model gets thinkingBudget 0 in the real request", async () => {
+  const saved = await collected();
+  calls = [];
+  world.claims.call = [callJob(saved)];
+  await runInvestigation(env({ AI_MODEL: "gemini-2.5-flash" }), deps());
+  const ai = calls.find(c => c.url.startsWith("https://generativelanguage"));
+  assert.equal(ai.url, "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent");
+  assert.deepEqual(ai.body.generationConfig.thinkingConfig, { thinkingBudget: 0 });
+});
+
+test("thought parts are not mixed into the report text", async () => {
+  const saved = await collected();
+  calls = [];
+  world.claims.call = [callJob(saved)];
+  world.gemini = () => [200, { candidates: [{ finishReason: "STOP", content: { parts: [{ thought: true, text: "생각 요약" },
+    { text: JSON.stringify(goodReport()) }] } }], usageMetadata: { promptTokenCount: 1, candidatesTokenCount: 2, thoughtsTokenCount: 30 } }];
+  await runInvestigation(env(), deps());
+  assert.equal(rpc("finish_ai_job").length, 1);
+  assert.match(logged.join("\n"), /ai_call_done input=1 output=2 thoughts=30 /);
 });

@@ -1168,8 +1168,11 @@ describe("T127 수정1(PR #112 검수)", () => {
 });
 
 describe("T128 앱 재점검(에뮬레이터 3부)", () => {
-  it("pageInfo: /apps/phone은 더 이상 '휴대폰에서 열기' 제목을 쓰지 않는다(앱 모드에서는 알림 설정으로 보냄)", () => {
-    expect(pageInfo("/apps/phone").title).not.toBe("휴대폰에서 열기");
+  it("pageInfo: /apps/phone이 보내는 알림 설정의 제목 줄·뒤로 갈 곳·탭을 정확히 쓴다", () => {
+    // T129: '휴대폰에서 열기'가 아니라는 것만 보지 않고 실제로 쓰는 값을 본다. /apps/phone → /apps/notifications 이동과
+    // 그때 제목 줄 글자는 'T128 N2' 시험이 그린 화면으로 본다.
+    expect(pageInfo("/apps/notifications")).toEqual({ title: "알림 설정", parent: "/apps/settings", tab: "settings" });
+    expect(pageInfo("/apps/notifications", "모임모아")).toEqual({ title: "알림 설정", parent: "/apps/settings", tab: "settings" });
   });
   it("앱 문제 목록: 끝난 문제에 끝난 때(해결 시각)를 보조 줄 앞에 쓴다", async () => {
     open("/apps/a/issues");
@@ -1209,5 +1212,112 @@ describe("T128 앱 재점검(에뮬레이터 3부)", () => {
     expect(css).toMatch(/\[data-app-mode\] \.ax-actbar \.sp-copy > \[role="status"\]:is\(:empty, [^{]*\{[^}]*position: absolute;/);
     expect(css).toMatch(/\[data-app-mode\] \.ax-web \.sp-chips \{[^}]*flex-wrap: nowrap;[^}]*overflow-x: auto;[^}]*\}/);
     expect(css).toMatch(/\[data-app-mode\] \.ax-web \.sp-chip \{ flex: none; white-space: nowrap; \}/);
+  });
+});
+
+describe("T129 작은 개선(PR #113·#112 검수)", () => {
+  const uiCss = import.meta.glob<string>("./styles/ui.css", { query: "?raw", import: "default", eager: true })["./styles/ui.css"];
+  /** 열린 문제가 없는 앱: 문제 목록 거르기의 기본이 마지막 칩 '전체'가 된다. */
+  const quiet = () => monitor(d => { d.incidents = d.incidents.filter(i => i.status !== "open"); });
+  /** 선택 칩 밀기만 모은다(다른 곳의 scrollIntoView는 뺀다). */
+  function watchScroll() {
+    const calls: [string, ScrollIntoViewOptions][] = [];
+    Object.defineProperty(HTMLElement.prototype, "scrollIntoView", { configurable: true, writable: true,
+      value(this: HTMLElement, options: ScrollIntoViewOptions) { if (this.matches(".sp-chip")) calls.push([this.textContent ?? "", options]); } });
+    return calls;
+  }
+  afterEach(() => { delete (HTMLElement.prototype as Partial<HTMLElement>).scrollIntoView; });
+  const near = (behavior: ScrollBehavior) => ({ inline: "nearest", block: "nearest", behavior });
+
+  it("거르기: 기본 선택이 마지막 칩 '전체'여도 처음 그릴 때 그 칩을 바로 보이게 밀고, 바꾸면 부드럽게 민다", async () => {
+    const calls = watchScroll();
+    open("/apps/a/issues", fake({ data: quiet() }));
+    const chips = within(await screen.findByRole("group", { name: "문제 상태" }));
+    expect(chips.getByRole("button", { name: /전체/ }).getAttribute("aria-pressed")).toBe("true");
+    await waitFor(() => expect(calls).toEqual([["전체 1", near("auto")]]));
+    fireEvent.click(chips.getByRole("button", { name: /해결됨/ }));
+    await waitFor(() => expect(calls.at(-1)).toEqual(["해결됨 1", near("smooth")]));
+    expect(calls).toHaveLength(2);
+  });
+  it("거르기: 동작 줄이기면 선택을 바꿔도 바로 민다", async () => {
+    vi.stubGlobal("matchMedia", (query: string) => ({ matches: query.includes("reduced-motion"), media: query,
+      addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {} }));
+    const calls = watchScroll();
+    open("/apps/a/issues", fake({ data: quiet() }));
+    const chips = within(await screen.findByRole("group", { name: "문제 상태" }));
+    await waitFor(() => expect(calls).toHaveLength(1));
+    fireEvent.click(chips.getByRole("button", { name: /닫음/ }));
+    await waitFor(() => expect(calls.at(-1)).toEqual(["닫음 0", near("auto")]));
+  });
+  it("앱 문제 목록의 해결된 줄은 '… 해결' 한 번만 말한다(상태 배지 없음, 앞 아이콘과 시각은 그대로)", async () => {
+    open("/apps/a/issues");
+    const list = await screen.findByRole("list", { name: "문제 목록" });
+    // 열린 문제 줄은 배지를 그대로 둔다.
+    expect(within(list).getByText("문제 있어요").closest(".status-badge")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: /해결됨/ }));
+    const row = (await within(list).findByRole("link", { name: /모임 목록/ })).closest("li")!;
+    expect(row.querySelector(".status-badge")).toBeNull();
+    expect(row.textContent).not.toContain("해결됐어요");
+    expect(row.textContent!.match(/해결/g)).toHaveLength(1);
+    const closed = new Date(at(2900)).toLocaleString("ko-KR", { month: "long", day: "numeric", hour: "numeric", minute: "2-digit", timeZone: "Asia/Seoul" });
+    expect(row.querySelector("small")!.textContent!.startsWith(closed + " 해결 · ")).toBe(true);
+    expect(row.querySelectorAll("svg")).toHaveLength(2);
+  });
+  it("웹 문제 목록의 해결된 줄은 그대로 상태 배지('해결됐어요')로 말한다", async () => {
+    open("/apps/a/issues", fake(), false);
+    const list = await screen.findByRole("list", { name: "문제 목록" });
+    fireEvent.click(screen.getByRole("button", { name: /해결됨/ }));
+    const row = (await within(list).findByRole("link", { name: /모임 목록/ })).closest("li")!;
+    expect(row.querySelector(".status-badge")?.textContent).toBe("해결됐어요");
+  });
+  it("거르기 칩: 실제로 걸린 스타일 — 앱 틀에서는 한 줄 가로 밀기, 웹에서는 줄바꿈", async () => {
+    const sheet = document.createElement("style");
+    sheet.textContent = uiCss + "\n" + appCss["./styles/app-shell.css"];
+    document.head.append(sheet);
+    // 실제 앱은 첫 렌더 전에 main.tsx가 <html data-app-mode>를 붙인다. 여기서는 그 일을 직접 한다.
+    document.documentElement.setAttribute("data-app-mode", "");
+    try {
+      open("/apps/a/issues", fake({ data: quiet() }));
+      const group = await screen.findByRole("group", { name: "문제 상태" });
+      // 구조: 앱 틀의 웹 본문 안에 있는 칩 줄 하나, 그 안의 칩은 넷이고 하나만 눌린 상태
+      expect(group.closest(".ax-web")).toBeTruthy();
+      expect(group.classList.contains("sp-chips")).toBe(true);
+      const chips = [...group.children] as HTMLElement[];
+      expect(chips.map(chip => [chip.tagName, chip.className])).toEqual(Array(4).fill(["BUTTON", "sp-chip"]));
+      expect(chips.filter(chip => chip.getAttribute("aria-pressed") === "true").map(chip => chip.textContent)).toEqual(["전체 1"]);
+      const box = getComputedStyle(group);
+      expect([box.display, box.flexWrap, box.overflowX]).toEqual(["flex", "nowrap", "auto"]);
+      for (const chip of chips) expect(getComputedStyle(chip).whiteSpace).toBe("nowrap");
+      cleanup();
+      document.documentElement.removeAttribute("data-app-mode");
+      open("/apps/a/issues", fake({ data: quiet() }), false);
+      const web = getComputedStyle(await screen.findByRole("group", { name: "문제 상태" }));
+      // jsdom은 정하지 않은 속성에 기본값을 채우지 않는다: 가로 밀기(overflow-x)가 아예 걸리지 않았다는 뜻으로 빈 글자를 본다.
+      expect([web.display, web.flexWrap, web.overflowX]).toEqual(["flex", "wrap", ""]);
+    } finally {
+      sheet.remove();
+      document.documentElement.removeAttribute("data-app-mode");
+    }
+  });
+  it("useLoad: 먼저 보낸 읽기가 새 답 뒤에 오류로 끝나도 '불러오지 못했어요' 띠를 띄우지 않는다", async () => {
+    const { api } = open("/apps/a/issues/i");
+    await screen.findByRole("list", { name: "해결까지 5단계" });
+    const state = vi.spyOn(document, "visibilityState", "get").mockReturnValue("visible");
+    let lateFail!: (error: Error) => void;
+    api.monitor.mockImplementationOnce(() => new Promise<Monitor>((_, reject) => { lateFail = reject; }));
+    fireEvent(document, new Event("visibilitychange"));
+    await waitFor(() => expect(lateFail).toBeTypeOf("function"));
+    api.monitor.mockResolvedValueOnce(monitor(d => { d.incidents[0] = { ...d.incidents[0], status: "resolved", closed_at: at(0) }; }));
+    fireEvent(document, new Event("visibilitychange"));
+    await waitFor(() => expect(document.querySelector(".ax-live.ok")).toBeTruthy());
+    await act(async () => { lateFail(Error("늦은 오류")); await new Promise(done => setTimeout(done, 10)); });
+    expect(screen.queryByText(/새 기록을 불러오지 못했어요/)).toBeNull();
+    expect(document.querySelector(".ax-live.ok")).toBeTruthy();
+    // 대조: 마지막 읽기가 실패하면 띠가 뜬다(위 검사가 빈 검사가 아님을 보인다).
+    api.monitor.mockRejectedValueOnce(Error("새 오류"));
+    fireEvent(document, new Event("visibilitychange"));
+    expect(await screen.findByText(/새 기록을 불러오지 못했어요/)).toBeTruthy();
+    expect(document.querySelector(".ax-live.ok")).toBeTruthy();
+    state.mockRestore();
   });
 });
