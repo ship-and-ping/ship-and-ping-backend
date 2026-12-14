@@ -46,6 +46,8 @@ const featureOf = (data: Monitor, i: Incident): Feature | undefined =>
 
 /** 건수는 천 단위 쉼표로(T127 L4). 숫자가 아닌 값은 그대로 글자로 쓴다. */
 const count = (value: unknown) => typeof value === "number" && Number.isFinite(value) ? value.toLocaleString("ko-KR") : displayText(String(value));
+/** 웹 공용 문장(incident-view details)의 'N건'에 앱 화면에서만 천 단위 쉼표를 넣는다. 웹 문제 목록은 그대로(T127 수정1). */
+export const appDetails = (text: string) => text.replace(/\d{4,}(?=건)/g, n => Number(n).toLocaleString("ko-KR"));
 
 type Tab = "alerts" | "apps" | "settings";
 // 첫 탭은 '홈'(T127 M5: 내용이 알림 목록이 아니라 홈이다). 설정 탭은 톱니 있는 cog(M6: gear는 해로 읽힘).
@@ -72,15 +74,18 @@ function useLoad<T>(load: () => Promise<T>) {
   const [error, setError] = useState(false);
   const [at, setAt] = useState(0);
   const active = useRef(true);
+  // 요청 순번: 먼저 보낸 요청이 늦게 오면(당겨서 새로고침 뒤 이전 읽기가 늦게 도착 등) 새 답을 덮지 않게 마지막 요청의 답만 쓴다.
+  const latest = useRef(0);
   const run = useCallback(async () => {
+    const turn = ++latest.current;
     try {
       const value = await load();
-      if (!active.current) return;
+      if (!active.current || turn !== latest.current) return;
       setData(value);
       setError(false);
       setAt(Date.now());
     } catch {
-      if (active.current) setError(true);
+      if (active.current && turn === latest.current) setError(true);
     }
   }, [load]);
   useEffect(() => {
@@ -291,9 +296,10 @@ function TabBar({ current }: { current?: Tab }) {
     {tabs.map(([tab, label, path, icon]) => <Link key={tab} to={path} aria-current={tab === current ? "page" : undefined}
       onClick={event => { event.preventDefault(); go(tab, path); }}>
       <span className="ax-pill"><Icon name={icon} size={24} /></span>{label}
+      {/* 화면 낭독기 이름은 '홈, 1건 열림'(탭 이름과 배지 사이 쉼표·띄어쓰기). 99를 넘으면 화면은 99+, 낭독기는 실제 수 */}
       {tab === "alerts" && badge ? <span className="ax-badge">{badge > 99
-        ? <><span aria-hidden="true">{badgeText(badge)}</span><span className="sp-vh">{badge}건 열림</span></>
-        : <>{badge}<span className="sp-vh">건 열림</span></>}</span> : null}
+        ? <><span aria-hidden="true">{badgeText(badge)}</span><span className="sp-vh">, {badge}건 열림</span></>
+        : <><span className="sp-vh">, </span>{badge}<span className="sp-vh">건 열림</span></>}</span> : null}
     </Link>)}
   </nav>;
 }
@@ -366,7 +372,7 @@ function AppRows({ apps, label }: { apps: AppSummary[]; label: string }) {
 type OpenIssue = { app: AppSummary; incident: Incident; feature?: Feature };
 function IssueRow({ item, withApp = true }: { item: OpenIssue; withApp?: boolean }) {
   const { app, incident, feature } = item;
-  const sub = [withApp && displayText(app.name), details(incident, incident.metric_at_open, feature), elapsed(incident.opened_at) + "째"]
+  const sub = [withApp && displayText(app.name), appDetails(details(incident, incident.metric_at_open, feature)), elapsed(incident.opened_at) + "째"]
     .filter(Boolean).join(" · ");
   return <Row to={"/apps/" + encodeURIComponent(app.id) + "/issues/" + encodeURIComponent(incident.id)} tone="bad" icon="alert"
     label={title(feature, incident)} sub={sub} trail={<Icon name="go" size={18} />} />;
@@ -691,7 +697,8 @@ function AiCause({ api, app, incident, verdict }: { api: AiReportApi; app: strin
     <div className="ax-ai-wait"><h4>AI 조사</h4><AiPending state={state} failed={failed} app={app} /></div>
   </section>;
   const { report } = finished;
-  return <section className="ax-card ax-ai" aria-labelledby="ax-why">
+  // 영역 이름은 짧게(웹과 같은 'AI가 찾은 원인'). 제목(h3)은 AI 요약이라 길 수 있어 영역 이름으로 쓰지 않는다.
+  return <section className="ax-card ax-ai" aria-label="AI가 찾은 원인">
     <p className="ax-src">AI가 찾은 원인 · {aiConfidence(report)} · {aiCategory(report)}</p>
     <h3 id="ax-why">{stripBidi(report.summary) || "원인 요약 없음"}</h3>
     <AiReportDetails api={api} incident={incident} finished={finished} />
@@ -798,7 +805,8 @@ export function AppIssue({ api }: { api: Gateway }) {
         <p className="ax-checked"><Icon name="refresh" size={16} />
           <span><span className="ax-num">{clock(new Date(at).toISOString())}</span>에 확인했어요 · 당기면 다시 확인해요</span></p>
         <details className="ax-preview">
-          <summary>보낼 내용 미리 보기<small>{prompt.text.split("\n").length}줄<Icon name="down" size={16} /></small></summary>
+          {/* 화면 낭독기 이름이 '보낼 내용 미리 보기, 26줄'로 끊어 읽히게 */}
+          <summary>보낼 내용 미리 보기<span className="sp-vh">, </span><small>{prompt.text.split("\n").length}줄<Icon name="down" size={16} /></small></summary>
           <pre tabIndex={0}>{prompt.text}</pre>
         </details>
       </>}
@@ -811,7 +819,7 @@ export function AppIssue({ api }: { api: Gateway }) {
         </div>
         <h2 id="ax-issue-title">{title(feature, incident)}</h2>
         {cmp ? <dl className="ax-cmp"><div><dt>{cmp[0]}</dt><dd>{cmp[1]}</dd></div><div><dt>{cmp[2]}</dt><dd className="now">{cmp[3]}</dd></div></dl>
-          : <p>{details(incident, incident.metric_worst ?? incident.metric_at_open, feature)}</p>}
+          : <p>{appDetails(details(incident, incident.metric_worst ?? incident.metric_at_open, feature))}</p>}
       </section>
       <Stale online={online} error={error} at={at} retry={() => void run()} />
       {/* 열린 문제는 원인 → 할 일, 끝난 문제는 결과(해결까지)가 먼저 */}
