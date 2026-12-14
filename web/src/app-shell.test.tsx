@@ -591,6 +591,17 @@ describe("/apps 바로 아래 고정 경로(T126: 앱 모드에서 :id가 앱 ID
     expect(api.monitor).not.toHaveBeenCalledWith(route.slice("/apps/".length));
     expect(path()).toBe(route);
   });
+  it("앱 틀 안 웹 페이지 제목이 제목 줄과 같으면 화면에서만 숨기고(h1은 남김), 다르면 그대로 둔다", async () => {
+    open("/apps/notifications");
+    expect(await screen.findByRole("heading", { level: 1, name: "알림 설정" })).toBeTruthy();
+    expect(document.querySelector(".ax-top .ax-title")?.textContent).toBe("알림 설정");
+    await waitFor(() => expect(document.querySelector(".ax-web")?.classList.contains("same-title")).toBe(true));
+    cleanup();
+    open("/apps/a/features");
+    await screen.findByRole("heading", { level: 1, name: "기능" });
+    await waitFor(() => expect(document.querySelector(".ax-top .ax-title")?.textContent).toBe("모임모아"));
+    expect(document.querySelector(".ax-web")?.classList.contains("same-title")).toBe(false);
+  });
   it.each(fixed)("웹 %s: 같은 화면을 웹 틀 안에 그린다", async (route, heading) => {
     const { api, container } = open(route, fake(), false);
     expect(await screen.findByRole("heading", { level: 1, name: heading })).toBeTruthy();

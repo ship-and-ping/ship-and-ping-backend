@@ -227,6 +227,14 @@ html[data-app-mode] .toast { background: var(--app-raise); }
 /* 앱 틀 안의 웹 페이지(기능·서버·알림 설정 등): 내용은 웹 부품 그대로, 위치 줄만 숨긴다 */
 [data-app-mode] .ax-web { padding: 8px var(--app-edge) 0; }
 [data-app-mode] .ax-web .sp-crumb { display: none; }
+/* 제목 줄과 같은 웹 페이지 제목은 화면에서만 숨긴다(AppPage가 같을 때만 same-title을 붙임, 화면 낭독기에는 남김, T126) */
+[data-app-mode] .ax-web.same-title h1 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+/* 웹 고르기 상자는 .workspace 안에서만 꾸며져 앱 틀에서는 브라우저 기본 모양이다. 48dp 높이·앱 색으로(T126) */
+[data-app-mode] .ax-web label:has(> select) { display: grid; gap: 8px; margin-bottom: 16px; font-size: var(--app-t6); color: var(--app-ink-2); }
+[data-app-mode] .ax-web select {
+  width: 100%; min-height: 48px; padding: 0 12px; border: 1px solid var(--app-line-strong); border-radius: 12px;
+  background: var(--app-surface); color: var(--app-ink); font: inherit; font-size: var(--app-t5);
+}
 
 /* 누름 반응: 단추는 크기, 넓은 줄은 바탕 상태층 */
 [data-app-mode] .ax :is(.ax-btn, .ax-iconbtn, .sp-copy > button) { transition: transform var(--sp-dur-press) var(--app-ease-out), background-color 100ms linear; }

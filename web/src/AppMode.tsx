@@ -798,8 +798,21 @@ export function AppPage({ children }: { children: ReactNode }) {
   const known = heading && heading.id === appId ? heading : undefined;
   const info = pageInfo(pathname, known?.name);
   const shellApp = useMemo(() => known ? { id: known.id, name: known.name } : undefined, [known]);
+  // 웹 페이지 제목(h1)이 제목 줄과 같은 글자면(알림 설정·앱 등록·내 계정 등) 화면에서만 숨긴다. 제목 줄은 h1이 아니라
+  // 이 h1이 화면의 제목이므로 접근성 트리에는 남긴다. 제목은 불러온 뒤 바뀔 수 있어 내용이 바뀔 때마다 다시 본다(T126).
+  const web = useRef<HTMLDivElement>(null);
+  const [sameTitle, setSameTitle] = useState(false);
+  useEffect(() => {
+    const box = web.current;
+    if (!box) return;
+    const check = () => setSameTitle(box.querySelector("h1")?.textContent?.trim() === info.title);
+    check();
+    const watch = new MutationObserver(check);
+    watch.observe(box, { childList: true, subtree: true, characterData: true });
+    return () => watch.disconnect();
+  }, [info.title]);
   return <AppFrame key={pathname} title={info.title} back={info.parent} asHeading={false} tab={info.tab}>
-    <div className="ax-web">
+    <div ref={web} className={"ax-web" + (sameTitle ? " same-title" : "")}>
       <ShellApp.Provider value={shellApp}>
         <CurrentAppName.Provider value={report}>{children}</CurrentAppName.Provider>
       </ShellApp.Provider>
