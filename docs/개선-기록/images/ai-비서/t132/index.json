@@ -1,0 +1,47 @@
+{
+  "captured_with": "qa/t132-shots.mjs",
+  "fixed_time": "2026-11-25T09:10:00Z",
+  "shots": [
+    {
+      "file": "web-recovered-1440.png",
+      "app": false,
+      "open": false,
+      "width": 1440,
+      "colorScheme": "light",
+      "expanded": true
+    },
+    {
+      "file": "web-recovered-390.png",
+      "app": false,
+      "open": false,
+      "width": 390,
+      "colorScheme": "light",
+      "expanded": true
+    },
+    {
+      "file": "web-open-1440.png",
+      "app": false,
+      "open": true,
+      "width": 1440,
+      "colorScheme": "light",
+      "expanded": false
+    },
+    {
+      "file": "app-recovered-390.png",
+      "app": true,
+      "open": false,
+      "width": 390,
+      "colorScheme": "light",
+      "expanded": true
+    },
+    {
+      "file": "app-open-390.png",
+      "app": true,
+      "open": true,
+      "width": 390,
+      "colorScheme": "light",
+      "expanded": false
+    }
+  ],
+  "failures": []
+}

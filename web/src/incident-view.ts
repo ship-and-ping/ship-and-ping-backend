@@ -1,6 +1,7 @@
 // 문제를 화면 글과 요청문 입력으로 바꾸는 계산. Monitor.tsx에서 옮겨 왔고, T79에서 기능 이름 뒤 조사를 josa()로 받침에 맞추게 바꿨다.
 import { displayText, sanitizeRoute } from "./normalize";
 import { josa } from "./josa";
+import { maskedVersion, versionLabel } from "../../worker/src/version.js";
 import {
   summarize,
   formatDuration,
@@ -34,6 +35,50 @@ export function closedLine(i: Pick<Incident, "status" | "closed_at">) {
   return new Date(i.closed_at).toLocaleString("ko-KR", { month: "long", day: "numeric", hour: "numeric", minute: "2-digit", timeZone: "Asia/Seoul" })
     + " " + closedVerb[i.status] + " · ";
 }
+/** 끝난 시각, 예: "12월 14일 오후 5:45". 끝나지 않았으면 빈 글자. */
+export function closedAt(i: Pick<Incident, "closed_at">) {
+  return i.closed_at ? new Date(i.closed_at).toLocaleString("ko-KR", { month: "long", day: "numeric", hour: "numeric", minute: "2-digit", timeZone: "Asia/Seoul" }) : "";
+}
+
+/**
+ * 문제가 어떻게 끝났나(T132). release: 새 버전에서 5건 확인(resolved_version), same_version: 배포 없이 같은 버전에서 회복
+ * (metric_worst.resolution='recovered', 20261205000200_same_version_recovery.sql), quiet: 새 버전 없이 2시간 기준 아래라
+ * 잠잠해짐, other: 그 밖의 해결(바깥 확인·과부하·멈춤처럼 자기 기준이 있는 것). 끝나지 않았거나 닫음이면 null.
+ */
+export type RecoveryKind = "release" | "same_version" | "quiet" | "other";
+export function recoveryKind(i: Pick<Incident, "status" | "resolved_version" | "opened_version" | "metric_worst">): RecoveryKind | null {
+  if (i.status === "quiet") return "quiet";
+  if (i.status !== "resolved") return null;
+  if (i.metric_worst?.resolution === "recovered") return "same_version";
+  return i.resolved_version != null && i.resolved_version !== i.opened_version ? "release" : "other";
+}
+/**
+ * 해결 종류에 맞는 한 문장. 웹 문제 상세와 앱 모드 '해결까지'가 같이 쓴다. T114 2차 ②는 배포 없이 같은 버전에서
+ * 회복했는데 앱 모드가 '업데이트 후 … 해결됐어요'라고 썼다. withTime이면 끝난 시각을 앞에 붙인다.
+ */
+export function recoveryText(i: Pick<Incident, "status" | "kind" | "closed_at" | "resolved_version" | "opened_version" | "metric_worst">,
+  feature: string, withTime = false) {
+  const how = recoveryKind(i);
+  if (!how) return "";
+  const name = displayText(feature);
+  const slow = i.kind === "slow";
+  // 형식에 맞지 않는 버전 값은 괄호째 뺀다('버전 형식 확인 필요'를 문장 안에 넣지 않는다).
+  const label = (version: string | null, prefix = "") => {
+    const shown = version ? versionLabel(version) : maskedVersion;
+    return shown === maskedVersion ? "" : "(" + prefix + shown + ")";
+  };
+  const text = how === "release"
+    ? "업데이트" + label(i.resolved_version, "버전 ") + " 후 " + name + " 최근 5건이 모두 " + (slow ? "평소 속도로 끝나" : "성공해") + " 해결됐어요."
+    : how === "same_version"
+    ? "배포 없이 같은 버전" + label(i.opened_version) + "에서 " + josa(name, "이/가") + " " +
+      (slow ? "평소 속도로 돌아와" : "다시 성공해") + " 해결됐어요."
+    : how === "quiet"
+    ? "새 버전 없이 2시간 동안 기준을 넘지 않아 잠잠해짐으로 닫았어요. 고쳐졌는지는 확인하지 못했어요."
+    : "해결됐어요.";
+  const at = withTime ? closedAt(i) : "";
+  return at ? at + ", " + text : text;
+}
+
 export const time = (ms: number | string | null) =>
   typeof ms === "string" ? displayText(ms) : formatDuration(ms);
 

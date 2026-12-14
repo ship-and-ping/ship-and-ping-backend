@@ -19,15 +19,24 @@ export const recentDeployMs = 30 * 60_000;
 export const codeCause = (type: IncidentType) => type === "release" || type === "code" || type === "leak";
 
 type Share = NonNullable<NonNullable<IssueInput["context"]>["external_share"]>;
+/** T132: a call this many times slower than usual, and by this much, is an external slowdown by itself. */
+export const externalJumpTimes = 5;
+export const externalJumpMs = 500;
+/** The external call itself took many times its usual time (24 ms → 2,506 ms in the 2026-12-14 trial ②). */
+const externalJumped = (share: Share) => share.usual_ms != null &&
+  share.recent_ms >= share.usual_ms * externalJumpTimes && share.recent_ms - share.usual_ms >= externalJumpMs;
 /**
- * Most of the slow time went to external calls and that share rose sharply: at least two calls,
- * each at least twice and 100 ms slower than usual, taking half or more of the response time
- * and 20 points more of it than usual. Without a usual measurement nothing is compared.
+ * Most of the slow time went to external calls: at least two calls, each at least twice and 100 ms
+ * slower than usual, taking half or more of the response time. On top of that either the share rose
+ * 20 points or more, or each call took five times its usual time and 500 ms more. A feature that
+ * already spends 89% of its time on one call cannot rise 20 points, so the share alone missed the
+ * 2026-12-14 weather delay (89% → 100%). Without a usual measurement nothing is compared.
  */
 export function externalShift(share?: Share | null) {
   if (!share || !(share.recent_count >= 2) || share.usual_ms == null || share.recent_share_pct == null) return false;
-  return share.recent_ms >= share.usual_ms * 2 && share.recent_ms - share.usual_ms >= 100 &&
-    share.recent_share_pct >= 50 && share.recent_share_pct - (share.usual_share_pct ?? 0) >= 20;
+  if (!(share.recent_ms >= share.usual_ms * 2 && share.recent_ms - share.usual_ms >= 100 && share.recent_share_pct >= 50))
+    return false;
+  return share.recent_share_pct - (share.usual_share_pct ?? 0) >= 20 || externalJumped(share);
 }
 /** The opened version made at least two of the same calls before onset at about the usual speed. */
 const versionRanUsual = (share: Share) => share.version_usual_ms != null && (share.version_usual_count ?? 0) >= 2 &&
@@ -147,7 +156,8 @@ export function classifyIncident(input: IssueInput) {
       return { ...diagnosis("external", busy || (deployedLately && !ran) ? "낮음" : "보통",
         "느려진 응답 시간의 " + share.recent_share_pct + "%가 외부 호출이에요" +
           (share.usual_share_pct != null ? "(평소 " + share.usual_share_pct + "%)." : ".") +
-          " 외부 호출 평균이 평소 " + ms(share.usual_ms!) + "에서 " + ms(share.recent_ms) + "로 늘었어요.",
+          " 외부 호출 평균이 평소 " + ms(share.usual_ms!) + "에서 " + ms(share.recent_ms) + "로 늘었어요" +
+          (externalJumped(share) && share.usual_ms! > 0 ? "(약 " + Math.round(share.recent_ms / share.usual_ms!).toLocaleString("ko-KR") + "배)." : "."),
         !deployedLately ? "사건 시작 전 30분 안에 새 버전이 관측되지 않았어요." :
         ran ? "새 버전은 사건 전에도 같은 외부 호출을 평소 속도(평균 " + ms(share.version_usual_ms!) + ")로 처리했어요." :
         "다만 새 버전 첫 기록 " + minutes + "분 뒤 시작돼 배포 코드가 외부 호출을 바꿨을 수도 있어요.",

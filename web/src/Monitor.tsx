@@ -27,7 +27,7 @@ import {
   type Feature,
   type Incident,
 } from "./monitor-data";
-import { closedLine, day, details, dismissAsk, dismissScope, dismissWarn, heartbeat, issueContext, kindName, observedAt, route, time, title, when } from "./incident-view";
+import { closedAt, closedLine, day, details, dismissAsk, dismissScope, dismissWarn, heartbeat, issueContext, kindName, observedAt, recoveryKind, recoveryText, route, time, title, when } from "./incident-view";
 
 type AppRef = { id: string; name: string };
 /** 앱 단위 기록을 함께 쓰는 네 페이지. 주소만 다르고 같은 조회 결과를 본다. */
@@ -686,10 +686,8 @@ function Issue({
     if (proof?.volume_recovering) return volumeRecoveringMessage;
     if (proof?.volume_unverified) return volumeUnverifiedMessage;
     if (i.kind === "silent") return i.status === "resolved" ? "살아 있음 신호가 다시 도착했어요." : "다음 살아 있음 신호를 기다리고 있어요.";
-    if (i.status === "resolved") {
-      const result = i.kind === "slow" ? "평소 속도로 끝났어요." : "성공했어요.";
-      return "업데이트 후 " + displayText(f.name) + " 최근 5건이 모두 " + result;
-    }
+    // 배포로 해결·같은 버전 회복을 나눠 쓰고 끝난 시각을 붙인다(T132, 앱 모드 closedText와 같은 recoveryText).
+    if (i.status === "resolved") return input.stall ? (i.closed_at ? closedAt(i) + ", " : "") + "완료 흐름이 돌아와 해결됐어요." : recoveryText(i, f.name, true);
     if (version == null) return "고친 버전을 배포하면 여기서 확인해 드려요";
     if (proof?.latest_success == null) return "업데이트 후 첫 사용을 기다리고 있어요";
     if (slow) return "업데이트 후에도 최근 사용이 " + time(duration ?? null) + " 걸렸어요.";
@@ -731,6 +729,7 @@ function Issue({
     if (proof?.volume_recovering) return "요청량 회복 · 새 버전 확인 중";
     if (input.saturation && i.status === "resolved") return "과부하가 풀렸어요";
     if (i.status === "resolved") return verificationMessage();
+    if (i.status === "quiet") return recoveryText(i, f.name, true);
     if (input.stall || input.interruptions) return displayText(f.name) + "의 응답이 잠시 멈췄어요";
     if (hasFailureCounts && !i.metric_at_open?.consecutive) {
       return displayText(f.name) + " " + displayText(String(metric.total)) + "건 중 " +
@@ -771,18 +770,22 @@ function Issue({
   const firstSeen = (i.opened_version ? "버전 " + displayVersion(i.opened_version) + "에서 " : "") + when(i.opened_at) + "에 처음 감지했어요";
   const verdict = { title: prompt.diagnosis.title, confidence: prompt.diagnosis.confidence, reasons: prompt.diagnosis.reasons };
   // 고쳐졌는지 확인 3단계(sp-steps): 감지 → 고친 버전(또는 복구) → 확인 기준. 끝난 단계는 체크, 지금 단계는 진한 원.
-  const deployFix = !input.externalIncident && i.kind !== "silent";
+  // 같은 버전에서 회복했으면 고친 버전 배포가 없었다(T132). 그 단계는 '배포 없이 회복'으로 쓴다.
+  const sameVersion = recoveryKind(i) === "same_version";
+  const deployFix = !input.externalIncident && i.kind !== "silent" && !sameVersion;
   const fixed = i.status === "resolved" || (deployFix && version != null);
   const notified = i.notifications.some(n => n.ok);
   const steps: { state: "done" | "now" | "todo"; label: string; sub?: ReactNode }[] = [
     { state: "done", label: notified ? "문제 감지 · 알림 보냄" : "문제 감지", sub: when(i.opened_at) },
     { state: fixed ? "done" : "now",
       label: input.externalIncident ? "바깥 응답 복구" : i.kind === "silent" ? "수집기 전송 재개" : input.stall ? "완료 흐름 회복"
-        : fixed ? "고친 버전 배포" : "고친 버전 배포 기다리는 중",
-      sub: deployFix && version != null ? (i.status === "resolved" ? "해결 버전" : "확인 버전") + " · " + displayVersion(version)
+        : sameVersion ? "배포 없이 회복" : fixed ? "고친 버전 배포" : "고친 버전 배포 기다리는 중",
+      sub: sameVersion ? (i.opened_version ? "같은 버전 · " + displayVersion(i.opened_version) : undefined)
+        : deployFix && version != null ? (i.status === "resolved" ? "해결 버전" : "확인 버전") + " · " + displayVersion(version)
         : deployFix && i.status !== "resolved" ? "배포하면 여기서 확인해 드려요" : undefined },
     { state: i.status === "resolved" ? "done" : fixed ? "now" : "todo",
-      label: input.externalIncident ? externalRecoveryRule : i.kind === "silent" ? heartbeatResolution : input.saturation ? "완료된 두 분에서 연속으로 과부하 해소 확인" : input.stall ? "2분 동안 평소 절반 이상의 완료량과 끊김 0건을 확인" : input.openingRpm != null && input.openingRpm >= 2
+      label: input.externalIncident ? externalRecoveryRule : i.kind === "silent" ? heartbeatResolution
+        : sameVersion ? "같은 버전에서 10분 넘게 기준 아래이고 최근 사용이 정상" : input.saturation ? "완료된 두 분에서 연속으로 과부하 해소 확인" : input.stall ? "2분 동안 평소 절반 이상의 완료량과 끊김 0건을 확인" : input.openingRpm != null && input.openingRpm >= 2
         ? "새 버전에서 5번 연속 정상인지와 요청량을 함께 확인" : "새 버전에서 5번 연속 정상이면 해결" },
   ];
   const volume = !input.externalIncident && !input.saturation && input.openingRpm != null ? volumeComparison(input.openingRpm, input.currentRpm) : "";
@@ -862,7 +865,9 @@ function Issue({
               {step.state === "done" && <span className="sp-vh">끝남</span>}
             </li>)}</ol>
             {/* 과부하 확인 기준은 긴 문단이라 3단계 줄이 요약하고 원문은 [확인 기준 자세히]에 둔다. */}
-            {!(input.saturation && i.status === "open") && <p>{i.status === "resolved" && i.kind !== "silent" && !input.externalIncident && !input.saturation ? "업데이트 후 최근 5건의 사용 기록으로 해결을 확인했어요." : verificationMessage()}</p>}
+            {!(input.saturation && i.status === "open") && <p>{i.status === "resolved" && i.kind !== "silent" && !input.externalIncident && !input.saturation
+              ? (sameVersion ? "배포 없이 같은 버전에서 기준 아래로 돌아온 최근 사용 기록으로 해결을 확인했어요." : "업데이트 후 최근 5건의 사용 기록으로 해결을 확인했어요.")
+              : verificationMessage()}</p>}
             {counted && <div className="sp-meter-row">
               <span className="sp-meter" role="img" aria-label={"5건 중 " + confirmed + "건 확인"}><span style={{ width: confirmed * 20 + "%" }} /></span>
               <small className="sp-num">{confirmed} / 5건</small>
