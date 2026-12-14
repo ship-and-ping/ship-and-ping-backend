@@ -2,7 +2,9 @@
    앱 모드 화면 틀(T123, 시안 A). [data-app-mode] .ax 안에서만 적용한다.
    색은 app-theme.css의 --app-* 변수만 쓴다(직접 색 금지).
    ===================================================================== */
-html[data-app-mode] { overscroll-behavior-y: contain; }
+/* 당겨서 새로고침은 앱이 직접 그린다(usePull). Chrome 기본 당겨서 새로고침(페이지 전체 다시 읽기)이 함께 돌지 않게
+   문서 스크롤러(html)와 body 둘 다 막는다. Chrome은 버전에 따라 둘 중 한쪽 값만 보기도 한다(T126). 웹 화면에는 걸리지 않는다. */
+html[data-app-mode], html[data-app-mode] body { overscroll-behavior-y: contain; }
 html[data-app-mode] body { background: var(--app-bg); }
 /* 밤하늘 한 장: 화면에 고정, 움직이지 않음. 내용은 그 위로 스크롤된다 */
 html[data-app-mode] body::before {
@@ -35,7 +37,10 @@ html[data-app-mode] .toast { background: var(--app-raise); }
   min-height: var(--app-topbar); padding: env(safe-area-inset-top, 0px) 8px 0 var(--app-edge);
   display: flex; align-items: center; gap: 4px;
   background: var(--app-top); color: var(--app-top-ink);
+  transition: box-shadow 150ms linear;
 }
+/* 본문이 제목 줄 밑으로 스크롤되면 아래에 얇은 경계를 그어 내용과 나눈다(맨 위에서는 머리 띠와 이어지게 없음, T126) */
+[data-app-mode] .ax-top.is-scrolled { box-shadow: 0 1px 0 var(--app-top-edge); }
 [data-app-mode] .ax-top.has-back { padding-left: 4px; }
 [data-app-mode] .ax-top :is(h1, .ax-title) {
   flex: 1; min-width: 0; margin: 0; font-size: var(--app-t3); line-height: var(--app-t3-lh);
@@ -207,10 +212,14 @@ html[data-app-mode] .toast { background: var(--app-raise); }
   animation: ax-sheet var(--app-dur-enter) var(--app-ease-emph);
 }
 [data-app-mode] .ax-sheet h2 { margin: 8px var(--app-edge) 4px; font-size: var(--app-t6); color: var(--app-ink-2); }
+/* 닫기 확인: 묻는 말은 크게, 경고는 보조 글자로(T126) */
+[data-app-mode] .ax-sheet h2.is-ask { margin-bottom: 4px; font-size: var(--app-t4); line-height: var(--app-t4-lh); color: var(--app-ink); }
+[data-app-mode] .ax-sheet p { margin: 0 var(--app-edge) 8px; font-size: var(--app-t6); line-height: var(--app-t6-lh); color: var(--app-ink-2); }
+/* 링크와 단추를 같은 모양으로: 웹 단추 기본값(가운데 정렬·굵게·테두리·눌림 크기)을 모두 덮어 왼쪽 정렬로 맞춘다(T126) */
 [data-app-mode] .ax .ax-sheet :is(a, button) {
-  width: 100%; min-height: var(--app-row-1); padding: 0 var(--app-edge); display: flex; align-items: center; gap: 14px;
+  width: 100%; min-height: var(--app-row-1); padding: 0 var(--app-edge); display: flex; align-items: center; justify-content: flex-start; gap: 14px;
   border: 0; border-radius: 0; background: transparent; color: var(--app-ink); box-shadow: none;
-  font: inherit; font-size: var(--app-t5); text-align: left; text-decoration: none;
+  font: inherit; font-size: var(--app-t5); font-weight: 400; text-align: left; text-decoration: none; transform: none;
 }
 [data-app-mode] .ax .ax-sheet :is(a, button):active { background: var(--app-state); }
 @keyframes ax-sheet { from { transform: translateY(100%); } }
@@ -218,6 +227,14 @@ html[data-app-mode] .toast { background: var(--app-raise); }
 /* 앱 틀 안의 웹 페이지(기능·서버·알림 설정 등): 내용은 웹 부품 그대로, 위치 줄만 숨긴다 */
 [data-app-mode] .ax-web { padding: 8px var(--app-edge) 0; }
 [data-app-mode] .ax-web .sp-crumb { display: none; }
+/* 제목 줄과 같은 웹 페이지 제목은 화면에서만 숨긴다(AppPage가 같을 때만 same-title을 붙임, 화면 낭독기에는 남김, T126) */
+[data-app-mode] .ax-web.same-title h1 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+/* 웹 고르기 상자는 .workspace 안에서만 꾸며져 앱 틀에서는 브라우저 기본 모양이다. 48dp 높이·앱 색으로(T126) */
+[data-app-mode] .ax-web label:has(> select) { display: grid; gap: 8px; margin-bottom: 16px; font-size: var(--app-t6); color: var(--app-ink-2); }
+[data-app-mode] .ax-web select {
+  width: 100%; min-height: 48px; padding: 0 12px; border: 1px solid var(--app-line-strong); border-radius: 12px;
+  background: var(--app-surface); color: var(--app-ink); font: inherit; font-size: var(--app-t5);
+}
 
 /* 누름 반응: 단추는 크기, 넓은 줄은 바탕 상태층 */
 [data-app-mode] .ax :is(.ax-btn, .ax-iconbtn, .sp-copy > button) { transition: transform var(--sp-dur-press) var(--app-ease-out), background-color 100ms linear; }

@@ -695,9 +695,27 @@ it("숨긴 기능은 목록에서 빠지고 해당 문제 상세는 열린다", 
 it("닫기 뒤 재조회 실패 시 마지막 상세 내용과 재시도를 유지한다", async () => {
   setup("/apps/a/issues/i", [], (rows) => { rows.failRefresh = true; });
   fireEvent.click(await screen.findByRole("button", { name: "문제 아님으로 닫기" }));
+  fireEvent.click(within(screen.getByRole("group", { name: "문제 아님으로 닫을까요?" })).getByRole("button", { name: "문제 아님으로 닫기" }));
   await screen.findByRole("button", { name: "다시 불러오기" });
   expect(screen.getByRole("heading", { name: "지금까지 흐름" })).toBeTruthy();
   expect(screen.getByRole("alert").textContent).toContain("마지막");
+});
+it("'문제 아님으로 닫기'는 한 번 더 묻고, 취소하면 닫지 않는다(T126)", async () => {
+  const { requests } = setup("/apps/a/issues/i", []);
+  const dismissCalls = () => requests.filter((r) => r.pathname.endsWith("/dismiss_incident")).length;
+  fireEvent.click(await screen.findByRole("button", { name: "문제 아님으로 닫기" }));
+  const ask = within(screen.getByRole("group", { name: "문제 아님으로 닫을까요?" }));
+  expect(ask.getByText(/24시간 동안 다시 열리지 않아요/)).toBeTruthy();
+  // 취소가 먼저 오고 초점을 받는다: 같은 자리를 두 번 눌러도 닫히지 않는다.
+  expect(ask.getAllByRole("button").map((b) => b.textContent)).toEqual(["취소", "문제 아님으로 닫기"]);
+  expect(document.activeElement?.textContent).toBe("취소");
+  expect(dismissCalls()).toBe(0);
+  fireEvent.click(ask.getByRole("button", { name: "취소" }));
+  expect(screen.queryByRole("group", { name: "문제 아님으로 닫을까요?" })).toBeNull();
+  expect(dismissCalls()).toBe(0);
+  fireEvent.click(screen.getByRole("button", { name: "문제 아님으로 닫기" }));
+  fireEvent.click(within(screen.getByRole("group", { name: "문제 아님으로 닫을까요?" })).getByRole("button", { name: "문제 아님으로 닫기" }));
+  await waitFor(() => expect(dismissCalls()).toBe(1));
 });
 it.each([false, true])("첫 요청·악화 요청의 상태와 약함·버전 안내 (%s)", async (worse) => {
   const { container } = setup("/apps/a/issues/i", ["fetch failed"], (rows) => {
@@ -734,6 +752,7 @@ it("S7을 열면 경고와 기본 복사 옵션을 자동으로 선택한다", a
     "업데이트 후에도 4건 중 1건 실패했어요",
   );
   fireEvent.click(screen.getByRole("button", { name: "문제 아님으로 닫기" }));
+  fireEvent.click(within(screen.getByRole("group", { name: "문제 아님으로 닫을까요?" })).getByRole("button", { name: "문제 아님으로 닫기" }));
   await waitFor(() =>
     expect(
       screen.queryByRole("button", { name: "문제 아님으로 닫기" }),

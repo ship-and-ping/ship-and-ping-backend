@@ -3,7 +3,8 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-li
 import { BrowserRouter, MemoryRouter, useLocation } from "react-router-dom";
 import { axe } from "vitest-axe";
 import { App } from "./App";
-import { pageInfo, rememberedHome, resolveStage, stepNames } from "./AppMode";
+import { pageInfo, resolveStage, silentText, stepNames } from "./AppMode";
+import { homeSpot } from "./app-history";
 import type { AppSummary, Gateway } from "./data";
 import type { Monitor } from "./monitor-data";
 /** 앱 전용 CSS 전부(styles/app-*.css). 새 파일을 더해도 아래 범위 검사에 저절로 들어간다(T125). */
@@ -261,6 +262,7 @@ describe("아래 탭 이동", () => {
     fireEvent.click(await screen.findByRole("button", { name: "더 보기" }));
     (api.apps as ReturnType<typeof vi.fn>).mockResolvedValue([{ ...moim, issues: 0 }, book]);
     fireEvent.click(within(screen.getByRole("dialog", { name: "더 보기" })).getByRole("button", { name: "문제 아님으로 닫기" }));
+    fireEvent.click(within(screen.getByRole("alertdialog", { name: "문제 아님으로 닫을까요?" })).getByRole("button", { name: "문제 아님으로 닫기" }));
     expect(await screen.findByText("문제 아님으로 닫았어요")).toBeTruthy();
     // 앱 개요는 배지를 스스로 고치지 않으므로(홈을 거치지 않고 바로 간다), 배지가 비었다면 닫을 때 새로 읽은 것이다.
     fireEvent.click(screen.getByRole("button", { name: "더 보기" }));
@@ -311,11 +313,11 @@ describe("기록(뒤로 가기)", () => {
   it("로그아웃하면 기억한 홈 자리를 비운다(다음 로그인에서 지난 기록 자리로 돌아가지 않게)", async () => {
     openBrowser("/apps");
     await screen.findByText("문제 1개");
-    expect(rememberedHome()).toBe(0);
+    expect(homeSpot()).toBe(0);
     fireEvent.click(tabs().getByRole("link", { name: "설정" }));
     fireEvent.click(await screen.findByRole("button", { name: "로그아웃" }));
     await waitFor(() => expect(path()).toBe("/login"));
-    expect(rememberedHome()).toBeUndefined();
+    expect(homeSpot()).toBeUndefined();
   });
   it("useBack: 앱 안 기록이 있으면 한 칸 뒤로", async () => {
     openBrowser("/apps");
@@ -439,8 +441,38 @@ describe("앱 모드 문제 상세", () => {
     const sheet = within(screen.getByRole("dialog", { name: "더 보기" }));
     expect(sheet.getByRole("link", { name: "앱 개요 보기" }).getAttribute("href")).toBe("/apps/a");
     fireEvent.click(sheet.getByRole("button", { name: "문제 아님으로 닫기" }));
+    // 바로 닫지 않고 시트 안에서 한 번 더 묻는다(T126). 취소가 먼저 오고 초점을 받는다.
+    const ask = within(screen.getByRole("alertdialog", { name: "문제 아님으로 닫을까요?" }));
+    expect(ask.getByText(/24시간 동안 다시 열리지 않아요/)).toBeTruthy();
+    expect(ask.getAllByRole("button").map(b => b.textContent)).toEqual(["취소", "문제 아님으로 닫기"]);
+    expect(document.activeElement?.textContent).toBe("취소");
+    expect(api.dismiss).not.toHaveBeenCalled();
+    fireEvent.click(ask.getByRole("button", { name: "문제 아님으로 닫기" }));
     await waitFor(() => expect(api.dismiss).toHaveBeenCalledWith("i"));
     expect(await screen.findByText("문제 아님으로 닫았어요")).toBeTruthy();
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+  });
+  it("닫기 확인에서 취소하면 닫지 않고 시트도 닫힌다", async () => {
+    const { api } = open("/apps/a/issues/i");
+    fireEvent.click(await screen.findByRole("button", { name: "더 보기" }));
+    fireEvent.click(within(screen.getByRole("dialog", { name: "더 보기" })).getByRole("button", { name: "문제 아님으로 닫기" }));
+    fireEvent.click(within(screen.getByRole("alertdialog")).getByRole("button", { name: "취소" }));
+    await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(api.dismiss).not.toHaveBeenCalled();
+    expect(screen.getByRole("button", { name: "더 보기" }).getAttribute("aria-expanded")).toBe("false");
+  });
+  it("살아 있음 신호 끊김은 5단계 대신 기다리는 신호를 말한다(단계·문장이 어긋나지 않게)", async () => {
+    const data = monitor(d => {
+      d.incidents = [{ id: "s", feature_id: null, kind: "silent", status: "open", opened_version: "v1", resolved_version: null,
+        opened_at: at(30), closed_at: null, metric_at_open: null, metric_worst: null, notifications: [] }];
+    });
+    open("/apps/a/issues/s", fake({ data }));
+    const card = within((await screen.findByRole("heading", { level: 3, name: "해결까지" })).closest("section")!);
+    expect(screen.queryByRole("list", { name: "해결까지 5단계" })).toBeNull();
+    expect(card.getByText(silentText("open"))).toBeTruthy();
+    expect(silentText("open")).toBe("다음 살아 있음 신호를 기다리고 있어요. 같은 버전의 살아 있음 신호가 1회 도착하면 해결돼요.");
+    expect(silentText("resolved")).toBe("살아 있음 신호가 다시 도착했어요.");
   });
   it("접근성: 제목 구조(h1 앱 이름 → h2 문제 → h3 카드)와 위반 없음", async () => {
     const { container } = open("/apps/a/issues/i");
@@ -544,5 +576,164 @@ describe("브라우저(웹) 화면은 그대로다", () => {
     expect(screen.getAllByRole("button", { name: "AI 조사 요청문 복사" })).toHaveLength(2);
     expect(screen.getByRole("navigation", { name: "현재 위치" })).toBeTruthy();
     expect(screen.queryByRole("list", { name: "해결까지 5단계" })).toBeNull();
+  });
+});
+
+describe("/apps 바로 아래 고정 경로(T126: 앱 모드에서 :id가 앱 ID로 잡던 문제)", () => {
+  // 고정 경로, 그 화면의 h1, 앱 모드 제목 줄
+  const fixed = [["/apps/notifications", "알림 설정"], ["/apps/new", "앱 등록"], ["/apps/phone", "휴대폰으로 알림 받기"]] as const;
+  it.each(fixed)("앱 모드 %s: 앱 개요(오류 화면)가 아니라 그 화면을 앱 틀 안에 그린다", async (route, heading) => {
+    const { api } = open(route);
+    expect(await screen.findByRole("heading", { level: 1, name: heading })).toBeTruthy();
+    expect(document.querySelector(".ax-web")).toBeTruthy();
+    expect(screen.queryByText("기록을 불러오지 못했어요")).toBeNull();
+    // 고정 경로 이름으로 앱 기록을 부르지 않는다.
+    expect(api.monitor).not.toHaveBeenCalledWith(route.slice("/apps/".length));
+    expect(path()).toBe(route);
+  });
+  it("앱 틀 안 웹 페이지 제목이 제목 줄과 같으면 화면에서만 숨기고(h1은 남김), 다르면 그대로 둔다", async () => {
+    open("/apps/notifications");
+    expect(await screen.findByRole("heading", { level: 1, name: "알림 설정" })).toBeTruthy();
+    expect(document.querySelector(".ax-top .ax-title")?.textContent).toBe("알림 설정");
+    await waitFor(() => expect(document.querySelector(".ax-web")?.classList.contains("same-title")).toBe(true));
+    cleanup();
+    open("/apps/a/features");
+    await screen.findByRole("heading", { level: 1, name: "기능" });
+    await waitFor(() => expect(document.querySelector(".ax-top .ax-title")?.textContent).toBe("모임모아"));
+    expect(document.querySelector(".ax-web")?.classList.contains("same-title")).toBe(false);
+  });
+  it.each(fixed)("웹 %s: 같은 화면을 웹 틀 안에 그린다", async (route, heading) => {
+    const { api, container } = open(route, fake(), false);
+    expect(await screen.findByRole("heading", { level: 1, name: heading })).toBeTruthy();
+    expect(container.querySelector(".sp-shell")).toBeTruthy();
+    expect(container.querySelector(".ax")).toBeNull();
+    expect(api.monitor).not.toHaveBeenCalledWith(route.slice("/apps/".length));
+    expect(path()).toBe(route);
+  });
+  it("앱 모드: 설정 → '알림 받을 곳', 내 앱 → '앱 등록하기'를 누르면 그 화면이 열린다", async () => {
+    open("/apps/settings");
+    fireEvent.click(await screen.findByRole("link", { name: /알림 받을 곳/ }));
+    expect(await screen.findByRole("heading", { level: 1, name: "알림 설정" })).toBeTruthy();
+    expect(path()).toBe("/apps/notifications");
+    cleanup();
+    open("/apps/mine");
+    fireEvent.click(await screen.findByRole("link", { name: "앱 등록하기" }));
+    expect(await screen.findByRole("heading", { level: 1, name: "앱 등록" })).toBeTruthy();
+    expect(path()).toBe("/apps/new");
+  });
+  it("앱 모드 화면의 링크가 가리키는 /apps 한 칸 경로는 모두 고정 경로이거나 앱 ID다", async () => {
+    const seen = new Set<string>();
+    for (const route of ["/apps", "/apps/mine", "/apps/settings", "/apps/new", "/apps/notifications", "/apps/a"]) {
+      open(route);
+      await screen.findAllByRole("heading", { level: 1 });
+      await waitFor(() => expect(screen.queryByRole("status", { busy: true })).toBeNull());
+      for (const link of document.querySelectorAll<HTMLAnchorElement>("a[href^='/apps/']")) {
+        const one = link.getAttribute("href")!.match(/^\/apps\/([^/#?]+)$/)?.[1];
+        if (one) seen.add(one);
+      }
+      cleanup();
+    }
+    const appIds = new Set([moim.id, book.id]);
+    expect([...seen].filter(name => !appIds.has(name)).sort()).toEqual(["mine", "new", "notifications", "phone", "settings"]);
+  });
+  it("웹에서 앱 모드 탭 주소(/apps/mine·/apps/settings)를 열면 앱 ID로 읽지 않고 맞는 화면으로 보낸다", async () => {
+    const { api } = open("/apps/mine", fake(), false);
+    await waitFor(() => expect(path()).toBe("/apps"));
+    cleanup();
+    open("/apps/settings", api, false);
+    await waitFor(() => expect(path()).toBe("/account"));
+    expect(api.monitor).not.toHaveBeenCalledWith("mine");
+    expect(api.monitor).not.toHaveBeenCalledWith("settings");
+  });
+});
+
+describe("더 보기 시트와 뒤로 가기(T126)", () => {
+  function openBrowser(route: string, api = fake()) {
+    window.history.replaceState(null, "", route);
+    render(<BrowserRouter><Probe /><App api={api} ingest="https://ingest.example.invalid" appMode /></BrowserRouter>);
+    return api;
+  }
+  const idx = () => (window.history.state as { idx?: number } | null)?.idx;
+  it("시트를 열면 기록을 한 칸 쌓고, 뒤로 가기는 화면을 떠나지 않고 시트만 닫는다", async () => {
+    openBrowser("/apps/a/issues/i");
+    const more = await screen.findByRole("button", { name: "더 보기" });
+    await waitFor(() => expect(path()).toBe("/apps/a/issues/i"));
+    const before = idx()!;
+    fireEvent.click(more);
+    expect(await screen.findByRole("dialog", { name: "더 보기" })).toBeTruthy();
+    expect(idx()).toBe(before + 1);
+    window.history.back();
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "더 보기" })).toBeNull());
+    expect(path()).toBe("/apps/a/issues/i");
+    expect(idx()).toBe(before);
+    expect(screen.getByRole("heading", { level: 2, name: "모임 신청에서 실패가 늘었어요" })).toBeTruthy();
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("button", { name: "더 보기" })));
+  });
+  it("시트의 닫기 단추도 쌓은 기록을 되돌린다(같은 화면이 두 번 쌓이지 않게)", async () => {
+    openBrowser("/apps/a/issues/i");
+    fireEvent.click(await screen.findByRole("button", { name: "더 보기" }));
+    await screen.findByRole("dialog", { name: "더 보기" });
+    const opened = idx()!;
+    fireEvent.click(within(screen.getByRole("dialog", { name: "더 보기" })).getByRole("button", { name: "닫기" }));
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "더 보기" })).toBeNull());
+    expect(idx()).toBe(opened - 1);
+  });
+  it("시트의 '앱 개요 보기'는 시트 자리를 바꿔 끼워, 앱 개요에서 뒤로 가면 시트 없는 문제 상세", async () => {
+    openBrowser("/apps/a/issues/i");
+    fireEvent.click(await screen.findByRole("button", { name: "더 보기" }));
+    const opened = idx()!;
+    fireEvent.click(within(await screen.findByRole("dialog", { name: "더 보기" })).getByRole("link", { name: "앱 개요 보기" }));
+    await screen.findByRole("list", { name: "이 앱 살펴보기" });
+    expect(idx()).toBe(opened);
+    window.history.back();
+    await screen.findByRole("heading", { level: 2, name: "모임 신청에서 실패가 늘었어요" });
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+});
+
+describe("배지와 회원 바뀜(T126)", () => {
+  it("회원이 바뀌면 지난 회원의 앱 목록 요청을 나눠 받지 않고, 늦게 온 답이 배지를 덮지 않는다", async () => {
+    let resolveOld!: (apps: AppSummary[]) => void;
+    let emit!: (id: string | null, recovery?: boolean) => void;
+    const api = fake();
+    (api as unknown as { listen: unknown }).listen = (cb: typeof emit) => { emit = cb; return () => {}; };
+    (api.apps as ReturnType<typeof vi.fn>)
+      .mockImplementationOnce(() => new Promise<AppSummary[]>(resolve => { resolveOld = resolve; }))
+      .mockResolvedValue([moim]);
+    open("/apps/settings", api);
+    await screen.findByRole("heading", { level: 1, name: "설정" });
+    await waitFor(() => expect(resolveOld).toBeTypeOf("function"));
+    emit("other");
+    await waitFor(() => expect(tabs().getByRole("link", { name: /알림/ }).textContent).toBe("알림1건 열림"));
+    resolveOld([{ ...moim, issues: 5 }]);
+    await new Promise(resolve => setTimeout(resolve, 0));
+    expect(tabs().getByRole("link", { name: /알림/ }).textContent).toBe("알림1건 열림");
+  });
+});
+
+describe("제목 줄 경계와 당겨서 새로고침 범위(T126)", () => {
+  it("본문이 스크롤되면 제목 줄 아래 경계를 긋고, 맨 위로 오면 지운다", async () => {
+    open("/apps/settings");
+    await screen.findByRole("heading", { level: 1, name: "설정" });
+    const top = document.querySelector(".ax-top")!;
+    expect(top.classList.contains("is-scrolled")).toBe(false);
+    Object.defineProperty(window, "scrollY", { configurable: true, value: 120 });
+    // 브라우저는 문서 스크롤 때 document에서 scroll을 쏘고 window까지 올라온다(본문 .ax는 스크롤 상자가 아님).
+    document.dispatchEvent(new Event("scroll", { bubbles: true }));
+    await waitFor(() => expect(top.classList.contains("is-scrolled")).toBe(true));
+    Object.defineProperty(window, "scrollY", { configurable: true, value: 0 });
+    fireEvent.scroll(window);
+    await waitFor(() => expect(top.classList.contains("is-scrolled")).toBe(false));
+  });
+  it("Chrome 기본 당겨서 새로고침은 앱 모드 문서(html·body)에서만 막는다", () => {
+    const declared = Object.values(appCss).join("\n");
+    const rule = stripComments(declared).match(/([^{}]*)\{[^}]*overscroll-behavior-y:\s*contain[^}]*\}/)?.[1] ?? "";
+    expect(splitSelectors(rule.trim()).sort()).toEqual(["html[data-app-mode]", "html[data-app-mode] body"]);
+    // 웹 CSS는 문서 전체(html·body)의 당김 동작을 바꾸지 않는다.
+    const allCss = import.meta.glob<string>("./styles/*.css", { query: "?raw", import: "default", eager: true });
+    const webCss = Object.entries(allCss).filter(([file]) => !file.startsWith("./styles/app-"));
+    expect(webCss.length).toBeGreaterThan(5);
+    for (const [, css] of webCss)
+      expect(stripComments(css)).not.toMatch(/(^|[},]\s*)(html|body|:root)\s*(,[^{]*)?\{[^}]*overscroll-behavior/);
   });
 });

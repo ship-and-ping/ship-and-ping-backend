@@ -107,6 +107,54 @@
       "state": "normal"
     },
     {
+      "file": "notifications-390-light.png",
+      "title": "알림 설정(웹 부품, 앱 틀)",
+      "width": 390,
+      "colorScheme": "light",
+      "path": "/apps/notifications",
+      "state": "normal"
+    },
+    {
+      "file": "register-390-light.png",
+      "title": "앱 등록(웹 부품, 앱 틀)",
+      "width": 390,
+      "colorScheme": "light",
+      "path": "/apps/new",
+      "state": "normal"
+    },
+    {
+      "file": "issue-more-390-light.png",
+      "title": "문제 상세 · 더 보기 시트",
+      "width": 390,
+      "colorScheme": "light",
+      "path": "/apps/demo/issues/example",
+      "state": "failure"
+    },
+    {
+      "file": "issue-dismiss-ask-390-light.png",
+      "title": "문제 상세 · 닫기 확인",
+      "width": 390,
+      "colorScheme": "light",
+      "path": "/apps/demo/issues/example",
+      "state": "failure"
+    },
+    {
+      "file": "issue-silent-390-light.png",
+      "title": "문제 상세 · 신호 끊김(해결까지, 스크롤)",
+      "width": 390,
+      "colorScheme": "light",
+      "path": "/apps/demo/issues/example",
+      "state": "silent"
+    },
+    {
+      "file": "login-390-light.png",
+      "title": "로그인(설치한 앱)",
+      "width": 390,
+      "colorScheme": "light",
+      "path": "/login",
+      "state": "login"
+    },
+    {
       "file": "home-problem-390-dark.png",
       "title": "홈 · 열린 문제",
       "width": 390,
@@ -209,6 +257,54 @@
       "colorScheme": "dark",
       "path": "/apps/demo/features",
       "state": "normal"
+    },
+    {
+      "file": "notifications-390-dark.png",
+      "title": "알림 설정(웹 부품, 앱 틀)",
+      "width": 390,
+      "colorScheme": "dark",
+      "path": "/apps/notifications",
+      "state": "normal"
+    },
+    {
+      "file": "register-390-dark.png",
+      "title": "앱 등록(웹 부품, 앱 틀)",
+      "width": 390,
+      "colorScheme": "dark",
+      "path": "/apps/new",
+      "state": "normal"
+    },
+    {
+      "file": "issue-more-390-dark.png",
+      "title": "문제 상세 · 더 보기 시트",
+      "width": 390,
+      "colorScheme": "dark",
+      "path": "/apps/demo/issues/example",
+      "state": "failure"
+    },
+    {
+      "file": "issue-dismiss-ask-390-dark.png",
+      "title": "문제 상세 · 닫기 확인",
+      "width": 390,
+      "colorScheme": "dark",
+      "path": "/apps/demo/issues/example",
+      "state": "failure"
+    },
+    {
+      "file": "issue-silent-390-dark.png",
+      "title": "문제 상세 · 신호 끊김(해결까지, 스크롤)",
+      "width": 390,
+      "colorScheme": "dark",
+      "path": "/apps/demo/issues/example",
+      "state": "silent"
+    },
+    {
+      "file": "login-390-dark.png",
+      "title": "로그인(설치한 앱)",
+      "width": 390,
+      "colorScheme": "dark",
+      "path": "/login",
+      "state": "login"
     },
     {
       "file": "home-problem-360-light.png",
@@ -315,6 +411,54 @@
       "state": "normal"
     },
     {
+      "file": "notifications-360-light.png",
+      "title": "알림 설정(웹 부품, 앱 틀)",
+      "width": 360,
+      "colorScheme": "light",
+      "path": "/apps/notifications",
+      "state": "normal"
+    },
+    {
+      "file": "register-360-light.png",
+      "title": "앱 등록(웹 부품, 앱 틀)",
+      "width": 360,
+      "colorScheme": "light",
+      "path": "/apps/new",
+      "state": "normal"
+    },
+    {
+      "file": "issue-more-360-light.png",
+      "title": "문제 상세 · 더 보기 시트",
+      "width": 360,
+      "colorScheme": "light",
+      "path": "/apps/demo/issues/example",
+      "state": "failure"
+    },
+    {
+      "file": "issue-dismiss-ask-360-light.png",
+      "title": "문제 상세 · 닫기 확인",
+      "width": 360,
+      "colorScheme": "light",
+      "path": "/apps/demo/issues/example",
+      "state": "failure"
+    },
+    {
+      "file": "issue-silent-360-light.png",
+      "title": "문제 상세 · 신호 끊김(해결까지, 스크롤)",
+      "width": 360,
+      "colorScheme": "light",
+      "path": "/apps/demo/issues/example",
+      "state": "silent"
+    },
+    {
+      "file": "login-360-light.png",
+      "title": "로그인(설치한 앱)",
+      "width": 360,
+      "colorScheme": "light",
+      "path": "/login",
+      "state": "login"
+    },
+    {
       "file": "home-problem-360-dark.png",
       "title": "홈 · 열린 문제",
       "width": 360,
@@ -417,6 +561,54 @@
       "colorScheme": "dark",
       "path": "/apps/demo/features",
       "state": "normal"
+    },
+    {
+      "file": "notifications-360-dark.png",
+      "title": "알림 설정(웹 부품, 앱 틀)",
+      "width": 360,
+      "colorScheme": "dark",
+      "path": "/apps/notifications",
+      "state": "normal"
+    },
+    {
+      "file": "register-360-dark.png",
+      "title": "앱 등록(웹 부품, 앱 틀)",
+      "width": 360,
+      "colorScheme": "dark",
+      "path": "/apps/new",
+      "state": "normal"
+    },
+    {
+      "file": "issue-more-360-dark.png",
+      "title": "문제 상세 · 더 보기 시트",
+      "width": 360,
+      "colorScheme": "dark",
+      "path": "/apps/demo/issues/example",
+      "state": "failure"
+    },
+    {
+      "file": "issue-dismiss-ask-360-dark.png",
+      "title": "문제 상세 · 닫기 확인",
+      "width": 360,
+      "colorScheme": "dark",
+      "path": "/apps/demo/issues/example",
+      "state": "failure"
+    },
+    {
+      "file": "issue-silent-360-dark.png",
+      "title": "문제 상세 · 신호 끊김(해결까지, 스크롤)",
+      "width": 360,
+      "colorScheme": "dark",
+      "path": "/apps/demo/issues/example",
+      "state": "silent"
+    },
+    {
+      "file": "login-360-dark.png",
+      "title": "로그인(설치한 앱)",
+      "width": 360,
+      "colorScheme": "dark",
+      "path": "/login",
+      "state": "login"
     }
   ]
 }

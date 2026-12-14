@@ -794,6 +794,8 @@ h1[tabindex="-1"]:focus { outline: none; }
 .cols aside ol { margin: 0; padding-left: 1.5rem; }
 .cols aside li { padding: .5rem .25rem; }
 .public .panel form { border-top: 1px solid var(--sp-line); padding-top: 1.25rem; }
+/* 카드 첫 칸이 폼이면(설치한 앱의 이메일 코드 로그인, 가입·재설정) 위에 나눌 것이 없어 선을 긋지 않는다(T126) */
+.public .panel > form:first-child { border-top: 0; padding-top: 0; }
 .auth-form > button { width: 100%; }
 .auth-password { position: relative; }
 .auth-password input {

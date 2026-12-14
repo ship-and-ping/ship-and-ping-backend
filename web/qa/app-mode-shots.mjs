@@ -24,6 +24,17 @@ const scenes = [
   ["mine", "내 앱 탭", "/apps/mine", "normal", ".ax-list[aria-label='등록한 앱']"],
   ["settings", "설정 탭", "/apps/settings", "normal", ".ax-logout"],
   ["features", "기능(웹 부품, 앱 틀)", "/apps/demo/features", "normal", ".ax-web h1"],
+  // T126: 고정 경로(앱 ID로 잡히던 곳), 더 보기 시트·닫기 확인, 신호 끊김 문장, 스크롤한 제목 줄 경계, 설치한 앱의 로그인 카드
+  ["notifications", "알림 설정(웹 부품, 앱 틀)", "/apps/notifications", "normal", ".ax-web h1"],
+  ["register", "앱 등록(웹 부품, 앱 틀)", "/apps/new", "normal", ".ax-web #app-name"],
+  ["issue-more", "문제 상세 · 더 보기 시트", "/apps/demo/issues/example", "failure", ".ax-sheet[role=dialog]",
+    ["click button[aria-label='더 보기']"]],
+  ["issue-dismiss-ask", "문제 상세 · 닫기 확인", "/apps/demo/issues/example", "failure", ".ax-sheet[role=alertdialog]",
+    ["click button[aria-label='더 보기']", "click .ax-sheet button:has-text('문제 아님으로 닫기')"]],
+  // 신호 끊김 상세는 AI 보고서·비교 칸이 없어 844px보다 짧다. 요청문 미리 보기를 펼쳐 길게 한 뒤 '해결까지'로 스크롤한다.
+  ["issue-silent", "문제 상세 · 신호 끊김(해결까지, 스크롤)", "/apps/demo/issues/example", "silent", ".ax-top.is-scrolled",
+    ["click .ax-card summary", "scroll #ax-steps-title"]],
+  ["login", "로그인(설치한 앱)", "/login", "login", ".otp-login"],
 ];
 const profiles = [[390, "light"], [390, "dark"], [360, "light"], [360, "dark"]];
 const server = await createServer({ server: { host: "127.0.0.1", port: 4181, strictPort: true, hmr: false },
@@ -37,14 +48,32 @@ try {
   browser = await chromium.launch({ channel: "chrome" }).catch(() => chromium.launch());
   const origin = "http://127.0.0.1:4181";
   for (const [width, colorScheme] of profiles) {
-    for (const [name, title, path, state, ready] of scenes) {
+    for (const [name, title, path, state, ready, steps = []] of scenes) {
       const page = await browser.newPage({ viewport: { width, height: 844 }, deviceScaleFactor: 2, colorScheme, hasTouch: true, isMobile: true,
         reducedMotion: "reduce", locale: "ko-KR", timezoneId: "Asia/Seoul", serviceWorkers: "block" });
       try {
         await page.clock.setFixedTime(new Date(now));
         await page.addInitScript(() => sessionStorage.setItem("ship-ping-app-mode", "1"));
-        await mockPage(page, state, true, origin);
+        // 로그인 장면: 로그아웃 상태 + 설치한 앱(display-mode: standalone)이라 이메일 코드 로그인이 카드 첫 칸에 온다.
+        if (state === "login") await page.addInitScript(() => {
+          const original = window.matchMedia.bind(window);
+          window.matchMedia = query => query.includes("display-mode: standalone")
+            ? { matches: true, media: query, onchange: null, addListener() {}, removeListener() {}, addEventListener() {}, removeEventListener() {}, dispatchEvent: () => false }
+            : original(query);
+        });
+        await mockPage(page, state === "login" ? "normal" : state, state !== "login", origin);
         await page.goto(origin + path, { waitUntil: "domcontentloaded" });
+        for (const step of steps) {
+          const [verb, ...rest] = step.split(" ");
+          const target = page.locator(rest.join(" ")).first();
+          await target.waitFor({ timeout: 12000 });
+          if (verb === "click") await target.click();
+          else {
+            // 앱 모드 본문은 문서(window)가 스크롤한다(.ax는 스크롤 상자가 아님). 내용이 짧아 스크롤이 안 되면 기다리지 않고 까닭을 알린다.
+            const scrolled = await target.evaluate(el => { el.scrollIntoView({ block: "center" }); return window.scrollY; });
+            if (!(scrolled > 0)) throw Error("스크롤할 만큼 내용이 길지 않아요: " + name + " (" + step + ")");
+          }
+        }
         await page.locator(ready).first().waitFor({ timeout: 12000 });
         if (!(await page.locator("html[data-app-mode]").count())) throw Error("앱 모드가 켜지지 않았어요: " + name);
         await page.evaluate(() => document.fonts?.ready);
