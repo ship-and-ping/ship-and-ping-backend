@@ -274,18 +274,22 @@ function IssueRows({ data, incidents, base, label, copy, past = false }: {
   data: Monitor; incidents: Incident[]; base: string; label: string; copy?: (id: string) => Promise<string>; past?: boolean;
 }) {
   const inApp = useContext(InAppFrame);
-  return <ul className={"sp-rows" + (past ? " is-past" : "")} aria-label={label}>{incidents.map(i => <li key={i.id} className={"sp-irow " + i.status}>
-    <Icon name={i.status === "open" ? "alert" : i.status === "dismissed" ? "minus" : "ok"} />
-    <div><Link to={base + "/issues/" + i.id}>{title(find(data, i), i)}</Link>
-      <small className="issue-metric">{past ? status[i.status] + " · " + when(i.closed_at ?? i.opened_at)
-        // 앱 틀에서만 끝난 문제 앞에 끝난 때를 붙인다(T128). 웹 목록은 그대로.
-        : (inApp ? closedLine(i) : "") + (copy ? "감지 당시 · " + details(i, i.metric_at_open, find(data, i))
-        : (i.metric_worst ? "가장 나빴을 때 · " : "감지 당시 · ") + details(i, i.metric_worst ?? i.metric_at_open, find(data, i)))}</small></div>
-    {copy ? <Copy compact variant="text" text={() => copy(i.id)} title="요청문 복사"
-      label={displayText(find(data, i)?.name ?? "기능") + " " + kindName[i.kind] + " AI 조사 요청문 복사"} />
-      : !past && <StatusBadge state={i.status} />}
-    <Icon name="go" size={18} />
-  </li>)}</ul>;
+  return <ul className={"sp-rows" + (past ? " is-past" : "")} aria-label={label}>{incidents.map(i => {
+    // 앱 틀에서만 끝난 문제 앞에 끝난 때를 붙인다(T128). 웹 목록은 그대로.
+    // 그 줄이 '… 해결'처럼 상태를 말하므로 같은 줄의 상태 배지('해결됐어요')는 빼서 한 번만 말한다(T129). 앞 아이콘은 그대로.
+    const closed = inApp && !past ? closedLine(i) : "";
+    return <li key={i.id} className={"sp-irow " + i.status}>
+      <Icon name={i.status === "open" ? "alert" : i.status === "dismissed" ? "minus" : "ok"} />
+      <div><Link to={base + "/issues/" + i.id}>{title(find(data, i), i)}</Link>
+        <small className="issue-metric">{past ? status[i.status] + " · " + when(i.closed_at ?? i.opened_at)
+          : closed + (copy ? "감지 당시 · " + details(i, i.metric_at_open, find(data, i))
+          : (i.metric_worst ? "가장 나빴을 때 · " : "감지 당시 · ") + details(i, i.metric_worst ?? i.metric_at_open, find(data, i)))}</small></div>
+      {copy ? <Copy compact variant="text" text={() => copy(i.id)} title="요청문 복사"
+        label={displayText(find(data, i)?.name ?? "기능") + " " + kindName[i.kind] + " AI 조사 요청문 복사"} />
+        : !past && !closed && <StatusBadge state={i.status} />}
+      <Icon name="go" size={18} />
+    </li>;
+  })}</ul>;
 }
 /** 여러 문제가 같은 종류일 때 상태 문장. 종류가 섞이면 개수만 말한다. */
 function openTitle(data: Monitor, open: Incident[]) {
