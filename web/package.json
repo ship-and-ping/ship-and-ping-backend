@@ -6,6 +6,7 @@
   "scripts": {
     "qa:dashboard-bundle": "node qa/dashboard-bundle.mjs",
     "qa:shots": "node qa/shots.mjs",
+    "qa:app-mode": "node qa/app-mode-shots.mjs",
     "qa:t76": "node qa/t76-redesign.mjs",
     "qa:t111": "node qa/t111-github.mjs",
     "qa:t113": "node qa/t113-ai-report.mjs",

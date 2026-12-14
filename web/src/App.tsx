@@ -1,4 +1,4 @@
-import { useCallback, useContext, useEffect, useRef, useState, type FormEvent } from "react";
+import { useCallback, useContext, useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import {
   Link,
   Navigate,
@@ -30,6 +30,8 @@ import { InstallEntry, InstallGuide, PhoneHandoff } from "./InstallGuide";
 import { finishedSetup, PushSetup } from "./PushSetup";
 import { standalone } from "./push";
 import { ToastProvider, useToast } from "./Toast";
+import { appMode as detectedAppMode } from "./app-mode";
+import { AppBadgeProvider, AppHome, AppIssue, AppMine, AppOverview, AppPage, AppSettingsTab } from "./AppMode";
 
 const loginIssueKey = "ship-ping-login-issue";
 function readLoginIssue() {
@@ -317,10 +319,11 @@ function More({ onLogout }: { onLogout: (deviceOnly?: boolean) => Promise<void> 
     <MoreMenu id={id} onLogout={onLogout} />
   </div>;
 }
-export function App({ api, ingest }: { api: Gateway; ingest: string }) {
-  return <ToastProvider><AppRoutes api={api} ingest={ingest}/></ToastProvider>;
+/** appMode: 안드로이드 앱(TWA)·설치형 PWA 판정(app-mode.ts). 거짓이면 브라우저 화면 그대로다. */
+export function App({ api, ingest, appMode = detectedAppMode() }: { api: Gateway; ingest: string; appMode?: boolean }) {
+  return <ToastProvider><AppRoutes api={api} ingest={ingest} appMode={appMode}/></ToastProvider>;
 }
-function AppRoutes({ api, ingest }: { api: Gateway; ingest: string }) {
+function AppRoutes({ api, ingest, appMode }: { api: Gateway; ingest: string; appMode: boolean }) {
   const [user, setUser] = useState<string | null>();
   const [recoveryUser, setRecoveryUser] = useState<string | null>(null);
   const deleting = useRef(false);
@@ -421,38 +424,8 @@ function AppRoutes({ api, ingest }: { api: Gateway; ingest: string }) {
   const afterLogin = loginIssue ? <Navigate replace to={loginIssue}/> :
     githubResume ? <Navigate replace to={githubResume}/> :
     user && standalone() && !finishedSetup(user) ? <Navigate replace to="/phone-setup"/> : <AfterLogin api={api}/>;
-  return (
-    <Routes>
-      <Route path="/phone-setup" element={!user ? <Navigate replace to="/login"/> :
-        finishedSetup(user) ? <Navigate replace to="/apps"/> : <PushSetup key={user} api={api} member={user}/>}/>
-      <Route path="/login/approve" element={<LoginApproval api={api} user={user ?? null}/>}/>
-      <Route path="/login/complete" element={user && state?.approvalComplete === true
-        ? <ApprovalComplete/> : <Navigate replace to={user ? "/apps" : "/login"}/>}/>
-      <Route path="/signup" element={user ? afterLogin : <AuthPage api={api} mode="signup" issuePath={loginIssue}/>}/>
-      <Route path="/forgot-password" element={<AuthPage api={api} mode="forgot"/>}/>
-      <Route path="/reset-password" element={<AuthPage api={api} mode="reset" issuePath={loginIssue} expired={() => setRecoveryUser(null)} recovery={!!user && recoveryUser === user}/>}/>
-      <Route path="/account" element={user ? <Shell key={user} onLogout={logout}>
-        <Account api={api} origin={ingest} pending={markPending} logout={logout} done={finishWithdrawal}/>
-      </Shell> : <Navigate to="/login" replace/>}/>
-      <Route path="/github/setup" element={user ? <Shell key={user} onLogout={logout}>
-        <GithubSetup api={api.github} user={user}/>
-      </Shell> : <GithubSetupLogin/>}/>
-      <Route
-        path="/"
-        element={user ? <Navigate replace to="/apps" /> : <Landing />}
-      />
-      <Route
-        path="/login"
-        element={user ? afterLogin : <AuthPage api={api} mode="login" issuePath={loginIssue} githubResume={!!githubResume}/>}
-      />
-      <Route
-        path="/apps/*"
-        element={
-          user ? (
-            <Shell
-              key={user}
-              onLogout={logout}
-            >
+  // 브라우저 화면의 앱 페이지들. 앱 모드에서는 홈·앱 개요·문제 상세를 뺀 나머지를 이 부품 그대로 앱 틀 안에 둔다.
+  const webApps = user && (
               <Routes>
                 <Route index element={<Apps api={api} />} />
                 <Route path="phone" element={<PhoneHandoff api={api}/>}/>
@@ -504,6 +477,55 @@ function AppRoutes({ api, ingest }: { api: Gateway; ingest: string }) {
                 />
                 <Route path="*" element={<Navigate to="/apps" replace />} />
               </Routes>
+  );
+  // 내 계정·GitHub 연결은 /apps 밖이라 틀만 따로 고른다.
+  const frame = (key: string, children: ReactNode) => appMode
+    ? <AppPage key={key}>{children}</AppPage> : <Shell key={key} onLogout={logout}>{children}</Shell>;
+  // 앱 모드의 알림 탭 배지(모든 앱 합계). 브라우저 화면에서는 아무것도 불러오거나 그리지 않는다.
+  return (
+    <AppBadgeProvider api={api} active={appMode} member={user}>
+    <Routes>
+      <Route path="/phone-setup" element={!user ? <Navigate replace to="/login"/> :
+        finishedSetup(user) ? <Navigate replace to="/apps"/> : <PushSetup key={user} api={api} member={user}/>}/>
+      <Route path="/login/approve" element={<LoginApproval api={api} user={user ?? null}/>}/>
+      <Route path="/login/complete" element={user && state?.approvalComplete === true
+        ? <ApprovalComplete/> : <Navigate replace to={user ? "/apps" : "/login"}/>}/>
+      <Route path="/signup" element={user ? afterLogin : <AuthPage api={api} mode="signup" issuePath={loginIssue}/>}/>
+      <Route path="/forgot-password" element={<AuthPage api={api} mode="forgot"/>}/>
+      <Route path="/reset-password" element={<AuthPage api={api} mode="reset" issuePath={loginIssue} expired={() => setRecoveryUser(null)} recovery={!!user && recoveryUser === user}/>}/>
+      <Route path="/account" element={user ? frame(user,
+        <Account api={api} origin={ingest} pending={markPending} logout={logout} done={finishWithdrawal}/>
+      ) : <Navigate to="/login" replace/>}/>
+      <Route path="/github/setup" element={user ? frame(user,
+        <GithubSetup api={api.github} user={user}/>
+      ) : <GithubSetupLogin/>}/>
+      <Route
+        path="/"
+        element={user ? <Navigate replace to="/apps" /> : <Landing />}
+      />
+      <Route
+        path="/login"
+        element={user ? afterLogin : <AuthPage api={api} mode="login" issuePath={loginIssue} githubResume={!!githubResume}/>}
+      />
+      <Route
+        path="/apps/*"
+        element={
+          user ? appMode ? (
+            // 앱 모드(T123 시안 A): 홈·내 앱·설정·앱 개요·문제 상세는 앱 화면, 나머지는 웹 부품을 앱 틀 안에.
+            <Routes key={user}>
+              <Route index element={<AppHome api={api}/>}/>
+              <Route path="mine" element={<AppMine api={api}/>}/>
+              <Route path="settings" element={<AppSettingsTab onLogout={logout}/>}/>
+              <Route path=":id" element={<AppOverview api={api}/>}/>
+              <Route path=":id/issues/:issue" element={<AppIssue api={api}/>}/>
+              <Route path="*" element={<AppPage>{webApps}</AppPage>}/>
+            </Routes>
+          ) : (
+            <Shell
+              key={user}
+              onLogout={logout}
+            >
+              {webApps}
             </Shell>
           ) : (
             <Navigate to="/login" replace />
@@ -512,5 +534,6 @@ function AppRoutes({ api, ingest }: { api: Gateway; ingest: string }) {
       />
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>
+    </AppBadgeProvider>
   );
 }

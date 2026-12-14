@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>쉽앤핑 앱 전용 디자인 v2 — 지금 화면과 시안 3개 (T123)</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;600;700;800;900&display=swap">
+<link rel="stylesheet" href="app.css">
+<style>
+  .before .body img { display: block; width: 100%; }
+</style>
+</head>
+<body>
+<div class="doc">
+<header>
+  <h1>쉽앤핑 앱 전용 디자인 v2 — 지금 화면과 시안 3개</h1>
+  <p>T123, 2026-12-14. 웹 코드가 안드로이드 앱(TWA) 안에서 열렸을 때만 보일 화면의 시안이다. 레퍼런스는 incident.io 앱(흐름), Linear Mobile(목록 밀도·반투명 재질·중요한 것 먼저), Better Stack On-call(진행 중 문제·원인 근거), 한글 글자 단계는 토스 TDS t1~t7. 색·로고·글꼴은 쉽앤핑 토큰 그대로다.</p>
+  <nav class="pages"><a href="index.html" aria-current="page">비교(지금 화면과 나란히)</a><a href="a.html">A 받은 알림 → 조치</a><a href="b.html">B 중요한 것 먼저 받은편지함</a><a href="c.html">C 진행 중 문제 집중</a><a href="states.html">상태·움직임(A 기준)</a></nav>
+</header>
+
+<h2>세 시안 한 줄씩</h2>
+<table>
+<tr><th>시안</th><th>콘셉트</th><th>주로 가져온 레퍼런스</th><th>재업로드</th><th>추천</th></tr>
+<tr><td><a href="a.html">A 받은 알림 → 조치</a></td><td>퍼플 띠의 한 문장 + 열린 문제 목록 → 문제 상세 → 아래 조치 막대 한 줄. Material 3 틀(제목 줄 64·아래 탭 80, 3칸)</td><td>incident.io(흐름·묶음 목록), Better Stack(조치는 한 줄 + 더 보기)</td><td>필요 없음</td><td><b>1</b></td></tr>
+<tr><td><a href="c.html">C 진행 중 문제 집중</a></td><td>열린 문제 하나가 홈 전체: 큰 진행 시계 + 5단계 진행 막대 + 다음 할 일 단추. 상세는 근거(그래프·기록 줄) 먼저. 알림은 같은 알림을 고쳐 씀</td><td>Better Stack(근거·잠금 화면 진행), incident.io(타임라인)</td><td>화면은 필요 없음(진짜 진행 중 알림만 필요)</td><td>2</td></tr>
+<tr><td><a href="b.html">B 중요한 것 먼저 받은편지함</a></td><td>무채색 바탕, 52dp 촘촘한 줄, "지금 봐야 해요 / 나중에" 두 칸, 떠 있는 반투명 막대. 퍼플 머리 없음</td><td>Linear Mobile(받은편지함·재질·밀도)</td><td><b>필요</b>(상태 표시줄 색)</td><td>3</td></tr>
+</table>
+
+<h2>홈 — 지금 앱과 나란히 (밝은 390px)</h2>
+<p class="lede">지금 앱 화면은 T120 캡처(<code>before/*-390.jpg</code>, 가짜 데이터)를 앱 상태 표시줄(<code>#261b40</code>) 아래 그대로 넣었다. 휴대폰 안을 스크롤하면 아래까지 보인다.</p>
+<div class="board">
+
+<div class="cell before"><div class="phone"><div class="scr"><div class="sb"></div><div class="body"><img src="before/apps-390.jpg" alt="지금 앱의 내 앱 화면: 흰 머리말, 퍼플 카드 '등록한 앱을 지켜보고 있어요', 앱 카드 3장"></div><div class="gb"></div></div></div>
+<p class="cap"><b>지금</b> — 퍼플 상태 표시줄 아래 흰 머리말이라 맨 위가 끊겨 보인다. 카드 문장은 상태를 말하지 않고, 어느 앱이 문제인지 카드 3장(168px씩)을 읽어야 안다. 아래 탭이 없다(내 앱 화면).</p></div>
+
+<div class="cell"><div class="phone"><div class="scr ca">
+  <div class="sb"></div>
+  <div class="top"><h1>쉽앤핑</h1><button class="btn icon press" aria-label="계정"><i data-i="user"></i></button></div>
+  <div class="body">
+    <div class="sum"><p>앱 3개 중 1개</p><strong>트루바에 <em>문제 2개</em>가<br>열려 있어요</strong></div>
+    <div class="sec"><h2>열린 문제</h2><a href="#">모두 보기</a></div>
+    <div class="list">
+      <a class="row press" href="#"><span class="lead bad"><i data-i="tri"></i></span><span class="tx"><b>장소 목록 보기가 느려졌어요</b><span>트루바 · 평소의 3배 · 12분째</span></span><span class="trail"><i data-i="chev" class="sm"></i></span></a>
+      <a class="row press" href="#"><span class="lead bad"><i data-i="tri"></i></span><span class="tx"><b>로그인 실패가 늘었어요</b><span>트루바 · 40건 중 9건 실패 · 34분째</span></span><span class="trail"><i data-i="chev" class="sm"></i></span></a>
+    </div>
+    <div class="sec"><h2>내 앱</h2><a href="#">앱 등록</a></div>
+    <div class="list">
+      <a class="row one press" href="#"><span class="lead bad"><i data-i="tri" class="sm"></i></span><span class="tx"><b>트루바</b></span><span class="trail">문제 2</span></a>
+      <a class="row one press" href="#"><span class="lead ok"><i data-i="ok" class="sm"></i></span><span class="tx"><b>독서노트</b></span><span class="trail">괜찮아요</span></a>
+      <a class="row one press" href="#"><span class="lead wait"><i data-i="clock" class="sm"></i></span><span class="tx"><b>우리동네 장터</b></span><span class="trail">기록을 기다려요</span></a>
+    </div>
+  </div>
+  <nav class="nav"><a href="#" aria-current="page"><span class="pill"><i data-i="bell"></i></span>알림<span class="badge">2</span></a><a href="#"><span class="pill"><i data-i="grid"></i></span>내 앱</a><a href="#"><span class="pill"><i data-i="gear"></i></span>설정</a></nav>
+  <div class="gb"></div>
+</div></div><p class="cap"><b>A</b> — 맨 위가 상태 표시줄과 이어지고, 첫 문장이 "어느 앱에 몇 개"를 답한다.</p></div>
+
+<div class="cell"><div class="phone"><div class="scr cc">
+  <div class="sb"></div>
+  <div class="top"><h1>지금</h1><button class="btn icon press" aria-label="계정"><i data-i="user"></i></button></div>
+  <div class="body">
+    <section class="live">
+      <div class="clock"><b>12:40</b><span>분째 · 트루바</span></div>
+      <h2>장소 목록 보기가 느려졌어요</h2>
+      <p class="num">평소 1.1초 → 최근 30분 3.4초 (24건)</p>
+      <ol class="steps"><li class="done">찾음</li><li class="done">원인</li><li class="now">요청문</li><li>배포</li><li>확인</li></ol>
+      <div class="next"><button class="btn press"><i data-i="copy" class="sm"></i>AI에 보낼 요청문 복사</button><button class="btn icon press" aria-label="문제 상세"><i data-i="chev"></i></button></div>
+    </section>
+    <div class="sec"><span>다른 열린 문제</span></div>
+    <a class="row press" href="#"><span class="pulse bad"></span><span class="tx"><b>로그인 실패가 늘었어요</b><span>트루바 · 40건 중 9건 · 34분째</span></span><i data-i="chev" class="sm muted"></i></a>
+    <div class="sec"><span>내 앱</span></div>
+    <a class="row press" href="#"><span class="pulse bad"></span><span class="tx"><b>트루바</b><span>문제 2개</span></span><i data-i="chev" class="sm muted"></i></a>
+    <a class="row press" href="#"><span class="pulse ok"></span><span class="tx"><b>독서노트</b><span>괜찮아요 · 마지막 기록 1분 전</span></span><i data-i="chev" class="sm muted"></i></a>
+  </div>
+  <nav class="nav"><a href="#" aria-current="page"><span class="pill"><i data-i="pulse"></i></span>지금<span class="livedot"></span></a><a href="#"><span class="pill"><i data-i="grid"></i></span>내 앱</a><a href="#"><span class="pill"><i data-i="gear"></i></span>설정</a></nav>
+  <div class="gb"></div>
+</div></div><p class="cap"><b>C</b> — 알림을 누르기 전에도 다음 할 일 단추가 첫 화면에 있다.</p></div>
+
+<div class="cell"><div class="phone"><div class="scr cb">
+  <div class="sb"></div>
+  <div class="body">
+    <div class="lt"><h1>받은편지함</h1><button class="btn icon press" aria-label="검색"><i data-i="search"></i></button></div>
+    <div class="seg"><a href="#" aria-current="page">지금 봐야 해요 2</a><a href="#">나중에 봐도 돼요 5</a></div>
+    <div class="grp"><span>열린 문제</span></div>
+    <a class="row two press" href="#"><span class="dot"></span><i data-i="tri" class="bad"></i><span class="tx"><b>장소 목록 보기가 느려졌어요</b><span>트루바 · 평소 1.1초 → 3.4초 · AI 원인 찾음</span></span><time>12분</time></a>
+    <a class="row two press" href="#"><i data-i="tri" class="bad"></i><span class="tx"><b>로그인 실패가 늘었어요</b><span>트루바 · 40건 중 9건 실패</span></span><time>34분</time></a>
+    <div class="grp"><span>해야 할 일</span></div>
+    <a class="row press" href="#"><i data-i="msg" class="bad"></i><span class="tx"><b>슬랙 연결이 끊겼어요</b><span>독서노트 · 다시 연결해 주세요</span></span><time>2시간</time></a>
+    <div class="grp"><span>오늘 지나간 것</span><span class="num">3</span></div>
+    <a class="row press" href="#"><i data-i="ok" class="ok"></i><span class="tx"><b>결제 결과 확인 — 해결됐어요</b><span>독서노트</span></span><time>어제</time></a>
+    <a class="row press" href="#"><i data-i="rocket" class="muted"></i><span class="tx"><b>새 버전 63de9fb를 받았어요</b><span>트루바</span></span><time>5:58</time></a>
+  </div>
+  <div class="fade"></div>
+  <nav class="dock" aria-label="이동"><a href="#" aria-current="page" aria-label="받은편지함"><i data-i="inbox"></i><span class="badge"></span></a><a href="#" aria-label="내 앱"><i data-i="grid"></i></a><a href="#" aria-label="설정"><i data-i="gear"></i></a></nav>
+  <div class="gb"></div>
+</div></div><p class="cap"><b>B</b> — 상태 표시줄을 바탕색으로(재업로드 후 모습). 가장 조용하고 촘촘하다.</p></div>
+
+</div>
+
+<h2>문제 상세 — 지금 앱과 나란히</h2>
+<p class="lede">지금 화면은 2,728px 길이에 원인이 두 곳(판정 카드, 590px 아래 AI 보고서), 같은 복사 단추가 두 번 나온다. 시안은 모두 원인 카드 하나, 복사 단추 하나다. 시안 화면은 각 페이지에서 본다: <a href="a.html">A ③</a> · <a href="c.html">C ③</a> · <a href="b.html">B ③</a>.</p>
+<div class="board">
+<div class="cell before"><div class="phone"><div class="scr"><div class="sb"></div><div class="body"><img src="before/issue-390.jpg" alt="지금 앱의 문제 상세: 긴 한 페이지, 판정 카드와 AI 원인 보고서가 따로 있고 복사 단추가 두 번 나옴"></div><div class="gb"></div></div></div><p class="cap"><b>지금 문제 상세</b></p></div>
+<div class="cell before"><div class="phone"><div class="scr"><div class="sb"></div><div class="body"><img src="before/overview-390.jpg" alt="지금 앱의 앱 개요 화면"></div><div class="gb"></div></div></div><p class="cap"><b>지금 앱 개요</b> — 위 탭 5개(개요·문제·기능·서버·외부 확인)와 그래프가 한 화면에.</p></div>
+<div class="cell before"><div class="phone"><div class="scr"><div class="sb"></div><div class="body"><img src="before/notifications-390.jpg" alt="지금 앱의 알림 설정 화면"></div><div class="gb"></div></div></div><p class="cap"><b>지금 알림 설정</b></p></div>
+<div class="cell before"><div class="phone"><div class="scr"><div class="sb"></div><div class="body"><img src="before/apps-390-dark.jpg" alt="지금 앱의 내 앱 화면 어두운 모드"></div><div class="gb" style="background:#FAF9FC"></div></div></div><p class="cap"><b>지금 어두운 모드</b> — 아래 제스처 띠가 <code>#FAF9FC</code>로 밝게 남는다(<code>AndroidManifest.xml:42-43</code>, 기기 확인 전).</p></div>
+</div>
+
+<p style="margin-top:40px"><a href="../README.md">README — 레퍼런스 실측표, 시안 비교, 사용자 선택 목록</a></p>
+</div>
+<script src="mock.js"></script>
+</body>
+</html>

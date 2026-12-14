@@ -8,8 +8,11 @@ import "./styles/tokens.css";
 import "./styles/app.css";
 import "./styles/ui.css";
 import { startPwa } from "./push";
+import { markAppMode } from "./app-mode";
 
 startPwa();
+// 첫 렌더 전에 앱 모드(TWA·설치형 PWA)를 판정해 <html data-app-mode>를 붙인다(app-mode.ts).
+markAppMode();
 
 function start() {
   const {

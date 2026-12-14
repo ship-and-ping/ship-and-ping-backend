@@ -93,6 +93,8 @@ export async function mockPage(page, state, member, origin) {
           bucket: new Date(Date.parse(now) - hour * 3600000 - 300000).toISOString() };
       });
     }
-    return route.fulfill({ json: rows[name], headers: { "content-range": "*/" + Number(problem && state !== "resolved") } });
+    return route.fulfill({ json: rows[name], headers: { "content-range": "*/" + Number(problem && state !== "resolved"),
+      // 캡처 서버(127.0.0.1)와 가짜 Supabase는 출처가 달라, 노출을 허락하지 않으면 브라우저가 count를 0으로 읽는다.
+      "access-control-expose-headers": "content-range" } });
   });
 }

@@ -1,0 +1,248 @@
+/* =====================================================================
+   앱 모드 화면 틀(T123, 시안 A). [data-app-mode] .ax 안에서만 적용한다.
+   색은 app-theme.css의 --app-* 변수만 쓴다(직접 색 금지).
+   ===================================================================== */
+html[data-app-mode] { overscroll-behavior-y: contain; }
+html[data-app-mode] body { background: var(--app-bg); }
+/* 밤하늘 한 장: 화면에 고정, 움직이지 않음. 내용은 그 위로 스크롤된다 */
+html[data-app-mode] body::before {
+  content: ""; position: fixed; inset: 0; z-index: -1; pointer-events: none;
+  background: var(--app-stars), var(--app-sky);
+  background-size: var(--app-stars-size), 100% 100%;
+}
+/* 웹 토스트는 내용 위에 떠서, 옅은 면(--sp-surface) 대신 불투명한 면을 쓴다 */
+html[data-app-mode] .toast { background: var(--app-raise); }
+
+[data-app-mode] .ax {
+  min-height: 100dvh; display: flex; flex-direction: column;
+  background: none; color: var(--app-ink);
+  font-family: var(--sp-font); font-size: var(--app-t5); line-height: var(--app-t5-lh);
+  word-break: keep-all; -webkit-tap-highlight-color: transparent;
+}
+[data-app-mode] .ax :focus-visible { outline: 3px solid var(--app-focus); outline-offset: 2px; }
+[data-app-mode] .ax .ax-top :focus-visible,
+[data-app-mode] .ax .ax-sum :focus-visible,
+[data-app-mode] .ax .ax-dhead :focus-visible { outline-color: var(--app-top-focus); }
+[data-app-mode] .ax a { color: inherit; }
+[data-app-mode] .ax svg { flex: none; }
+
+/* 조작 요소는 길게 눌러도 글자가 잡히지 않게. 원인 문장·주소·요청문은 그대로 고를 수 있다. */
+[data-app-mode] .ax :is(a, button, .ax-row, .ax-nav) { user-select: none; -webkit-user-select: none; }
+
+/* 제목 줄: 밤하늘 맨 위와 같은 단색이라 아래 머리 띠(투명)와 경계가 없다 */
+[data-app-mode] .ax-top {
+  position: sticky; top: 0; z-index: 10; flex: none;
+  min-height: var(--app-topbar); padding: env(safe-area-inset-top, 0px) 8px 0 var(--app-edge);
+  display: flex; align-items: center; gap: 4px;
+  background: var(--app-top); color: var(--app-top-ink);
+}
+[data-app-mode] .ax-top.has-back { padding-left: 4px; }
+[data-app-mode] .ax-top :is(h1, .ax-title) {
+  flex: 1; min-width: 0; margin: 0; font-size: var(--app-t3); line-height: var(--app-t3-lh);
+  font-weight: 700; letter-spacing: -.02em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+[data-app-mode] .ax-top.has-back :is(h1, .ax-title) { font-size: var(--app-t4); line-height: var(--app-t4-lh); }
+[data-app-mode] .ax-top h1:focus { outline: none; }
+[data-app-mode] .ax .ax-iconbtn {
+  width: var(--app-touch); height: var(--app-touch); min-height: var(--app-touch); padding: 0; flex: none;
+  display: grid; place-items: center; border: 0; border-radius: 50%;
+  background: transparent; color: inherit; box-shadow: none;
+}
+[data-app-mode] .ax-top .ax-iconbtn:active { background: var(--app-top-press); }
+
+[data-app-mode] .ax-body { flex: 1; padding-bottom: calc(var(--app-navbar) + env(safe-area-inset-bottom, 0px) + 16px); }
+[data-app-mode] .ax.no-tabs .ax-body { padding-bottom: calc(env(safe-area-inset-bottom, 0px) + 24px); }
+[data-app-mode] .ax.has-actbar .ax-body { padding-bottom: calc(var(--app-touch) + 24px + env(safe-area-inset-bottom, 0px) + 16px); }
+
+/* 머리 띠: 한 문장 */
+[data-app-mode] .ax-sum { background: var(--app-band); color: var(--app-top-ink); padding: 4px var(--app-edge) 20px; }
+[data-app-mode] .ax-sum p { margin: 0; font-size: var(--app-t6); line-height: var(--app-t6-lh); color: var(--app-top-ink-2); }
+[data-app-mode] .ax-sum strong { display: block; font-size: var(--app-t2); line-height: var(--app-t2-lh); letter-spacing: -.03em; font-weight: 800; }
+[data-app-mode] .ax-sum strong.is-small { font-size: var(--app-t3); line-height: var(--app-t3-lh); }
+[data-app-mode] .ax-sum em { font-style: normal; color: var(--app-top-bad); }
+[data-app-mode] .ax-ok { display: flex; align-items: center; gap: 14px; padding: 20px var(--app-edge) 28px; background: var(--app-band); color: var(--app-top-ink); }
+[data-app-mode] .ax-ok .sheep { width: 72px; height: 72px; flex: none; }
+[data-app-mode] .ax-ok .sheep svg { width: 100%; height: 100%; }
+[data-app-mode] .ax-ok strong { display: block; font-size: var(--app-t2); line-height: var(--app-t2-lh); font-weight: 800; letter-spacing: -.03em; }
+[data-app-mode] .ax-ok span { display: block; font-size: var(--app-t6); line-height: var(--app-t6-lh); color: var(--app-top-ink-2); }
+
+/* 구역 제목 + 묶음 목록 */
+[data-app-mode] .ax-sec { padding: 20px var(--app-edge) 8px; display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+[data-app-mode] .ax-sec h2 { margin: 0; font-size: var(--app-t6); line-height: var(--app-t6-lh); font-weight: 700; color: var(--app-ink-2); }
+[data-app-mode] .ax .ax-sec :is(a, button) {
+  min-height: var(--app-touch); margin: -12px 0; padding: 0 4px; display: inline-flex; align-items: center;
+  border: 0; background: transparent; color: var(--app-ink); box-shadow: none;
+  font: inherit; font-size: var(--app-t6); font-weight: 500; text-decoration: none;
+}
+[data-app-mode] .ax-list { list-style: none; margin: 0 12px; padding: 0; background: var(--app-surface); border-radius: 16px; overflow: hidden; box-shadow: inset 0 0 0 1px var(--app-line); }
+[data-app-mode] .ax-list > li { position: relative; }
+[data-app-mode] .ax-list > li + li::before { content: ""; position: absolute; top: 0; left: 70px; right: 0; height: 1px; background: var(--app-line); z-index: 1; }
+[data-app-mode] .ax-row {
+  display: flex; align-items: center; gap: 14px; min-height: var(--app-row-2); padding: 12px 12px 12px 16px;
+  text-decoration: none; color: var(--app-ink); position: relative;
+  transition: background-color 100ms linear;
+}
+[data-app-mode] .ax-row.one { min-height: var(--app-row-1); }
+[data-app-mode] a.ax-row:active { background-color: var(--app-state); }
+[data-app-mode] .ax-lead { width: var(--app-lead); height: var(--app-lead); border-radius: 50%; display: grid; place-items: center; flex: none; background: var(--app-surface-2); color: var(--app-ink-2); }
+[data-app-mode] .ax-lead.bad { background: var(--app-bad-soft); color: var(--app-bad); }
+[data-app-mode] .ax-lead.ok { background: var(--app-ok-soft); color: var(--app-ok); }
+[data-app-mode] .ax-lead.wait { background: var(--app-wait-soft); color: var(--app-wait); }
+[data-app-mode] .ax-tx { flex: 1; min-width: 0; }
+[data-app-mode] .ax-tx b { display: block; font-size: var(--app-t5); line-height: var(--app-t5-lh); font-weight: 700; letter-spacing: -.01em; overflow-wrap: anywhere; }
+[data-app-mode] .ax-tx small { display: block; font-size: var(--app-t6); line-height: var(--app-t6-lh); color: var(--app-ink-2); overflow-wrap: anywhere; }
+[data-app-mode] .ax-trail { flex: none; display: flex; align-items: center; gap: 2px; color: var(--app-ink-2); font-size: var(--app-t7); line-height: var(--app-t7-lh); text-align: right; }
+[data-app-mode] .ax-note { margin: 12px var(--app-edge) 0; font-size: var(--app-t7); line-height: var(--app-t7-lh); color: var(--app-ink-2); }
+[data-app-mode] .ax-num { font-feature-settings: "tnum"; }
+
+/* 아래 탭 3칸(Material 3 내비게이션 바) */
+[data-app-mode] .ax-nav {
+  position: fixed; left: 0; right: 0; bottom: 0; z-index: 10;
+  height: calc(var(--app-navbar) + env(safe-area-inset-bottom, 0px)); padding: 12px 0 env(safe-area-inset-bottom, 0px);
+  display: grid; grid-template-columns: repeat(3, 1fr);
+  background: var(--app-bar); box-shadow: 0 -1px 0 var(--app-line);
+}
+[data-app-mode] .ax-nav a {
+  min-height: var(--app-touch); display: flex; flex-direction: column; align-items: center; gap: 4px;
+  text-decoration: none; font-size: var(--app-t7); line-height: var(--app-t7-lh); font-weight: 500; color: var(--app-ink-2); position: relative;
+}
+[data-app-mode] .ax-nav .ax-pill { width: 64px; height: 32px; border-radius: 16px; display: grid; place-items: center; transition: background-color 200ms var(--app-ease-out); }
+[data-app-mode] .ax-nav a[aria-current="page"] { color: var(--app-ink); font-weight: 700; }
+[data-app-mode] .ax-nav a[aria-current="page"] .ax-pill { background: var(--app-tab-pill); }
+[data-app-mode] .ax-badge {
+  position: absolute; top: -2px; left: calc(50% + 6px); min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px;
+  background: var(--app-badge); color: var(--app-on-badge); font-size: 11px; font-weight: 700; line-height: 18px; text-align: center;
+}
+
+/* 아래 조치 막대: 주 단추 하나 + 더 보기 */
+[data-app-mode] .ax-actbar {
+  position: fixed; left: 0; right: 0; bottom: 0; z-index: 10;
+  display: flex; gap: 8px; align-items: center;
+  padding: 12px var(--app-edge) calc(12px + env(safe-area-inset-bottom, 0px));
+  background: var(--app-bar); box-shadow: 0 -1px 0 var(--app-line);
+}
+[data-app-mode] .ax-actbar .sp-copy { flex: 1; min-width: 0; margin: 0; }
+[data-app-mode] .ax .ax-actbar .sp-copy > button,
+[data-app-mode] .ax .ax-btn {
+  width: 100%; min-height: var(--app-touch); padding: 0 20px; border: 0; border-radius: 14px;
+  display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+  background: var(--app-btn); color: var(--app-on-btn); box-shadow: none;
+  font: inherit; font-size: var(--app-t6); font-weight: 700; text-decoration: none;
+}
+[data-app-mode] .ax .ax-btn.tonal,
+[data-app-mode] .ax .ax-actbar .ax-iconbtn { background: var(--app-surface-2); color: var(--app-ink); border-radius: 14px; }
+[data-app-mode] .ax .ax-btn.inline { width: auto; }
+
+/* 문제 상세 머리 */
+[data-app-mode] .ax-dhead { background: var(--app-band); color: var(--app-top-ink); padding: 4px var(--app-edge) 22px; }
+[data-app-mode] .ax-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: var(--app-t6); line-height: var(--app-t6-lh); color: var(--app-top-ink-2); }
+[data-app-mode] .ax-live { display: inline-flex; align-items: center; gap: 6px; height: 26px; padding: 0 10px; border-radius: 999px; background: var(--app-top-bad-soft); color: var(--app-top-bad); font-size: var(--app-t7); font-weight: 700; }
+[data-app-mode] .ax-live.ok { background: var(--app-top-panel); color: var(--app-top-ok); }
+[data-app-mode] .ax-live.wait { background: var(--app-top-panel); color: var(--app-top-ink-2); }
+[data-app-mode] .ax-dhead h2 { margin: 10px 0 4px; font-size: var(--app-t2); line-height: var(--app-t2-lh); letter-spacing: -.03em; font-weight: 800; overflow-wrap: anywhere; }
+[data-app-mode] .ax-dhead > p { margin: 0; font-size: var(--app-t6); line-height: var(--app-t6-lh); color: var(--app-top-ink-2); }
+[data-app-mode] .ax-cmp { display: flex; margin: 16px 0 0; border-radius: 14px; background: var(--app-top-panel); box-shadow: inset 0 0 0 1px var(--app-top-edge); }
+[data-app-mode] .ax-cmp > div { flex: 1; min-width: 0; padding: 10px 14px; }
+[data-app-mode] .ax-cmp > div + div { box-shadow: inset 1px 0 0 var(--app-top-edge); }
+[data-app-mode] .ax-cmp dt { font-size: var(--app-t7); line-height: var(--app-t7-lh); color: var(--app-top-ink-2); }
+[data-app-mode] .ax-cmp dd { margin: 0; font-size: var(--app-t4); line-height: var(--app-t4-lh); font-weight: 700; font-feature-settings: "tnum"; letter-spacing: -.02em; }
+[data-app-mode] .ax-cmp dd.now { color: var(--app-top-bad); }
+
+/* 카드 */
+[data-app-mode] .ax-card { margin: 12px; padding: 18px 18px 16px; background: var(--app-surface); border-radius: 16px; box-shadow: inset 0 0 0 1px var(--app-line); }
+[data-app-mode] .ax-card > h3 { margin: 0 0 8px; font-size: var(--app-t5); line-height: var(--app-t5-lh); display: flex; align-items: center; gap: 8px; }
+[data-app-mode] .ax-card p, [data-app-mode] .ax-card li { font-size: var(--app-t6); line-height: var(--app-t6-lh); }
+[data-app-mode] .ax-card p { margin: 0 0 8px; }
+[data-app-mode] .ax-card ul { margin: 0 0 8px; padding-left: 20px; }
+[data-app-mode] .ax-muted { color: var(--app-ink-2); }
+[data-app-mode] .ax-card details summary { min-height: var(--app-touch); display: flex; align-items: center; font-size: var(--app-t6); color: var(--app-ink-2); cursor: pointer; }
+[data-app-mode] .ax-card pre { margin: 0; padding: 10px 12px; border-radius: 10px; background: var(--app-surface-2); font-family: var(--sp-mono); font-size: .8125rem; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; max-height: 50vh; overflow: auto; user-select: text; }
+/* AI 원인 보고서는 웹 부품을 그대로 쓴다. 카드 안 카드가 되지 않게 겉모양만 덜어 낸다. */
+[data-app-mode] .ax-ai > .sp-card { margin: 0; padding: 0; background: none; box-shadow: none; border: 0; }
+
+/* 해결까지 5단계(찾음 → 원인 → 요청문 → 배포 → 확인). 시안 C의 막대를 A 카드 안에 */
+[data-app-mode] .ax-steps { list-style: none; margin: 8px 0 12px; padding: 0; display: grid; grid-template-columns: repeat(5, 1fr); gap: 4px; }
+[data-app-mode] .ax-steps li { font-size: var(--app-t7); line-height: var(--app-t7-lh); color: var(--app-ink-2); }
+[data-app-mode] .ax-bar { display: block; position: relative; height: 4px; margin-bottom: 8px; border-radius: 2px; background: var(--app-line); overflow: hidden; }
+[data-app-mode] .ax-bar::after {
+  content: ""; position: absolute; inset: 0; border-radius: inherit; background: var(--app-ok);
+  transform: scaleX(0); transform-origin: left; transition: transform var(--sp-dur-fill) var(--app-ease-out);
+}
+[data-app-mode] .ax-steps li.done .ax-bar::after { transform: scaleX(1); }
+[data-app-mode] .ax-steps li.now { color: var(--app-ink); font-weight: 700; }
+[data-app-mode] .ax-steps li.now .ax-bar::after { background: var(--app-bad); transform: scaleX(.5); }
+
+/* 상태 화면 */
+[data-app-mode] .ax-empty { padding: 48px 28px 24px; text-align: center; }
+[data-app-mode] .ax-empty .sheep { display: inline-block; width: 72px; height: 72px; }
+[data-app-mode] .ax-empty .sheep svg { width: 100%; height: 100%; }
+[data-app-mode] .ax-empty-icon { width: 56px; height: 56px; margin: 0 auto; border-radius: 50%; display: grid; place-items: center; background: var(--app-bad-soft); color: var(--app-bad); }
+[data-app-mode] .ax-empty h2 { margin: 12px 0 6px; font-size: var(--app-t4); line-height: var(--app-t4-lh); letter-spacing: -.02em; }
+[data-app-mode] .ax-empty p { margin: 0 auto 20px; max-width: 30ch; font-size: var(--app-t6); line-height: var(--app-t6-lh); color: var(--app-ink-2); }
+[data-app-mode] .ax-empty .ax-btn { width: auto; }
+[data-app-mode] .ax-strip { display: flex; align-items: center; gap: 8px; margin: 0; padding: 10px var(--app-edge); font-size: var(--app-t7); line-height: var(--app-t7-lh); background: var(--app-wait-soft); color: var(--app-ink); }
+[data-app-mode] .ax-strip button { margin-left: auto; min-height: 36px; padding: 0 12px; font-size: var(--app-t7); }
+[data-app-mode] .ax-skel { display: block; background: var(--app-surface-2); border-radius: 8px; animation: ax-skel 1.4s ease-in-out infinite; }
+[data-app-mode] .ax-sum .ax-skel { background: var(--app-top-panel); }
+@keyframes ax-skel { 50% { opacity: .55; } }
+
+/* 당겨서 새로고침 */
+[data-app-mode] .ax-ptr {
+  position: fixed; left: 50%; top: calc(var(--app-topbar) + env(safe-area-inset-top, 0px) - 44px); z-index: 9;
+  width: 40px; height: 40px; margin-left: -20px; border-radius: 50%;
+  display: grid; place-items: center; background: var(--app-raise); color: var(--app-ink); box-shadow: var(--app-shadow-ptr);
+  pointer-events: none;
+}
+[data-app-mode] .ax-ptr.spin svg { animation: ax-spin .7s linear infinite; }
+[data-app-mode] .ax-ptr.settle { transition: transform 200ms var(--app-ease-out), opacity 200ms linear; }
+@keyframes ax-spin { to { transform: rotate(360deg); } }
+[data-app-mode] .ax-body.settle { transition: transform 200ms var(--app-ease-out); }
+
+/* 더 보기 시트 */
+[data-app-mode] .ax-scrim { position: fixed; inset: 0; z-index: 20; background: var(--app-scrim); border: 0; padding: 0; border-radius: 0; min-height: 0; }
+[data-app-mode] .ax-sheet {
+  position: fixed; left: 0; right: 0; bottom: 0; z-index: 21;
+  padding: 8px 0 calc(12px + env(safe-area-inset-bottom, 0px)); border-radius: 20px 20px 0 0;
+  background: var(--app-raise); box-shadow: var(--app-shadow-sheet);
+  animation: ax-sheet var(--app-dur-enter) var(--app-ease-emph);
+}
+[data-app-mode] .ax-sheet h2 { margin: 8px var(--app-edge) 4px; font-size: var(--app-t6); color: var(--app-ink-2); }
+[data-app-mode] .ax .ax-sheet :is(a, button) {
+  width: 100%; min-height: var(--app-row-1); padding: 0 var(--app-edge); display: flex; align-items: center; gap: 14px;
+  border: 0; border-radius: 0; background: transparent; color: var(--app-ink); box-shadow: none;
+  font: inherit; font-size: var(--app-t5); text-align: left; text-decoration: none;
+}
+[data-app-mode] .ax .ax-sheet :is(a, button):active { background: var(--app-state); }
+@keyframes ax-sheet { from { transform: translateY(100%); } }
+
+/* 앱 틀 안의 웹 페이지(기능·서버·알림 설정 등): 내용은 웹 부품 그대로, 위치 줄만 숨긴다 */
+[data-app-mode] .ax-web { padding: 8px var(--app-edge) 0; }
+[data-app-mode] .ax-web .sp-crumb { display: none; }
+
+/* 누름 반응: 단추는 크기, 넓은 줄은 바탕 상태층 */
+[data-app-mode] .ax :is(.ax-btn, .ax-iconbtn, .sp-copy > button) { transition: transform var(--sp-dur-press) var(--app-ease-out), background-color 100ms linear; }
+[data-app-mode] .ax :is(.ax-btn, .ax-iconbtn, .sp-copy > button):active { transform: scale(.97); }
+
+/* 화면 전환: 목록 → 상세는 오른쪽 24px + 투명도 280ms, 뒤로는 200ms */
+[data-app-mode] .ax-enter { animation: ax-enter var(--app-dur-enter) var(--app-ease-out); }
+[data-app-mode] .ax-enter.is-back { animation: ax-back var(--app-dur-exit) var(--app-ease-out); }
+@keyframes ax-enter { from { opacity: 0; transform: translateX(24px); } }
+@keyframes ax-back { from { opacity: 0; transform: translateX(-24px); } }
+
+@media (prefers-reduced-motion: reduce) {
+  [data-app-mode] .ax-enter, [data-app-mode] .ax-enter.is-back { animation: ax-fade 150ms linear; }
+  [data-app-mode] .ax :is(.ax-btn, .ax-iconbtn, .sp-copy > button):active { transform: none; }
+  [data-app-mode] .ax-skel { animation: none; }
+  [data-app-mode] .ax-ptr.spin svg { animation-duration: 1.6s; }
+  [data-app-mode] .ax-ptr.settle, [data-app-mode] .ax-body.settle { transition: opacity 150ms linear; }
+  [data-app-mode] .ax-bar::after { transition: opacity 150ms linear; }
+  [data-app-mode] .ax-sheet { animation: ax-fade 150ms linear; }
+  [data-app-mode] .ax-nav .ax-pill { transition: none; }
+}
+@keyframes ax-fade { from { opacity: 0; } }
+
+/* 넓은 화면(데스크톱 설치형 PWA·태블릿): 휴대폰 너비 480px을 가운데에. 고정된 아래 탭·조치 막대·시트도 같은 너비 */
+@media (min-width: 600px) {
+  [data-app-mode] .ax { width: 100%; max-width: 480px; margin-inline: auto; }
+  [data-app-mode] :is(.ax-nav, .ax-actbar, .ax-sheet) { left: calc(50% - 240px); right: calc(50% - 240px); }
+}

@@ -1,0 +1,219 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>시안 C — 진행 중 문제 하나에 집중 (T123)</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;600;700;800;900&display=swap">
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<div class="doc">
+<header>
+  <h1>시안 C — 진행 중 문제 하나에 집중</h1>
+  <p><b>콘셉트</b>: Better Stack On-call처럼 지금 열린 문제 하나를 화면 전체의 주인공으로. 큰 진행 시간 시계와 5단계 진행 막대(찾음 → 원인 → 요청문 → 배포 → 확인)가 "지금 내가 할 일"을 알려 주고, 문제 상세는 원인 근거(걸린 시간 그래프·기록 줄)를 먼저 보여 준다. 잠금 화면 진행 표시는 안드로이드에서 <b>같은 알림을 고쳐 쓰는 방식</b>으로 대신한다. <b>추천 2순위.</b></p>
+  <nav class="pages"><a href="index.html">비교(지금 화면과 나란히)</a><a href="a.html">A 받은 알림 → 조치</a><a href="b.html">B 중요한 것 먼저 받은편지함</a><a href="c.html" aria-current="page">C 진행 중 문제 집중</a><a href="states.html">상태·움직임(A 기준)</a></nav>
+</header>
+
+<h2>화면 5개 — 밝은·어두운 390px, 홈·상세는 360px도</h2>
+<p>상태 표시줄 <code>#261b40</code> 그대로(재업로드 필요 없음). 진행 막대의 단계 이름은 13px(t7)에 두세 글자로 줄여 360px에서도 한 줄이다.</p>
+
+<div class="board">
+
+<!-- ① 홈 -->
+<div class="cell" data-dark="퍼플 판은 두 모드 공통" data-w360="다섯 칸 단계 이름이 한 줄">
+<div class="phone"><div class="scr cc">
+  <div class="sb"></div>
+  <div class="top"><h1>지금</h1><button class="btn icon press" aria-label="계정"><i data-i="user"></i></button></div>
+  <div class="body">
+    <section class="live">
+      <div class="clock"><b>12:40</b><span>분째 · 트루바</span></div>
+      <h2>장소 목록 보기가 느려졌어요</h2>
+      <p class="num">평소 1.1초 → 최근 30분 3.4초 (24건)</p>
+      <ol class="steps"><li class="done">찾음</li><li class="done">원인</li><li class="now">요청문</li><li>배포</li><li>확인</li></ol>
+      <div class="next"><button class="btn press"><i data-i="copy" class="sm"></i>AI에 보낼 요청문 복사</button><button class="btn icon press" aria-label="문제 상세"><i data-i="chev"></i></button></div>
+    </section>
+    <div class="sec"><span>다른 열린 문제</span></div>
+    <a class="row press" href="#"><span class="pulse bad"></span><span class="tx"><b>로그인 실패가 늘었어요</b><span>트루바 · 40건 중 9건 · 34분째</span></span><i data-i="chev" class="sm muted"></i></a>
+    <div class="sec"><span>내 앱</span></div>
+    <a class="row press" href="#"><span class="pulse bad"></span><span class="tx"><b>트루바</b><span>문제 2개</span></span><i data-i="chev" class="sm muted"></i></a>
+    <a class="row press" href="#"><span class="pulse ok"></span><span class="tx"><b>독서노트</b><span>괜찮아요 · 마지막 기록 1분 전</span></span><i data-i="chev" class="sm muted"></i></a>
+    <a class="row press" href="#"><span class="pulse wait"></span><span class="tx"><b>우리동네 장터</b><span>첫 기록을 기다려요</span></span><i data-i="chev" class="sm muted"></i></a>
+    <div style="height:16px"></div>
+  </div>
+  <nav class="nav"><a href="#" aria-current="page"><span class="pill"><i data-i="pulse"></i></span>지금<span class="livedot"></span></a><a href="#"><span class="pill"><i data-i="grid"></i></span>내 앱</a><a href="#"><span class="pill"><i data-i="gear"></i></span>설정</a></nav>
+  <div class="gb"></div>
+</div></div>
+<p class="cap"><b>① 홈(지금)</b> — 가장 오래된 열린 문제가 판 전체를 쓴다. 시계는 분:초로 1초마다 바뀌지만 숫자를 세어 올리는 효과는 없다(자리 고정 숫자). 다음 할 일 단추가 판 안에 바로 있다.</p>
+</div>
+
+<!-- ② 문제 목록 -->
+<div class="cell" data-dark="같은 화면">
+<div class="phone"><div class="scr cc">
+  <div class="sb"></div>
+  <div class="top"><button class="btn icon press" aria-label="뒤로"><i data-i="back"></i></button><h1>문제</h1></div>
+  <div class="body">
+    <div class="sec"><span>진행 중 2</span></div>
+    <div class="panel" style="padding:4px 0">
+      <a class="row press" href="#"><span class="pulse bad"></span><span class="tx"><b>장소 목록 보기가 느려졌어요</b><span>트루바 · 요청문 복사 단계</span></span><span class="num bad" style="font-size:var(--app-t6);font-weight:700">12:40</span></a>
+      <a class="row press" href="#"><span class="pulse bad"></span><span class="tx"><b>로그인 실패가 늘었어요</b><span>트루바 · 원인 찾는 중</span></span><span class="num bad" style="font-size:var(--app-t6);font-weight:700">34:02</span></a>
+    </div>
+    <div class="sec"><span>끝난 문제</span><span>걸린 시간</span></div>
+    <div class="panel" style="padding:4px 0">
+      <a class="row press" href="#"><span class="pulse ok"></span><span class="tx"><b>결제 결과 확인이 실패했어요</b><span>독서노트 · 어제 해결됐어요</span></span><span class="num muted" style="font-size:var(--app-t6)">47분</span></a>
+      <a class="row press" href="#"><span class="pulse ok"></span><span class="tx"><b>지도 불러오기가 실패했어요</b><span>트루바 · 12/11 잠잠해졌어요</span></span><span class="num muted" style="font-size:var(--app-t6)">9분</span></a>
+      <a class="row press" href="#"><span class="pulse wait"></span><span class="tx"><b>책 검색이 느려졌어요</b><span>독서노트 · 문제 아님으로 닫음</span></span><span class="num muted" style="font-size:var(--app-t6)">—</span></a>
+    </div>
+  </div>
+  <nav class="nav"><a href="#" aria-current="page"><span class="pill"><i data-i="pulse"></i></span>지금<span class="livedot"></span></a><a href="#"><span class="pill"><i data-i="grid"></i></span>내 앱</a><a href="#"><span class="pill"><i data-i="gear"></i></span>설정</a></nav>
+  <div class="gb"></div>
+</div></div>
+<p class="cap"><b>② 문제 목록</b> — "진행 중"은 지금 단계와 흐른 시간, "끝난 문제"는 걸린 시간. 문제마다 해결까지 얼마나 걸렸는지가 쌓인다.</p>
+</div>
+
+<!-- ③ 문제 상세 -->
+<div class="cell" data-dark="기록 줄 상자는 두 모드 모두 짙은 바탕" data-w360="기록 줄은 가로로 밀어 보기">
+<div class="phone"><div class="scr cc">
+  <div class="sb"></div>
+  <div class="top"><button class="btn icon press" aria-label="뒤로"><i data-i="back"></i></button><h1>장소 목록 보기</h1><button class="btn icon press" aria-label="더 보기"><i data-i="more"></i></button></div>
+  <div class="body">
+    <div class="sticky">
+      <div class="t"><span>트루바 · 느려졌어요</span><b>12:40</b></div>
+      <ol class="steps"><li class="done">찾음</li><li class="done">원인</li><li class="now">요청문</li><li>배포</li><li>확인</li></ol>
+    </div>
+    <div style="height:12px"></div>
+    <div class="panel">
+      <h3>걸린 시간 <span class="muted" style="font-weight:400;font-size:var(--app-t7)">최근 2시간</span></h3>
+      <svg class="chart" viewBox="0 0 330 120" preserveAspectRatio="none" aria-label="보통 걸린 시간이 오후 6시 이후 1.1초에서 3.4초로 올랐어요">
+        <rect x="0" y="78" width="330" height="18" fill="var(--sp-ok-soft)"/>
+        <path d="M0 88 L30 86 L60 89 L90 87 L120 88 L150 86 L180 87 L210 85 L225 60 L240 34 L255 28 L270 22 L285 26 L300 18 L315 24 L330 20" fill="none" stroke="var(--sp-bad-ink)" stroke-width="2.5" stroke-linejoin="round"/>
+        <line x1="221" y1="0" x2="221" y2="120" stroke="var(--sp-line-strong)" stroke-dasharray="3 4"/>
+        <text x="226" y="112" font-size="10" fill="var(--sp-ink-2)">배포 63de9fb</text>
+      </svg>
+      <div class="legend"><span><i style="background:var(--sp-bad-ink)"></i>보통 걸린 시간</span><span><i style="background:var(--sp-ok-soft);height:8px"></i>평소 범위</span></div>
+    </div>
+    <div class="panel">
+      <h3><span style="display:flex;gap:6px;align-items:center"><i data-i="lens" class="xs"></i>AI가 찾은 원인</span><span class="muted" style="font-weight:400;font-size:var(--app-t7)">확신 높음</span></h3>
+      <p>배포 <span class="mono">63de9fb</span>에서 장소마다 지도 정보를 따로 불러오도록 바뀌었어요. 사용이 몰리면 서버 CPU가 100%에 닿아 요청이 줄을 서요.</p>
+      <p class="mono muted" style="margin:0">src/routes/places.ts 31–44줄</p>
+    </div>
+    <div class="panel">
+      <h3>문제를 알린 기록 <span class="muted" style="font-weight:400;font-size:var(--app-t7)">값은 가림</span></h3>
+<pre class="log"><span class="d">18:02:14</span> GET 장소 목록 보기  <span class="w">3.61초</span> 200
+<span class="d">18:02:15</span> GET 장소 목록 보기  <span class="w">3.38초</span> 200
+<span class="d">18:02:15</span> 서버 CPU <span class="w">100%</span> · 처리 전 대기 54%
+<span class="d">18:02:17</span> GET 장소 목록 보기  <span class="w">4.02초</span> 200</pre>
+    </div>
+    <div style="height:4px"></div>
+  </div>
+  <div class="actbar"><button class="btn press"><i data-i="copy" class="sm"></i>AI에 보낼 요청문 복사</button><button class="btn icon tonal press" aria-label="더 보기"><i data-i="more"></i></button></div>
+  <div class="gb"></div>
+</div></div>
+<p class="cap"><b>③ 문제 상세(AI 원인)</b> — 위에 붙는 진행 띠(시계 + 5단계), 그 아래 근거가 먼저: 평소 범위 위로 튄 그래프와 배포 표시, AI 원인, 알림을 일으킨 기록 줄(기능 이름·걸린 시간·결과만, 주소 값·본문 없음 — 기능명세서 4.2~4.3).</p>
+</div>
+
+<!-- ④ 앱 개요 -->
+<div class="cell" data-dark="같은 화면">
+<div class="phone"><div class="scr cc">
+  <div class="sb"></div>
+  <div class="top"><button class="btn icon press" aria-label="뒤로"><i data-i="back"></i></button><h1>트루바</h1><button class="btn icon press" aria-label="앱 설정"><i data-i="gear"></i></button></div>
+  <div class="body">
+    <div class="sec"><span>오늘</span><span class="num">마지막 기록 1분 전</span></div>
+    <div class="panel">
+      <h3>걸린 시간·실패 <span class="muted" style="font-weight:400;font-size:var(--app-t7)">24시간</span></h3>
+      <svg class="chart" viewBox="0 0 330 120" preserveAspectRatio="none" aria-label="오늘 걸린 시간은 오후 6시까지 평소 범위, 이후 올라감">
+        <g fill="var(--sp-chart)">
+          <rect x="4" y="80" width="9" height="30"/><rect x="18" y="84" width="9" height="26"/><rect x="32" y="82" width="9" height="28"/><rect x="46" y="86" width="9" height="24"/><rect x="60" y="80" width="9" height="30"/><rect x="74" y="78" width="9" height="32"/><rect x="88" y="82" width="9" height="28"/><rect x="102" y="80" width="9" height="30"/><rect x="116" y="76" width="9" height="34"/><rect x="130" y="80" width="9" height="30"/><rect x="144" y="82" width="9" height="28"/><rect x="158" y="78" width="9" height="32"/><rect x="172" y="80" width="9" height="30"/><rect x="186" y="84" width="9" height="26"/><rect x="200" y="80" width="9" height="30"/><rect x="214" y="82" width="9" height="28"/><rect x="228" y="78" width="9" height="32"/><rect x="242" y="80" width="9" height="30"/>
+        </g>
+        <g fill="var(--sp-bad-ink)"><rect x="256" y="40" width="9" height="70"/><rect x="270" y="24" width="9" height="86"/><rect x="284" y="20" width="9" height="90"/><rect x="298" y="30" width="9" height="80"/><rect x="312" y="22" width="9" height="88"/></g>
+      </svg>
+    </div>
+    <div class="sec"><span>열린 문제</span></div>
+    <a class="row press" href="#"><span class="pulse bad"></span><span class="tx"><b>장소 목록 보기가 느려졌어요</b><span>요청문 복사 단계 · 12분째</span></span><i data-i="chev" class="sm muted"></i></a>
+    <a class="row press" href="#"><span class="pulse bad"></span><span class="tx"><b>로그인 실패가 늘었어요</b><span>원인 찾는 중 · 34분째</span></span><i data-i="chev" class="sm muted"></i></a>
+    <div class="sec"><span>살펴보기</span></div>
+    <a class="row press" href="#"><i data-i="pulse" class="muted"></i><span class="tx"><b>기능 14개</b></span><i data-i="chev" class="sm muted"></i></a>
+    <a class="row press" href="#"><i data-i="server" class="muted"></i><span class="tx"><b>서버</b><span>CPU 100%</span></span><i data-i="chev" class="sm muted"></i></a>
+    <a class="row press" href="#"><i data-i="globe" class="muted"></i><span class="tx"><b>바깥에서 확인</b></span><i data-i="chev" class="sm muted"></i></a>
+    <div style="height:12px"></div>
+  </div>
+  <nav class="nav"><a href="#"><span class="pill"><i data-i="pulse"></i></span>지금<span class="livedot"></span></a><a href="#" aria-current="page"><span class="pill"><i data-i="grid"></i></span>내 앱</a><a href="#"><span class="pill"><i data-i="gear"></i></span>설정</a></nav>
+  <div class="gb"></div>
+</div></div>
+<p class="cap"><b>④ 앱 개요</b> — 24시간 막대 그래프를 맨 위에. 그래프 위에서는 당겨서 새로고침이 시작되지 않게(<code>data-no-pull</code>) 한다.</p>
+</div>
+
+<!-- ⑤ 설정·알림 -->
+<div class="cell" data-dark="같은 화면">
+<div class="phone"><div class="scr cc">
+  <div class="sb"></div>
+  <div class="top"><h1>설정</h1></div>
+  <div class="body">
+    <div class="sec"><span>진행 중 알림</span></div>
+    <div class="panel" style="padding:4px 0">
+      <div class="row tap press"><span class="tx"><b>단계가 바뀔 때 알림 고쳐 쓰기</b><span>새 알림을 쌓지 않고 같은 알림의 글만 바꿔요</span></span><span class="sw on"></span></div>
+      <div class="row tap press"><span class="tx"><b>소리는 처음 한 번만</b><span>고쳐 쓸 때는 조용히</span></span><span class="sw on"></span></div>
+    </div>
+    <div class="sec"><span>알림 받을 곳</span></div>
+    <div class="panel" style="padding:4px 0">
+      <div class="row tap press"><i data-i="phone"></i><span class="tx"><b>이 휴대폰</b></span><span class="sw on"></span></div>
+      <a class="row press" href="#"><i data-i="msg"></i><span class="tx"><b>슬랙</b><span>#트루바-알림</span></span><i data-i="chev" class="sm muted"></i></a>
+      <a class="row press" href="#"><i data-i="mail"></i><span class="tx"><b>이메일</b><span>꺼짐</span></span><i data-i="chev" class="sm muted"></i></a>
+    </div>
+    <div class="sec"><span>계정·화면</span></div>
+    <div class="panel" style="padding:4px 0">
+      <a class="row press" href="#"><i data-i="user"></i><span class="tx"><b>내 계정</b></span><i data-i="chev" class="sm muted"></i></a>
+      <a class="row press" href="#"><i data-i="moon"></i><span class="tx"><b>테마</b><span>기기 설정 따름</span></span><i data-i="chev" class="sm muted"></i></a>
+    </div>
+  </div>
+  <nav class="nav"><a href="#"><span class="pill"><i data-i="pulse"></i></span>지금<span class="livedot"></span></a><a href="#"><span class="pill"><i data-i="grid"></i></span>내 앱</a><a href="#" aria-current="page"><span class="pill"><i data-i="gear"></i></span>설정</a></nav>
+  <div class="gb"></div>
+</div></div>
+<p class="cap"><b>⑤ 설정·알림</b> — 진행 중 알림(고쳐 쓰기)을 끄고 켤 수 있게 맨 위에.</p>
+</div>
+
+<!-- 알림 칸 -->
+<div class="cell">
+<div class="shade">
+  <div style="font-size:13px;color:#B8AED0;padding:4px 6px">알림 칸 — 같은 알림이 단계마다 고쳐 쓰임</div>
+  <div class="n"><header><img src="../../brand/ship-and-ping-sheep.png" alt=""> 쉽앤핑 · 지금</header><b>트루바 · 장소 목록 보기가 느려졌어요</b><p>AI가 원인을 찾았어요. 요청문을 복사해 코딩 AI에 맡겨 보세요 · 12분째</p><div class="pg"><i></i></div><div class="acts"><span>요청문 복사</span><span>열기</span></div></div>
+  <div class="n old"><header><img src="../../brand/ship-and-ping-sheep.png" alt=""> 쉽앤핑 · 10분 전 (고쳐 쓰기 전)</header><b>트루바 · 장소 목록 보기가 느려졌어요</b><p>평소 1.1초 → 3.4초. 원인을 찾고 있어요</p></div>
+</div>
+<p class="cap"><b>잠금 화면 진행 표시의 대체</b> — iOS Live Activity 같은 진행 중 알림(<code>FLAG_ONGOING_EVENT</code>)은 웹 푸시로 만들 수 없다(TWA에서 웹은 일반 알림만). 대신 같은 <code>tag</code>로 알림을 고쳐 쓰고(<code>renotify: false</code>로 두 번째부터 조용히), 진행 막대는 알림 이미지가 아니라 글("12분째")로. 위 그림의 막대와 단추 2개는 <b>안드로이드 Chrome이 보여 주는 범위가 기기마다 달라 확인 필요</b>. 진짜 진행 중 알림은 안드로이드 쪽 코드 + 재업로드가 필요해 이번 시안에서는 제안만.</p>
+</div>
+
+</div>
+
+<h2>움직임</h2>
+<table>
+<tr><th>언제</th><th>평소</th><th>동작 줄이기</th><th>근거</th></tr>
+<tr><td>단계가 넘어감</td><td>끝난 칸이 민트로 왼쪽부터 채워짐 700ms <code>--sp-ease-out</code>(<code>scaleX</code>), 다음 칸 이름이 굵어짐</td><td>투명도 150ms</td><td>디자인 시스템 5장 "해결 막대: 왼쪽부터 채움"과 같은 움직임·값</td></tr>
+<tr><td>시계</td><td>1초마다 숫자만 바뀜, 고정폭 숫자라 자리가 흔들리지 않음</td><td>같음</td><td>"숫자를 세어 올리지 않는다"(5장)</td></tr>
+<tr><td>지금 칸</td><td>반쯤 채워진 고정 그림(반복 움직임 없음)</td><td>같음</td><td>반복 움직임은 로딩·S0에만(5장)</td></tr>
+<tr><td>홈 → 상세</td><td>판이 위 진행 띠로 줄어드는 컨테이너 변환 320ms <code>--app-ease-emph</code>(View Transition 이름 공유)</td><td>투명도 교차 150ms</td><td>Material 3 container transform. 판과 띠가 같은 것임을 보여 줌</td></tr>
+<tr><td>해결</td><td>마지막 칸 민트 + 판이 "해결됐어요" 판으로 <code>sp-swap</code>, 양 폴짝 한 번(8.3)</td><td>투명도만, 양 정지</td><td>8.3 그대로</td></tr>
+<tr><td>당겨서 새로고침·누름</td><td>A와 같은 값</td><td>A와 같음</td><td>—</td></tr>
+</table>
+
+<h2>바뀌는 디자인 값 (앱 모드에서만)</h2>
+<table>
+<tr><th>값</th><th>지금 웹</th><th>시안 C</th></tr>
+<tr><td>홈 맨 위</td><td>퍼플 카드 "지켜보고 있어요"</td><td>진행 판: 시계 48/800 산호, 제목 20(t4), 5칸 진행 막대 4px</td></tr>
+<tr><td>문제 상세 위</td><td>제목 줄 + 진행 중 칩</td><td>위에 붙는 진행 띠(퍼플, 스크롤해도 남음)</td></tr>
+<tr><td>그래프</td><td>상세 아래쪽</td><td>상세 맨 위 근거 판, 평소 범위 띠(<code>--sp-ok-soft</code>) + 배포 점선</td></tr>
+<tr><td>기록 줄</td><td>없음(오류 예시는 [자세히] 안)</td><td>고정폭 기록 상자(짙은 바탕 <code>#160F28</code>, 두 모드 공통) — 새 색 1개</td></tr>
+<tr><td>아래 탭</td><td>60px 4칸</td><td>80dp 3칸(지금·내 앱·설정), 열린 문제가 있으면 "지금"에 점</td></tr>
+<tr><td>알림</td><td>문제마다 새 알림</td><td>같은 문제는 <code>tag</code>로 한 알림을 고쳐 씀</td></tr>
+</table>
+
+<h2>난이도·위험</h2>
+<table>
+<tr><th>난이도</th><td>중상 — 화면은 A와 비슷하지만 ① 문제마다 "지금 단계"를 정해야 함(요청문 복사는 기록이 없음 → 이 기기에서 누른 것만 기억하거나 단계에서 빼야 함) ② 알림 고쳐 쓰기는 <code>sw.js</code>(<code>web/public/sw.js:81-86</code>의 <code>showNotification</code>에 <code>tag</code>)와 Worker가 단계마다 푸시를 보내는 변경 ③ 기록 줄은 지금 저장하는 정제된 기록에서 가져와야 함(원문 저장 금지 규칙 안에서)</td></tr>
+<tr><th>위험</th><td>평소(열린 문제 없음)에는 판이 비어 "다 괜찮아요" 판으로 바뀌는데, 이때는 A와 거의 같아져 콘셉트가 약해진다. 큰 시계가 불안감을 키울 수 있다(디자인 시스템 1.3 "공포감을 덜 준다"와 부딪힘 — 사용자 선택).</td></tr>
+<tr><th>재업로드</th><td>화면은 필요 없음. 진짜 진행 중 알림(잠금 화면 고정)을 원하면 안드로이드 코드 + 재업로드</td></tr>
+</table>
+</div>
+<script src="mock.js"></script>
+</body>
+</html>

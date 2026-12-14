@@ -1,0 +1,422 @@
+{
+  "captured_with": "qa/app-mode-shots.mjs",
+  "fixed_time": "2026-11-25T09:10:00Z",
+  "shots": [
+    {
+      "file": "home-problem-390-light.png",
+      "title": "홈 · 열린 문제",
+      "width": 390,
+      "colorScheme": "light",
+      "path": "/apps",
+      "state": "failure"
+    },
+    {
+      "file": "home-ok-390-light.png",
+      "title": "홈 · 다 괜찮아요",
+      "width": 390,
+      "colorScheme": "light",
+      "path": "/apps",
+      "state": "normal"
+    },
+    {
+      "file": "home-empty-390-light.png",
+      "title": "홈 · 앱 없음",
+      "width": 390,
+      "colorScheme": "light",
+      "path": "/apps",
+      "state": "empty"
+    },
+    {
+      "file": "home-loading-390-light.png",
+      "title": "홈 · 로딩",
+      "width": 390,
+      "colorScheme": "light",
+      "path": "/apps",
+      "state": "loading"
+    },
+    {
+      "file": "home-error-390-light.png",
+      "title": "홈 · 오류",
+      "width": 390,
+      "colorScheme": "light",
+      "path": "/apps",
+      "state": "error"
+    },
+    {
+      "file": "issue-failure-390-light.png",
+      "title": "문제 상세 · 실패",
+      "width": 390,
+      "colorScheme": "light",
+      "path": "/apps/demo/issues/example",
+      "state": "failure"
+    },
+    {
+      "file": "issue-slow-390-light.png",
+      "title": "문제 상세 · 느림",
+      "width": 390,
+      "colorScheme": "light",
+      "path": "/apps/demo/issues/example",
+      "state": "slow"
+    },
+    {
+      "file": "issue-resolved-390-light.png",
+      "title": "문제 상세 · 해결",
+      "width": 390,
+      "colorScheme": "light",
+      "path": "/apps/demo/issues/example",
+      "state": "resolved"
+    },
+    {
+      "file": "overview-390-light.png",
+      "title": "앱 개요",
+      "width": 390,
+      "colorScheme": "light",
+      "path": "/apps/demo",
+      "state": "failure"
+    },
+    {
+      "file": "overview-waiting-390-light.png",
+      "title": "앱 개요 · 기록 없음",
+      "width": 390,
+      "colorScheme": "light",
+      "path": "/apps/demo",
+      "state": "waiting"
+    },
+    {
+      "file": "mine-390-light.png",
+      "title": "내 앱 탭",
+      "width": 390,
+      "colorScheme": "light",
+      "path": "/apps/mine",
+      "state": "normal"
+    },
+    {
+      "file": "settings-390-light.png",
+      "title": "설정 탭",
+      "width": 390,
+      "colorScheme": "light",
+      "path": "/apps/settings",
+      "state": "normal"
+    },
+    {
+      "file": "features-390-light.png",
+      "title": "기능(웹 부품, 앱 틀)",
+      "width": 390,
+      "colorScheme": "light",
+      "path": "/apps/demo/features",
+      "state": "normal"
+    },
+    {
+      "file": "home-problem-390-dark.png",
+      "title": "홈 · 열린 문제",
+      "width": 390,
+      "colorScheme": "dark",
+      "path": "/apps",
+      "state": "failure"
+    },
+    {
+      "file": "home-ok-390-dark.png",
+      "title": "홈 · 다 괜찮아요",
+      "width": 390,
+      "colorScheme": "dark",
+      "path": "/apps",
+      "state": "normal"
+    },
+    {
+      "file": "home-empty-390-dark.png",
+      "title": "홈 · 앱 없음",
+      "width": 390,
+      "colorScheme": "dark",
+      "path": "/apps",
+      "state": "empty"
+    },
+    {
+      "file": "home-loading-390-dark.png",
+      "title": "홈 · 로딩",
+      "width": 390,
+      "colorScheme": "dark",
+      "path": "/apps",
+      "state": "loading"
+    },
+    {
+      "file": "home-error-390-dark.png",
+      "title": "홈 · 오류",
+      "width": 390,
+      "colorScheme": "dark",
+      "path": "/apps",
+      "state": "error"
+    },
+    {
+      "file": "issue-failure-390-dark.png",
+      "title": "문제 상세 · 실패",
+      "width": 390,
+      "colorScheme": "dark",
+      "path": "/apps/demo/issues/example",
+      "state": "failure"
+    },
+    {
+      "file": "issue-slow-390-dark.png",
+      "title": "문제 상세 · 느림",
+      "width": 390,
+      "colorScheme": "dark",
+      "path": "/apps/demo/issues/example",
+      "state": "slow"
+    },
+    {
+      "file": "issue-resolved-390-dark.png",
+      "title": "문제 상세 · 해결",
+      "width": 390,
+      "colorScheme": "dark",
+      "path": "/apps/demo/issues/example",
+      "state": "resolved"
+    },
+    {
+      "file": "overview-390-dark.png",
+      "title": "앱 개요",
+      "width": 390,
+      "colorScheme": "dark",
+      "path": "/apps/demo",
+      "state": "failure"
+    },
+    {
+      "file": "overview-waiting-390-dark.png",
+      "title": "앱 개요 · 기록 없음",
+      "width": 390,
+      "colorScheme": "dark",
+      "path": "/apps/demo",
+      "state": "waiting"
+    },
+    {
+      "file": "mine-390-dark.png",
+      "title": "내 앱 탭",
+      "width": 390,
+      "colorScheme": "dark",
+      "path": "/apps/mine",
+      "state": "normal"
+    },
+    {
+      "file": "settings-390-dark.png",
+      "title": "설정 탭",
+      "width": 390,
+      "colorScheme": "dark",
+      "path": "/apps/settings",
+      "state": "normal"
+    },
+    {
+      "file": "features-390-dark.png",
+      "title": "기능(웹 부품, 앱 틀)",
+      "width": 390,
+      "colorScheme": "dark",
+      "path": "/apps/demo/features",
+      "state": "normal"
+    },
+    {
+      "file": "home-problem-360-light.png",
+      "title": "홈 · 열린 문제",
+      "width": 360,
+      "colorScheme": "light",
+      "path": "/apps",
+      "state": "failure"
+    },
+    {
+      "file": "home-ok-360-light.png",
+      "title": "홈 · 다 괜찮아요",
+      "width": 360,
+      "colorScheme": "light",
+      "path": "/apps",
+      "state": "normal"
+    },
+    {
+      "file": "home-empty-360-light.png",
+      "title": "홈 · 앱 없음",
+      "width": 360,
+      "colorScheme": "light",
+      "path": "/apps",
+      "state": "empty"
+    },
+    {
+      "file": "home-loading-360-light.png",
+      "title": "홈 · 로딩",
+      "width": 360,
+      "colorScheme": "light",
+      "path": "/apps",
+      "state": "loading"
+    },
+    {
+      "file": "home-error-360-light.png",
+      "title": "홈 · 오류",
+      "width": 360,
+      "colorScheme": "light",
+      "path": "/apps",
+      "state": "error"
+    },
+    {
+      "file": "issue-failure-360-light.png",
+      "title": "문제 상세 · 실패",
+      "width": 360,
+      "colorScheme": "light",
+      "path": "/apps/demo/issues/example",
+      "state": "failure"
+    },
+    {
+      "file": "issue-slow-360-light.png",
+      "title": "문제 상세 · 느림",
+      "width": 360,
+      "colorScheme": "light",
+      "path": "/apps/demo/issues/example",
+      "state": "slow"
+    },
+    {
+      "file": "issue-resolved-360-light.png",
+      "title": "문제 상세 · 해결",
+      "width": 360,
+      "colorScheme": "light",
+      "path": "/apps/demo/issues/example",
+      "state": "resolved"
+    },
+    {
+      "file": "overview-360-light.png",
+      "title": "앱 개요",
+      "width": 360,
+      "colorScheme": "light",
+      "path": "/apps/demo",
+      "state": "failure"
+    },
+    {
+      "file": "overview-waiting-360-light.png",
+      "title": "앱 개요 · 기록 없음",
+      "width": 360,
+      "colorScheme": "light",
+      "path": "/apps/demo",
+      "state": "waiting"
+    },
+    {
+      "file": "mine-360-light.png",
+      "title": "내 앱 탭",
+      "width": 360,
+      "colorScheme": "light",
+      "path": "/apps/mine",
+      "state": "normal"
+    },
+    {
+      "file": "settings-360-light.png",
+      "title": "설정 탭",
+      "width": 360,
+      "colorScheme": "light",
+      "path": "/apps/settings",
+      "state": "normal"
+    },
+    {
+      "file": "features-360-light.png",
+      "title": "기능(웹 부품, 앱 틀)",
+      "width": 360,
+      "colorScheme": "light",
+      "path": "/apps/demo/features",
+      "state": "normal"
+    },
+    {
+      "file": "home-problem-360-dark.png",
+      "title": "홈 · 열린 문제",
+      "width": 360,
+      "colorScheme": "dark",
+      "path": "/apps",
+      "state": "failure"
+    },
+    {
+      "file": "home-ok-360-dark.png",
+      "title": "홈 · 다 괜찮아요",
+      "width": 360,
+      "colorScheme": "dark",
+      "path": "/apps",
+      "state": "normal"
+    },
+    {
+      "file": "home-empty-360-dark.png",
+      "title": "홈 · 앱 없음",
+      "width": 360,
+      "colorScheme": "dark",
+      "path": "/apps",
+      "state": "empty"
+    },
+    {
+      "file": "home-loading-360-dark.png",
+      "title": "홈 · 로딩",
+      "width": 360,
+      "colorScheme": "dark",
+      "path": "/apps",
+      "state": "loading"
+    },
+    {
+      "file": "home-error-360-dark.png",
+      "title": "홈 · 오류",
+      "width": 360,
+      "colorScheme": "dark",
+      "path": "/apps",
+      "state": "error"
+    },
+    {
+      "file": "issue-failure-360-dark.png",
+      "title": "문제 상세 · 실패",
+      "width": 360,
+      "colorScheme": "dark",
+      "path": "/apps/demo/issues/example",
+      "state": "failure"
+    },
+    {
+      "file": "issue-slow-360-dark.png",
+      "title": "문제 상세 · 느림",
+      "width": 360,
+      "colorScheme": "dark",
+      "path": "/apps/demo/issues/example",
+      "state": "slow"
+    },
+    {
+      "file": "issue-resolved-360-dark.png",
+      "title": "문제 상세 · 해결",
+      "width": 360,
+      "colorScheme": "dark",
+      "path": "/apps/demo/issues/example",
+      "state": "resolved"
+    },
+    {
+      "file": "overview-360-dark.png",
+      "title": "앱 개요",
+      "width": 360,
+      "colorScheme": "dark",
+      "path": "/apps/demo",
+      "state": "failure"
+    },
+    {
+      "file": "overview-waiting-360-dark.png",
+      "title": "앱 개요 · 기록 없음",
+      "width": 360,
+      "colorScheme": "dark",
+      "path": "/apps/demo",
+      "state": "waiting"
+    },
+    {
+      "file": "mine-360-dark.png",
+      "title": "내 앱 탭",
+      "width": 360,
+      "colorScheme": "dark",
+      "path": "/apps/mine",
+      "state": "normal"
+    },
+    {
+      "file": "settings-360-dark.png",
+      "title": "설정 탭",
+      "width": 360,
+      "colorScheme": "dark",
+      "path": "/apps/settings",
+      "state": "normal"
+    },
+    {
+      "file": "features-360-dark.png",
+      "title": "기능(웹 부품, 앱 틀)",
+      "width": 360,
+      "colorScheme": "dark",
+      "path": "/apps/demo/features",
+      "state": "normal"
+    }
+  ]
+}
