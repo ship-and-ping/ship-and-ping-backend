@@ -36,6 +36,19 @@ export function thinkingConfig(model) {
 const thinkingLabel = config => (config ? Object.entries(config).map(([key, value]) => key + ":" + value).join(",") : "none");
 const aborted = error => error?.name === "TimeoutError" || error?.name === "AbortError";
 const finishName = value => (typeof value === "string" && /^[A-Z_]{1,40}$/.test(value) ? value : "unknown");
+const maxErrorBytes = 16 * 1024;
+
+/** 오류 응답의 error.status 이름. 모양이 맞지 않거나 본문이 크거나 읽다 끊기면 undefined. */
+async function errorStatus(response) {
+  try {
+    const raw = await response.text();
+    if (raw.length > maxErrorBytes) return undefined;
+    const name = JSON.parse(raw)?.error?.status;
+    return typeof name === "string" && /^[A-Z_]{1,40}$/.test(name) ? name : undefined;
+  } catch {
+    return undefined;
+  }
+}
 
 /** 시험이 요청 본문을 고정할 수 있게 따로 둔다. */
 export function geminiRequest(model, { system, user, schema }) {
@@ -50,7 +63,7 @@ export function geminiRequest(model, { system, user, schema }) {
 
 /**
  * @returns {Promise<{ ok: true, text: string, usage: object, thoughts: number|null }
- *   | { ok: false, reason: string, status?: number, phase?: "headers"|"body", finish?: string }>}
+ *   | { ok: false, reason: string, status?: number, error_status?: string, phase?: "headers"|"body", finish?: string }>}
  * reason: timeout · rate_limited · ai_http · blocked · bad_response · ai_unavailable
  * phase는 시간 초과·연결 실패가 응답 머리를 받기 전(headers)인지 본문을 읽다(body)인지다.
  */
@@ -72,7 +85,11 @@ export function gemini(env) {
         return { ok: false, reason: aborted(error) ? "timeout" : "ai_unavailable", phase: "headers" };
       }
       if (response.status === 429) return { ok: false, reason: "rate_limited", status: 429 };
-      if (!response.ok) return { ok: false, reason: "ai_http", status: response.status };
+      if (!response.ok) {
+        // T133: 운영 첫 호출 2번이 ai_http로 끝났지만 번호를 몰랐다. 오류 본문에서는 정해진 모양의 이름(error.status,
+        // 예: INVALID_ARGUMENT·UNAVAILABLE)만 꺼낸다. 메시지는 요청 내용을 되풀이할 수 있어 버린다.
+        return { ok: false, reason: "ai_http", status: response.status, error_status: await errorStatus(response) };
+      }
       let body;
       try {
         const raw = await response.text();
