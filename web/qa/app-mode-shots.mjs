@@ -42,6 +42,10 @@ const scenes = [
   ["home-long", "홈 · 긴 앱 이름·큰 숫자", "/apps", "long", "#ax-open-list"],
   ["issue-long", "문제 상세 · 긴 이름·큰 숫자(전체 길이)", "/apps/demo/issues/example", "long", ".ax-cmp", [], true],
   ["features-long", "기능 · 긴 기능 이름·큰 숫자(웹 부품, 앱 틀)", "/apps/demo/features", "long", ".ax-web h1"],
+  // T128: 당겨서 새로고침 표시(끄는 중 48px, 전에는 제목 줄에 가려 안 보임), 문제 목록 거르기 단추 한 줄 + 해결 시각
+  ["home-pull", "홈 · 당겨서 새로고침(끄는 중)", "/apps", "failure", ".ax-ptr", ["pull 48 #ax-open-list"]],
+  ["issues-resolved", "문제 목록 · 해결됨(해결 시각, 거르기 한 줄)", "/apps/demo/issues", "resolved", ".sp-chip[aria-pressed='true']:has-text('해결됨')",
+    ["click .sp-chip:has-text('해결됨')"]],
 ];
 const profiles = [[390, "light"], [390, "dark"], [360, "light"], [360, "dark"]];
 const server = await createServer({ server: { host: "127.0.0.1", port: 4181, strictPort: true, hmr: false },
@@ -72,9 +76,17 @@ try {
         await page.goto(origin + path, { waitUntil: "domcontentloaded" });
         for (const step of steps) {
           const [verb, ...rest] = step.split(" ");
+          // pull N 선택자: 선택자가 보이면 맨 위에서 손가락을 N px 끌어내린 채(놓지 않고) 찍는다. usePull은 window의 터치 이벤트를 듣는다(T128).
+          const pull = verb === "pull" ? Number(rest.shift()) : 0;
           const target = page.locator(rest.join(" ")).first();
           await target.waitFor({ timeout: 12000 });
-          if (verb === "click") await target.click();
+          if (verb === "pull") await page.evaluate(dy => {
+            const touch = y => new Touch({ identifier: 1, target: document.body, clientX: 180, clientY: y });
+            window.dispatchEvent(new TouchEvent("touchstart", { touches: [touch(200)] }));
+            window.dispatchEvent(new TouchEvent("touchmove", { touches: [touch(210)] }));
+            window.dispatchEvent(new TouchEvent("touchmove", { touches: [touch(200 + dy)] }));
+          }, pull);
+          else if (verb === "click") await target.click();
           else {
             // 앱 모드 본문은 문서(window)가 스크롤한다(.ax는 스크롤 상자가 아님). 내용이 짧아 스크롤이 안 되면 기다리지 않고 까닭을 알린다.
             // 대상을 제목 줄 바로 아래(맨 위)로 올린다. 가운데 맞춤은 대상이 이미 화면 위쪽에 있으면 스크롤이 일어나지 않는다(T127: 원인 카드가 짧아짐).

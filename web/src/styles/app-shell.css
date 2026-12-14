@@ -101,6 +101,9 @@ html[data-app-mode] .toast { background: var(--app-raise); }
 [data-app-mode] .ax-tx { flex: 1; min-width: 0; }
 [data-app-mode] .ax-tx b { display: block; font-size: var(--app-t5); line-height: var(--app-t5-lh); font-weight: 700; letter-spacing: -.01em; overflow-wrap: anywhere; }
 [data-app-mode] .ax-tx small { display: block; font-size: var(--app-t6); line-height: var(--app-t6-lh); color: var(--app-ink-2); overflow-wrap: anywhere; }
+/* 홈 열린 문제 줄(T128): 제목은 두 줄까지, 보조 줄(앱 이름)은 한 줄에서 말줄임. 경과는 오른쪽 끝(.ax-trail) */
+[data-app-mode] .ax-row.is-compact .ax-tx b { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; }
+[data-app-mode] .ax-row.is-compact .ax-tx small { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 [data-app-mode] .ax-trail { flex: none; display: flex; align-items: center; gap: 2px; color: var(--app-ink-2); font-size: var(--app-t7); line-height: var(--app-t7-lh); text-align: right; }
 [data-app-mode] .ax-note { margin: 12px var(--app-edge) 0; font-size: var(--app-t7); line-height: var(--app-t7-lh); color: var(--app-ink-2); }
 /* 비어 있는 알림 자리(role=status)는 화면 낭독기가 바뀜을 읽도록 남기되 간격만 없앤다 */
@@ -137,6 +140,10 @@ html[data-app-mode] .toast { background: var(--app-raise); }
   background: var(--app-bar); box-shadow: 0 -1px 0 var(--app-line);
 }
 [data-app-mode] .ax-actbar .sp-copy { flex: 1; min-width: 0; margin: 0; }
+/* 복사 부품(.sp-copy, grid gap 12)의 빈 상태 칸이 간격만큼 높이를 늘려, 가운데 맞춘 더 보기 단추가 주 단추보다 아래로 어긋났다(T128).
+   빈 칸은 화면 낭독기에 남기고 자리만 빼고, 막대는 위쪽 맞춤으로: 두 단추(둘 다 48)의 위·아래가 같다 */
+[data-app-mode] .ax-actbar { align-items: flex-start; }
+[data-app-mode] .ax-actbar .sp-copy > [role="status"]:is(:empty, :has(> .sp-vh:only-child)) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 [data-app-mode] .ax .ax-actbar .sp-copy > button,
 [data-app-mode] .ax .ax-btn {
   width: 100%; min-height: var(--app-touch); padding: 0 20px; border: 0; border-radius: 14px;
@@ -231,9 +238,9 @@ html[data-app-mode] .toast { background: var(--app-raise); }
 [data-app-mode] .ax-sum .ax-skel { background: var(--app-top-panel); }
 @keyframes ax-skel { 50% { opacity: .55; } }
 
-/* 당겨서 새로고침 */
+/* 당겨서 새로고침: 제목 줄(z 10) 뒤가 아니라 바로 아래 8px에 두고 제자리에서 커지게(T128: 제목 줄에 가려 안 보였다) */
 [data-app-mode] .ax-ptr {
-  position: fixed; left: 50%; top: calc(var(--app-topbar) + env(safe-area-inset-top, 0px) - 44px); z-index: 9;
+  position: fixed; left: 50%; top: calc(var(--app-topbar) + env(safe-area-inset-top, 0px) + 8px); z-index: 9;
   width: 40px; height: 40px; margin-left: -20px; border-radius: 50%;
   display: grid; place-items: center; background: var(--app-raise); color: var(--app-ink); box-shadow: var(--app-shadow-ptr);
   pointer-events: none;
@@ -283,6 +290,16 @@ html[data-app-mode] .toast { background: var(--app-raise); }
   width: auto; min-height: var(--app-touch); padding: 0 4px 0 8px; border: 0; border-radius: 999px;
   background: transparent; color: var(--app-ink-2); font-size: var(--app-t6);
 }
+/* 거르기 단추(문제·기능 목록): 앱 폭에서 3+1, 2+2로 어색하게 꺾였다. 한 줄에 두고 넘치면 가로로 밀어 본다(T128).
+   줄을 화면 끝까지 넓혀(가장자리 16을 안쪽 여백으로) 잘린 단추가 보여 밀 수 있음을 알린다. 가로 밀기는 당겨서 새로고침과 겹치지 않는다(usePull은 세로가 더 클 때만) */
+[data-app-mode] .ax-web .sp-chips {
+  flex-wrap: nowrap; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none;
+  margin-inline: calc(-1 * var(--app-edge)); padding-inline: var(--app-edge); scroll-padding-inline: var(--app-edge);
+  /* 스크롤 상자가 초점 테두리(3px + 2px)를 위아래로 자르지 않게 그만큼 안쪽 여백을 두고 바깥 여백으로 되돌린다 */
+  padding-block: 5px; margin-block: -5px;
+}
+[data-app-mode] .ax-web .sp-chips::-webkit-scrollbar { display: none; }
+[data-app-mode] .ax-web .sp-chip { flex: none; white-space: nowrap; }
 /* 설치한 앱의 메일 코드 로그인: 웹 카드(.otp-login)가 justify-items: start라 이메일 칸이 아래 비밀번호 칸보다 좁다.
    앱에서는 칸을 카드 폭에 맞춘다. 브라우저 로그인은 그대로(T127 수정1) */
 [data-app-mode] .otp-login > label { justify-self: stretch; }

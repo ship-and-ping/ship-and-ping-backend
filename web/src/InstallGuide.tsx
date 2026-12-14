@@ -1,7 +1,8 @@
-import { useEffect, useState } from "react";
+import { useContext, useEffect, useState } from "react";
 import { Link, Navigate } from "react-router-dom";
 import { QRCodeSVG } from "qrcode.react";
 import { type Gateway } from "./data";
+import { InAppFrame } from "./ui";
 import { canInstall, install } from "./push";
 import { installDevice } from "./install-device";
 import { useToast } from "./Toast";
@@ -15,8 +16,16 @@ function GuideCode() {
   </figure>;
 }
 
-export function InstallEntry() {
-  return <Link className="install-entry" to="/apps/phone">휴대폰으로 알림 받기</Link>;
+/**
+ * 브라우저 화면: 휴대폰 설치 안내(/apps/phone, QR)로 가는 링크.
+ * 앱 틀 안(이미 휴대폰 앱): 설치 안내는 맞지 않아 이 휴대폰의 알림을 켜는 알림 설정으로 보낸다.
+ * 알림 설정 화면 자신(here)에서는 바로 아래에 '앱 푸시' 칸이 있어 숨긴다(T128).
+ */
+export function InstallEntry({app, here = false}: {app?: string; here?: boolean}) {
+  const inApp = useContext(InAppFrame);
+  if (!inApp) return <Link className="install-entry" to="/apps/phone">휴대폰으로 알림 받기</Link>;
+  if (here) return null;
+  return <Link className="install-entry" to={app ? "/apps/" + encodeURIComponent(app) + "/notifications" : "/apps/notifications"}>이 휴대폰 알림 켜기</Link>;
 }
 export function InstallBanner({app,api}: {app:string;api:Gateway}) {
   const [visible,setVisible] = useState(false);
@@ -31,7 +40,7 @@ export function InstallBanner({app,api}: {app:string;api:Gateway}) {
     return () => {active=false;};
   }, [app,api]);
   if (!visible) return null;
-  return <aside className="install-banner"><InstallEntry/><button className="secondary" onClick={()=>{
+  return <aside className="install-banner"><InstallEntry app={app}/><button className="secondary" onClick={()=>{
     setVisible(false);
     try {sessionStorage.setItem("install-dismissed-"+app,"1");} catch { /* closed for this view */ }
   }}>닫기</button></aside>;

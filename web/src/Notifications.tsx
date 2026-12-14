@@ -69,7 +69,7 @@ export function Notifications({ api, origin }: Props) {
   return (
     <>
       <PageHead title="알림 설정" app={selected ? { id: selected.id, name: selected.name } : id ? undefined : null} trail={[["알림 설정"]]} />
-      <InstallEntry/>
+      <InstallEntry here/>
       {message && <p role="alert">{message}</p>}
       {!apps ? (
         listFailed ? <div className="load-state" role="alert">

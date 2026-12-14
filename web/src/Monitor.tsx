@@ -14,7 +14,7 @@ import { MonitorToolbar, periodName } from "./MonitorToolbar";
 import { SpeedInsights } from "./SpeedInsights";
 import { ProfileSettings } from "./ProfileSettings";
 import { formatMetric, serverMetrics } from "./server-data";
-import { Card, Chips, EmptyState, ErrorState, Icon, LoadingState, PageHead, StatCard, StatePill, StatRow } from "./ui";
+import { Card, Chips, EmptyState, ErrorState, Icon, InAppFrame, LoadingState, PageHead, StatCard, StatePill, StatRow } from "./ui";
 import "./styles/dashboard.css";
 import { displayText } from "./normalize";
 import { buildIssuePrompt, displayVersion, saturationRecoveryRule, externalRecoveryRule, heartbeatResolution, noErrorSamples, queueDescription, volumeComparison, volumeQuietMessage, volumeRecoveringMessage, volumeUnverifiedMessage } from "./issue-prompt";
@@ -27,7 +27,7 @@ import {
   type Feature,
   type Incident,
 } from "./monitor-data";
-import { day, details, dismissAsk, dismissScope, dismissWarn, heartbeat, issueContext, kindName, observedAt, route, time, title, when } from "./incident-view";
+import { closedLine, day, details, dismissAsk, dismissScope, dismissWarn, heartbeat, issueContext, kindName, observedAt, route, time, title, when } from "./incident-view";
 
 type AppRef = { id: string; name: string };
 /** 앱 단위 기록을 함께 쓰는 네 페이지. 주소만 다르고 같은 조회 결과를 본다. */
@@ -273,12 +273,14 @@ const find = (data: Monitor, i: Incident) =>
 function IssueRows({ data, incidents, base, label, copy, past = false }: {
   data: Monitor; incidents: Incident[]; base: string; label: string; copy?: (id: string) => Promise<string>; past?: boolean;
 }) {
+  const inApp = useContext(InAppFrame);
   return <ul className={"sp-rows" + (past ? " is-past" : "")} aria-label={label}>{incidents.map(i => <li key={i.id} className={"sp-irow " + i.status}>
     <Icon name={i.status === "open" ? "alert" : i.status === "dismissed" ? "minus" : "ok"} />
     <div><Link to={base + "/issues/" + i.id}>{title(find(data, i), i)}</Link>
       <small className="issue-metric">{past ? status[i.status] + " · " + when(i.closed_at ?? i.opened_at)
-        : copy ? "감지 당시 · " + details(i, i.metric_at_open, find(data, i))
-        : (i.metric_worst ? "가장 나빴을 때 · " : "감지 당시 · ") + details(i, i.metric_worst ?? i.metric_at_open, find(data, i))}</small></div>
+        // 앱 틀에서만 끝난 문제 앞에 끝난 때를 붙인다(T128). 웹 목록은 그대로.
+        : (inApp ? closedLine(i) : "") + (copy ? "감지 당시 · " + details(i, i.metric_at_open, find(data, i))
+        : (i.metric_worst ? "가장 나빴을 때 · " : "감지 당시 · ") + details(i, i.metric_worst ?? i.metric_at_open, find(data, i)))}</small></div>
     {copy ? <Copy compact variant="text" text={() => copy(i.id)} title="요청문 복사"
       label={displayText(find(data, i)?.name ?? "기능") + " " + kindName[i.kind] + " AI 조사 요청문 복사"} />
       : !past && <StatusBadge state={i.status} />}

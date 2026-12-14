@@ -20,7 +20,7 @@ import { status as statusName } from "./IncidentSummary";
 import { buildIssuePrompt, displayVersion, externalRecoveryRule, heartbeatResolution, saturationRecoveryRule } from "./issue-prompt";
 import { details, dismissAsk, dismissWarn, heartbeat, issueContext, title } from "./incident-view";
 import { displayText } from "./normalize";
-import { Icon, ShellApp, type IconName } from "./ui";
+import { Icon, InAppFrame, ShellApp, type IconName } from "./ui";
 import "./styles/app-theme.css";
 import "./styles/app-shell.css";
 
@@ -197,9 +197,12 @@ function usePull(refresh?: () => Promise<unknown>) {
     };
   }, [enabled]);
   const shown = Math.min(distance, catchAt);
+  // 표시는 제목 줄 바로 아래 제자리에서 커지며 나타난다. 전에는 제목 줄 뒤에서 미끄러져 나와 44px 넘게 끌기 전까지
+  // 제목 줄에 가려 보이지 않았다(T128). 돌 때는 본문이 56px 내려가 생긴 빈자리(8~48px)에 들어간다.
+  const progress = phase === "spin" ? 1 : shown / catchAt;
   const indicator = phase === "idle" ? null : <>
     <div className={"ax-ptr" + (phase === "spin" ? " spin" : "") + (phase === "settle" ? " settle" : "")} aria-hidden="true"
-      style={{ transform: "translateY(" + shown + "px)" + (phase === "spin" ? "" : " rotate(" + shown * 4 + "deg)"), opacity: phase === "spin" ? 1 : shown / catchAt }}>
+      style={{ transform: "scale(" + (.4 + .6 * progress) + ")" + (phase === "spin" ? "" : " rotate(" + shown * 4 + "deg)"), opacity: progress }}>
       <Icon name="refresh" size={22} />
     </div>
     {phase === "spin" && <p className="sp-vh" role="status">새로 불러오는 중</p>}
@@ -348,10 +351,12 @@ export function AppFrame({ title: heading, back, asHeading = true, tab, actions,
 /* ---------- 목록 부품 ---------- */
 
 type Tone = "bad" | "ok" | "wait" | "neutral";
-function Row({ to, tone = "neutral", icon, label, sub, trail, one = false }: {
+function Row({ to, tone = "neutral", icon, label, sub, trail, one = false, compact = false }: {
   to: string; tone?: Tone; icon: IconName; label: string; sub?: string; trail?: ReactNode; one?: boolean;
+  /** 제목은 두 줄까지, 보조 줄은 한 줄(넘치면 말줄임). 홈 열린 문제 카드가 4줄로 길어지지 않게(T128). */
+  compact?: boolean;
 }) {
-  return <li><Link className={"ax-row" + (one ? " one" : "")} to={to}>
+  return <li><Link className={"ax-row" + (one ? " one" : "") + (compact ? " is-compact" : "")} to={to}>
     <span className={"ax-lead " + tone} aria-hidden="true"><Icon name={icon} size={one ? 18 : 24} /></span>
     <span className="ax-tx"><b>{label}</b>{sub && <small>{sub}</small>}</span>
     {trail != null && <span className="ax-trail">{trail}</span>}
@@ -370,12 +375,16 @@ function AppRows({ apps, label }: { apps: AppSummary[]; label: string }) {
   </ul>;
 }
 type OpenIssue = { app: AppSummary; incident: Incident; feature?: Feature };
+/**
+ * 열린 문제 한 줄. 경과(N분째)는 오른쪽 끝에 두고, 보조 줄은 하나만: 여러 앱을 모은 홈은 앱 이름(어느 앱인지가 먼저),
+ * 한 앱 안(앱 개요)은 건수. 건수는 문제 상세 머리에 그대로 있다(T128: 홈 카드가 제목 2줄 + 보조 2줄로 길어짐).
+ */
 function IssueRow({ item, withApp = true }: { item: OpenIssue; withApp?: boolean }) {
   const { app, incident, feature } = item;
-  const sub = [withApp && displayText(app.name), appDetails(details(incident, incident.metric_at_open, feature)), elapsed(incident.opened_at) + "째"]
-    .filter(Boolean).join(" · ");
+  const sub = withApp ? displayText(app.name) : appDetails(details(incident, incident.metric_at_open, feature));
   return <Row to={"/apps/" + encodeURIComponent(app.id) + "/issues/" + encodeURIComponent(incident.id)} tone="bad" icon="alert"
-    label={title(feature, incident)} sub={sub} trail={<Icon name="go" size={18} />} />;
+    label={title(feature, incident)} sub={sub} compact={withApp}
+    trail={<><span className="ax-num">{elapsed(incident.opened_at)}째</span><Icon name="go" size={18} /></>} />;
 }
 function Skeleton() {
   return <div aria-busy="true">
@@ -507,7 +516,8 @@ export function AppSettingsTab({ onLogout }: { onLogout: (deviceOnly?: boolean) 
   return <AppFrame title="설정" tab="settings">
     <div className="ax-sec"><h2>알림</h2></div>
     <ul className="ax-list" aria-label="알림">
-      <Row to="/apps/notifications" icon="bell" label="알림 받을 곳" sub="이 휴대폰 · 슬랙 · 이메일" trail={<Icon name="go" size={18} />} />
+      {/* 줄 이름과 여는 화면 제목을 같은 말('알림 설정', 문장 사전 S9)로(T128). 무엇을 고르는지는 보조 줄이 말한다 */}
+      <Row to="/apps/notifications" icon="bell" label="알림 설정" sub="이 휴대폰 · 슬랙 · 이메일" trail={<Icon name="go" size={18} />} />
     </ul>
     <div className="ax-sec"><h2>계정</h2></div>
     <ul className="ax-list" aria-label="계정">
@@ -853,7 +863,6 @@ export function pageInfo(pathname: string, appName?: string): { title: string; p
   if (pathname === "/account") return { title: "내 계정", parent: "/apps/settings", tab: "settings" };
   if (pathname === "/apps/notifications") return { title: "알림 설정", parent: "/apps/settings", tab: "settings" };
   if (pathname === "/apps/new") return { title: "앱 등록", parent: "/apps/mine", tab: "apps" };
-  if (pathname === "/apps/phone") return { title: "휴대폰에서 열기", parent: "/apps/mine", tab: "apps" };
   if (pathname.startsWith("/github")) return { title: "GitHub 연결", parent: "/apps/settings", tab: "settings" };
   const match = pathname.match(/^\/apps\/([^/]+)(\/[^/]+)?(\/.+)?$/);
   if (!match) return { title: "쉽앤핑", parent: "/apps", tab: "apps" };
@@ -887,9 +896,11 @@ export function AppPage({ children }: { children: ReactNode }) {
   // sp-shell: 웹 부품의 휴대폰 규칙(ui.css의 .sp-shell 범위 규칙: 표 → 줄 목록, 제목 줄바꿈, 누름 지연 방지 등)이 앱 틀 안에서도 걸리게(T127 H3).
   return <AppFrame key={pathname} title={info.title} back={info.parent} asHeading={false} tab={info.tab}>
     <div ref={web} className={"ax-web sp-shell" + (sameTitle ? " same-title" : "")}>
-      <ShellApp.Provider value={shellApp}>
-        <CurrentAppName.Provider value={report}>{children}</CurrentAppName.Provider>
-      </ShellApp.Provider>
+      <InAppFrame.Provider value={true}>
+        <ShellApp.Provider value={shellApp}>
+          <CurrentAppName.Provider value={report}>{children}</CurrentAppName.Provider>
+        </ShellApp.Provider>
+      </InAppFrame.Provider>
     </div>
   </AppFrame>;
 }
