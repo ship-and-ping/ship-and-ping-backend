@@ -86,12 +86,12 @@ SUPABASE_URL과 SUPABASE_SECRET_KEY가 모두 비어 있고 INGEST_DRY_RUN=true�
 
 | 단계 | 순서 | 서브요청(최대) |
 |---|---|---|
-| ① 수집 | 잡기 → 허용 목록 → 설치 토큰(레포 하나·읽기, 응답 id 확인) → `ai_runner_context` → 배포 비교 1 → 코드 검색 최대 3 → 파일 최대 8(contents JSON, 일반 파일이고 응답 경로가 같을 때만 — 심볼릭 링크는 `symlink`로 제외) → 금지 파일·개인 키 제외 → 보낼 줄 고르기 → 그 줄만 가리기 → `save_ai_collection` | 잡기 2 + 토큰 1 + 문맥 1 + 비교 1 + 검색 3 + 파일 8 + 저장 1 = 17. 토큰이 404면 `GET /app` 1 + `fail_ai_job` 1로 그 자리에서 끝나 5 |
+| ① 수집 | 잡기 → 허용 목록 → 설치 토큰(레포 하나·읽기, 응답 id 확인) → `ai_runner_context` → `ai_runner_prompt`(T130, 대시보드와 같은 요청문 재료) → 배포 비교 1 → 코드 검색 최대 3 → 파일 최대 8(contents JSON, 일반 파일이고 응답 경로가 같을 때만 — 심볼릭 링크는 `symlink`로 제외) → 금지 파일·개인 키 제외 → 보낼 줄 고르기 → 그 줄만 가리기 → 요청문 만들기·가리기 → `save_ai_collection` | 잡기 2 + 토큰 1 + 문맥 2 + 비교 1 + 검색 3 + 파일 8 + 저장 1 = 18. 토큰이 404면 `GET /app` 1 + `fail_ai_job` 1로 그 자리에서 끝나 5 |
 | ② AI 호출 | 잡기 → 허용 목록 → 사본 해시 확인 → 설치 토큰으로 접근 확인(GitHub는 읽지 않음) → `start_ai_call`(전체 하루 한도) → 저장된 사본 그대로 Gemini → 응답 검사 → `finish_ai_job` 또는 `fail_ai_job` | 잡기 1 + 토큰 1 + 호출 기록 1 + AI 1 + 끝 1 = 5. 토큰이 404면 `GET /app` 1 + `fail_ai_job` 1로 끝나 4 |
 
-- **벽시계**: 실행 하나를 25초 안에 끝내도록 잡는다. RPC·GitHub 요청은 각각 5초, AI 호출은 20초에서 남은 시간(끝 RPC 3초 몫을 뺀 값)만큼으로 줄인다. 남은 시간이 5초가 안 되면 `start_ai_call`도 부르지 않고 다음 회차로 미룬다(하루 호출 수를 쓰지 않는다). ①은 예산 끝 8초 안쪽이면 더 읽지 않고 모은 것만 저장한다(목록에 `time_limit`). Cloudflare 공식 한도(2026-12-08 확인)는 Cron 실행의 벽시계가 15분, 무료 등급 CPU가 실행당 10ms라 벽시계가 아니라 CPU가 빠듯한 쪽이다.
+- **벽시계**: ① 수집 실행은 25초, ② AI 호출 실행은 60초 안에 끝내도록 잡는다(T130에서 ②만 25초 → 60초). RPC·GitHub 요청은 각각 5초, AI 호출은 45초(T130에서 20초 → 45초)에서 남은 시간(끝 RPC 3초 몫을 뺀 값)만큼으로 줄인다. Cron이 2분마다이고 job 잠금이 3분이라 60초 실행은 다음 회차와 겹치지 않는다. 남은 시간이 5초가 안 되면 `start_ai_call`도 부르지 않고 다음 회차로 미룬다(하루 호출 수를 쓰지 않는다). ①은 예산 끝 8초 안쪽이면 더 읽지 않고 모은 것만 저장한다(목록에 `time_limit`). Cloudflare 공식 한도(2026-12-08 확인)는 Cron 실행의 벽시계가 15분, 무료 등급 CPU가 실행당 10ms라 벽시계가 아니라 CPU가 빠듯한 쪽이다.
 - **CPU 추정**: ①의 CPU는 JSON 파싱(검색 응답 64KB 상한 ×3, 비교 응답 256KB 상한, 파일 응답 최대 8개 × 약 180KB base64), 파일마다 개인 키 머리 검사와 줄 고르기(받은 파일 전체, 단순 검색), 가리기(보낼 줄만 — 합계 60KB 안팎, 정규식 16개), SHA-256 한 번, 앱 JWT 서명(WebCrypto, 네이티브)이다. 처음 구현은 받은 파일 전체(최대 128KB × 8)를 가렸고, 이메일·이름=값 정규식이 `@` 없는 긴 한 줄에서 줄 길이의 제곱으로 늘 수 있었다. 수정1에서 ① 보낼 줄을 먼저 고른 뒤 그 줄만 가리고, ② 2000자를 넘는 줄은 통째로 `[가림:긴 줄]`로 바꾸고, ③ 그 두 정규식이 글자 덩어리 첫 글자에서만 시작하게 해(뒤돌아보기) 시작 위치마다 덩어리를 한 번만 훑게 했다(선형). CI 로그에 `redact 60KB: …ms`와 최악 입력 8가지(128KB 한 줄, `@` 없는 2000자 줄, 비밀 단어 반복, 닫히지 않은 따옴표 등)의 `redact worst-case …: …ms`가 남고 시험은 각각 50ms 미만을 확인한다. 10ms를 넘는 것이 운영 Metrics(T114)에서 보이면 `select.js`의 `LIMITS.totalBytes`·`compareBytes`를 낮춘다. ②는 응답 파싱·검사뿐이라 1ms 안팎으로 본다.
-- **재시도**: GitHub 5xx·네트워크 오류, RPC 오류, 시간 부족은 아무것도 끝내지 않고 잠금(`locked_until` 3분)이 지나면 다시 잡힌다(단계마다 두 번까지, DB가 센다). Gemini 429는 첫 시도에서만 다음 회차로 미룬다.
+- **재시도**: GitHub 5xx·네트워크 오류, RPC 오류, 시간 부족은 아무것도 끝내지 않고 잠금(`locked_until` 3분)이 지나면 다시 잡힌다(단계마다 두 번까지, DB가 센다). Gemini 429와 시간 초과(T130)는 첫 시도에서만 다음 회차로 미룬다. 이때 `start_ai_call`이 이미 하루 호출 1회를 썼으므로 다시 하면 1회를 더 쓴다.
 
 ### 실패 이유(`ai_jobs.reason`)
 
@@ -101,9 +101,20 @@ SUPABASE_URL과 SUPABASE_SECRET_KEY가 모두 비어 있고 INGEST_DRY_RUN=true�
 | `uninstalled` | 토큰 발급 404이고 `GET /app`이 우리 앱(id·slug)일 때. 설치 행을 지워 cascade로 정리 | 지움 |
 | `github_auth`·`github_forbidden`·`github_config`·`repo_mismatch` | 토큰 발급 401·403·422(또는 확인 안 된 404), 응답 레포가 job과 다름 | 지움 |
 | `payload_mismatch` | 저장된 사본의 SHA-256이 다름 | 지움 |
-| `timeout`·`rate_limited`·`ai_http`·`ai_unavailable`·`blocked`·`bad_response` | Gemini 호출 뒤 실패(시간 초과, 429 두 번째, HTTP 오류, 연결 실패, 안전 차단, 형식 오류) | 남김(보낸 내용 보기, 14일) |
+| `timeout`·`rate_limited`·`ai_http`·`ai_unavailable`·`blocked`·`bad_response` | Gemini 호출 뒤 실패(시간 초과 두 번째, 429 두 번째, HTTP 오류, 연결 실패, 안전 차단, 형식 오류) | 남김(보낸 내용 보기, 14일) |
 
-실패해도 문제 화면과 MCP의 요청문은 그대로라 기존 기능은 영향이 없다. 로그에는 `ai_token_error status=… reason=… job=…`, `ai_call_error reason=… status=… job=…`, `ai_runner_error stage=… where=… status=…` 한 줄만 남고 코드·토큰·레포 이름은 남지 않는다.
+실패해도 문제 화면과 MCP의 요청문은 그대로라 기존 기능은 영향이 없다. 로그에는 `ai_token_error status=… reason=… job=…`, `ai_call_error …`, `ai_prompt_error where=… job=…`, `ai_runner_error stage=… where=… status=…` 한 줄만 남고 코드·토큰·레포 이름·요청문은 남지 않는다.
+
+T130부터 AI 호출은 성공·실패 모두 한 줄을 남겨 원인을 가를 수 있다.
+
+```
+ai_call_error reason=timeout status=0 phase=headers finish=- model=gemini-flash-latest thinking=thinkingLevel:low elapsed_ms=45002 timeout_ms=45000 bytes=4812 attempt=1 job=…
+ai_call_done input=1650 output=420 thoughts=380 model=gemini-flash-latest thinking=thinkingLevel:low elapsed_ms=9120 timeout_ms=45000 bytes=4812 attempt=1 job=…
+```
+
+- `elapsed_ms`가 `timeout_ms`와 같으면 우리 제한에 걸린 것이고, 훨씬 짧은 `timeout`은 그 회차의 남은 예산이 짧았던 것이다.
+- `phase=headers`는 Gemini가 응답 머리를 보내기 전(생성 중), `phase=body`는 본문을 받다 끊긴 것이다.
+- `finish=MAX_TOKENS`는 생각 토큰이 출력 상한(8192)을 다 쓴 경우다. `thoughts`가 크게 나오면 생각 설정이 먹지 않은 것이다.
 
 **운영자 확인**(Supabase SQL Editor):
 
@@ -117,6 +128,7 @@ where status = 'failed' and finished_at > now() - interval '1 day' group by reas
 ### 모델과 무료 등급
 
 - `AI_PROVIDER`는 기본 `gemini`이고 지금은 이것만 있다. 모델은 `AI_MODEL`(`wrangler.toml` `[env.production.vars]`, T111 선언)이 비면 `gemini-flash-latest`를 쓴다. 이 이름은 Google이 최신 Flash 모델로 옮겨 주는 별칭이라, 모델 세대가 바뀌어도 코드를 고치지 않는다. 특정 모델로 고정하려면 `AI_MODEL`에 이름(예: Google AI Studio 모델 목록의 Flash 계열 이름)을 넣는 PR을 낸다. 이름 형식이 이상하면 기본값으로 돌아간다.
+- **생각 설정(T130)**: 별칭이 가리키는 3세대 이후 Flash는 생각하는 모델이고 기본 생각 수준이 medium~high다. 운영 첫 시험(2026-12-14) 두 건이 5KB 요청에도 20초 안에 답을 받지 못했다. 그래서 `generationConfig.thinkingConfig`를 모델 이름으로 골라 보낸다([Gemini thinking 문서](https://ai.google.dev/gemini-api/docs/generate-content/thinking), 2026-12-14 확인). 3 이후와 `-latest` 별칭은 `thinkingLevel: "low"`(3.x는 완전히 끌 수 없고 `minimal`은 3.8 Flash·Gemini 4가 거부해 모두가 받는 가장 낮은 값), 2.5 Flash·Flash-Lite는 `thinkingBudget: 0`(2.5는 `thinkingLevel`을 받지 않음), 모르는 이름은 보내지 않는다. 두 칸을 같이 보내면 Gemini 4가 400을 주므로 하나만 보낸다. `maxOutputTokens`는 생각 토큰을 포함하므로 8192로 올렸다. 모두 무료 등급 그대로다.
 - 무료 등급 한도(분당 요청·분당 입력 토큰·하루 요청)는 모델마다 다르고 Google이 자주 바꾼다. 2026-12-08 공식 문서([rate limits](https://ai.google.dev/gemini-api/docs/rate-limits))는 수치를 AI Studio 화면에서 보도록 안내해, 이 문서에는 숫자를 적지 않는다. 쉽앤핑 쪽 상한은 하루 50회(`private.ai_settings.daily_call_cap`)이고 한 번에 약 2만 토큰(코드 60KB)을 보낸다. 배포 전에 AI Studio의 Flash 무료 등급 하루 요청 수가 50보다 충분히 큰지 확인한다.
 - 키는 Cloudflare 비밀값 `GEMINI_API_KEY`를 헤더 `x-goog-api-key`로만 보낸다. 이 값이 없으면(또는 GitHub 앱 비밀값이 없으면) 실행기는 아무 job도 잡지 않는다.
 

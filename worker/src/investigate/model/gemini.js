@@ -4,6 +4,9 @@
 export const DEFAULT_GEMINI_MODEL = "gemini-flash-latest";
 const endpoint = "https://generativelanguage.googleapis.com/v1beta/models/";
 const maxReplyBytes = 64 * 1024;
+// 생각 토큰도 이 안에 든다(Gemini thinking 문서: max_output_tokens는 thought tokens 포함). 보고서 JSON은 1~2천 토큰이라
+// 생각을 낮춰도 여유를 둔다. 무료 등급 모델에는 토큰 요금이 없다.
+const maxOutputTokens = 8192;
 
 export function geminiModel(env) {
   const model = typeof env?.AI_MODEL === "string" ? env.AI_MODEL.trim() : "";
@@ -11,28 +14,58 @@ export function geminiModel(env) {
 }
 
 /**
- * @returns {Promise<{ ok: true, text: string, usage: object } | { ok: false, reason: string, status?: number }>}
+ * T130: 모델마다 생각 설정 칸이 다르다(Gemini thinking 문서, 2026-12-14 확인).
+ * - 2.5 Flash·Flash-Lite: thinkingLevel을 받지 않고 thinkingBudget만 받는다. 0이면 생각하지 않는다.
+ * - 3 이후 모델과 -latest 별칭: thinkingLevel을 쓴다. 완전히 끌 수 없고 minimal은 gemini-3.8-flash·Gemini 4가 거부한다.
+ *   low는 3.x Flash·Flash-Lite·Gemini 4가 모두 받는 가장 낮은 값이라, 별칭이 다음 세대로 옮겨 가도 400이 나지 않는다.
+ *   Gemini 4는 두 칸을 같이 보내면 400이므로 하나만 보낸다.
+ * - 그 밖(이름 모양을 모르는 모델): 보내지 않는다(모르는 칸으로 400이 나지 않게).
+ */
+export function thinkingConfig(model) {
+  if (/^gemini-2\.5-flash(?:-lite)?(?:-|$)/.test(model)) return { thinkingBudget: 0 };
+  if (/^gemini-(?:flash|flash-lite|pro)-latest$/.test(model) || /^gemini-(?:[3-9]|\d{2,})(?:[.-]|$)/.test(model)) {
+    return { thinkingLevel: "low" };
+  }
+  return undefined;
+}
+
+const thinkingLabel = config => (config ? Object.entries(config).map(([key, value]) => key + ":" + value).join(",") : "none");
+const aborted = error => error?.name === "TimeoutError" || error?.name === "AbortError";
+const finishName = value => (typeof value === "string" && /^[A-Z_]{1,40}$/.test(value) ? value : "unknown");
+
+/** 시험이 요청 본문을 고정할 수 있게 따로 둔다. */
+export function geminiRequest(model, { system, user, schema }) {
+  const thinking = thinkingConfig(model);
+  return {
+    systemInstruction: { parts: [{ text: system }] },
+    contents: [{ role: "user", parts: [{ text: user }] }],
+    generationConfig: { responseMimeType: "application/json", responseSchema: schema, temperature: 0.2, maxOutputTokens,
+      ...(thinking ? { thinkingConfig: thinking } : {}) },
+  };
+}
+
+/**
+ * @returns {Promise<{ ok: true, text: string, usage: object, thoughts: number|null }
+ *   | { ok: false, reason: string, status?: number, phase?: "headers"|"body", finish?: string }>}
  * reason: timeout · rate_limited · ai_http · blocked · bad_response · ai_unavailable
+ * phase는 시간 초과·연결 실패가 응답 머리를 받기 전(headers)인지 본문을 읽다(body)인지다.
  */
 export function gemini(env) {
   const model = geminiModel(env);
   return {
     name: "gemini",
     model,
+    thinking: thinkingLabel(thinkingConfig(model)),
     async investigate({ system, user, schema, timeoutMs }) {
       let response;
       try {
         response = await fetch(endpoint + encodeURIComponent(model) + ":generateContent", {
           method: "POST", redirect: "error", signal: AbortSignal.timeout(timeoutMs),
           headers: { "Content-Type": "application/json", "x-goog-api-key": env.GEMINI_API_KEY },
-          body: JSON.stringify({
-            systemInstruction: { parts: [{ text: system }] },
-            contents: [{ role: "user", parts: [{ text: user }] }],
-            generationConfig: { responseMimeType: "application/json", responseSchema: schema, temperature: 0.2, maxOutputTokens: 4096 },
-          }),
+          body: JSON.stringify(geminiRequest(model, { system, user, schema })),
         });
       } catch (error) {
-        return { ok: false, reason: error?.name === "TimeoutError" || error?.name === "AbortError" ? "timeout" : "ai_unavailable" };
+        return { ok: false, reason: aborted(error) ? "timeout" : "ai_unavailable", phase: "headers" };
       }
       if (response.status === 429) return { ok: false, reason: "rate_limited", status: 429 };
       if (!response.ok) return { ok: false, reason: "ai_http", status: response.status };
@@ -42,22 +75,26 @@ export function gemini(env) {
         if (raw.length > maxReplyBytes) return { ok: false, reason: "bad_response" };
         body = JSON.parse(raw);
       } catch (error) {
-        return { ok: false, reason: error?.name === "TimeoutError" || error?.name === "AbortError" ? "timeout" : "bad_response" };
+        return aborted(error) ? { ok: false, reason: "timeout", phase: "body" } : { ok: false, reason: "bad_response" };
       }
       if (body?.promptFeedback?.blockReason) return { ok: false, reason: "blocked" };
       const candidate = Array.isArray(body?.candidates) ? body.candidates[0] : null;
       if (!candidate) return { ok: false, reason: "bad_response" };
       if (candidate.finishReason !== "STOP") {
-        return { ok: false, reason: ["SAFETY", "RECITATION", "BLOCKLIST", "PROHIBITED_CONTENT", "SPII"].includes(candidate.finishReason)
-          ? "blocked" : "bad_response" };
+        // MAX_TOKENS(생각이 출력 상한을 다 씀) 같은 이유를 로그에서 가를 수 있게 이름만 돌려준다.
+        return { ok: false, finish: finishName(candidate.finishReason),
+          reason: ["SAFETY", "RECITATION", "BLOCKLIST", "PROHIBITED_CONTENT", "SPII"].includes(candidate.finishReason)
+            ? "blocked" : "bad_response" };
       }
       const parts = Array.isArray(candidate.content?.parts) ? candidate.content.parts : [];
-      const text = parts.map(part => (typeof part?.text === "string" ? part.text : "")).join("");
-      if (!text) return { ok: false, reason: "bad_response" };
+      // 생각 요약(thought: true)은 includeThoughts를 켜야 오지만, 와도 보고서 JSON에 섞지 않는다.
+      const text = parts.map(part => (part?.thought !== true && typeof part?.text === "string" ? part.text : "")).join("");
+      if (!text) return { ok: false, reason: "bad_response", finish: "STOP" };
       const usage = body.usageMetadata ?? {};
-      return { ok: true, text, usage: { model,
-        input_tokens: Number.isSafeInteger(usage.promptTokenCount) ? usage.promptTokenCount : null,
-        output_tokens: Number.isSafeInteger(usage.candidatesTokenCount) ? usage.candidatesTokenCount : null } };
+      return { ok: true, text, thoughts: Number.isSafeInteger(usage.thoughtsTokenCount) ? usage.thoughtsTokenCount : null,
+        usage: { model,
+          input_tokens: Number.isSafeInteger(usage.promptTokenCount) ? usage.promptTokenCount : null,
+          output_tokens: Number.isSafeInteger(usage.candidatesTokenCount) ? usage.candidatesTokenCount : null } };
     },
   };
 }
