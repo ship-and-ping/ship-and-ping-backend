@@ -9,6 +9,8 @@ import type { AiUsage, GithubConnection } from "./github-api";
  */
 
 export type AiJobStatus = "queued" | "collecting" | "collected" | "calling" | "done" | "failed" | "skipped";
+/** 아직 끝나지 않은(조사 중) 상태. done·failed·skipped는 끝난 상태다. */
+export const workingStatuses: readonly AiJobStatus[] = ["queued", "collecting", "collected", "calling"];
 export interface AiEvidence { file: string; line_start: number | null; line_end: number | null; why: string }
 export interface AiReportBody {
   summary: string; cause: string; evidence: AiEvidence[];

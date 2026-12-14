@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { collectionNote, jobReason } from "./ai-reasons";
 import { AiGroupNote } from "./AiGroupNote";
-import { evidenceLink, looksLikeCommand, stripBidi, type AiEvidence, type AiReportApi, type AiReportBody, type AiReportState } from "./ai-report-api";
+import { evidenceLink, looksLikeCommand, stripBidi, type AiEvidence, type AiReportApi, type AiReportBody, type AiReportState, workingStatuses } from "./ai-report-api";
 import { AiSentPayload } from "./AiSentPayload";
 import { Card, StatePill } from "./ui";
 import "./styles/ai-report.css";
@@ -13,7 +13,6 @@ import "./styles/ai-report.css";
  * 레포 파일 주소와 앱 안 경로뿐이다. 보고서가 없을 때는 이유와 요청문이 있는 곳을 알리고, AI에게 이미 보냈으면 보낸 내용도 보여 준다.
  */
 
-const working = ["queued", "collecting", "collected", "calling"];
 /** 끝난(done) 조사에 보고서가 없는 것은 연결 끊기(unlink_ai_repo)가 보고서만 지운 때뿐이다. */
 export const reportRemoved = "연결을 끊어 보고서를 지웠어요.";
 const confidence = { high: "확신 높음", medium: "확신 보통", low: "확신 낮음" } as const;
@@ -72,8 +71,8 @@ function Status({ api, incident, state, app, prompt }: {
     <p>이 문제에는 AI 조사가 없어요. GitHub 레포를 연결하면 다음 문제부터 AI가 관련 코드를 읽고 원인 보고서를 붙여 드려요.</p>
     <Link to={settings}>GitHub 레포 연결하기</Link>
   </>;
-  // 묶인 문제 안내는 조사 중·실패에도 보인다(T131 검수 nit). 끝난 보고서는 AiReportDetails가 그린다.
-  if (working.includes(state.status)) return <>
+  // 묶인 문제 안내는 조사 중·실패에도 보인다(T131 검수 nit). 건너뛴 조사에서는 숨긴다(AiGroupNote). 끝난 보고서는 AiReportDetails가 그린다.
+  if (workingStatuses.includes(state.status)) return <>
     <p role="status"><StatePill state="wait">조사 중</StatePill> AI가 원인을 조사하는 중이에요. 보통 몇 분 안에 끝나요.</p>
     <AiGroupNote incident={incident} state={state} />
   </>;
