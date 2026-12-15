@@ -40,6 +40,8 @@ export interface AiReportState {
   notes: string[];
   injection_suspected: boolean; created_at: string | null; called_at: string | null; finished_at: string | null;
   payload_expires_at: string | null; report: AiReportBody | null;
+  /** AI 서비스의 일시적 실패 뒤 다시 부를 시각(T138). 그 시각을 기다리는 동안만 있다. */
+  retry_at?: string | null;
   /** 같은 원인으로 묶인 문제 id(T131, 조사 기준인 맨 처음 문제가 앞)와 그 기준 문제의 기능 이름. */
   group_incidents?: string[]; group_lead_feature?: string | null;
 }
@@ -110,7 +112,7 @@ export function aiReportState(raw: unknown): AiReportState | null {
     status: value.status as AiJobStatus, reason: optText(value.reason, 40), repo: optText(value.repo, 200),
     files: sentFiles(value.files), notes: sentNotes(value.files), injection_suspected: value.injection_suspected === true,
     created_at: optText(value.created_at, 40), called_at: optText(value.called_at, 40), finished_at: optText(value.finished_at, 40),
-    payload_expires_at: optText(value.payload_expires_at, 40),
+    payload_expires_at: optText(value.payload_expires_at, 40), retry_at: optText(value.retry_at, 40),
     group_incidents: (Array.isArray(value.group_incidents) ? value.group_incidents : []).slice(0, 50)
       .flatMap(id => typeof id === "string" && id.length <= 40 ? [id] : []),
     group_lead_feature: optText(value.group_lead_feature, 120),

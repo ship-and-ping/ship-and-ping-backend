@@ -66,6 +66,13 @@ export function promptHint(place: PromptPlace) {
   return "";
 }
 
+/** 다시 부를 시각(한국 시간 시:분). 읽을 수 없는 값이면 '조금 뒤'. */
+export function retryClock(at: string) {
+  const time = new Date(at);
+  return Number.isNaN(time.getTime()) ? "조금 뒤"
+    : time.toLocaleTimeString("ko-KR", { hour: "numeric", minute: "2-digit", timeZone: "Asia/Seoul" });
+}
+
 function Status({ api, incident, state, app, prompt }: {
   api: AiReportApi; incident: string; state: AiReportState | null; app: string; prompt: PromptPlace;
 }) {
@@ -75,8 +82,11 @@ function Status({ api, incident, state, app, prompt }: {
     <Link to={settings}>GitHub 레포 연결하기</Link>
   </>;
   // 묶인 문제 안내는 조사 중·실패에도 보인다(T131 검수 nit). 건너뛴 조사에서는 숨긴다(AiGroupNote). 끝난 보고서는 AiReportDetails가 그린다.
+  // T138: AI 서비스가 잠시 붐비거나 늦게 답해 다시 부를 시각을 기다리는 중이면 그 시각을 알린다(DB ai_report.retry_at).
   if (workingStatuses.includes(state.status)) return <>
-    <p role="status"><StatePill state="wait">조사 중</StatePill> AI가 원인을 조사하는 중이에요. 보통 몇 분 안에 끝나요.</p>
+    {state.retry_at
+      ? <p role="status"><StatePill state="wait">잠시 뒤 다시 시도</StatePill> AI 서비스가 바빠 {retryClock(state.retry_at)}쯤 다시 물어볼게요.</p>
+      : <p role="status"><StatePill state="wait">조사 중</StatePill> AI가 원인을 조사하는 중이에요. 보통 몇 분 안에 끝나요.</p>}
     <AiGroupNote incident={incident} state={state} />
   </>;
   const message = state.status === "done" ? reportRemoved : jobReason(state.reason);

@@ -178,8 +178,15 @@ select pg_temp.expire(current_setting('test.jobH')::uuid);
 select is((claim_ai_job('call'))->>'attempts','3','third run is still claimed: the retry was not used up');
 select ok(start_ai_call(current_setting('test.jobH')::uuid,'a1'),'second call happens');
 select is(pg_temp.usage('call',current_setting('test.jobH')::uuid),2::bigint,'two daily calls');
+-- T138: 호출 상한은 4번(private.ai_max_calls). 세 번째·네 번째 호출까지 잡힌다.
 select pg_temp.expire(current_setting('test.jobH')::uuid);
-select ok(claim_ai_job('call') is null,'after two calls the job is not claimed again');
+select is((claim_ai_job('call'))->>'calls','2','T138: claimed again after two calls');
+select ok(start_ai_call(current_setting('test.jobH')::uuid,'a1'),'third call');
+select pg_temp.expire(current_setting('test.jobH')::uuid);
+select is((claim_ai_job('call'))->>'calls','3','claimed for the fourth call');
+select ok(start_ai_call(current_setting('test.jobH')::uuid,'a1'),'fourth call');
+select pg_temp.expire(current_setting('test.jobH')::uuid);
+select ok(claim_ai_job('call') is null,'after four calls the job is not claimed again');
 select is((pg_temp.job(current_setting('test.H')::uuid)).reason,'attempts','ended as attempts');
 
 select set_config('test.L',pg_temp.open(1,'failure','v5',now())::text,true);
