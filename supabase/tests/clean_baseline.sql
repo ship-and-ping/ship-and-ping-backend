@@ -40,9 +40,12 @@ create function pg_temp.samples(label text, n int, ms int, age interval) returns
 $$;
 select pg_temp.samples('deep-ramp',30,100,'12 hours');
 select pg_temp.samples('deep-ramp',10,2000,'3 hours 33 minutes');
-insert into incidents(app_id,feature_id,kind,status,opened_at,closed_at,first_failure_at,opened_version)
- select app_id,id,'failure','resolved',now()-interval '3 hours',now()-interval '2 hours',
-  now()-interval '3 hours 5 minutes','v1' from features where name='deep-ramp';
+insert into incidents(app_id,feature_id,kind,status,opened_at,closed_at,opened_version)
+ select app_id,id,'failure','resolved',now()-interval '3 hours',now()-interval '2 hours','v1'
+ from features where name='deep-ramp';
+-- The insert trigger derives first_failure_at from failed attempts; this fixture has none.
+update incidents set first_failure_at=now()-interval '3 hours 5 minutes'
+ where feature_id=(select id from features where name='deep-ramp');
 select pg_temp.samples('deep-late',30,100,'12 hours');
 select pg_temp.samples('deep-late',10,2000,'20 minutes');
 
