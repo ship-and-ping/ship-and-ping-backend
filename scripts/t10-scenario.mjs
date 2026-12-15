@@ -496,8 +496,7 @@ try {
   // Independently reproduce a queue-dominated slowdown with no lost response.
   const timed = (ts, duration_ms, queue_ms) => ({type:"request",method:"GET",route:"/queued-search",
     status:200,ts:new Date(ts).toISOString(),duration_ms,queue_ms});
-  // T135: the relative rule needs ten times the usual median, so the usual run is 120 ms (1,300 ms clears 1,200 ms).
-  await replay(Array.from({length:35},() => timed(Date.now()-3600000,120,60)),"v1");
+  await replay(Array.from({length:35},() => timed(Date.now()-3600000,560,433)),"v1");
   await replay(Array.from({length:12},() => timed(Date.now(),1300,1000)),"v2");
   const resources = await post("/v1/ingest",replayKey,{spec:"sp-1",batch_id:crypto.randomUUID(),
     app_version:"v2",platform:"server",sent_at:new Date().toISOString(),records:[],

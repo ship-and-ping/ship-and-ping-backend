@@ -20,7 +20,7 @@ select pg_temp.samples(name,3,case when name='fast' then 100 else 400 end,'12 ho
 insert into incidents(app_id,feature_id,kind,status,opened_at,opened_version)
  select app_id,id,name,'open',now()-interval '3 hours','v1' from features where name in ('failure','slow');
 select pg_temp.samples(name,100,9000,'2 hours') from features where name in ('failure','slow');
-select pg_temp.samples('search',10,2000,'2 minutes');
+select pg_temp.samples('search',10,1400,'2 minutes');
 select private.refresh_baselines();
 select results_eq($$select sample_count,p50_ms,p95_ms from baselines join features on id=feature_id
  where name in ('search','failure','slow') order by name$$,
@@ -30,14 +30,11 @@ create temp view speeds as select name,breached,severity,metric from private.eva
 select pg_temp.samples('search',80,200,'20 minutes');
 select results_eq($$select breached,severity,(metric->>'baseline_p50')::int,(metric->>'baseline_p95')::int,
  (metric->>'window')::int,(metric->>'total')::int from speeds where name='search'$$,
- 'select true,10::numeric,200,400,10,10','ten successes select the short window and report tenfold severity');
--- T135: the floor is greatest(200 ms, ten times the usual median), here 2,000 ms.
-update attempts set duration_ms=1999 where duration_ms=2000;
-select is((select breached from speeds where name='search'),false,'just under ten times the usual median is insufficient');
-update attempts set duration_ms=1400 where duration_ms=1999;
-select is((select breached from speeds where name='search'),false,'seven times (opened under the old +500 ms floor) no longer opens');
-update attempts set duration_ms=2000 where duration_ms=1400 and feature_id=(select id from features where name='search');
-select is((select breached from speeds where name='search'),true,'exactly ten times the usual median qualifies');
+ 'select true,7::numeric,200,400,10,10','ten successes select the short window and report sevenfold severity');
+update attempts set duration_ms=500 where duration_ms=1400;
+select is((select breached from speeds where name='search'),false,'300 ms above baseline is insufficient');
+update attempts set duration_ms=700 where duration_ms=500;
+select is((select breached from speeds where name='search'),true,'exactly 500 ms above p50 qualifies');
 select pg_temp.samples('fast',10,250,'1 minute');
 select is((select breached from speeds where name='fast'),false,'100 to 250 ms remains normal');
 update features set slow_threshold_ms=1000 where name='cap';
@@ -49,8 +46,8 @@ update attempts set duration_ms=900 where attempt_id in
 update attempts set duration_ms=1050 where duration_ms=1100 and feature_id=(select id from features where name='cap');
 select results_eq($$select breached,(metric->>'p50')::int,(metric->>'slow')::int from speeds where name='cap'$$,
  'select true,975,5','deep cap counts five of ten successes even with median below the threshold');
-select pg_temp.samples('sparse',9,2100,'2 minutes');
-select pg_temp.samples('sparse',1,2100,'20 minutes');
+select pg_temp.samples('sparse',9,1400,'2 minutes');
+select pg_temp.samples('sparse',1,1400,'20 minutes');
 select results_eq($$select breached,(metric->>'window')::int,(metric->>'total')::int from speeds where name='sparse'$$,
  'select true,30,10','nine recent successes use the longer window');
 
@@ -71,9 +68,9 @@ select results_eq($$select sample_count,p50_ms,p95_ms from baselines join featur
 insert into stats_5m(app_id,feature_id,version,bucket,total,failures,client_errors,duration_sum_ms,hist)
  select app_id,id,'v1',date_bin('5 minutes',now(),'epoch')-age,n,0,0,n*ms,
  array_fill(0,array[bin-1])||array[n]||array_fill(0,array[16-bin])
- from features cross join (values (interval '20 minutes',25,200,3),(interval '0 minutes',10,2500,10)) b(age,n,ms,bin)
+ from features cross join (values (interval '20 minutes',25,200,3),(interval '0 minutes',10,1400,8)) b(age,n,ms,bin)
  where name='auto';
 select results_eq($$select breached,(metric->>'window')::int,(metric->>'p50')::int from speeds where name='auto'$$,
- 'select true,10,2500','legacy one-bin data uses its measured mean for interpolation');
+ 'select true,10,1400','legacy one-bin data uses its measured mean for interpolation');
 select * from finish();
 rollback;

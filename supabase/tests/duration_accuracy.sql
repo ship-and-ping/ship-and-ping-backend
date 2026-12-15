@@ -107,19 +107,18 @@ select throws_ok(format('select ingest_batch(%L,%L::jsonb)',repeat('0',64),
 
 -- First evaluation must learn only from traffic before the detection window.
 select pg_temp.record('/review',array_fill(200,array[27])||array[400,400,400],'2 hours');
--- T135: the relative rule needs ten times the usual median (2,000 ms here).
-select pg_temp.record('/review',array_fill(2000,array[10]),'2 minutes');
+select pg_temp.record('/review',array_fill(1400,array[10]),'2 minutes');
 select evaluate_all();
 select results_eq($$select sample_count,p50_ms,p95_ms from baselines join features on id=feature_id where route='/review'$$,
  'select 30,200,400','startup load cannot raise the normal p95');
 select results_eq($$select (metric_at_open->>'p50')::int,(metric_at_open->>'severity')::numeric
  from incidents join features on features.id=feature_id where route='/review' and incidents.kind='slow'$$,
- 'select 2000,10::numeric','automatic and deep report the same 2000 ms and tenfold slowdown');
+ 'select 1400,7::numeric','automatic and deep report the same 1400 ms and sevenfold slowdown');
 select pg_temp.record('/normal',array_fill(200,array[27])||array[400,400,400],'2 hours');
 select private.refresh_baselines();
 select pg_temp.record('/normal',array_fill(600,array[10]),'2 minutes');
 select results_eq($$select breached,(metric->>'p50')::int from speeds where route='/normal'$$,
- 'select false,600','600 ms is below the 2,000 ms opening boundary');
+ 'select false,600','600 ms is below the 700 ms opening boundary');
 select pg_temp.record('/custom',array_fill(1000,array[30]),'1 day');
 update features set slow_threshold_ms=1100 where route='/custom';
 select pg_temp.record('/custom',array[30,40]||array_fill(1050,array[4])||array_fill(1200,array[6]),failed=>2);
@@ -139,17 +138,17 @@ reset role;
 select pg_temp.record('/boundary',array_fill(200,array[30]),'1 day');
 -- At 12:13, a request at 12:01 belongs to the third bucket (12:00).
 select pg_temp.record('/boundary',array_fill(200,array[80]),'10 minutes');
-select pg_temp.record('/boundary',array_fill(2000,array[5]),'5 minutes');
-select pg_temp.record('/boundary',array_fill(2000,array[5]),'0 minutes');
+select pg_temp.record('/boundary',array_fill(1400,array[5]),'5 minutes');
+select pg_temp.record('/boundary',array_fill(1400,array[5]),'0 minutes');
 select private.refresh_baselines();
 select results_eq($$select breached,(metric->>'window')::int,(metric->>'total')::int from speeds where route='/boundary'$$,
  'select true,10,10','only the two most recent bucket starts contribute to the short window');
 insert into app_versions(app_id,version) select id,'v2' from apps;
 update incidents set opened_at=now()-interval '1 minute' where feature_id=(select id from features where route='/review');
-insert into private.latest_results select app_id,id,'v2',now(),n,2000,true from features cross join generate_series(1,5) n where route='/review';
+insert into private.latest_results select app_id,id,'v2',now(),n,800,true from features cross join generate_series(1,5) n where route='/review';
 select evaluate_all();
 select is((select status from incidents join features on features.id=feature_id where route='/review' and incidents.kind='slow'),
- 'open','five 2,000 ms successes (the opening floor) cannot resolve an incident with normal p50/p95 of 200/400 ms');
+ 'open','five 800 ms successes cannot resolve an incident with normal p50/p95 of 200/400 ms');
 update features set method='*',route='*' where route='/boundary';
 select is((select breached from speeds where route='*'),false,'composition changes in the overflow group cannot trigger baseline alerts');
 update features set slow_threshold_ms=1100 where route='*';

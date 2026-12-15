@@ -1,13 +1,17 @@
--- T135: the relative slow rule opens at greatest(200 ms, ten times the usual median)
--- instead of usual median + 500 ms. The other guards stay: five successes in the window
--- and a recent median above the usual p95.
+-- T135: the relative slow rule opens at least(usual median + 500 ms, greatest(200 ms, ten times
+-- the usual median)): crossing either the old or the new line opens. Fast features open earlier,
+-- features usually at 56 ms or more open exactly as before. The other guards stay: five successes
+-- in the window and a recent median above the usual p95.
 begin;
 create extension if not exists pgtap with schema extensions;
 set search_path=public,extensions;
 select no_plan();
 
-select is(private.slow_floor_ms(5),200::bigint,'a 5 ms feature needs at least 200 ms');
-select is(private.slow_floor_ms(100),1000::bigint,'a 100 ms feature needs ten times, 1,000 ms');
+select is(private.slow_floor_ms(5),200::bigint,'a 5 ms feature needs at least 200 ms (new line)');
+select is(private.slow_floor_ms(50),500::bigint,'a 50 ms feature needs ten times, 500 ms (new line)');
+select is(private.slow_floor_ms(100),600::bigint,'a 100 ms feature keeps the old +500 ms line, 600 ms');
+select is(private.slow_floor_ms(200),700::bigint,'a 200 ms feature keeps the old +500 ms line, 700 ms');
+select is(private.slow_floor_ms(1000),1500::bigint,'a 1,000 ms feature keeps the old +500 ms line, 1,500 ms');
 select is(private.slow_floor_ms(20.01),201::bigint,'a fractional usual median rounds the floor up');
 select is(private.slow_floor_ms(null),null::bigint,'no usual median, no floor (the rule stays closed)');
 
@@ -15,10 +19,10 @@ insert into auth.users(id) values ('00000000-0000-0000-0000-000000000135');
 insert into apps(owner_id,name) select id,'T135' from auth.users;
 insert into app_versions(app_id,version) select id,'v1' from apps;
 insert into features(app_id,kind,feature_key,name)
- select id,'deep',label,label from apps cross join unnest(array['tiny','mid','old','few','wobbly']) label;
+ select id,'deep',label,label from apps cross join unnest(array['tiny','mid','old','big','few','wobbly']) label;
 insert into baselines(feature_id,sample_count,p50_ms,p95_ms)
- select id,30,case when name in ('mid') then 100 when name='old' then 200 else 5 end,
-  case when name='mid' then 150 when name='old' then 400 when name='wobbly' then 300 else 8 end from features;
+ select id,30,case name when 'mid' then 100 when 'old' then 200 when 'big' then 1000 else 5 end,
+  case name when 'mid' then 150 when 'old' then 400 when 'big' then 1200 when 'wobbly' then 300 else 8 end from features;
 
 create function pg_temp.samples(label text, n int, ms int) returns void language sql as $$
  insert into attempts(app_id,feature_id,version,attempt_id,status,started_at,ended_at,duration_ms)
@@ -36,18 +40,23 @@ select pg_temp.samples('tiny',10,150);
 select is((select breached from speeds where name='tiny'),false,'5 ms to 150 ms stays closed (under 200 ms)');
 select pg_temp.reset('tiny',250);
 select results_eq($$select breached,rule from speeds where name='tiny'$$,$$values (true,'relative')$$,
- '5 ms to 250 ms opens (the old rule needed 505 ms)');
+ '5 ms to 250 ms opens by the new line (the old rule needed 505 ms)');
 
-select pg_temp.samples('mid',10,800);
-select is((select breached from speeds where name='mid'),false,'100 ms to 800 ms stays closed (under ten times, 1,000 ms)');
-select pg_temp.reset('mid',1100);
-select is((select breached from speeds where name='mid'),true,'100 ms to 1,100 ms opens');
+-- Slower features keep the old line: they never open later than before.
+select pg_temp.samples('mid',10,550);
+select is((select breached from speeds where name='mid'),false,'100 ms to 550 ms stays closed (under 600 ms)');
+select pg_temp.reset('mid',650);
+select is((select breached from speeds where name='mid'),true,'100 ms to 650 ms opens by the old line (ten times would be 1,000 ms)');
 
--- Representative case the old rule opened: 200 ms to 700 ms was exactly +500 ms.
-select pg_temp.samples('old',10,700);
-select is((select breached from speeds where name='old'),false,'200 ms to 700 ms opened under +500 ms and now stays closed');
-select pg_temp.reset('old',2000);
-select is((select breached from speeds where name='old'),true,'200 ms to 2,000 ms opens');
+select pg_temp.samples('old',10,650);
+select is((select breached from speeds where name='old'),false,'200 ms to 650 ms stays closed (under 700 ms)');
+select pg_temp.reset('old',750);
+select is((select breached from speeds where name='old'),true,'200 ms to 750 ms opens by the old line');
+
+select pg_temp.samples('big',10,1400);
+select is((select breached from speeds where name='big'),false,'1,000 ms to 1,400 ms stays closed (under 1,500 ms)');
+select pg_temp.reset('big',1600);
+select is((select breached from speeds where name='big'),true,'1,000 ms to 1,600 ms opens by the old line');
 
 -- Guards against a short wobble of a fast feature stay as they were.
 select pg_temp.samples('few',4,300);
@@ -57,17 +66,22 @@ select is((select breached from speeds where name='few'),true,'the fifth slow su
 select pg_temp.samples('wobbly',10,250);
 select is((select breached from speeds where name='wobbly'),false,'a recent median under the usual p95 stays closed even above 200 ms');
 
--- Recovery mirrors the opening rule: a result counts as healthy below the floor.
+-- Recovery mirrors the opening rule: a result counts as healthy one millisecond below the floor.
 insert into incidents(app_id,feature_id,kind,status,opened_at,opened_version,metric_at_open)
  select f.app_id,f.id,'slow','open',now()-interval '10 minutes','v1',
   jsonb_build_object('slow_rule','relative','baseline_p50',b.p50_ms,'baseline_p95',b.p95_ms,'threshold',f.slow_threshold_ms)
- from features f join baselines b on b.feature_id=f.id where f.name='tiny';
+ from features f join baselines b on b.feature_id=f.id where f.name in ('tiny','mid');
 insert into app_versions(app_id,version) select id,'v2' from apps;
 insert into private.latest_results select app_id,id,'v2',now(),n,ms,true from features
  cross join (values (1,199),(2,200),(3,150),(4,199)) t(n,ms) where name='tiny';
+insert into private.latest_results select app_id,id,'v2',now(),n,ms,true from features
+ cross join (values (1,599),(2,600),(3,550),(4,599)) t(n,ms) where name='mid';
 select results_eq($$select p.consecutive_successes from incidents i cross join lateral private.verification_progress(i) p
  where i.feature_id=(select id from features where name='tiny')$$,$$values (2)$$,
- '199 ms counts as recovered, 200 ms (the opening floor) breaks the streak');
+ '199 ms counts as recovered, 200 ms (the new opening line) breaks the streak');
+select results_eq($$select p.consecutive_successes from incidents i cross join lateral private.verification_progress(i) p
+ where i.feature_id=(select id from features where name='mid')$$,$$values (2)$$,
+ '599 ms counts as recovered, 600 ms (the old opening line) breaks the streak');
 
 select * from finish();
 rollback;

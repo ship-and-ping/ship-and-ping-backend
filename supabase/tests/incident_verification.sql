@@ -22,7 +22,7 @@ select is(incident_verification(current_setting('test.issue')::uuid),
 reset role;
 insert into app_versions(app_id,version,first_seen_at) select id,'rollback',now()-interval '5 days' from apps;
 insert into private.latest_results select app_id,id,'rollback',now(),n,ms,true from features
- cross join (values (1,99),(2,1000),(3,149),(4,150)) t(n,ms);
+ cross join (values (1,99),(2,601),(3,149),(4,150)) t(n,ms);
 set local role authenticated;
 select is(incident_verification(current_setting('test.issue')::uuid),
  '{"version":"rollback","consecutive_successes":2,"latest_duration_ms":150,"latest_success":true}'::jsonb,'slow success breaks streak, following two qualify');

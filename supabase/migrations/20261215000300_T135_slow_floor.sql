@@ -2,21 +2,24 @@
 -- A feature that usually answers in about 5 ms had to reach 505 ms before it could open:
 -- in T114 trial 4 ④ a memory leak pushed it to 205~330 ms (dozens of times usual) and the
 -- incident opened about 28 minutes after the faulty deploy.
--- The floor is now greatest(200 ms, ten times the usual median). The other conditions stay:
+-- The floor is now least(usual + 500 ms, greatest(200 ms, ten times the usual median)):
+-- crossing either the old or the new line opens (user decision 2026-12-15, second). A fast
+-- feature opens earlier by the tenfold line; a feature usually at 56 ms or more keeps the
+-- old +500 ms line, so it never opens later than before. The other conditions stay:
 -- the recent median must still exceed the usual p95, the window still needs five successes,
 -- and 10/30-minute windows, recovery streaks and the per-feature cap are unchanged.
 -- Every place that used +500 (open) or +499 (the healthy bound for recovery and 'again')
 -- is redefined below with its current body; only the floor expression changes.
 -- The +500 cap on the healthy bound, least(p95+500, greatest(p95,p50+499)), never bound
--- because p50<=p95; with the larger floor it would, so it is dropped to keep the bound
--- exactly one millisecond under the opening rule.
+-- because p50<=p95, and the floor is never above p50+500, so it is dropped and the bound
+-- stays exactly one millisecond under the opening rule.
 
 -- strict: an unknown usual median keeps the floor unknown, as usual+500 did.
 -- double precision takes every caller's type implicitly (integer, bigint, numeric, and the
 -- double precision that percentile_cont and round(double) return).
 create function private.slow_floor_ms(usual double precision) returns bigint
 language sql immutable strict parallel safe set search_path='' as $$
- select greatest(200,ceil(usual*10))::bigint
+ select least(ceil(usual+500),greatest(200,ceil(usual*10)))::bigint
 $$;
 revoke all on function private.slow_floor_ms(double precision) from public,anon,authenticated,service_role;
 

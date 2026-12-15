@@ -17,8 +17,10 @@ import {
 
 export const day = 86400000;
 
-/** The relative slow rule opens at greatest(200 ms, ten times the usual median); private.slow_floor_ms in the DB (T135). */
-export const slowFloorMs = (usualP50: number) => Math.max(200, Math.ceil(usualP50 * 10));
+/** The relative slow rule opens at least(usual median + 500 ms, greatest(200 ms, ten times the usual median)):
+ * crossing either line opens. private.slow_floor_ms in the DB (T135). */
+export const slowFloorMs = (usualP50: number) =>
+  Math.min(Math.ceil(usualP50 + 500), Math.max(200, Math.ceil(usualP50 * 10)));
 
 /** Longest result that still counts as healthy: one millisecond under the opening rule, and under the cap.
  * An unknown baseline (Infinity) leaves only the cap, as the DB does with a null baseline. */
