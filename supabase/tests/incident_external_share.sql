@@ -29,7 +29,21 @@ select is((e->>'recent_share_pct')::numeric,99::numeric,'share of the response t
 select is((e->>'usual_ms')::numeric,3::numeric,'average external call in the 30 minutes before onset') from share;
 select is((e->>'usual_share_pct')::numeric,38::numeric,'usual share of the response time') from share;
 select is((e->>'version_usual_ms')::numeric,3::numeric,'the opened version ran the calls at the usual speed before onset') from share;
-select is((e->>'version_usual_count')::numeric,30::numeric,'calls of the opened version before onset') from share;
+-- T134: the bucket right before onset (t-5) is left out, so v1 counts t-15 and t-10 only.
+select is((e->>'version_usual_count')::numeric,20::numeric,'calls of the opened version before onset, minus the bucket right before it') from share;
+select is((e->>'usual_count')::numeric,50::numeric,'usual counts t-30..t-10, five buckets') from share;
+
+-- T134: a slowdown that began inside the bucket before onset does not raise the usual time.
+-- T114 trial 4 ②: the 10:20 bucket held 2.5 s calls but its median stayed normal, so onset was 10:25.
+update feature_timing_5m set external_ms_sum=12530 where bucket=(select t-interval '5 minutes' from anchor);
+select is((e->>'usual_ms')::numeric,3::numeric,'slow calls just before onset stay out of the usual time') from share;
+select is((e->>'version_usual_ms')::numeric,3::numeric,'and out of the opened version''s usual time') from share;
+-- A bucket 35 minutes before onset now fills the 30-minute span.
+insert into stats_5m(app_id,feature_id,version,bucket,total,failures,client_errors,server_errors,duration_sum_ms,hist)
+ select app_id,id,'v0',t-interval '35 minutes',10,0,0,0,80,array[10]||array_fill(0,array[15]) from features,anchor;
+insert into feature_timing_5m(app_id,feature_id,version,bucket,db_ms_sum,db_ms_count,external_ms_sum,external_ms_count)
+ select app_id,id,'v0',t-interval '35 minutes',0,0,30,10 from features,anchor;
+select is((e->>'usual_count')::numeric,60::numeric,'usual spans t-35..t-10') from share;
 
 -- Another version's records after onset do not belong to this incident.
 insert into stats_5m(app_id,feature_id,version,bucket,total,failures,client_errors,server_errors,duration_sum_ms,hist)

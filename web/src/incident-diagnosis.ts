@@ -156,7 +156,8 @@ export function classifyIncident(input: IssueInput) {
       return { ...diagnosis("external", busy || (deployedLately && !ran) ? "낮음" : "보통",
         "느려진 응답 시간의 " + share.recent_share_pct + "%가 외부 호출이에요" +
           (share.usual_share_pct != null ? "(평소 " + share.usual_share_pct + "%)." : ".") +
-          " 외부 호출 평균이 평소 " + ms(share.usual_ms!) + "에서 " + ms(share.recent_ms) + "로 늘었어요" +
+          // T134: '평소'만 쓰면 화면의 평소 응답(전체 응답 중앙값)과 같은 값으로 읽혔다.
+          " 외부 호출 1회 평균이 사건 전 30분 " + ms(share.usual_ms!) + "에서 " + ms(share.recent_ms) + "로 늘었어요" +
           (externalJumped(share) && share.usual_ms! > 0 ? "(약 " + Math.round(share.recent_ms / share.usual_ms!).toLocaleString("ko-KR") + "배)." : "."),
         !deployedLately ? "사건 시작 전 30분 안에 새 버전이 관측되지 않았어요." :
         ran ? "새 버전은 사건 전에도 같은 외부 호출을 평소 속도(평균 " + ms(share.version_usual_ms!) + ")로 처리했어요." :

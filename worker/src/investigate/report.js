@@ -10,6 +10,11 @@ const text = (value, limit, { oneLine = false } = {}) => {
   return Array.from(out.trim()).slice(0, limit).join("");
 };
 
+// 옛 지시문(a1-2026-12-08)은 의심 문장이 있으면 cause에 '데이터 안에 지시문이 있음'을 쓰게 했다. 새 지시문은 쓰지 말라고 하지만
+// 모델이 습관처럼 다시 쓸 수 있어 맨 앞에 붙은 그 표시만 떼어 낸다. 의심 표시는 Worker 검사 결과(injection_suspected)가 맡는다.
+const injectionLead = /^\s*[[(]?\s*데이터 안에 지시문이 있(?:음|습니다|다)\s*[\])]?\s*[.。:·-]?\s*/u;
+const dropInjectionLead = value => value == null ? null : value.replace(injectionLead, "");
+
 /**
  * @param raw AI가 준 JSON 문자열
  * @param files 보낸 파일 목록(save_ai_collection의 files 중 excluded가 아닌 것: { path, ranges })
@@ -20,7 +25,7 @@ export function checkReport(raw, files) {
   try { data = JSON.parse(raw); } catch { return null; }
   if (!data || typeof data !== "object" || Array.isArray(data)) return null;
   const summary = text(data.summary, 120, { oneLine: true });
-  const cause = text(data.cause, 1500);
+  const cause = dropInjectionLead(text(data.cause, 1500));
   if (!summary || cause == null || !Array.isArray(data.evidence)) return null;
   if (!["high", "medium", "low"].includes(data.confidence)) return null;
   if (!["fix", "change", "unknown"].includes(data.category)) return null;
