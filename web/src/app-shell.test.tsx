@@ -869,7 +869,7 @@ describe("T127 앱 모드 문제 상세: 원인 카드 하나·해결까지 하�
     open("/apps/a/issues/i", withAi(Promise.resolve(done)));
     const heading = await screen.findByRole("heading", { level: 3, name: "신청 저장 전에 정원 확인이 빠져 실패해요" });
     const card = heading.closest("section")!;
-    expect(card.querySelector(".ax-src")?.textContent).toBe("AI가 찾은 원인 · 확신 높음 · 고장 수리");
+    expect(card.querySelector(".ax-src")?.textContent).toBe("AI가 찾은 원인 · 확신 높음 · 코드 고장");
     expect(card.lastElementChild?.textContent).toBe("쉽앤핑 판정: 원인을 아직 가리지 못했어요 · 아직 확실하지 않아요 · 근거 2개");
     // 원인 카드가 따로 두 개 생기지 않는다(판정 제목 카드 없음, 'AI가 찾은 원인' 이름의 두 번째 카드 없음).
     expect(screen.queryByRole("heading", { name: "원인을 아직 가리지 못했어요" })).toBeNull();
@@ -962,7 +962,8 @@ describe("T127 앱 모드 문제 상세: 원인 카드 하나·해결까지 하�
       expect(document.querySelector(".ax-live.wait")).toBeTruthy();
     });
   // T132(T114 2차 찾은 문제 10): 회복 종류에 맞는 문장과 끝난 시각.
-  it("해결: 새 버전으로 해결되면 5단계를 다 채우고 '업데이트(버전 …) 후'와 끝난 시각을 쓴다", async () => {
+  // T134: '업데이트 후'는 배포가 고친 것처럼 읽혀 '새 버전(…)에서'로 바꿨다(T114 4차 ②가 다른 결함 배포와 겹쳐 닫힘).
+  it("해결: 새 버전으로 해결되면 5단계를 다 채우고 '새 버전(…)에서'와 끝난 시각을 쓴다", async () => {
     const data = monitor(d => {
       d.incidents[1] = { ...d.incidents[1], opened_version: "1759fad", resolved_version: "b01151f", closed_at: "2026-12-14T07:49:06Z" };
     });
@@ -970,13 +971,13 @@ describe("T127 앱 모드 문제 상세: 원인 카드 하나·해결까지 하�
     await screen.findByRole("heading", { level: 2, name: "모임 목록이 느려졌어요" });
     expect(screen.getByRole("list", { name: "해결까지 5단계" })).toBeTruthy();
     expect(document.querySelector(".ax-next")?.textContent)
-      .toBe("12월 14일 오후 4:49, 업데이트(버전 b01151f) 후 모임 목록 최근 5건이 모두 평소 속도로 끝나 해결됐어요.");
+      .toBe("12월 14일 오후 4:49, 새 버전(b01151f)에서 모임 목록 최근 5건이 모두 평소 속도로 끝나 해결됐어요.");
   });
   it("해결: 버전 값이 형식에 맞지 않으면 문장에 버전을 넣지 않는다", async () => {
     open("/apps/a/issues/old");
     await screen.findByRole("heading", { level: 2, name: "모임 목록이 느려졌어요" });
     expect(document.querySelector(".ax-next")?.textContent)
-      .toMatch(/^\d{1,2}월 \d{1,2}일 오[전후] \d{1,2}:\d{2}, 업데이트 후 모임 목록 최근 5건이 모두 평소 속도로 끝나 해결됐어요\.$/);
+      .toMatch(/^\d{1,2}월 \d{1,2}일 오[전후] \d{1,2}:\d{2}, 새 버전에서 모임 목록 최근 5건이 모두 평소 속도로 끝나 해결됐어요\.$/);
   });
   it("해결: 배포 없이 같은 버전에서 회복하면 '업데이트 후'라고 쓰지 않고, 요청문·배포 단계를 켜지 않는다", async () => {
     const data = monitor(d => {

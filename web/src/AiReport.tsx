@@ -16,7 +16,9 @@ import "./styles/ai-report.css";
 /** 끝난(done) 조사에 보고서가 없는 것은 연결 끊기(unlink_ai_repo)가 보고서만 지운 때뿐이다. */
 export const reportRemoved = "연결을 끊어 보고서를 지웠어요.";
 const confidence = { high: "확신 높음", medium: "확신 보통", low: "확신 낮음" } as const;
-const category = { fix: "고장 수리", change: "기능 변경" } as const;
+// AI의 category는 '코드를 고쳐야 하나'다(worker prompt.js). T114 4차에서 외부 지연에 '기능 변경'이 붙어 쉽앤핑 판정
+// '외부 서비스 지연'과 부딪혔다(T134). 이름을 그 뜻대로 바꿔 외부 원인에도 맞게 읽히게 한다. unknown도 change로 저장된다.
+const category = { fix: "코드 고장", change: "코드 고장 아님" } as const;
 export const aiCommandNotice = "AI가 쓴 명령이에요. 실행 전에 확인하세요.";
 
 /** AI 글 한 덩어리. 줄마다 그대로 그리고, 명령·주소처럼 보이는 줄에만 표시를 붙인다. */
@@ -146,7 +148,7 @@ export function AiReportDetails({ api, incident, finished }: { api: AiReportApi;
       코드·기록 안에 AI에게 지시하는 듯한 문장이 있었어요. 보고서가 그 문장에 끌려갔을 수 있으니 더 꼼꼼히 확인해 주세요.</p>}
     <section aria-label="원인 설명"><h3>원인 설명</h3><AiText value={report.cause} /></section>
     <section aria-label="근거"><h3>근거</h3><Evidence state={finished} /></section>
-    <section aria-label="분류"><h3>{category[report.category]}로 본 이유</h3>
+    <section aria-label="분류"><h3>분류 이유 · {category[report.category]}</h3>
       {report.category_reason ? <AiText value={report.category_reason} /> : <p className="ai-muted">이유를 적지 않았어요.</p>}</section>
     {report.next_check && <section aria-label="확인할 것"><h3>사람이 확인할 것</h3><AiText value={report.next_check} /></section>}
     <p className="ai-muted">{finished.repo && <>레포 <span className="sp-mono">{finished.repo}</span> · </>}

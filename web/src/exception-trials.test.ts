@@ -59,7 +59,7 @@ describe("시험 ② 외부 서비스 지연", () => {
   it("후: 데이터 블록에 외부 호출 시간과 응답 시간 대비 비중을 평소와 나란히 쓴다", () => {
     const { text } = buildIssuePrompt(s2);
     const data = text.slice(text.indexOf("===== 데이터 시작"), text.indexOf("===== 데이터 끝"));
-    expect(data).toContain("이 기능 외부 호출 시간(연결 코드가 잰 external_ms): 평소 호출당 평균 3ms · 응답 시간의 40% → 사건 중 평균 2,500ms · 응답 시간의 99% (외부 호출 52회)");
+    expect(data).toContain("이 기능 외부 호출 1회 시간(연결 코드가 잰 external_ms, 전체 응답 시간이 아님): 사건 전 30분 호출당 평균 3ms · 응답 시간의 40% → 사건 중 평균 2,500ms · 응답 시간의 99% (외부 호출 52회)");
   });
   it("후: 두 버전 테스트 지시와 서버 점검 지시를 빼고 외부 서비스 상태·시간 초과·캐시를 안내한다", () => {
     const { text } = buildIssuePrompt(s2);
@@ -152,7 +152,7 @@ describe("T132 시험 ② 2차(평소에도 외부 호출이 대부분인 기능
     const { diagnosis, text } = buildIssuePrompt(b2);
     expect(diagnosis.type).toBe("external");
     expect(diagnosis.confidence).toBe("보통");
-    expect(diagnosis.reasons.join(" ")).toContain("느려진 응답 시간의 100%가 외부 호출이에요(평소 89%). 외부 호출 평균이 평소 24ms에서 2,506ms로 늘었어요(약 104배).");
+    expect(diagnosis.reasons.join(" ")).toContain("느려진 응답 시간의 100%가 외부 호출이에요(평소 89%). 외부 호출 1회 평균이 사건 전 30분 24ms에서 2,506ms로 늘었어요(약 104배).");
     expect(diagnosis.reasons.join(" ")).toContain("새 버전은 사건 전에도 같은 외부 호출을 평소 속도(평균 24ms)로 처리했어요");
     expect(text).not.toContain("업데이트 후 고장");
   });

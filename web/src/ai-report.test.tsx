@@ -59,13 +59,24 @@ it("shows the cause, evidence lines, confidence and fix/change category from the
   expect(within(card).queryByText(/쉽앤핑 판정/)).toBeNull();
   expect(card.textContent).toContain("save_memo가 제목이 비면 None을 넘겨");
   expect(card.textContent).toContain("확신 높음");
-  expect(card.textContent).toContain("고장 수리");
+  expect(card.textContent).toContain("코드 고장");
+  expect(within(card).getByRole("heading", { name: "분류 이유 · 코드 고장" })).toBeTruthy();
   expect(card.textContent).toContain("배포 뒤 처음 실패가 늘었어요");
   expect(card.textContent).toContain("빈 제목으로 저장해 보기");
   const link = within(card).getByRole("link", { name: /src\/memo\.py 12–18줄/ });
   expect(link.getAttribute("href")).toBe("https://github.com/team/app/blob/" + commit + "/src/memo.py#L12-L18");
   expect(card.textContent).toContain("제목 검사 없이 insert");
   expect(card.textContent).toContain("AI가 쓴 글이에요");
+});
+
+it("T134: an outside cause reads 'not a code fault', so it does not contradict the external-delay verdict", async () => {
+  const external = { ...done, report: { ...done.report, category: "change", category_reason: "외부 날씨 API가 늦어 코드 고장이 아니에요" } };
+  render(<MemoryRouter><AiReport api={fakeApi(external)} app="app-1" incident="inc-1"
+    verdict={{ title: "외부 서비스 지연으로 보여요", confidence: "보통", reasons: ["외부 호출 비중"] }} /></MemoryRouter>);
+  const card = await screen.findByRole("region", { name: aiCause });
+  expect(within(card).getByRole("heading", { name: "분류 이유 · 코드 고장 아님" })).toBeTruthy();
+  expect(card.textContent).not.toContain("기능 변경");
+  expect(card.textContent).toContain("쉽앤핑 판정: 외부 서비스 지연으로 보여요");
 });
 
 const verdict = { title: "과부하로 보여요", confidence: "높음", reasons: ["서버 CPU 100%"] };

@@ -148,14 +148,14 @@ describe("T130 AI 조사 실행기 요청문", () => {
   it("외부 호출 비중(T106)을 근거로 외부 서비스 지연을 판단하고 배포 비교 범위를 쓴다", () => {
     const text = issuePrompt(s2);
     expect(text).toContain("외부 서비스 지연으로 보여요 · 확신: 보통");
-    expect(text).toContain("이 기능 외부 호출 시간(연결 코드가 잰 external_ms): 평소 호출당 평균 3ms · 응답 시간의 40% → 사건 중 평균 2,500ms · 응답 시간의 99% (외부 호출 52회)");
+    expect(text).toContain("이 기능 외부 호출 1회 시간(연결 코드가 잰 external_ms, 전체 응답 시간이 아님): 사건 전 30분 호출당 평균 3ms · 응답 시간의 40% → 사건 중 평균 2,500ms · 응답 시간의 99% (외부 호출 52회)");
     expect(text).toContain("git log --oneline fbf6fbe..8f63fb0");
     expect(text).not.toContain("종류 불명");
   });
 
   it("고치기 전처럼 대시보드 문맥(prompt_context)이 없으면 외부 호출 근거가 빠진다 — 운영 첫 시험의 원인", () => {
     const text = issuePrompt({ ...s2, prompt_context: null });
-    expect(text).not.toContain("외부 호출 시간(연결 코드가 잰 external_ms)");
+    expect(text).not.toContain("외부 호출 1회 시간(연결 코드가 잰 external_ms");
     expect(text).not.toContain("외부 서비스 지연으로 보여요");
   });
 

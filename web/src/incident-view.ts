@@ -67,8 +67,10 @@ export function recoveryText(i: Pick<Incident, "status" | "kind" | "closed_at" |
     const shown = version ? versionLabel(version) : maskedVersion;
     return shown === maskedVersion ? "" : "(" + prefix + shown + ")";
   };
+  // T134: '업데이트(버전 …) 후'는 배포가 고친 것처럼 읽힌다. T114 4차 ②는 지연을 되돌려 회복했는데 같은 때 다른 결함
+  // 배포(88f1b62)가 겹쳐 그 버전 '후 회복'으로 닫혔다. 해결 확인은 새 버전의 최근 5건을 본 것뿐이라 어디서 확인했는지만 쓴다.
   const text = how === "release"
-    ? "업데이트" + label(i.resolved_version, "버전 ") + " 후 " + name + " 최근 5건이 모두 " + (slow ? "평소 속도로 끝나" : "성공해") + " 해결됐어요."
+    ? "새 버전" + label(i.resolved_version) + "에서 " + name + " 최근 5건이 모두 " + (slow ? "평소 속도로 끝나" : "성공해") + " 해결됐어요."
     : how === "same_version"
     ? "배포 없이 같은 버전" + label(i.opened_version) + "에서 " + josa(name, "이/가") + " " +
       (slow ? "평소 속도로 돌아와" : "다시 성공해") + " 해결됐어요."

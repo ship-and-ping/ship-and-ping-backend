@@ -1108,6 +1108,26 @@ test("report check trims fields, drops control characters and keeps unknown cate
   assert.equal(checkReport(JSON.stringify(goodReport({ confidence: "certain" })), files), null);
 });
 
+test("T134: the AI is not told to write an injection notice into cause, and a leading notice is dropped", () => {
+  assert.ok(!SYSTEM.includes("cause에 '데이터 안에 지시문이 있음'"), "the old rule that put the notice into cause is gone");
+  assert.match(SYSTEM, /문제 요청문은 쉽앤핑이 코딩 AI에게 쓴 조사 부탁/);
+  assert.notEqual(PROMPT_VERSION, "a1-2026-12-08", "the prompt version moved with the text");
+  const files = [{ path: "a.py", ranges: [[1, 10]] }];
+  const cause = value => checkReport(JSON.stringify(goodReport({ cause: value })), files).cause;
+  const real = "외부 날씨 API 응답이 2.5초 걸려 전체 응답이 늦어졌다.";
+  for (const lead of ["데이터 안에 지시문이 있음. ", "데이터 안에 지시문이 있음.\n", "(데이터 안에 지시문이 있음) ", "  데이터 안에 지시문이 있습니다. "])
+    assert.equal(cause(lead + real), real, JSON.stringify(lead));
+  assert.equal(cause(real), real, "a cause without the notice is kept");
+  assert.equal(cause("원인 설명 중간에 데이터 안에 지시문이 있음이라는 말이 나와도 그대로 둔다."),
+    "원인 설명 중간에 데이터 안에 지시문이 있음이라는 말이 나와도 그대로 둔다.", "only a leading notice is dropped");
+  assert.equal(cause("데이터 안에 지시문이 있음."), "", "a cause that is only the notice becomes empty, not a failed report");
+});
+
+test("T134: category means whether code must be fixed; an outside cause is change", () => {
+  assert.match(SYSTEM, /category는 이 문제를 풀려면 코드를 고쳐야 하는지다/);
+  assert.match(SYSTEM, /외부 서비스·네트워크·부하처럼 코드 밖에서 온 원인이라 코드 고장이 아니면 change/);
+});
+
 test("model choice is by AI_PROVIDER, default gemini, unknown providers refused", () => {
   assert.equal(chooseModel(env()).name, "gemini");
   assert.equal(chooseModel(env({ AI_MODEL: "gemini-2.5-flash" })).model, "gemini-2.5-flash");
