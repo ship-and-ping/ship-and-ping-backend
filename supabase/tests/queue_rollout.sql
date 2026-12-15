@@ -25,7 +25,8 @@ select is((select p50_ms from baselines),null::integer,'old 127ms baseline is un
 select is((select breached from private.method_slow_signals),false,'727ms inclusive cannot breach against old 127ms');
 update features set slow_threshold_ms=700 where route='/basis';
 select is((select breached from private.method_slow_signals),true,'absolute cap remains enabled during warmup');
-update features set slow_threshold_ms=5000 where route='/basis';
+-- T135: the inclusive slowdown below must reach ten times 727 ms, so the cap moves above it.
+update features set slow_threshold_ms=10000 where route='/basis';
 select pg_temp.traffic('/basis','same',now()-interval '1 day',727,29,true);
 select private.refresh_baselines();
 select is((select n from private.latency_baselines where inclusive),29::bigint,'only matching successful samples count');
@@ -34,7 +35,7 @@ select pg_temp.traffic('/basis','same',now()-interval '1 day',727,1,true);
 select private.refresh_baselines();
 select results_eq($q$select inclusive,p50,p95 from private.latency_baselines order by inclusive$q$,
  'select * from (values(false,127,127),(true,727,727)) expected','same version and bucket retain independent baselines');
-select pg_temp.traffic('/basis','same',now(),1327,40,true);
+select pg_temp.traffic('/basis','same',now(),7300,40,true);
 select ok((select breached and metric->>'timing_basis'='inclusive' and (metric->>'baseline')::int=727
  from private.method_slow_signals),'new inclusive slowdown compares with inclusive p95');
 
@@ -103,7 +104,8 @@ select evaluate_all();
 select is((select (metric_at_open->>'interruptions')::int from incidents i join features f on f.id=i.feature_id
  where route='/two-stalls' and i.status='open'),11,'smaller post-resolution stall reopens');
 
-select pg_temp.traffic('/recovery','v1',now()-interval '1 day',127,40,false);
+-- T135: a 60 ms handler baseline, so 700 ms clears ten times (600 ms).
+select pg_temp.traffic('/recovery','v1',now()-interval '1 day',60,40,false);
 select pg_temp.traffic('/recovery','v1',now()-interval '1 day',900,40,true);
 select pg_temp.traffic('/recovery','v1',now(),700,10,false);
 select evaluate_all();
@@ -123,12 +125,12 @@ select evaluate_all();
 select is((select status from incidents i join features f on f.id=i.feature_id where route='/recovery'),'resolved',
  'five healthy successes from the opening method verify the fix');
 
-select pg_temp.traffic('/transition','before',now()-interval '1 day',127,40,false);
+select pg_temp.traffic('/transition','before',now()-interval '1 day',60,40,false);
 select pg_temp.traffic('/transition','before',now(),700,10,false);
 select evaluate_all();
 select results_eq($q$select metric_at_open->>'timing_basis',(metric_at_open->>'baseline_p95')::int
  from incidents i join features f on f.id=i.feature_id where route='/transition'$q$,
- $$select 'handler'::text,127$$,'opening before enrollment captures its handler baseline');
+ $$select 'handler'::text,60$$,'opening before enrollment captures its handler baseline');
 update incidents set opened_at=now()-interval '1 second' where feature_id=(select id from features where route='/transition');
 select pg_temp.traffic('/transition','before',now(),727,1,true);
 select pg_temp.traffic('/transition','after',now(),700,5,false);

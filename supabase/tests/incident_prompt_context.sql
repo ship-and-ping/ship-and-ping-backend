@@ -23,7 +23,8 @@ insert into incidents(app_id,feature_id,kind,status,opened_at,closed_at,opened_v
  from features,anchor,(values ('quiet',-20,-15),('open',-5,null::int)) prior(status,beg,stop) where name='bookmark';
 insert into incidents(app_id,feature_id,kind,status,opened_at,closed_at,opened_version,metric_at_open)
  select app_id,id,'slow','quiet',t+interval '65 seconds',t+interval '15 minutes 20 seconds','v1',
- '{"baseline":80,"baseline_p50":80,"baseline_p95":100,"window":10,"threshold":5000,"p50":600,"total":3000,"slow":0}'
+ -- T135: a 600 ms median opens against a 50 ms usual median (ten times is 500 ms).
+ '{"baseline":50,"baseline_p50":50,"baseline_p95":100,"window":10,"threshold":5000,"p50":600,"total":3000,"slow":0}'
  from features,anchor where name='place';
 select set_config('test.issue',(select id::text from incidents where kind='slow'),true);
 select set_config('test.start',(select t::text from anchor),true);
@@ -86,7 +87,7 @@ insert into stats_5m(app_id,feature_id,version,bucket,total,failures,client_erro
  from features,anchor,(values(-25,1,600),(-10,5,1200)) v(delta,n,ms) where name='baseline';
 insert into incidents(app_id,feature_id,kind,status,opened_at,closed_at,opened_version,metric_at_open)
  select app_id,id,'slow','quiet',t,t+interval '1 minute','v1',
- '{"baseline_p50":300,"baseline_p95":900,"window":30,"threshold":500,"p50":1200,"total":6,"slow":6}'
+ '{"baseline_p50":100,"baseline_p95":900,"window":30,"threshold":500,"p50":1200,"total":6,"slow":6}'
  from features,anchor where name='baseline';
 select is(first_slow_bucket,(select t-interval '10 minutes' from anchor),'30-minute baseline excludes an isolated fixed-cap breach')
  from incidents where feature_id=(select id from features where name='baseline');

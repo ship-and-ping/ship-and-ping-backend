@@ -11,7 +11,8 @@ insert into features(app_id,kind,name,route,method)
 
 -- Align the 12:13 example with the current five-minute bucket so CI can run at any time.
 with traffic(route,stamp,n,ms,bin) as (values
- ('/sparse',time '08:00',30,200,3),('/busy',time '08:00',30,200,3),
+ -- T135: usual 100 ms, so 1,400 ms clears ten times (1,000 ms).
+ ('/sparse',time '08:00',30,100,2),('/busy',time '08:00',30,100,2),
  ('/sparse',time '11:44',1,1400,8),('/sparse',time '12:12',4,1400,8),
  ('/busy',time '12:12',10,1400,8)
 )

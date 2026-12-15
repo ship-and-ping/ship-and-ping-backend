@@ -24,16 +24,17 @@ with traffic(route,age,n,ms,bin) as (values
  ('/upload-known',interval '1 day',20,2500,10),('/upload-known',interval '0',6,2500,10),
  ('/upload-new',interval '0',6,2500,10),
  ('/batch-new',interval '0',6,2500,10),
- ('/regressed',interval '1 day',20,200,3),('/regressed',interval '0',6,1500,8),
- ('/established',interval '1 day',30,200,3),('/established',interval '0',6,1400,8),
+ -- T135: earlier records at 100 ms, so the relative rule opens from ten times, 1,000 ms.
+ ('/regressed',interval '1 day',20,100,2),('/regressed',interval '0',6,1500,8),
+ ('/established',interval '1 day',30,100,2),('/established',interval '0',6,1400,8),
  ('/cap',interval '0',6,9000,13),
  ('/queued-new',interval '0',6,3000,10),
  ('/nineteen',interval '1 day',19,200,3),('/nineteen',interval '0',6,2500,10),
  -- Slowness that began half an hour before it was detected.
- ('/late-detect',interval '1 day',20,200,3),('/late-detect',interval '30 minutes',3,1500,8),
+ ('/late-detect',interval '1 day',20,100,2),('/late-detect',interval '30 minutes',3,1500,8),
  ('/late-detect',interval '0',6,1500,8),
  -- Five slow successes recorded while an earlier incident was open.
- ('/outage-excluded',interval '2 days',20,200,3),('/outage-excluded',interval '1 day',5,3000,10),
+ ('/outage-excluded',interval '2 days',20,100,2),('/outage-excluded',interval '1 day',5,3000,10),
  ('/outage-excluded',interval '0',6,1500,8),
  ('/dismissed-old',interval '0',6,2500,10),('/dismissed-week',interval '0',6,2500,10),
  ('/quiet-old',interval '0',6,2500,10),('/quiet-week',interval '0',6,2500,10),
@@ -52,7 +53,7 @@ insert into private.queue_success_5m(app_id,feature_id,version,bucket,n,sum_ms,l
  from stats_5m s join features f on f.id=s.feature_id where f.route='/queued-new';
 insert into attempts(app_id,feature_id,version,attempt_id,status,started_at,ended_at,duration_ms)
  select f.app_id,f.id,'v1',gen_random_uuid(),'success',now()-t.age-t.ms*interval '1 ms',now()-t.age,t.ms
- from (values ('deep-new',interval '2 minutes',6,3000),('deep-regressed',interval '1 day',20,200),
+ from (values ('deep-new',interval '2 minutes',6,3000),('deep-regressed',interval '1 day',20,100),
   ('deep-regressed',interval '2 minutes',6,1500)) t(label,age,n,ms)
  join features f on f.feature_key=t.label cross join generate_series(1,t.n);
 -- An incident closed a day ago, and one opened by the cap before the floor existed.
@@ -93,7 +94,7 @@ select results_eq($$select route,count(*),min(metric_at_open->>'slow_rule'),min(
 select results_eq($$select metric_at_open->>'slow_rule',(metric_at_open->>'baseline_p50')::int,
  (metric_at_open->>'baseline_p95')::int,(metric_at_open->>'baseline_samples')::int,(metric_at_open->>'threshold')::int
  from slow_issues where route='/regressed'$$,
- $$values ('provisional',200,200,20,5000)$$,
+ $$values ('provisional',100,100,20,5000)$$,
  'twenty earlier successes form a provisional baseline for the relative rule');
 select is((select count(*) from slow_issues where route='/upload-known'),0::bigint,
  'a feature that has always taken 2.5 seconds is normal against its own earlier records');
@@ -170,7 +171,7 @@ insert into private.latest_results(app_id,feature_id,version,received_at,positio
 select evaluate_all();
 select results_eq($$select status,resolved_version from slow_issues where route='/new-slow'$$,
  $$values ('resolved','v2')$$,'five results under the floor on the new version resolve the incident');
--- A provisional incident resolves inside its provisional range (p95 200 → 699ms or less).
+-- A provisional incident resolves inside its provisional range (p50·p95 100 → 999ms or less).
 insert into private.latest_results(app_id,feature_id,version,received_at,position,ms,success)
  select app_id,id,'v2',now()-interval '1 minute',n,600,true from features cross join generate_series(1,5) n
  where route='/regressed';
