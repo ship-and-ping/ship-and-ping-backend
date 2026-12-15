@@ -7,7 +7,7 @@ import { buildPayload, SYSTEM, PROMPT_VERSION } from "../src/investigate/prompt.
 import { checkReport } from "../src/investigate/report.js";
 import { chooseModel } from "../src/investigate/model/index.js";
 import { geminiRequest, thinkingConfig } from "../src/investigate/model/gemini.js";
-import { runInvestigation, INVESTIGATE_CRON, TIMING, fileContent, redactedRanges } from "../src/investigate/index.js";
+import { runInvestigation, INVESTIGATE_CRON, TIMING, fileContent, redactedRanges, RETRY_DELAYS_S, retryDelay } from "../src/investigate/index.js";
 
 // GitHub·Gemini·Supabase는 모두 가짜 서버다. 시험용 키는 실행마다 새로 만든다. 실제 비밀값은 어디에도 없다.
 const pair = await crypto.subtle.generateKey(
@@ -66,7 +66,7 @@ beforeEach(() => {
   calls = [];
   world = {
     claims: { collect: [collectJob], call: [] },
-    context, prompt: promptData, startOk: true, noteStatus: 200,
+    context, prompt: promptData, startOk: true, noteStatus: 200, defer: () => [200, true],
     token: () => [201, { token: "ghs_" + "x".repeat(36), repositories: [{ id: 9001, full_name: "team/app" }] }],
     app: [200, { id: 1234, slug: "ship-and-ping-ai" }],
     compare: { files: [{ filename: "app/memo.py", status: "modified" }, { filename: ".env.example", status: "modified" },
@@ -91,12 +91,17 @@ beforeEach(() => {
       if (name === "ai_runner_prompt") return Response.json(world.prompt);
       if (name === "start_ai_call") return Response.json(world.startOk);
       if (name === "note_ai_call") return world.noteStatus === 200 ? Response.json(true) : new Response(null, { status: world.noteStatus });
+      if (name === "defer_ai_call") {
+        const [status, value] = world.defer(call.body);
+        return status === 200 ? Response.json(value) : new Response(null, { status });
+      }
       if (["save_ai_collection", "finish_ai_job", "fail_ai_job"].includes(name)) return Response.json(true);
       throw new Error("unexpected rpc " + name);
     }
     if (url.hostname === "generativelanguage.googleapis.com") {
       const reply = await world.gemini(call, init);
-      return typeof reply[1] === "string" ? new Response(reply[1], { status: reply[0] }) : Response.json(reply[1], { status: reply[0] });
+      return typeof reply[1] === "string" ? new Response(reply[1], { status: reply[0], headers: reply[2] })
+        : Response.json(reply[1], { status: reply[0], headers: reply[2] });
     }
     const path = url.pathname;
     if (path === "/app/installations/55/access_tokens") {
@@ -806,38 +811,40 @@ test("injected instructions in code cannot change requests, evidence or actions"
   assert.ok(report.summary.length <= 120);
 });
 
-test("Gemini timeout, HTTP errors, bad JSON and safety stops fall back without a report", async () => {
+test("HTTP 400, bad JSON and safety stops fall back without a report on the first call", async () => {
   const saved = await collected();
-  // 시간 초과는 두 번째 호출(앞선 호출 calls 1)에서 끝낸다. 첫 호출은 아래 'timeout is retried once' 시험.
+  // 다시 불러도 같은 실패는 첫 호출에서 바로 끝낸다. 시간 초과·5xx·429는 아래 T138 시험(늦춰서 다시 시도).
   const cases = [
-    ["timeout", (call, init) => new Promise((_, reject) => init.signal.addEventListener("abort", () => reject(init.signal.reason)))],
     ["bad_response", () => [200, geminiReply("not json {")]],
     ["bad_response", () => [200, geminiReply({ cause: "요약 없음", confidence: "high", category: "fix", evidence: [] })]],
     ["bad_response", () => [200, { candidates: [] }]],
     ["blocked", () => [200, geminiReply(goodReport(), "SAFETY")]],
-    ["ai_http", () => [500, { error: { message: "boom" } }]],
+    ["ai_http", () => [400, { error: { message: "boom" } }]],
   ];
   for (const [reason, gemini] of cases) {
     calls = [];
-    world.claims.call = [callJob(saved, { attempts: 2, calls: 1 })];
+    world.claims.call = [callJob(saved, { attempts: 1, calls: 0 })];
     world.gemini = gemini;
     const started = Date.now();
     await runInvestigation(env(), deps({ aiTimeoutMs: 50 }));
     assert.ok(Date.now() - started < 5000);
     assert.equal(rpc("finish_ai_job").length, 0, reason);
+    assert.equal(rpc("defer_ai_call").length, 0, reason + ": not retried");
     assert.deepEqual(rpc("fail_ai_job").map(c => c.body.p_reason), [reason]);
     assert.ok(!logged.join("\n").includes("def save"), "no code in logs");
   }
 });
 
-test("timeout is retried once on the next run and leaves a log that tells where it stopped", async () => {
+test("timeout is retried later and leaves a log that tells where it stopped", async () => {
   const saved = await collected();
   calls = [];
   world.claims.call = [callJob(saved, { attempts: 1, calls: 0 })];
   world.gemini = (call, init) => new Promise((_, reject) => init.signal.addEventListener("abort", () => reject(init.signal.reason)));
   await runInvestigation(env(), deps({ aiTimeoutMs: 50 }));
   assert.equal(rpc("start_ai_call").length, 1, "the call is recorded");
-  assert.equal(rpc("fail_ai_job").length, 0, "first timeout: left for the next run (lock 3 min)");
+  assert.equal(rpc("fail_ai_job").length, 0, "first timeout: not ended");
+  assert.deepEqual(rpc("defer_ai_call").map(c => c.body),
+    [{ p_job: collectJob.id, p_call: 1, p_reason: "timeout", p_delay_s: 120, p_http_status: null }], "retried in 2 minutes");
   assert.equal(rpc("finish_ai_job").length, 0);
   const line = logged.find(text => text.startsWith("ai_call_error"));
   assert.match(line, /^ai_call_error reason=timeout status=0 error=- phase=headers finish=- model=gemini-flash-latest thinking=thinkingLevel:low elapsed_ms=\d+ timeout_ms=50 bytes=\d+ call=1 claim=1 job=1111/);
@@ -891,21 +898,119 @@ test("T133: an error.status of the wrong shape, a non-JSON body or a huge body l
   }
 });
 
-test("T133: 500, 502, 503 and 504 are retried once within the 2-call limit, then fail as ai_http", async () => {
+// T138: T136 재시험 조사 4d07b585는 1회째 90초 시간 초과, 4분 뒤 2회째 503으로 calls 2에서 끝났다.
+// 일시적 실패는 2분·5분·10분 뒤에 다시 부르고, 상한(호출 4번·첫 호출 뒤 45분)은 DB defer_ai_call이 판정한다.
+test("T138: 500, 502, 503 and 504 are retried after 2, 5 and 10 minutes; the DB ends the job at the limit", async () => {
   const saved = await collected();
   for (const status of [500, 502, 503, 504]) {
     world.gemini = () => [status, { error: { code: status, status: "UNAVAILABLE", message: "The model is overloaded." } }];
-    calls = [];
+    for (const [done, delay] of [[0, 120], [1, 300], [2, 600], [3, 600]]) {
+      calls = []; logged = [];
+      world.claims.call = [callJob(saved, { attempts: done + 1, calls: done })];
+      // 4번째 호출 뒤에는 DB가 상한으로 failed(ai_http)와 체험 돌려주기를 하고 false를 준다.
+      world.defer = () => [200, done < 3];
+      await runInvestigation(env(), deps());
+      assert.equal(rpc("start_ai_call").length, 1, `${status}: call ${done + 1} is recorded`);
+      assert.equal(rpc("note_ai_call")[0].body.p_stats.http_status, status);
+      assert.deepEqual(rpc("defer_ai_call").map(c => c.body),
+        [{ p_job: collectJob.id, p_call: done + 1, p_reason: "ai_http", p_delay_s: delay, p_http_status: status }]);
+      assert.equal(rpc("fail_ai_job").length, 0, `${status}: the worker never ends a transient failure itself`);
+      assert.equal(rpc("finish_ai_job").length, 0);
+      assert.match(logged.join("\n"), new RegExp(`ai_call_retry ${done < 3 ? "scheduled" : "ended"} delay_s=${delay} hint=- call=${done + 1} `));
+    }
+  }
+});
+
+test("T138: 503 then success saves the report on the later run", async () => {
+  const saved = await collected();
+  world.gemini = () => [503, { error: { code: 503, status: "UNAVAILABLE" } }];
+  calls = [];
+  world.claims.call = [callJob(saved, { attempts: 1, calls: 0 })];
+  await runInvestigation(env(), deps());
+  assert.equal(rpc("defer_ai_call").length, 1, "503: retried later");
+  assert.equal(rpc("finish_ai_job").length, 0);
+
+  world.gemini = () => [200, geminiReply(goodReport())];
+  calls = [];
+  world.claims.call = [callJob(saved, { attempts: 2, calls: 1 })];
+  await runInvestigation(env(), deps());
+  assert.equal(rpc("finish_ai_job").length, 1, "second call: report saved");
+  assert.equal(rpc("defer_ai_call").length + rpc("fail_ai_job").length, 0);
+  assert.match(logged.join("\n"), / call=2 claim=2 /);
+});
+
+test("T138: a timeout then success saves the report on the later run", async () => {
+  const saved = await collected();
+  world.gemini = (call, init) => new Promise((_, reject) => init.signal.addEventListener("abort", () => reject(init.signal.reason)));
+  calls = [];
+  world.claims.call = [callJob(saved, { attempts: 1, calls: 0 })];
+  await runInvestigation(env(), deps({ aiTimeoutMs: 50 }));
+  assert.equal(rpc("defer_ai_call")[0].body.p_reason, "timeout");
+
+  world.gemini = () => [200, geminiReply(goodReport())];
+  calls = [];
+  world.claims.call = [callJob(saved, { attempts: 2, calls: 1 })];
+  await runInvestigation(env(), deps({ aiTimeoutMs: 50 }));
+  assert.equal(rpc("finish_ai_job").length, 1);
+  assert.equal(rpc("fail_ai_job").length, 0);
+});
+
+test("T138: a connection failure is retried like a timeout", async () => {
+  const saved = await collected();
+  world.gemini = () => { throw new TypeError("network connection lost"); };
+  calls = [];
+  world.claims.call = [callJob(saved, { attempts: 1, calls: 0 })];
+  await runInvestigation(env(), deps());
+  assert.deepEqual(rpc("defer_ai_call").map(c => [c.body.p_reason, c.body.p_delay_s]), [["ai_unavailable", 120]]);
+  assert.equal(rpc("fail_ai_job").length, 0);
+});
+
+test("T138: Gemini's own retry time (RetryInfo, then Retry-After seconds) wins over the fixed steps", async () => {
+  const saved = await collected();
+  for (const [reply, hint] of [
+    [() => [429, { error: { code: 429, status: "RESOURCE_EXHAUSTED",
+      details: [{ "@type": "type.googleapis.com/google.rpc.QuotaFailure" },
+        { "@type": "type.googleapis.com/google.rpc.RetryInfo", retryDelay: "37.5s" }] } }], 38],
+    [() => [503, { error: { code: 503, status: "UNAVAILABLE" } }, { "Retry-After": "90" }], 90],
+    // 하루 한도처럼 긴 값도 그대로 넘긴다: DB가 1시간으로 자르고, 첫 호출 뒤 45분을 넘으니 끝낸다.
+    [() => [429, { error: { details: [{ "@type": "type.googleapis.com/google.rpc.RetryInfo", retryDelay: "86400s" }] } }], 86400],
+    // 날짜 모양 Retry-After·모양이 다른 retryDelay는 쓰지 않고 정해 둔 간격(2분)으로.
+    [() => [503, { error: { details: [{ "@type": "type.googleapis.com/google.rpc.RetryInfo", retryDelay: "soon" }] } },
+      { "Retry-After": "Wed, 16 Dec 2026 07:28:00 GMT" }], undefined],
+  ]) {
+    calls = []; logged = [];
+    world.gemini = reply;
     world.claims.call = [callJob(saved, { attempts: 1, calls: 0 })];
     await runInvestigation(env(), deps());
-    assert.equal(rpc("start_ai_call").length, 1, `${status}: the first call is recorded`);
-    assert.equal(rpc("fail_ai_job").length, 0, `${status}: first call, left for the next run`);
-    assert.equal(rpc("note_ai_call")[0].body.p_stats.http_status, status);
-    calls = [];
-    world.claims.call = [callJob(saved, { attempts: 2, calls: 1 })];
-    await runInvestigation(env(), deps());
-    assert.deepEqual(rpc("fail_ai_job").map(c => c.body.p_reason), ["ai_http"], `${status}: second call ends the job`);
+    const [defer] = rpc("defer_ai_call");
+    assert.equal(defer.body.p_delay_s, hint ?? 120, String(hint));
+    assert.match(logged.join("\n"), new RegExp(`ai_call_retry scheduled delay_s=${hint ?? 120} hint=${hint ?? "-"} `));
   }
+});
+
+test("T138: a DB without defer_ai_call (deployed in the wrong order) leaves the job to the 3-minute lock", async () => {
+  const saved = await collected();
+  world.gemini = () => [503, { error: { code: 503, status: "UNAVAILABLE" } }];
+  world.defer = () => [404, null];
+  calls = [];
+  world.claims.call = [callJob(saved, { attempts: 1, calls: 0 })];
+  const result = await runInvestigation(env(), deps());
+  assert.equal(result, "call", "not a runner error");
+  assert.equal(rpc("fail_ai_job").length, 0);
+  assert.match(logged.join("\n"), /ai_defer_error status=404 job=1111/);
+});
+
+test("T138: retry delays grow and stay inside the DB's 45-minute window for four calls", () => {
+  assert.deepEqual(RETRY_DELAYS_S, [120, 300, 600]);
+  assert.deepEqual([1, 2, 3, 4, 9].map(n => retryDelay(n)), [120, 300, 600, 600, 600]);
+  assert.equal(retryDelay(1, 37), 37);
+  assert.equal(retryDelay(2, 0), 300, "a zero hint is ignored");
+  // 최악: 매번 90초 시간 초과 + 다시 잡히기까지 Cron 간격 2분. 첫 호출 시작 → 4번째 호출의 다시 부를 시각 판정.
+  const worst = RETRY_DELAYS_S.reduce((t, delay) => t + 90 + delay + 120, 0);
+  assert.ok(worst < 45 * 60, `three waits finish by ${worst} s`);
+  const sql = readFileSync(new URL("../../supabase/migrations/20261215013800_T138_ai_retry_later.sql", import.meta.url), "utf8");
+  assert.match(sql, /select interval '45 minutes'/);
+  assert.match(sql, /ai_max_calls\(\) returns integer language sql immutable set search_path='' as \$\$\n select 4\n/);
 });
 
 test("T133: 400, 403 and 404 are not retried (the same request, key or model fails again)", async () => {
@@ -915,7 +1020,9 @@ test("T133: 400, 403 and 404 are not retried (the same request, key or model fai
     calls = [];
     world.claims.call = [callJob(saved, { attempts: 1, calls: 0 })];
     await runInvestigation(env(), deps());
-    assert.deepEqual(rpc("fail_ai_job").map(c => c.body.p_reason), ["ai_http"], `${status}: ends on the first call`);
+    assert.deepEqual(rpc("fail_ai_job").map(c => [c.body.p_reason, c.body.p_http_status]), [["ai_http", status]],
+      `${status}: ends on the first call, keeping the status number on the job`);
+    assert.equal(rpc("defer_ai_call").length, 0);
     assert.equal(rpc("note_ai_call")[0].body.p_stats.error_status, name);
   }
 });
@@ -969,17 +1076,20 @@ test("limits: when start_ai_call refuses (daily cap), Gemini is not called", asy
   assert.equal(rpc("fail_ai_job").length, 0, "the DB already ended the job as skipped(daily_cap)");
 });
 
-test("429 is retried once on the next run, then fails", async () => {
+test("429 is retried later; past the limit the DB ends it as rate_limited", async () => {
   const saved = await collected();
   world.gemini = () => [429, { error: { message: "quota" } }];
   calls = [];
   world.claims.call = [callJob(saved, { attempts: 1, calls: 0 })];
   await runInvestigation(env(), deps());
   assert.equal(rpc("fail_ai_job").length, 0, "first 429: retry later");
+  assert.deepEqual(rpc("defer_ai_call").map(c => [c.body.p_reason, c.body.p_delay_s, c.body.p_http_status]), [["rate_limited", 120, 429]]);
   calls = [];
-  world.claims.call = [callJob(saved, { attempts: 2, calls: 1 })];
+  world.claims.call = [callJob(saved, { attempts: 4, calls: 3 })];
+  world.defer = () => [200, false];
   await runInvestigation(env(), deps());
-  assert.deepEqual(rpc("fail_ai_job").map(c => c.body.p_reason), ["rate_limited"]);
+  assert.deepEqual(rpc("defer_ai_call").map(c => c.body.p_call), [4]);
+  assert.equal(rpc("fail_ai_job").length, 0, "the DB already ended it (failed rate_limited, trial refunded)");
 });
 
 // T131 찾은 문제 11: 2차 시험 ④ 날씨 조사는 18:26 한 번 호출(시간 초과) 뒤 18:30 회차가 호출 없이 잡기 횟수만 써서
@@ -987,21 +1097,22 @@ test("429 is retried once on the next run, then fails", async () => {
 test("T131: a run that stopped before the AI call does not use up the retry", async () => {
   const saved = await collected();
   const hang = (call, init) => new Promise((_, reject) => init.signal.addEventListener("abort", () => reject(init.signal.reason)));
-  // 한 번 호출했고(calls 1) 그 뒤 회차가 호출 없이 끝나 잡기는 3번째: 이번이 두 번째 호출이라 시간 초과면 끝낸다.
+  // 한 번 호출했고(calls 1) 그 뒤 회차가 호출 없이 끝나 잡기는 3번째: 이번이 두 번째 호출이다(T138: 간격 5분).
   // 잡기 횟수만 보던 전에는 claim 2에서 호출 기회 없이 attempts로 끝났다.
   calls = [];
   world.claims.call = [callJob(saved, { attempts: 3, calls: 1 })];
   world.gemini = hang;
   await runInvestigation(env(), deps({ aiTimeoutMs: 50 }));
   assert.equal(rpc("start_ai_call").length, 1, "the second call really happens");
-  assert.deepEqual(rpc("fail_ai_job").map(c => c.body.p_reason), ["timeout"], "and its timeout ends the job");
+  assert.deepEqual(rpc("defer_ai_call").map(c => [c.body.p_call, c.body.p_delay_s]), [[2, 300]], "counted as the second call");
   assert.match(logged.join("\n"), / call=2 claim=3 /);
 
-  // 아직 한 번도 부르지 못했으면(calls 0) 잡기가 여러 번이어도 첫 호출이다: 시간 초과는 다음 회차에 한 번 더.
+  // 아직 한 번도 부르지 못했으면(calls 0) 잡기가 여러 번이어도 첫 호출이다: 간격은 첫 호출 몫(2분).
   calls = []; logged = [];
   world.claims.call = [callJob(saved, { attempts: 2, calls: 0 })];
   await runInvestigation(env(), deps({ aiTimeoutMs: 50 }));
-  assert.equal(rpc("fail_ai_job").length, 0, "first real call: retried next run");
+  assert.equal(rpc("fail_ai_job").length, 0, "first real call: retried later");
+  assert.deepEqual(rpc("defer_ai_call").map(c => [c.body.p_call, c.body.p_delay_s]), [[1, 120]]);
   assert.match(logged.join("\n"), / call=1 claim=2 /);
 
   // 토큰 확인이 다시 시도할 오류(5xx)면 호출하지 않고 호출 수도 쓰지 않는다(DB의 calls는 start_ai_call만 센다).

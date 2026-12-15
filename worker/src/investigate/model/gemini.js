@@ -38,15 +38,28 @@ const aborted = error => error?.name === "TimeoutError" || error?.name === "Abor
 const finishName = value => (typeof value === "string" && /^[A-Z_]{1,40}$/.test(value) ? value : "unknown");
 const maxErrorBytes = 16 * 1024;
 
-/** 오류 응답의 error.status 이름. 모양이 맞지 않거나 본문이 크거나 읽다 끊기면 undefined. */
-async function errorStatus(response) {
+/**
+ * 오류 응답에서 정해진 모양의 값 두 개만 꺼낸다. 모양이 맞지 않거나 본문이 크거나 읽다 끊기면 undefined.
+ * - error_status: error.status 이름(예: INVALID_ARGUMENT·UNAVAILABLE).
+ * - retry_after_s(T138): 다시 시도 시각. Google API 오류 본문의 error.details[] 중 google.rpc.RetryInfo의
+ *   retryDelay("37s"·"1.5s"), 없으면 HTTP Retry-After 머리의 초 숫자. 날짜 모양 Retry-After는 쓰지 않는다
+ *   (Worker와 상대 서버 시계 차이를 믿을 수 없고 Gemini는 초로 준다).
+ */
+async function errorFacts(response) {
+  const header = response.headers.get("Retry-After");
+  const headerSeconds = header && /^\d{1,6}$/.test(header.trim()) ? Number(header.trim()) : undefined;
   try {
     const raw = await response.text();
-    if (raw.length > maxErrorBytes) return undefined;
-    const name = JSON.parse(raw)?.error?.status;
-    return typeof name === "string" && /^[A-Z_]{1,40}$/.test(name) ? name : undefined;
+    if (raw.length > maxErrorBytes) return { retry_after_s: headerSeconds };
+    const error = JSON.parse(raw)?.error;
+    const name = error?.status;
+    const info = Array.isArray(error?.details)
+      ? error.details.find(item => item?.["@type"] === "type.googleapis.com/google.rpc.RetryInfo") : undefined;
+    const delay = typeof info?.retryDelay === "string" ? /^(\d{1,6})(?:\.\d{1,9})?s$/.exec(info.retryDelay) : null;
+    return { error_status: typeof name === "string" && /^[A-Z_]{1,40}$/.test(name) ? name : undefined,
+      retry_after_s: delay ? Math.ceil(Number(delay[0].slice(0, -1))) : headerSeconds };
   } catch {
-    return undefined;
+    return { retry_after_s: headerSeconds };
   }
 }
 
@@ -63,7 +76,8 @@ export function geminiRequest(model, { system, user, schema }) {
 
 /**
  * @returns {Promise<{ ok: true, text: string, usage: object, thoughts: number|null }
- *   | { ok: false, reason: string, status?: number, error_status?: string, phase?: "headers"|"body", finish?: string }>}
+ *   | { ok: false, reason: string, status?: number, error_status?: string, retry_after_s?: number,
+ *       phase?: "headers"|"body", finish?: string }>}
  * reason: timeout · rate_limited · ai_http · blocked · bad_response · ai_unavailable
  * phase는 시간 초과·연결 실패가 응답 머리를 받기 전(headers)인지 본문을 읽다(body)인지다.
  */
@@ -84,11 +98,11 @@ export function gemini(env) {
       } catch (error) {
         return { ok: false, reason: aborted(error) ? "timeout" : "ai_unavailable", phase: "headers" };
       }
-      if (response.status === 429) return { ok: false, reason: "rate_limited", status: 429 };
       if (!response.ok) {
         // T133: 운영 첫 호출 2번이 ai_http로 끝났지만 번호를 몰랐다. 오류 본문에서는 정해진 모양의 이름(error.status,
-        // 예: INVALID_ARGUMENT·UNAVAILABLE)만 꺼낸다. 메시지는 요청 내용을 되풀이할 수 있어 버린다.
-        return { ok: false, reason: "ai_http", status: response.status, error_status: await errorStatus(response) };
+        // 예: INVALID_ARGUMENT·UNAVAILABLE)과 T138의 다시 시도 시각만 꺼낸다. 메시지는 요청 내용을 되풀이할 수 있어 버린다.
+        const facts = await errorFacts(response);
+        return { ok: false, reason: response.status === 429 ? "rate_limited" : "ai_http", status: response.status, ...facts };
       }
       let body;
       try {

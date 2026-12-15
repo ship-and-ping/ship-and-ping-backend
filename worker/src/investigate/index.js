@@ -28,8 +28,6 @@ const MIN_CALL_MS = 45_000;
 const FINISH_MARGIN_MS = 10_000; // AI 뒤 note_ai_call·finish/fail RPC를 부를 시간
 const JOB_LOCK_MS = 180_000; // claim_ai_job의 locked_until(3분). 시험이 예산 < 잠금을 확인한다.
 export const TIMING = { RUN_BUDGET_MS, CALL_BUDGET_MS, AI_TIMEOUT_MS, MIN_CALL_MS, FINISH_MARGIN_MS, JOB_LOCK_MS };
-// 한 job에 AI를 부르는 최대 횟수(claim_ai_job·start_ai_call의 calls 2와 같다).
-const MAX_CALLS = 2;
 const PAYLOAD_MAX_BYTES = 98_304; // private.ai_payloads.body 상한과 같다
 const step = () => AbortSignal.timeout(5000);
 const githubApi = "https://api.github.com";
@@ -159,7 +157,8 @@ async function repoToken(env, job) {
   return null;
 }
 
-const fail = (env, job, reason) => rpc(env, "fail_ai_job", { p_job: job.id, p_reason: reason });
+const fail = (env, job, reason, status) =>
+  rpc(env, "fail_ai_job", { p_job: job.id, p_reason: reason, ...(Number.isSafeInteger(status) ? { p_http_status: status } : {}) });
 
 async function sha256(text) {
   const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
@@ -307,9 +306,16 @@ async function collect(env, deps, job, run) {
     p_redactions: redactions, p_injection: injection });
 }
 
+// T138: 다시 불러 볼 만한 실패. 429·시간 초과·연결 실패와 Gemini 쪽 일시 오류(500·502·503·504).
+// 501(UNIMPLEMENTED)과 400·403·404는 같은 요청·키·모델이면 다시 불러도 같아 넣지 않는다.
 const TRANSIENT_HTTP = new Set([500, 502, 503, 504]);
-const retryable = result => result.reason === "rate_limited" || result.reason === "timeout" ||
+const retryable = result => result.reason === "rate_limited" || result.reason === "timeout" || result.reason === "ai_unavailable" ||
   (result.reason === "ai_http" && TRANSIENT_HTTP.has(result.status));
+// T138: n번째 호출이 일시적으로 실패하면 이만큼 뒤에 다시 부른다(2분·5분·10분). 상한(호출 4번, 첫 호출 뒤 45분)은
+// DB defer_ai_call이 판정한다. Gemini가 다시 시도 시각(RetryInfo·Retry-After)을 주면 그 값을 쓰고, DB가 60초~1시간으로 자른다.
+export const RETRY_DELAYS_S = [120, 300, 600];
+export const retryDelay = (callNo, hint) =>
+  (Number.isSafeInteger(hint) && hint > 0 ? hint : RETRY_DELAYS_S[Math.min(Math.max(callNo, 1), RETRY_DELAYS_S.length) - 1]);
 
 // ② AI 호출: 허용 목록 → 토큰으로 접근 확인 → start_ai_call(한도) → 저장된 사본 그대로 → 응답 검사 → 보고서.
 async function call(env, deps, job, model, run) {
@@ -350,10 +356,22 @@ async function call(env, deps, job, model, run) {
   if (!result.ok) {
     console.error(`ai_call_error reason=${result.reason} status=${result.status ?? 0} error=${result.error_status ?? "-"} ` +
       `phase=${result.phase ?? "-"} finish=${result.finish ?? "-"} ${facts}`);
-    // 429·시간 초과·Gemini 쪽 일시 오류(500·502·503·504, T133)는 한 번만 다음 회차(잠금 3분 뒤)에 다시 부른다.
-    // 두 번째 호출도 같으면 그 이유로 끝낸다. 400·403·404 같은 요청·키·모델 문제는 다시 불러도 같아 바로 끝낸다.
-    if (retryable(result) && callNo < MAX_CALLS) return;
-    return fail(env, job, result.reason);
+    // 400·403·404 같은 요청·키·모델 문제는 다시 불러도 같아 바로 끝낸다.
+    if (!retryable(result)) return fail(env, job, result.reason, result.status);
+    // T138: 일시적 실패는 점점 늘어나는 간격 뒤에 다시 부른다. DB가 잠금(locked_until)을 그 시각까지 늦춰 어느 실행도
+    // 그 전에 잡지 않는다. 상한을 넘었거나 그사이 문제가 닫혔으면 DB가 끝내고(체험 돌려주기 포함) false를 준다.
+    const delay = retryDelay(callNo, result.retry_after_s);
+    try {
+      const deferred = await rpc(env, "defer_ai_call", { p_job: job.id, p_call: callNo, p_reason: result.reason, p_delay_s: delay,
+        p_http_status: result.status ?? null });
+      console.log(`ai_call_retry ${deferred === true ? "scheduled" : "ended"} delay_s=${delay} ` +
+        `hint=${result.retry_after_s ?? "-"} call=${callNo} job=${job.id}`);
+    } catch (error) {
+      // defer_ai_call이 없는 DB(배포 순서가 바뀜)거나 RPC가 실패했다. 잠금(3분)이 풀리면 다음 회차가 다시 잡고,
+      // claim_ai_job의 호출 수 상한이 끝을 지킨다.
+      console.error(`ai_defer_error status=${error?.status ?? 0} job=${job.id}`);
+    }
+    return;
   }
   console.log(`ai_call_done input=${result.usage?.input_tokens ?? 0} output=${result.usage?.output_tokens ?? 0} ` +
     `thoughts=${result.thoughts ?? 0} ${facts}`);

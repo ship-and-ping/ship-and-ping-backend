@@ -1,7 +1,7 @@
 import { afterEach, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
-import { AiReport, promptHint } from "./AiReport";
+import { AiReport, promptHint, retryClock } from "./AiReport";
 import { AiActivity } from "./AiActivity";
 import { excludedReason } from "./ai-reasons";
 import { aiReportState, evidenceLink, looksLikeCommand, sentFiles, type AiReportApi, type AiReportState } from "./ai-report-api";
@@ -195,6 +195,17 @@ it.each([
   if (job.status !== "queued" && job.status !== "calling") expect(card.textContent).toContain(promptHint("card"));
   // AI를 부르기 전에 끝났으면(called_at 없음) 보낸 것이 없으니 보낸 내용 보기도 없다.
   expect(screen.queryByRole("button", { name: "AI에게 보낸 내용 그대로 보기" })).toBeNull();
+});
+
+// T138: AI 서비스의 일시적 실패 뒤 다시 부를 시각을 기다리는 중이면 그 시각을 보여 준다.
+it("tells when the AI will be asked again after a busy or slow answer", async () => {
+  show(fakeApi({ status: "calling", retry_at: "2026-12-15T06:47:00Z", called_at: "2026-12-15T06:42:00Z", files: [], report: null }));
+  const card = await screen.findByRole("region", { name: plainCause });
+  expect(card.textContent).toContain("잠시 뒤 다시 시도");
+  expect(card.textContent).toContain("AI 서비스가 바빠 " + retryClock("2026-12-15T06:47:00Z") + "쯤 다시 물어볼게요.");
+  expect(retryClock("2026-12-15T06:47:00Z")).toMatch(/3:47/);
+  expect(card.textContent).not.toContain("AI가 원인을 조사하는 중이에요");
+  expect(retryClock("not a time")).toBe("조금 뒤");
 });
 
 // T132(T114 찾은 문제 5): AI를 부른 뒤 시간 초과로 실패해도 보낸 사본은 14일 남는다. 실패해도 보낸 내용을 보여 준다.
