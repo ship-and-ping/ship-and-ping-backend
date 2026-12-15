@@ -122,6 +122,8 @@ select ok(finish_ai_job(current_setting('test.j3')::uuid,
  '{"summary":"메모 저장 실패","cause":"인덱스 오류","evidence":[],"confidence":"low","category":"unknown"}','{"model":"m","input_tokens":10}'),'report saved');
 select is((pg_temp.job_of(current_setting('test.i3')::uuid)).status,'done','job done');
 select is((select category from private.ai_reports where job_id=current_setting('test.j3')::uuid),'change','unknown category stored as change');
+select is((select category_unsure from private.ai_reports where job_id=current_setting('test.j3')::uuid),true,
+ 'T135: and marked unsure so the screen does not read it as a firm "not a code fault"');
 select ok(exists(select from notifications where incident_id=current_setting('test.i3')::uuid and event='ai_report')
  and not exists(select from notifications where incident_id=current_setting('test.i3')::uuid and event='ai_report' and channel='email'),
  'report notification queued without email');

@@ -16,6 +16,14 @@ import {
 } from "./monitor-data";
 
 export const day = 86400000;
+
+/** The relative slow rule opens at greatest(200 ms, ten times the usual median); private.slow_floor_ms in the DB (T135). */
+export const slowFloorMs = (usualP50: number) => Math.max(200, Math.ceil(usualP50 * 10));
+
+/** Longest result that still counts as healthy: one millisecond under the opening rule, and under the cap.
+ * An unknown baseline (Infinity) leaves only the cap, as the DB does with a null baseline. */
+export const slowHealthyBound = (cap: number, p95: number, p50: number, rule?: string | null) =>
+  rule === "absolute" ? cap : Math.min(cap, Math.max(p95, slowFloorMs(p50) - 1));
 /** '문제 아님으로 닫기' 확인 문구. 웹 문제 상세와 앱 모드 더 보기 시트가 같은 말로 한 번 더 묻는다(T126). */
 export const dismissAsk = "문제 아님으로 닫을까요?";
 /** 닫으면 다시 열리지 않는 범위. 신호 끊김(silent)은 기능이 아니라 앱 전체 문제라 '같은 기능의'라고 하지 않는다(T127). */
@@ -151,8 +159,7 @@ export function issueContext(data: Monitor, f: Feature, i: Incident) {
   const p95 = opening?.baseline_p95 ?? Infinity;
   const p50 = opening?.baseline_p50 ?? Infinity;
   const cap = opening?.threshold ?? f.slow_threshold_ms;
-  const threshold = opening?.slow_rule === "absolute" ? cap
-    : Math.min(cap, p95 + 500, Math.max(p95, p50 + 499));
+  const threshold = slowHealthyBound(cap, p95, p50, opening?.slow_rule);
   const slow = i.kind === "slow" && duration != null && duration > threshold;
   const again = (proof?.latest_success === false || slow) && i.status === "open";
   const versions = version != null

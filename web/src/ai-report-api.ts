@@ -14,7 +14,7 @@ export const workingStatuses: readonly AiJobStatus[] = ["queued", "collecting", 
 export interface AiEvidence { file: string; line_start: number | null; line_end: number | null; why: string }
 export interface AiReportBody {
   summary: string; cause: string; evidence: AiEvidence[];
-  confidence: "high" | "medium" | "low"; category: "fix" | "change";
+  confidence: "high" | "medium" | "low"; category: "fix" | "change" | "unknown";
   category_reason: string; next_check: string; model: string; created_at: string | null;
 }
 /**
@@ -121,7 +121,8 @@ export function aiReportState(raw: unknown): AiReportState | null {
         return file ? [{ file, line_start: int(item.line_start), line_end: int(item.line_end), why: aiText(item.why, 200) }] : [];
       }),
       confidence: report.confidence === "high" || report.confidence === "medium" ? report.confidence : "low",
-      category: report.category === "fix" ? "fix" : "change",
+      // DB는 AI가 판단하지 못한 경우(unknown)도 명세대로 change로 저장하고 category_unsure를 켠다(T135).
+      category: report.category === "fix" ? "fix" : report.category_unsure === true ? "unknown" : "change",
       category_reason: aiText(report.category_reason, 300), next_check: aiText(report.next_check, 300),
       model: aiText(report.model, 80), created_at: optText(report.created_at, 40),
     },

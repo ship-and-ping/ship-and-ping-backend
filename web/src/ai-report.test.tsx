@@ -79,6 +79,17 @@ it("T134: an outside cause reads 'not a code fault', so it does not contradict t
   expect(card.textContent).toContain("쉽앤핑 판정: 외부 서비스 지연으로 보여요");
 });
 
+it("T135: when the AI could not decide (stored as change, marked unsure), the card says so instead of 'not a code fault'", async () => {
+  const unsure = { ...done, report: { ...done.report, category: "change", category_unsure: true, category_reason: "근거가 부족해요" } };
+  render(<MemoryRouter><AiReport api={fakeApi(unsure)} app="app-1" incident="inc-1" /></MemoryRouter>);
+  const card = await screen.findByRole("region", { name: aiCause });
+  expect(within(card).getByRole("heading", { name: "분류 이유 · 판단 어려움" })).toBeTruthy();
+  expect(card.textContent).not.toContain("코드 고장 아님");
+  expect((aiReportState(unsure) as AiReportState).report?.category).toBe("unknown");
+  const fix = { ...done, report: { ...done.report, category: "fix", category_unsure: true } };
+  expect((aiReportState(fix) as AiReportState).report?.category).toBe("fix");
+});
+
 const verdict = { title: "과부하로 보여요", confidence: "높음", reasons: ["서버 CPU 100%"] };
 it("puts the AI cause in the title and the ship-and-ping verdict on a secondary line when a report exists", async () => {
   render(<MemoryRouter><AiReport api={fakeApi(done)} app="app-1" incident="inc-1" verdict={verdict} /></MemoryRouter>);

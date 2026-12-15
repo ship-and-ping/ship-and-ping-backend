@@ -17,8 +17,9 @@ import "./styles/ai-report.css";
 export const reportRemoved = "연결을 끊어 보고서를 지웠어요.";
 const confidence = { high: "확신 높음", medium: "확신 보통", low: "확신 낮음" } as const;
 // AI의 category는 '코드를 고쳐야 하나'다(worker prompt.js). T114 4차에서 외부 지연에 '기능 변경'이 붙어 쉽앤핑 판정
-// '외부 서비스 지연'과 부딪혔다(T134). 이름을 그 뜻대로 바꿔 외부 원인에도 맞게 읽히게 한다. unknown도 change로 저장된다.
-const category = { fix: "코드 고장", change: "코드 고장 아님" } as const;
+// '외부 서비스 지연'과 부딪혔다(T134). 이름을 그 뜻대로 바꿔 외부 원인에도 맞게 읽히게 한다. unknown은 change로 저장되지만
+// category_unsure로 구분해 '판단 어려움'으로 보인다. AI가 정하지 못한 것을 '코드 고장 아님'으로 단정하지 않는다(T135).
+const category = { fix: "코드 고장", change: "코드 고장 아님", unknown: "판단 어려움" } as const;
 export const aiCommandNotice = "AI가 쓴 명령이에요. 실행 전에 확인하세요.";
 
 /** AI 글 한 덩어리. 줄마다 그대로 그리고, 명령·주소처럼 보이는 줄에만 표시를 붙인다. */

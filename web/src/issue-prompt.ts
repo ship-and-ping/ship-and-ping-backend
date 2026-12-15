@@ -141,7 +141,8 @@ function externalLine(share: PromptContext["external_share"]) {
     (pct == null ? "" : " · 응답 시간의 " + pct + "%");
   // T134: the screen's usual response is the whole-response median over the baseline days, this is the
   // average of one external call in the 30 minutes before onset. Name both so the two numbers do not look contradictory.
-  return ["이 기능 외부 호출 1회 시간(연결 코드가 잰 external_ms, 전체 응답 시간이 아님): 사건 전 30분 호출당 " + part(share.usual_ms, share.usual_share_pct) +
+  // T135: that span ends one 5-minute bucket before onset (T134 skips the bucket where a slowdown may already have begun).
+  return ["이 기능 외부 호출 1회 시간(연결 코드가 잰 external_ms, 전체 응답 시간이 아님): 사건 5분 전까지 30분 호출당 " + part(share.usual_ms, share.usual_share_pct) +
     " → 사건 중 " + part(share.recent_ms, share.recent_share_pct) + " (외부 호출 " + share.recent_count.toLocaleString("ko-KR") + "회)"];
 }
 
