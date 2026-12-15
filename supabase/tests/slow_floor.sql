@@ -19,7 +19,7 @@ insert into auth.users(id) values ('00000000-0000-0000-0000-000000000135');
 insert into apps(owner_id,name) select id,'T135' from auth.users;
 insert into app_versions(app_id,version) select id,'v1' from apps;
 insert into features(app_id,kind,feature_key,name)
- select id,'deep',label,label from apps cross join unnest(array['tiny','mid','old','big','few','wobbly']) label;
+ select id,'deep',label,label from apps cross join unnest(array['tiny','mid','old','big','wobbly']) label;
 insert into baselines(feature_id,sample_count,p50_ms,p95_ms)
  select id,30,case name when 'mid' then 100 when 'old' then 200 when 'big' then 1000 else 5 end,
   case name when 'mid' then 150 when 'old' then 400 when 'big' then 1200 when 'wobbly' then 300 else 8 end from features;
@@ -35,8 +35,15 @@ $$;
 create temp view speeds as select name,breached,metric->>'slow_rule' rule from private.evaluation_signals s
  join features f on s.feature_id=f.id where s.kind='slow';
 
+-- Guards against a short wobble of a fast feature stay as they were (an app holds five features,
+-- so 'tiny' carries this check before its own cases).
+select pg_temp.samples('tiny',4,300);
+select is((select breached from speeds where name='tiny'),false,'four slow successes are not enough (five needed)');
+select pg_temp.samples('tiny',1,300);
+select is((select breached from speeds where name='tiny'),true,'the fifth slow success opens');
+
 -- T114 trial 4 ④: about 5 ms usually, 205~330 ms during the leak.
-select pg_temp.samples('tiny',10,150);
+select pg_temp.reset('tiny',150);
 select is((select breached from speeds where name='tiny'),false,'5 ms to 150 ms stays closed (under 200 ms)');
 select pg_temp.reset('tiny',250);
 select results_eq($$select breached,rule from speeds where name='tiny'$$,$$values (true,'relative')$$,
@@ -58,11 +65,6 @@ select is((select breached from speeds where name='big'),false,'1,000 ms to 1,40
 select pg_temp.reset('big',1600);
 select is((select breached from speeds where name='big'),true,'1,000 ms to 1,600 ms opens by the old line');
 
--- Guards against a short wobble of a fast feature stay as they were.
-select pg_temp.samples('few',4,300);
-select is((select breached from speeds where name='few'),false,'four slow successes are not enough (five needed)');
-select pg_temp.samples('few',1,300);
-select is((select breached from speeds where name='few'),true,'the fifth slow success opens');
 select pg_temp.samples('wobbly',10,250);
 select is((select breached from speeds where name='wobbly'),false,'a recent median under the usual p95 stays closed even above 200 ms');
 
