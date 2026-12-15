@@ -12,11 +12,13 @@
 -- exactly one millisecond under the opening rule.
 
 -- strict: an unknown usual median keeps the floor unknown, as usual+500 did.
-create function private.slow_floor_ms(usual numeric) returns bigint
+-- double precision takes every caller's type implicitly (integer, bigint, numeric, and the
+-- double precision that percentile_cont and round(double) return).
+create function private.slow_floor_ms(usual double precision) returns bigint
 language sql immutable strict parallel safe set search_path='' as $$
  select greatest(200,ceil(usual*10))::bigint
 $$;
-revoke all on function private.slow_floor_ms(numeric) from public,anon,authenticated,service_role;
+revoke all on function private.slow_floor_ms(double precision) from public,anon,authenticated,service_role;
 
 -- Client rule with a learned baseline (wrapped by signals_for since 20261128005905).
 create or replace function private.base_signals_for(target_app uuid) returns table(app_id uuid,feature_id uuid,kind text,breached boolean,severity numeric,metric jsonb,version text,latest timestamptz)
