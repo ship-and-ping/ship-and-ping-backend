@@ -55,6 +55,8 @@ select ok(has_function_privilege('service_role','defer_ai_call(uuid,integer,text
 -- 1. 503 뒤 늦춰서 다시: 그 시각 전에는 아무 작업자도 잡지 않고, 화면은 다시 시도 시각을 본다.
 ---------------------------------------------------------------------------
 select set_config('test.j1',pg_temp.first_call(1)::text,true);
+-- 회원 역할은 private를 읽지 못하므로 화면 RPC에 넘길 문제 id를 미리 꺼내 둔다.
+select set_config('test.i1',(select incident_id::text from private.ai_jobs where id=current_setting('test.j1')::uuid),true);
 select is((select status||' '||calls from private.ai_jobs where id=current_setting('test.j1')::uuid),'calling 1','first call recorded');
 select is((select first_called_at from private.ai_jobs where id=current_setting('test.j1')::uuid),now(),'first call time kept');
 select ok(defer_ai_call(current_setting('test.j1')::uuid,1,'ai_http',120,503),'503: retry scheduled');
@@ -66,7 +68,7 @@ select ok(claim_ai_job('call') is null,'nobody claims it before the retry time')
 
 select set_config('request.jwt.claims',current_setting('test.session_a'),true);
 set local role authenticated;
-select is((ai_report((select incident_id from private.ai_jobs where id=current_setting('test.j1')::uuid)))->>'retry_at',
+select is((ai_report(current_setting('test.i1')::uuid))->>'retry_at',
  to_jsonb(now()+interval '2 minutes')#>>'{}','the report shows when the AI is asked again');
 reset role;
 
@@ -88,7 +90,7 @@ select is((select first_called_at from private.ai_jobs where id=current_setting(
  'first call time not moved');
 select set_config('request.jwt.claims',current_setting('test.session_a'),true);
 set local role authenticated;
-select is((ai_report((select incident_id from private.ai_jobs where id=current_setting('test.j1')::uuid)))->'retry_at','null'::jsonb,
+select is((ai_report(current_setting('test.i1')::uuid))->'retry_at','null'::jsonb,
  'calling again: no retry time on screen');
 reset role;
 -- 그 뒤 성공하면 보고서가 붙는다.
