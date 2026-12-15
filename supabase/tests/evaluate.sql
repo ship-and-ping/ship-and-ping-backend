@@ -85,7 +85,9 @@ select pg_temp.results('slow','new','success',5,601,'1 minute');
 select is(evaluate_all(),'[]'::jsonb,'601ms exceeds the recovery limit');
 select pg_temp.results('slow','new','success',5,599,'10 seconds');
 select is(evaluate_all()->0->>'event','resolved','five results immediately below the reopening threshold');
-select pg_temp.results('learn','new','success',40,900,'11 minutes');
+-- An hour old, so the slow rule does not open on them: records of a slowdown that opens an
+-- incident stay out of the baseline (T137).
+select pg_temp.results('learn','new','success',40,900,'1 hour');
 select evaluate_all();
 select is((select p50_ms from baselines join features on id=feature_id where name='learn'),77,'baseline stays fixed for six hours');
 update baselines set computed_at=now()-interval '6 hours' where feature_id=(select id from features where name='learn');
