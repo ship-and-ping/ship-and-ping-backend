@@ -840,7 +840,7 @@ test("timeout is retried once on the next run and leaves a log that tells where 
   assert.equal(rpc("fail_ai_job").length, 0, "first timeout: left for the next run (lock 3 min)");
   assert.equal(rpc("finish_ai_job").length, 0);
   const line = logged.find(text => text.startsWith("ai_call_error"));
-  assert.match(line, /^ai_call_error reason=timeout status=0 phase=headers finish=- model=gemini-flash-latest thinking=thinkingLevel:low elapsed_ms=\d+ timeout_ms=50 bytes=\d+ call=1 claim=1 job=1111/);
+  assert.match(line, /^ai_call_error reason=timeout status=0 error=- phase=headers finish=- model=gemini-flash-latest thinking=thinkingLevel:low elapsed_ms=\d+ timeout_ms=50 bytes=\d+ call=1 claim=1 job=1111/);
   assert.ok(!line.includes("def save") && !line.includes("메모"), "no prompt or code in the log");
 });
 
@@ -851,7 +851,73 @@ test("MAX_TOKENS is told apart from other bad responses in the log", async () =>
   world.gemini = () => [200, { candidates: [{ finishReason: "MAX_TOKENS", content: { parts: [] } }] }];
   await runInvestigation(env(), deps());
   assert.deepEqual(rpc("fail_ai_job").map(c => c.body.p_reason), ["bad_response"]);
-  assert.match(logged.join("\n"), /ai_call_error reason=bad_response status=0 phase=- finish=MAX_TOKENS /);
+  assert.match(logged.join("\n"), /ai_call_error reason=bad_response status=0 error=- phase=- finish=MAX_TOKENS /);
+});
+
+// T133: 운영 첫 호출 2번(362ms·6,042ms)이 ai_http로 끝났는데 번호를 몰랐다.
+test("T133: ai_http keeps the HTTP status and the error.status name, never the message", async () => {
+  const saved = await collected();
+  calls = []; logged = [];
+  world.claims.call = [callJob(saved)];
+  world.gemini = () => [400, { error: { code: 400, status: "INVALID_ARGUMENT",
+    message: "Invalid value at 'contents' def save(memo) 메모 key=AIzaSECRET" } }];
+  await runInvestigation(env(), deps());
+  const note = rpc("note_ai_call")[0].body.p_stats;
+  assert.equal(note.result, "ai_http");
+  assert.equal(note.http_status, 400);
+  assert.equal(note.error_status, "INVALID_ARGUMENT");
+  const line = logged.find(text => text.startsWith("ai_call_error"));
+  assert.match(line, /^ai_call_error reason=ai_http status=400 error=INVALID_ARGUMENT phase=- /);
+  const seen = JSON.stringify(rpc("note_ai_call")) + logged.join("\n");
+  assert.ok(!seen.includes("def save") && !seen.includes("메모") && !seen.includes("AIza") && !seen.includes("Invalid value"),
+    "no message text, request content or key-like text");
+});
+
+test("T133: an error.status of the wrong shape, a non-JSON body or a huge body leave only the number", async () => {
+  const saved = await collected();
+  for (const reply of [
+    () => [503, { error: { status: "unavailable; drop table" } }],
+    () => [503, "<html>Service Unavailable</html>"],
+    () => [503, { error: { status: "UNAVAILABLE", message: "x".repeat(20_000) } }],
+    () => [503, { error: { status: ["UNAVAILABLE"] } }],
+  ]) {
+    calls = [];
+    world.claims.call = [callJob(saved)];
+    world.gemini = reply;
+    await runInvestigation(env(), deps());
+    const note = rpc("note_ai_call")[0].body.p_stats;
+    assert.equal(note.http_status, 503);
+    assert.equal(note.error_status, undefined);
+  }
+});
+
+test("T133: 500, 502, 503 and 504 are retried once within the 2-call limit, then fail as ai_http", async () => {
+  const saved = await collected();
+  for (const status of [500, 502, 503, 504]) {
+    world.gemini = () => [status, { error: { code: status, status: "UNAVAILABLE", message: "The model is overloaded." } }];
+    calls = [];
+    world.claims.call = [callJob(saved, { attempts: 1, calls: 0 })];
+    await runInvestigation(env(), deps());
+    assert.equal(rpc("start_ai_call").length, 1, `${status}: the first call is recorded`);
+    assert.equal(rpc("fail_ai_job").length, 0, `${status}: first call, left for the next run`);
+    assert.equal(rpc("note_ai_call")[0].body.p_stats.http_status, status);
+    calls = [];
+    world.claims.call = [callJob(saved, { attempts: 2, calls: 1 })];
+    await runInvestigation(env(), deps());
+    assert.deepEqual(rpc("fail_ai_job").map(c => c.body.p_reason), ["ai_http"], `${status}: second call ends the job`);
+  }
+});
+
+test("T133: 400, 403 and 404 are not retried (the same request, key or model fails again)", async () => {
+  const saved = await collected();
+  for (const [status, name] of [[400, "INVALID_ARGUMENT"], [403, "PERMISSION_DENIED"], [404, "NOT_FOUND"], [501, "UNIMPLEMENTED"]]) {
+    world.gemini = () => [status, { error: { code: status, status: name } }];
+    calls = [];
+    world.claims.call = [callJob(saved, { attempts: 1, calls: 0 })];
+    await runInvestigation(env(), deps());
+    assert.deepEqual(rpc("fail_ai_job").map(c => c.body.p_reason), ["ai_http"], `${status}: ends on the first call`);
+    assert.equal(rpc("note_ai_call")[0].body.p_stats.error_status, name);
+  }
 });
 
 test("T131: the AI call waits up to 90 s inside a 120-second call budget", async () => {

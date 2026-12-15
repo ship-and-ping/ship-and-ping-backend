@@ -336,3 +336,23 @@ T114 2차 시험(초안 PR #116의 '찾은 문제' 표)에서 매니저에게 �
 | [`app-open-390.png`](images/ai-비서/t132/app-open-390.png) | 앱 모드 열린 문제. '맨 아래 요청문 복사 단추로…' 안내와 보낸 내용 보기 단추 |
 
 <img src="images/ai-비서/t132/web-recovered-1440.png" width="480" alt="웹 문제 상세: 같은 버전 회복 문장, 외부 서비스 지연 판정, AI 시간 초과 아래 보낸 내용"> <img src="images/ai-비서/t132/app-recovered-390.png" width="200" alt="앱 모드: 해결 시각과 같은 버전 회복 문장"> <img src="images/ai-비서/t132/app-open-390.png" width="200" alt="앱 모드 열린 문제: 아래 복사 단추를 가리키는 안내">
+
+## T133 ai_http 실패 기록·재시도 (2026-12-15)
+
+**일어난 일**: T131·T132 배포(main 65002bb) 뒤 첫 AI 호출 2번이 모두 `failed(ai_http)`로 끝났다. 00:58:02 KST 호출은 362ms 만에, 01:36:08 KST 호출은 6,042ms 만에 오류가 났다. 요청은 각각 7,837바이트와 7,492바이트였고, 모델은 `gemini-flash-latest`, 생각 설정은 thinkingLevel low였다. Worker가 HTTP 상태 번호와 오류 본문을 어디에도 남기지 않아 원인을 가를 수 없었다.
+
+**원인 후보**: 성공하던 T130(d94f8a5)과 main 사이 `worker/` 변경은 `investigate/index.js`의 시간 예산·호출 수 세기·`note_ai_call`뿐이다. `model/gemini.js`(요청 본문·생각 설정·출력 상한)와 `prompt.js`(지시문·응답 스키마)는 한 줄도 바뀌지 않았다. 그래서 우리 요청이 달라져 거부됐을 가능성은 낮다. 남은 후보는 두 가지다.
+
+| 후보 | 맞는 점 | 맞지 않는 점 |
+|---|---|---|
+| Gemini 쪽 일시 오류(500·503) | 두 호출의 걸린 시간이 362ms와 6초로 크게 다르다. 6초는 모델이 받아서 처리하다 실패한 모양이다. 같은 요청이 하루 전에는 성공했다 | 확인할 번호가 없다 |
+| `-latest` 별칭이 가리키는 모델이 바뀌어 설정을 거부(400) | 362ms는 요청 검사에서 바로 거부된 모양과 맞는다 | 설정 거부라면 두 번 모두 짧고 비슷해야 한다. 6초 걸린 호출과 맞지 않는다 |
+
+두 번째 호출의 6초가 설정 거부와 맞지 않아 일시 오류 쪽이 더 그럴듯하다. 다만 번호 없이는 단정할 수 없어, 번호를 남기는 것부터 고쳤다.
+
+**고친 것**
+- `model/gemini.js`: 2xx가 아니면 오류 본문(16KB 이하 JSON)에서 `error.status`만 꺼낸다. `^[A-Z_]{1,40}$` 모양일 때만 쓴다(예: INVALID_ARGUMENT, UNAVAILABLE). 메시지는 요청 내용을 되풀이할 수 있어 버린다.
+- `investigate/index.js`: `note_ai_call`에 `http_status`·`error_status`를 보내고, `ai_call_error` 로그에 `error=`를 더했다. 500·502·503·504는 429·시간 초과처럼 한 번만 다음 회차(잠금 3분 뒤)에 다시 부른다. 호출 2번 상한(calls)은 그대로다. 400·403·404와 그 밖의 4xx·501은 같은 요청을 다시 보내도 같은 답이 오므로 바로 끝낸다.
+- 마이그레이션 `20261215000100_T133_ai_call_http_status.sql`: `note_ai_call`이 `http_status`(100~599 정수)와 `error_status`(`^[A-Z_]{1,40}$`)를 받는다. 모양이 다르면 버리고 다른 칸은 T131과 같다. pgTAP `supabase/tests/ai_call_http_status.sql`.
+
+**배포 뒤 확인**: `private.ai_jobs.call_log`의 마지막 항목에서 `result`가 `ai_http`이면 `http_status`·`error_status`를 본다. 503 UNAVAILABLE이나 500 INTERNAL이면 Gemini 쪽 일시 오류이고, 이제 한 번 더 부른다. 400 INVALID_ARGUMENT이면 별칭이 바뀌어 설정을 거부한 것이므로 `AI_MODEL`을 고정 이름으로 두거나 `thinkingConfig`를 고친다. 403 PERMISSION_DENIED는 키, 404 NOT_FOUND는 모델 이름 문제다.

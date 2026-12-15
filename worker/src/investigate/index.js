@@ -307,6 +307,10 @@ async function collect(env, deps, job, run) {
     p_redactions: redactions, p_injection: injection });
 }
 
+const TRANSIENT_HTTP = new Set([500, 502, 503, 504]);
+const retryable = result => result.reason === "rate_limited" || result.reason === "timeout" ||
+  (result.reason === "ai_http" && TRANSIENT_HTTP.has(result.status));
+
 // ② AI 호출: 허용 목록 → 토큰으로 접근 확인 → start_ai_call(한도) → 저장된 사본 그대로 → 응답 검사 → 보고서.
 async function call(env, deps, job, model, run) {
   if (!allowedRepo(job.repo_id, env)) return fail(env, job, "not_allowed");
@@ -340,13 +344,15 @@ async function call(env, deps, job, model, run) {
     result: result.ok ? "ok" : result.reason, elapsed_ms: elapsed, timeout_ms: timeoutMs, bytes: byteLength(job.body),
     model: model.model, thinking: model.thinking ?? "none",
     ...(result.ok ? { thoughts: result.thoughts ?? undefined, input_tokens: result.usage?.input_tokens ?? undefined,
-      output_tokens: result.usage?.output_tokens ?? undefined } : { phase: result.phase, finish: result.finish }),
+      output_tokens: result.usage?.output_tokens ?? undefined }
+      : { phase: result.phase, finish: result.finish, http_status: result.status, error_status: result.error_status }),
   } }).catch(error => console.error(`ai_note_error status=${error?.status ?? 0} job=${job.id}`));
   if (!result.ok) {
-    console.error(`ai_call_error reason=${result.reason} status=${result.status ?? 0} phase=${result.phase ?? "-"} ` +
-      `finish=${result.finish ?? "-"} ${facts}`);
-    // 429와 시간 초과는 한 번만 다음 회차(잠금 3분 뒤)에 다시 부른다. 두 번째 호출도 같으면 그 이유로 끝낸다.
-    if ((result.reason === "rate_limited" || result.reason === "timeout") && callNo < MAX_CALLS) return;
+    console.error(`ai_call_error reason=${result.reason} status=${result.status ?? 0} error=${result.error_status ?? "-"} ` +
+      `phase=${result.phase ?? "-"} finish=${result.finish ?? "-"} ${facts}`);
+    // 429·시간 초과·Gemini 쪽 일시 오류(500·502·503·504, T133)는 한 번만 다음 회차(잠금 3분 뒤)에 다시 부른다.
+    // 두 번째 호출도 같으면 그 이유로 끝낸다. 400·403·404 같은 요청·키·모델 문제는 다시 불러도 같아 바로 끝낸다.
+    if (retryable(result) && callNo < MAX_CALLS) return;
     return fail(env, job, result.reason);
   }
   console.log(`ai_call_done input=${result.usage?.input_tokens ?? 0} output=${result.usage?.output_tokens ?? 0} ` +
