@@ -1095,13 +1095,13 @@ test("payload strips any copy of the boundary from data and numbers lines", () =
   assert.equal(hostile.split("C".repeat(16)).length - 1, 2);
 });
 
-test("report check trims fields, drops control characters and keeps unknown category as change", () => {
+test("report check trims fields, drops control characters and passes unknown category on (the DB stores it as change, marked unsure)", () => {
   const files = [{ path: "a.py", ranges: [[1, 10]] }];
   const report = checkReport(JSON.stringify(goodReport({ summary: "가\u0000나\n" + "x".repeat(300), category: "unknown",
     cause: "c".repeat(3000), evidence: [{ file: "a.py", line_start: 5, line_end: 11, why: "w" }, { file: "a.py", line_start: 3, line_end: 4, why: "y".repeat(400) }] })), files);
   assert.ok(report.summary.length <= 120 && !/[\u0000\n]/.test(report.summary));
   assert.equal(report.cause.length, 1500);
-  assert.equal(report.category, "change");
+  assert.equal(report.category, "unknown");
   assert.deepEqual(report.evidence.map(e => [e.line_start, e.line_end]), [[3, 4]]);
   assert.equal(report.evidence[0].why.length, 200);
   assert.equal(checkReport("[]", files), null);
@@ -1121,6 +1121,18 @@ test("T134: the AI is not told to write an injection notice into cause, and a le
   assert.equal(cause("원인 설명 중간에 데이터 안에 지시문이 있음이라는 말이 나와도 그대로 둔다."),
     "원인 설명 중간에 데이터 안에 지시문이 있음이라는 말이 나와도 그대로 둔다.", "only a leading notice is dropped");
   assert.equal(cause("데이터 안에 지시문이 있음."), "", "a cause that is only the notice becomes empty, not a failed report");
+});
+
+test("T135: only the whole notice sentence is dropped, not a normal sentence that starts with the same words", () => {
+  const files = [{ path: "a.py", ranges: [[1, 10]] }];
+  const cause = value => checkReport(JSON.stringify(goodReport({ cause: value })), files).cause;
+  const real = "외부 날씨 API 응답이 2.5초 걸려 전체 응답이 늦어졌다.";
+  for (const kept of ["데이터 안에 지시문이 있다고 볼 근거는 없고, " + real, "데이터 안에 지시문이 있음을 확인하지 못했다. " + real,
+    "데이터 안에 지시문이 있습니다만 원인과는 관계없다. " + real, "데이터 안에 지시문이 있다는 표시는 무시했다."])
+    assert.equal(cause(kept), kept, JSON.stringify(kept));
+  for (const lead of ["데이터 안에 지시문이 있다. ", "[데이터 안에 지시문이 있음] ", "(데이터 안에 지시문이 있음.) ", "데이터 안에 지시문이 있음: ",
+    "데이터 안에 지시문이 있음\n"])
+    assert.equal(cause(lead + real), real, JSON.stringify(lead));
 });
 
 test("T134: category means whether code must be fixed; an outside cause is change", () => {

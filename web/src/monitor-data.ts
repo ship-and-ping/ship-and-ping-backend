@@ -147,7 +147,8 @@ export interface PromptContext {
   db_slow?: boolean;
   memory_rising?: boolean;
   metrics_guide?: string | null;
-  /** The feature's external call time (external_ms): incident buckets of the opened version vs the 30 minutes before onset. */
+  /** The feature's external call time (external_ms): incident buckets of the opened version vs the 30 minutes that end
+   * one 5-minute bucket before onset (the bucket right before onset is left out, T134). */
   external_share?: ExternalShare | null;
 }
 
@@ -160,7 +161,8 @@ export interface ExternalShare {
   usual_ms?: number;
   usual_count?: number;
   usual_share_pct?: number;
-  /** The opened version's own calls in the 30 minutes before onset. */
+  /** The opened version's own calls in the same span. The bucket right before onset is left out here too, so a version
+   * first seen only in those 5 minutes has no usual time and the verdict keeps the lower-confidence deploy reason. */
   version_usual_ms?: number;
   version_usual_count?: number;
 }
