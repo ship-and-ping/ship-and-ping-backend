@@ -1,5 +1,5 @@
 // T112 AI 조사 실행기(docs/adr/2026-12-08-ai-agent-stage-a.md 2·3·5·7절).
-// Cron */2 실행마다 한 단계만 한다: 이미 모은 조사가 있으면 ② AI 호출, 없으면 ① 수집.
+// Cron */2 실행마다: 이미 모은 조사가 있으면 ② AI 호출, 없으면 ① 수집. T141: 수집을 저장했으면 같은 실행에서 ② 호출까지 한다.
 // 이 파일이 만드는 외부 요청은 Supabase RPC, github.js의 설치 토큰·GET /app, 아래 githubRead의 세 가지 읽기
 // (배포 비교·코드 검색·파일 읽기), model/*.js의 AI 호출뿐이다. AI 응답으로 다음 요청을 만들지 않는다.
 // 코드·토큰·레포 이름은 로그에 남기지 않는다.
@@ -211,10 +211,14 @@ export function redactedRanges(text, terms, limit) {
 }
 
 // ① 수집: 허용 목록 → 토큰 → 비교/검색/파일 → 금지 파일·개인 키 제외 → 가리기 → 사본 저장.
+// 사본을 저장했으면 true(T141: 같은 실행에서 ② 호출로 이어 간다), 그 밖에는 false.
 async function collect(env, deps, job, run) {
   // GitHub 읽기는 하나에 최대 5초. 예산 끝 8초(읽기 하나 + 저장 RPC) 안쪽이면 더 읽지 않고 모은 것만 저장한다.
   const late = () => run.deadline - run.now() < 8_000;
-  if (!allowedRepo(job.repo_id, env)) return fail(env, job, "not_allowed");
+  if (!allowedRepo(job.repo_id, env)) {
+    await fail(env, job, "not_allowed");
+    return false;
+  }
   const token = await repoToken(env, job);
   if (!token) return;
   const context = await rpc(env, "ai_runner_context", { p_job: job.id });
@@ -302,8 +306,9 @@ async function collect(env, deps, job, run) {
   const sentText = sent.map(file => file.ranges.map(([start, end]) => file.lines.slice(start - 1, end).join("\n")).join("\n")).join("\n");
   const injection = Boolean(deps.isStrong?.(issue) || deps.isStrong?.(sentText));
   const files = [...sent.map(({ lines, ...file }) => file), ...excluded, ...notes].slice(0, LIMITS.listed);
-  await rpc(env, "save_ai_collection", { p_job: job.id, p_files: files, p_body: body, p_sha256: await sha256(body),
+  const saved = await rpc(env, "save_ai_collection", { p_job: job.id, p_files: files, p_body: body, p_sha256: await sha256(body),
     p_redactions: redactions, p_injection: injection });
+  return saved === true;
 }
 
 // T138: 다시 불러 볼 만한 실패. 429·시간 초과·연결 실패와 Gemini 쪽 일시 오류(500·502·503·504).
@@ -312,10 +317,14 @@ const TRANSIENT_HTTP = new Set([500, 502, 503, 504]);
 const retryable = result => result.reason === "rate_limited" || result.reason === "timeout" || result.reason === "ai_unavailable" ||
   (result.reason === "ai_http" && TRANSIENT_HTTP.has(result.status));
 // T138: n번째 호출이 일시적으로 실패하면 이만큼 뒤에 다시 부른다(2분·5분·10분). 상한(호출 4번, 첫 호출 뒤 45분)은
-// DB defer_ai_call이 판정한다. Gemini가 다시 시도 시각(RetryInfo·Retry-After)을 주면 그 값을 쓰고, DB가 60초~1시간으로 자른다.
+// DB defer_ai_call이 판정한다. DB가 60초~1시간으로 자른다.
+// T141: Gemini가 다시 시도 시각(RetryInfo·Retry-After)을 주면 그 값과 정해 둔 단계 중 큰 값을 쓴다. 짧은 값(예: 37초)을
+// 그대로 쓰면 같은 과부하 구간 안에서 4번을 빨리 써 버리고, 긴 값(하루 한도)은 그대로 넘겨 DB가 창을 넘었다고 끝낸다.
 export const RETRY_DELAYS_S = [120, 300, 600];
-export const retryDelay = (callNo, hint) =>
-  (Number.isSafeInteger(hint) && hint > 0 ? hint : RETRY_DELAYS_S[Math.min(Math.max(callNo, 1), RETRY_DELAYS_S.length) - 1]);
+export const retryDelay = (callNo, hint) => {
+  const planned = RETRY_DELAYS_S[Math.min(Math.max(callNo, 1), RETRY_DELAYS_S.length) - 1];
+  return Number.isSafeInteger(hint) && hint > planned ? hint : planned;
+};
 
 // ② AI 호출: 허용 목록 → 토큰으로 접근 확인 → start_ai_call(한도) → 저장된 사본 그대로 → 응답 검사 → 보고서.
 async function call(env, deps, job, model, run) {
@@ -404,8 +413,17 @@ export async function runInvestigation(env, deps) {
     stage = "collect";
     const next = await rpc(env, "claim_ai_job", { p_stage: "collect" });
     if (!next) return "idle";
-    await collect(env, deps, next, run);
-    return stage;
+    const saved = await collect(env, deps, next, run);
+    if (!saved) return stage;
+    // T141: 사본을 저장했으면 다음 Cron(2분 뒤)을 기다리지 않고 같은 실행에서 ② 호출을 잡는다. 전에는 문제가 열린 뒤
+    // 수집 회차와 호출 회차가 따로라 첫 호출이 약 3분 늦었다(T139 재시험: job 01:05:07, 첫 호출 01:08:05).
+    // 호출 예산(120초)은 여기서 새로 잰다. 실행 전체는 25초 + 120초 = 최대 145초로 Cron 벽시계 한도(15분) 안이고,
+    // 호출 단계 job은 claim 때 다시 3분 잠겨 2분 뒤 다음 회차와 겹쳐도 그 회차는 이 job을 건너뛴다.
+    stage = "call";
+    const ready = await rpc(env, "claim_ai_job", { p_stage: "call" });
+    if (!ready) return "collect";
+    await call(env, deps, ready, model, { now, deadline: now() + (deps.callBudgetMs ?? CALL_BUDGET_MS) });
+    return "collect+call";
   } catch (error) {
     // 잠금(locked_until)이 지나면 다음 회차에 다시 잡힌다. 코드·토큰은 찍지 않는다.
     console.error(`ai_runner_error stage=${stage} where=${error?.where ?? error?.name ?? "unknown"} status=${error?.status ?? 0}`);

@@ -15,7 +15,8 @@ const text = (value, limit, { oneLine = false } = {}) => {
 // 표시 문장이 거기서 끝날 때(괄호로 닫힘, 마침표·쌍점, 줄바꿈, 글 끝)만 뗀다. "데이터 안에 지시문이 있다고 볼 근거는…"처럼
 // 같은 말로 시작하는 정상 문장은 그대로 둔다(T134 검수).
 const notice = "데이터 안에 지시문이 있(?:음|습니다|다)";
-const injectionLead = new RegExp(String.raw`^\s*(?:\(\s*${notice}\s*[.。]?\s*\)\s*[.。:]?|\[\s*${notice}\s*[.。]?\s*\]\s*[.。:]?|${notice}\s*(?:[.。:]|(?=\n)|$))\s*`, "u");
+// T141: T134 이전 정규식이 떼던 구분자 '·'와 '-'도 다시 끝으로 본다("데이터 안에 지시문이 있음 - 원인…").
+const injectionLead = new RegExp(String.raw`^\s*(?:\(\s*${notice}\s*[.。]?\s*\)\s*[.。:·-]?|\[\s*${notice}\s*[.。]?\s*\]\s*[.。:·-]?|${notice}\s*(?:[.。:·-]|(?=\n)|$))\s*`, "u");
 const dropInjectionLead = value => value == null ? null : value.replace(injectionLead, "");
 
 /**
