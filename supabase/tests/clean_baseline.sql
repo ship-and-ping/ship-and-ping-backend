@@ -59,9 +59,12 @@ select results_eq($$select sample_count,p50_ms,p95_ms from learned where label='
 select results_eq($$select sample_count,p50_ms,p95_ms from learned where label='deep-ramp'$$,
  'select 30,100,100',
  'the window counts back from the first failure, not only from opened_at');
+-- Since T140, four of this app's five counted features are inside a window together, which is
+-- an app-wide outage, so '/calm' leaves it out too. supabase/tests/app_outage_baseline.sql checks
+-- that a feature keeps every record when only its neighbours below half of the app had problems.
 select results_eq($$select sample_count,p50_ms,p95_ms from learned where label='/calm'$$,
- 'select 40,200,2000',
- 'a feature with no incident keeps every record, slow ones included');
+ 'select 30,200,500',
+ 'a feature with no incident of its own leaves out an app-wide outage');
 select results_eq($$select sample_count,p50_ms,p95_ms from learned where label='/thin'$$,
  'select 22,null::int,null::int',
  'too few records left after the exclusion leave the learned baseline empty');
