@@ -7,7 +7,7 @@ import { buildPayload, SYSTEM, PROMPT_VERSION } from "../src/investigate/prompt.
 import { checkReport } from "../src/investigate/report.js";
 import { chooseModel } from "../src/investigate/model/index.js";
 import { geminiRequest, thinkingConfig } from "../src/investigate/model/gemini.js";
-import { runInvestigation, INVESTIGATE_CRON, TIMING, fileContent, redactedRanges, RETRY_DELAYS_S, retryDelay } from "../src/investigate/index.js";
+import { runInvestigation, INVESTIGATE_CRON, CRON_INTERVAL_MS, TIMING, fileContent, redactedRanges, RETRY_DELAYS_S, retryDelay } from "../src/investigate/index.js";
 
 // GitHub·Gemini·Supabase는 모두 가짜 서버다. 시험용 키는 실행마다 새로 만든다. 실제 비밀값은 어디에도 없다.
 const pair = await crypto.subtle.generateKey(
@@ -748,7 +748,7 @@ test("without the Gemini key or GitHub app secrets nothing is claimed", async ()
     await runInvestigation(env({ [missing]: "" }), deps());
     assert.equal(calls.length, 0, missing);
   }
-  assert.equal(INVESTIGATE_CRON, "*/2 * * * *");
+  assert.equal(INVESTIGATE_CRON, "*/1 * * * *");
 });
 
 // ---------------------------------------------------------------------------
@@ -1249,6 +1249,31 @@ test("T131: AI wait + RPC steps fit the call budget, and the budget is shorter t
   const sql = readFileSync(new URL("../../supabase/migrations/20261214000200_T131_ai_runner_group.sql", import.meta.url), "utf8");
   assert.match(sql, /locked_until=now\(\)\+interval '3 minutes'/);
   assert.equal(JOB_LOCK_MS, 3 * 60_000);
+});
+
+// T144: Cron을 2분에서 1분으로. 한 실행(수집 25초 + 호출 120초)은 1분을 넘겨 다음 회차와 겹칠 수 있다.
+// 겹쳐도 같은 job을 잡지 않는 것은 claim_ai_job의 skip locked와 3분 잠금이 지킨다(supabase/tests/ai_cron_overlap.sql).
+test("T144: the runner fires every minute on its own trigger, and every claim's lock outlasts what that run does with it", () => {
+  const { RUN_BUDGET_MS, CALL_BUDGET_MS, JOB_LOCK_MS } = TIMING;
+  const config = readFileSync(new URL("../wrangler.toml", import.meta.url), "utf8");
+  const triggers = [...config.matchAll(/^crons = (\[.*\])$/gm)].map(match => JSON.parse(match[1]));
+  assert.equal(triggers.length, 2, "local and production");
+  for (const crons of triggers) {
+    assert.deepEqual(crons, ["* * * * *", "15 0 * * *", INVESTIGATE_CRON], "evaluation and cleanup unchanged");
+  }
+  // 실행 전체는 1분을 넘는다. 그래서 겹침을 잠금으로 막아야 한다.
+  assert.ok(RUN_BUDGET_MS + CALL_BUDGET_MS > CRON_INTERVAL_MS);
+  // 수집 claim의 잠금은 수집(25초)과 저장 RPC(5초)보다 길고, 호출 claim의 잠금은 호출 예산(120초)보다 길다.
+  assert.ok(RUN_BUDGET_MS + 5_000 < JOB_LOCK_MS);
+  assert.ok(CALL_BUDGET_MS < JOB_LOCK_MS);
+  assert.ok(RUN_BUDGET_MS + CALL_BUDGET_MS < 15 * 60_000, "inside the Cron wall-clock limit (15 min)");
+});
+
+test("T144: an idle minute costs two claim RPCs and nothing else", async () => {
+  calls = [];
+  world.claims.collect = []; world.claims.call = [];
+  assert.equal(await runInvestigation(env(), deps()), "idle");
+  assert.deepEqual(calls.map(c => [c.url.split("/").pop(), c.body.p_stage]), [["claim_ai_job", "call"], ["claim_ai_job", "collect"]]);
 });
 
 test("stage ② refuses when the allow list changed after collection", async () => {

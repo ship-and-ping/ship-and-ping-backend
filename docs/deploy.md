@@ -10,7 +10,7 @@
 
 Cloudflare Workers Free 계정에서 workers.dev 하위 도메인을 선택한다. 운영 Worker 이름은 `ship-and-ping-ingest`다. Workers & Pages에서 **Direct Upload** 방식의 Pages 프로젝트를 만들고 운영 브랜치를 `main`으로 지정한다. 할당받은 Pages HTTPS 주소와 Worker HTTPS 주소를 기록한다.
 
-계정 범위를 해당 계정 하나로 제한한 API 토큰 두 개를 발급한다. Worker용은 Account → Workers Scripts → Edit, Pages용은 Account → Cloudflare Pages → Edit를 선택한다. 두 무료 주소에는 Zone·DNS 권한이 필요 없다. Workers Free 한도는 계정 전체 하루 100,000요청과 Cron 5개, 호출당 CPU 10ms·서브요청 50개다. 외부 확인(probe) Worker를 포함한 운영 Cron 세 개는 하루 약 2,881회 예약되므로 같은 계정의 다른 Worker 사용량도 확인한다. [Workers 한도](https://developers.cloudflare.com/workers/platform/limits/) · [Pages 배포용 권한](https://developers.cloudflare.com/pages/how-to/use-direct-upload-with-continuous-integration/)
+계정 범위를 해당 계정 하나로 제한한 API 토큰 두 개를 발급한다. Worker용은 Account → Workers Scripts → Edit, Pages용은 Account → Cloudflare Pages → Edit를 선택한다. 두 무료 주소에는 Zone·DNS 권한이 필요 없다. Workers Free 한도는 계정 전체 하루 100,000요청과 Cron 5개, 호출당 CPU 10ms·서브요청 50개다. 외부 확인(probe) Worker와 매분 AI 조사(T144)를 포함한 운영 Cron 네 개는 하루 약 4,321회 예약되므로 같은 계정의 다른 Worker 사용량도 확인한다. [Workers 한도](https://developers.cloudflare.com/workers/platform/limits/) · [Pages 배포용 권한](https://developers.cloudflare.com/pages/how-to/use-direct-upload-with-continuous-integration/)
 
 ## 2. GitHub 및 Worker 설정 · 사람
 
@@ -146,10 +146,11 @@ Resend 계정이 시험 모드라 Worker가 Resend로 보내는 장애 알림·�
 
 | 항목 | 한도 | 현재 사용 |
 |---|---|---|
-| 계정 Cron | 5개 | 4개 (`ship-and-ping-ingest` 3개 — 매분 판정, 매일 정리, 2분마다 AI 조사 한 단계(T112) — `ship-and-ping-probe` 1개) |
+| 계정 Cron | 5개 | 4개 (`ship-and-ping-ingest` 3개 — 매분 판정, 매일 정리, 매분 AI 조사(T112, T144에서 2분 → 1분) — `ship-and-ping-probe` 1개) |
+| 계정 하루 요청 | 100,000 | Cron 예약 약 4,321회(판정 1,440 + 정리 1 + AI 조사 1,440 + probe 1,440)와 수집 요청 |
 | 호출당 서브요청 | 50개 | 최대 38개 |
 
-한 번의 실행은 12행까지 처리한다. 행마다 DNS 조회 2회와 HTTPS 호출 1회를 쓰고 RPC 2회가 더해져 12 × 3 + 2 = 38개다. 소유 확인을 마친 probe가 12개를 넘으면 남은 행은 다음 분으로 밀려 probe 하나의 확인 주기가 `ceil(N/12)`분으로 늘어난다. 소유 확인(실행당 최대 4행)도 같은 12칸 중 일부를 쓰므로 이 주기는 추정치이며 실제로는 더 길어질 수 있다. 예를 들어 30개면 약 3분마다 확인하는 것으로 추정한다. 같은 계정에 Cron을 추가할 때는 남은 1개를 확인한다. AI 조사 Cron(`*/2 * * * *`)은 실행마다 서브요청을 따로 받아 ① 수집 최대 17개, ② AI 호출 최대 5개를 쓴다([Worker README](../worker/README.md#ai-조사-실행기)).
+한 번의 실행은 12행까지 처리한다. 행마다 DNS 조회 2회와 HTTPS 호출 1회를 쓰고 RPC 2회가 더해져 12 × 3 + 2 = 38개다. 소유 확인을 마친 probe가 12개를 넘으면 남은 행은 다음 분으로 밀려 probe 하나의 확인 주기가 `ceil(N/12)`분으로 늘어난다. 소유 확인(실행당 최대 4행)도 같은 12칸 중 일부를 쓰므로 이 주기는 추정치이며 실제로는 더 길어질 수 있다. 예를 들어 30개면 약 3분마다 확인하는 것으로 추정한다. 같은 계정에 Cron을 추가할 때는 남은 1개를 확인한다. AI 조사 Cron(`*/1 * * * *`, T144 전에는 `*/2`)은 판정 Cron과 같은 시각에 돌지만 별도 트리거라 실행마다 서브요청을 따로 받아 ① 수집 뒤 ② 호출까지 최대 25개를 쓰고, 할 일이 없으면 `claim_ai_job` RPC 2개만 쓴다([Worker README](../worker/README.md#ai-조사-실행기)).
 
 ### 7.4 배포 후 확인
 
