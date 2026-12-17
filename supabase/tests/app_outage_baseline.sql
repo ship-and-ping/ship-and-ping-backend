@@ -84,9 +84,11 @@ update baselines set computed_at=now()-interval '1 hour' where feature_id=(selec
 select private.refresh_baselines();
 select results_eq($$select sample_count,p95_ms from learned where label='/calm'$$,'select 40,2000',
  'a fresh baseline is not recomputed before six hours');
-insert into incidents(app_id,feature_id,kind,status,opened_at,first_slow_bucket,opened_version)
- select app_id,id,'slow','open',now()-interval '5 minutes',pg_temp.at('3 hours'),'v1' from features
- where route in ('/calm2','/calm3');
+insert into incidents(app_id,feature_id,kind,status,opened_at,opened_version)
+ select app_id,id,'slow','open',now()-interval '5 minutes','v1' from features where route in ('/calm2','/calm3');
+-- The insert trigger derives first_slow_bucket from slow buckets; these features have none.
+update incidents set first_slow_bucket=pg_temp.at('3 hours')
+ where feature_id in (select id from features where route in ('/calm2','/calm3'));
 select private.refresh_baselines();
 select results_eq($$select sample_count,p50_ms,p95_ms from learned where label='/calm'$$,'select 30,200,500',
  'incidents of other features opening after the baseline was learned relearn it without the app-wide window');
