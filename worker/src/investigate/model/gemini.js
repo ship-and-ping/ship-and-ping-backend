@@ -104,13 +104,20 @@ export function gemini(env) {
         const facts = await errorFacts(response);
         return { ok: false, reason: response.status === 429 ? "rate_limited" : "ai_http", status: response.status, ...facts };
       }
+      // T141: 본문을 읽다 끊기는 것(시간 초과·연결 끊김 TypeError 등)과 받은 본문이 JSON이 아닌 것을 나눈다.
+      // 앞의 것은 응답 머리 전 실패와 같은 일시 실패라 다시 부르고(timeout·ai_unavailable), 뒤의 것만 bad_response다.
+      let raw;
+      try {
+        raw = await response.text();
+      } catch (error) {
+        return { ok: false, reason: aborted(error) ? "timeout" : "ai_unavailable", phase: "body" };
+      }
+      if (raw.length > maxReplyBytes) return { ok: false, reason: "bad_response" };
       let body;
       try {
-        const raw = await response.text();
-        if (raw.length > maxReplyBytes) return { ok: false, reason: "bad_response" };
         body = JSON.parse(raw);
-      } catch (error) {
-        return aborted(error) ? { ok: false, reason: "timeout", phase: "body" } : { ok: false, reason: "bad_response" };
+      } catch {
+        return { ok: false, reason: "bad_response" };
       }
       if (body?.promptFeedback?.blockReason) return { ok: false, reason: "blocked" };
       const candidate = Array.isArray(body?.candidates) ? body.candidates[0] : null;
