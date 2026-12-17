@@ -1,5 +1,5 @@
 // T112 AI 조사 실행기(docs/adr/2026-12-08-ai-agent-stage-a.md 2·3·5·7절).
-// Cron */2 실행마다: 이미 모은 조사가 있으면 ② AI 호출, 없으면 ① 수집. T141: 수집을 저장했으면 같은 실행에서 ② 호출까지 한다.
+// Cron */1(T144 전에는 */2) 실행마다: 이미 모은 조사가 있으면 ② AI 호출, 없으면 ① 수집. T141: 수집을 저장했으면 같은 실행에서 ② 호출까지 한다.
 // 이 파일이 만드는 외부 요청은 Supabase RPC, github.js의 설치 토큰·GET /app, 아래 githubRead의 세 가지 읽기
 // (배포 비교·코드 검색·파일 읽기), model/*.js의 AI 호출뿐이다. AI 응답으로 다음 요청을 만들지 않는다.
 // 코드·토큰·레포 이름은 로그에 남기지 않는다.
@@ -10,14 +10,18 @@ import { PROMPT_VERSION, REPORT_SCHEMA, SYSTEM, buildPayload } from "./prompt.js
 import { checkReport } from "./report.js";
 import { chooseModel } from "./model/index.js";
 
-export const INVESTIGATE_CRON = "*/2 * * * *";
+// T144: 1분마다. 판정 Cron("* * * * *")과 같은 시각에 돌지만 다른 트리거라 호출·서브요청 50개를 따로 받는다.
+// entry.js가 이 문자열과 정확히 같을 때만 이 실행기로 보내므로 표기를 "* * * * *"로 합치지 않는다.
+export const INVESTIGATE_CRON = "*/1 * * * *";
+// 회차 간격. 한 실행이 이보다 길 수 있어(수집 25초 + 호출 120초) 회차가 겹치고, 겹친 회차는 잠긴 job을 건너뛴다.
+export const CRON_INTERVAL_MS = 60_000;
 
 // 실행 하나의 벽시계 예산. ① 수집은 GitHub 읽기(하나에 5초)를 25초 안에서 멈춘다.
 // ② AI 호출(T131): claim·토큰 확인·start_ai_call(5초씩) + AI 90초 + 마무리(note_ai_call·finish/fail 5초씩)가 들어가게 120초.
 // Workers 한도(developers.cloudflare.com/workers/platform/limits, 2026-12-14 확인): Cron 실행의 벽시계 한도는 15분이고,
 // 무료 등급 CPU 10ms에는 fetch·DB 응답을 기다리는 시간이 들지 않는다. 그래서 무료 등급 그대로 기다림을 늘릴 수 있다.
-// job 잠금(claim_ai_job, 3분)이 이 예산보다 길어 실행 중인 job을 다른 실행이 다시 잡지 않는다. Cron은 2분마다라
-// 120초 실행이 다음 회차와 잠깐 겹칠 수 있지만, 다음 회차는 잠긴 job을 건너뛰고 다른 job을 잡는다.
+// job 잠금(claim_ai_job, 3분)이 이 예산보다 길어 실행 중인 job을 다른 실행이 다시 잡지 않는다. Cron은 1분마다라(T144)
+// 최대 145초 실행이 다음 두 회차와 겹칠 수 있지만, 그 회차들은 잠긴 job을 건너뛰고(skip locked·locked_until) 다른 job을 잡는다.
 const RUN_BUDGET_MS = 25_000;
 const CALL_BUDGET_MS = 120_000;
 // T130은 20초 → 45초. T131: 2차 시험에서 성공한 호출이 약 38·40초, 나머지 8번이 45초를 넘었다. 응답이 제한 바로
@@ -393,7 +397,7 @@ async function call(env, deps, job, model, run) {
 }
 
 /**
- * 2분 Cron 한 번. deps.issuePrompt(ai_runner_prompt 응답)는 대시보드와 같은 요청문(issue.js)을, deps.isStrong은
+ * 1분 Cron 한 번(T144). deps.issuePrompt(ai_runner_prompt 응답)는 대시보드와 같은 요청문(issue.js)을, deps.isStrong은
  * issue-prompt.ts의 주입 문장 검사를 준다(entry.js가 넘긴다). 시험은 now·aiTimeoutMs·runBudgetMs·callBudgetMs를 바꿀 수 있다.
  */
 export async function runInvestigation(env, deps) {
@@ -415,10 +419,11 @@ export async function runInvestigation(env, deps) {
     if (!next) return "idle";
     const saved = await collect(env, deps, next, run);
     if (!saved) return stage;
-    // T141: 사본을 저장했으면 다음 Cron(2분 뒤)을 기다리지 않고 같은 실행에서 ② 호출을 잡는다. 전에는 문제가 열린 뒤
+    // T141: 사본을 저장했으면 다음 Cron을 기다리지 않고 같은 실행에서 ② 호출을 잡는다. 전에는 문제가 열린 뒤
     // 수집 회차와 호출 회차가 따로라 첫 호출이 약 3분 늦었다(T139 재시험: job 01:05:07, 첫 호출 01:08:05).
     // 호출 예산(120초)은 여기서 새로 잰다. 실행 전체는 25초 + 120초 = 최대 145초로 Cron 벽시계 한도(15분) 안이고,
-    // 호출 단계 job은 claim 때 다시 3분 잠겨 2분 뒤 다음 회차와 겹쳐도 그 회차는 이 job을 건너뛴다.
+    // 호출 단계 job은 claim 때 다시 3분 잠겨 1분·2분 뒤 회차와 겹쳐도 그 회차들은 이 job을 건너뛴다. 저장과 이 claim
+    // 사이에 다른 회차가 먼저 잡으면 이 claim은 null(또는 다른 job)을 받아 같은 job을 두 번 부르지 않는다.
     stage = "call";
     const ready = await rpc(env, "claim_ai_job", { p_stage: "call" });
     if (!ready) return "collect";
