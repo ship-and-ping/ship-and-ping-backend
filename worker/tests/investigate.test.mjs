@@ -7,6 +7,7 @@ import { buildPayload, SYSTEM, PROMPT_VERSION } from "../src/investigate/prompt.
 import { checkReport } from "../src/investigate/report.js";
 import { chooseModel } from "../src/investigate/model/index.js";
 import { geminiRequest, thinkingConfig } from "../src/investigate/model/gemini.js";
+import { scheduleTarget } from "../src/schedule.js";
 import { runInvestigation, INVESTIGATE_CRON, CRON_INTERVAL_MS, TIMING, fileContent, redactedRanges, RETRY_DELAYS_S, retryDelay } from "../src/investigate/index.js";
 
 // GitHub·Gemini·Supabase는 모두 가짜 서버다. 시험용 키는 실행마다 새로 만든다. 실제 비밀값은 어디에도 없다.
@@ -532,7 +533,11 @@ test("every shared secret shape is redacted, line count kept; env references sta
 test("redacting 60KB of code stays cheap (CPU estimate for stage ①)", t => {
   const line = "    const url = `${base}/memos/${id}`; // " + join(shapes.shapes[14]) + " someone" + "@example.invalid\n";
   const code = line.repeat(Math.ceil(LIMITS.totalBytes / line.length)).slice(0, LIMITS.totalBytes);
+  // T145: 운영은 실행마다 처음 부르는 셈이라 데우기 전 첫 호출 시간도 남긴다(worker/README.md CPU 추정).
+  // 이 프로세스에서 앞선 시험이 redact를 이미 불렀을 수 있어 완전히 차가운 값은 아니다.
+  const first = performance.now();
   redact(code);
+  t.diagnostic(`redact 60KB first call: ${(performance.now() - first).toFixed(2)}ms`);
   const runs = 5, start = performance.now();
   for (let i = 0; i < runs; i++) redact(code);
   const ms = (performance.now() - start) / runs;
@@ -1267,6 +1272,28 @@ test("T144: the runner fires every minute on its own trigger, and every claim's 
   assert.ok(RUN_BUDGET_MS + 5_000 < JOB_LOCK_MS);
   assert.ok(CALL_BUDGET_MS < JOB_LOCK_MS);
   assert.ok(RUN_BUDGET_MS + CALL_BUDGET_MS < 15 * 60_000, "inside the Cron wall-clock limit (15 min)");
+});
+
+// T145: entry.js는 Wasm 빌드(../build/index.js)를 불러와 여기서 직접 열 수 없다. 그래서 분기 판단을 schedule.js로
+// 빼 그 함수를 시험하고, entry.js가 그 함수 하나로 나누는지는 원문으로 확인한다.
+test("T145: '*/1 * * * *' goes to the JS runner and every other schedule, including '* * * * *', goes to Rust", () => {
+  assert.equal(scheduleTarget("*/1 * * * *"), "investigate");
+  assert.equal(scheduleTarget(INVESTIGATE_CRON), "investigate");
+  assert.equal(scheduleTarget("* * * * *"), "rust", "evaluation stays in Rust although it is the same minute");
+  assert.equal(scheduleTarget("15 0 * * *"), "rust");
+  // 배포 반영 중 예전 식이 오면 Rust로 가고 Rust는 아무것도 하지 않는다(docs/deploy.md 'Cron 식을 바꿔 배포할 때').
+  assert.equal(scheduleTarget("*/2 * * * *"), "rust");
+  assert.equal(scheduleTarget(undefined), "rust");
+  assert.equal(scheduleTarget(" */1 * * * *"), "rust", "exact string, no trimming");
+  const config = readFileSync(new URL("../wrangler.toml", import.meta.url), "utf8");
+  for (const [, list] of config.matchAll(/^crons = (\[.*\])$/gm)) {
+    assert.deepEqual(JSON.parse(list).filter(cron => scheduleTarget(cron) === "investigate"), ["*/1 * * * *"],
+      "exactly one trigger per environment runs the JS runner");
+  }
+  const entry = readFileSync(new URL("../src/entry.js", import.meta.url), "utf8");
+  assert.match(entry, /if \(scheduleTarget\(controller\?\.cron\) === "investigate"\) \{\n\s+await runInvestigation\(/);
+  assert.match(entry, /return super\.scheduled\(controller\);/);
+  assert.doesNotMatch(entry, /INVESTIGATE_CRON/, "entry.js no longer compares the string itself");
 });
 
 test("T144: an idle minute costs two claim RPCs and nothing else", async () => {

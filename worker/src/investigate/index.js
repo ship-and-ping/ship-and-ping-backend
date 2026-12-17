@@ -425,9 +425,10 @@ export async function runInvestigation(env, deps) {
     // 호출 단계 job은 claim 때 다시 3분 잠겨 1분·2분 뒤 회차와 겹쳐도 그 회차들은 이 job을 건너뛴다. 저장과 이 claim
     // 사이에 다른 회차가 먼저 잡으면 이 claim은 null(또는 다른 job)을 받아 같은 job을 두 번 부르지 않는다.
     stage = "call";
-    const ready = await rpc(env, "claim_ai_job", { p_stage: "call" });
-    if (!ready) return "collect";
-    await call(env, deps, ready, model, { now, deadline: now() + (deps.callBudgetMs ?? CALL_BUDGET_MS) });
+    // T145: 위의 ready(env)와 이름이 겹쳐 함수를 가리던 지역 변수 이름을 바꿨다. 동작은 같다.
+    const callJob = await rpc(env, "claim_ai_job", { p_stage: "call" });
+    if (!callJob) return "collect";
+    await call(env, deps, callJob, model, { now, deadline: now() + (deps.callBudgetMs ?? CALL_BUDGET_MS) });
     return "collect+call";
   } catch (error) {
     // 잠금(locked_until)이 지나면 다음 회차에 다시 잡힌다. 코드·토큰은 찍지 않는다.

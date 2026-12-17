@@ -57,6 +57,31 @@ T46(#44) 다음에 T49를 병합하고 Supabase 마이그레이션을 적용한�
 2. Worker의 Triggers에서 매분 `* * * * *`과 매일 UTC 00:15(한국 09:15) `15 0 * * *`를 확인한다. 첫 식은 `evaluate_all` 후 대기 알림을 발송하고, 두 번째 식은 `cleanup_daily`를 호출한다. [Cron 분기](../worker/src/cron.rs)
 3. `VITE_INGEST_URL`에 확인한 Worker 원점을 넣고 같은 워크플로를 `main`, `pages`로 실행한다. 작업 디렉터리는 `web/`, 명령은 `npm ci`와 `npm run build -- --mode pages`, 업로드 폴더는 `web/dist/`다. Pages 모드는 두 서비스 원점을 검사해 CSP의 `connect-src`에 넣는다. 빌드 변수를 바꾸면 Pages를 다시 빌드·배포한다.
 
+### Cron 식을 바꿔 배포할 때 · 사람
+
+`worker/wrangler.toml`의 `crons`(`[triggers]`, `[env.production.triggers]`)나 `INVESTIGATE_CRON`(`worker/src/investigate/index.js`)을 바꾼 배포에 적용한다(T145).
+
+**배포 뒤 15분은 되돌리지 않는다.** Cloudflare는 Cron 트리거 변경이 전 세계에 반영되기까지 최대 15분이 걸릴 수 있다고 적어 두었다([Cron Triggers](https://developers.cloudflare.com/workers/configuration/cron-triggers/)). 그 사이에는 새 식이 아직 돌지 않거나 예전 식이 계속 올 수 있다. 이 Worker는 `controller.cron` 문자열로 JS 실행기와 Rust를 나누므로(`worker/src/schedule.js`), 새 코드가 올라간 뒤 예전 식으로 들어온 실행은 Rust로 가고 Rust는 모르는 식을 아무것도 하지 않고 끝낸다(`worker/src/cron.rs`의 `scheduled_rpc`). 그래서 이 시간에는 실행기가 멈춘 것처럼 보일 수 있다. 이때 되돌리면 되돌린 변경도 다시 반영을 기다려 멈춤이 더 길어진다.
+
+근거(2026-12-17 운영): T144가 AI 실행기를 `*/2 * * * *`에서 `*/1 * * * *`로 바꿔 11:26:45Z에 배포했다. 판정(`* * * * *`)은 그동안에도 매분 돌았고, AI 실행기는 배포 뒤 약 9분 동안 한 번도 돌지 않다가 그 뒤 매분 돌았다(`claim_ai_job` RPC 호출 수로 확인, 2시간 평균 1분 1회). 같은 매분을 뜻하는 두 표기 `* * * * *`과 `*/1 * * * *`이 합쳐지지 않고 각각 실행된다는 것도 이때 확인했다.
+
+**확인 방법** (배포 시각부터 15분 동안 몇 분마다 본다)
+
+- 판정 Cron: `private.evaluation_turns.dispatched_at`의 가장 늦은 값이 매분 바뀌는지 본다(서비스 키 SQL, 운영 승인 후 읽기만).
+
+  ```sql
+  select max(dispatched_at), now() from private.evaluation_turns;
+  ```
+
+  앱이 하나도 없으면 행이 생기지 않으므로 아래 Cron 실행 기록으로 본다.
+- AI 실행기: `claim_ai_job` 호출이 매분 찍히는지 본다. Supabase 대시보드 → Logs의 API 로그에서 경로 `/rest/v1/rpc/claim_ai_job`을 찾는다(할 일이 없는 회차도 `call`·`collect` 두 번 부른다). 같은 내용을 Cloudflare 쪽에서는 Worker → Settings → Triggers의 Cron Events(지난 실행 목록)나 `worker/`에서 `npx --yes wrangler@4.173.1 tail --env production`(운영 Worker `ship-and-ping-ingest`)으로 식이 `*/1 * * * *`인 scheduled 실행으로 본다. tail은 로그를 보여 주기만 하고 설정을 바꾸지 않는다.
+
+**15분이 지나도 돌지 않으면** 예전 식으로 되돌려 다시 배포한다. 대시보드의 Worker 롤백(6장)이 Cron 식까지 되돌리는지는 문서로 확인하지 못했으므로 코드로 되돌린다.
+
+1. 새 브랜치에서 `worker/src/investigate/index.js`의 `INVESTIGATE_CRON`과 `worker/wrangler.toml`의 두 `crons` 목록에서 실행기 식을 `*/2 * * * *`로 바꾼다. 두 곳이 다르면 실행기가 영영 돌지 않으므로 함께 바꾼다. 같은 값을 보는 시험(`worker/src/cron.rs`의 설정 시험, `worker/tests/investigate.test.mjs`의 T144 시험)도 함께 맞춘다. 판정 `* * * * *`과 정리 `15 0 * * *`는 그대로 둔다.
+2. PR의 `worker` 검사가 통과하면 머지하고 3장 1번으로 Worker를 배포한다.
+3. 되돌린 배포도 최대 15분 반영을 기다린 뒤 위 확인 방법으로 2분마다 도는지 본다.
+
 ## 4. Supabase Auth 설정 · 사람
 
 Authentication → URL Configuration의 **Site URL**에 운영 Pages 원점을 끝 슬래시 없이 넣는다. Redirect URLs에는 같은 원점의 정확한 `/login`, `/install`, `/reset-password`를 등록한다. Email OTP 길이는 6자리, 만료는 600초, Token verifications는 IP당 5분에 10회로 설정한다. Google 제공자를 사용할 때는 Google OAuth 클라이언트에도 Supabase 콘솔에 표시된 콜백 URI를 등록한다.
