@@ -10,7 +10,8 @@
 -- An app-wide window is a stretch of time in which at least two features of the app, and at least
 -- half of its active features, are inside a T137 window (30 minutes before the earliest of
 -- opened_at, first_slow_bucket and first_failure_at until close) at once. Active features are the
--- deep features and the automatic features with a record in the last seven days. Every feature of
+-- deep features, the automatic features with a record in the last seven days, and every feature
+-- with a counted incident, so the count never falls below the features in a window. Every feature of
 -- the app leaves out records inside an app-wide window, in addition to its own T137 windows.
 -- A single feature that keeps failing does not thin the other features' samples, since one
 -- feature never makes half of two or more.
@@ -34,7 +35,7 @@ language sql stable set search_path='' as $$
  ), active as (
   select f.app_id,count(*) n from public.features f
   where f.app_id in (select s.app_id from spans s) and f.method is distinct from '*'
-   and (f.kind='deep' or f.last_record_at>=now()-interval '7 days')
+   and (f.kind='deep' or f.last_record_at>=now()-interval '7 days' or f.id in (select s.feature_id from spans s))
   group by 1
  ), edges as (
   select s.app_id,s.began at from spans s union select s.app_id,s.ended from spans s

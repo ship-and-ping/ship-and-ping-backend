@@ -5,8 +5,9 @@ select no_plan();
 
 -- T140: when at least two features and at least half of an app's active features are inside a
 -- T137 window at the same time, every feature of the app leaves that time out of its usual timings.
-insert into auth.users(id) values ('00000000-0000-0000-0000-000000000140');
-insert into apps(owner_id,name) select id,a from auth.users cross join unnest(array['wide','partial','lone','overlap','other']) a;
+insert into auth.users(id) select ('00000000-0000-0000-0000-00000000014'||n)::uuid from generate_series(1,5) n;
+insert into apps(owner_id,name) select ('00000000-0000-0000-0000-00000000014'||n)::uuid,a
+ from unnest(array['wide','partial','lone','overlap','other']) with ordinality t(a,n);
 insert into app_versions(app_id,version) select id,'v1' from apps;
 insert into features(app_id,kind,name,route,method)
  select a.id,'auto',r,r,'GET' from apps a join (values
