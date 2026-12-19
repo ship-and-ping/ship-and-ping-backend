@@ -79,9 +79,11 @@ async function mock(page, state, member) {
 
 // 화면 안에서 재는 자동 점검. 사람이 보는 캡처를 대신하지 않고, 어디를 먼저 볼지 알려 준다.
 function inspect(mobile) {
+  // 화면 낭독기 전용 글자(.sp-vh 등 clip-path: inset(50%))는 눈에 보이지 않으므로 뺀다.
+  const srOnly = el => { for (let n = el; n; n = n.parentElement) if (getComputedStyle(n).clipPath.startsWith("inset(50%")) return true; return false; };
   const visible = el => {
     const r = el.getBoundingClientRect(), s = getComputedStyle(el);
-    return r.width > 0 && r.height > 0 && s.visibility !== "hidden" && s.display !== "none" && !el.closest("[hidden],[aria-hidden=true],[inert]");
+    return r.width > 1 && r.height > 1 && s.visibility !== "hidden" && s.display !== "none" && !el.closest("[hidden],[aria-hidden=true],[inert]") && !srOnly(el);
   };
   const label = el => (el.getAttribute("aria-label") || el.textContent || el.getAttribute("title") || el.getAttribute("placeholder") || el.id || el.tagName).trim().replace(/\s+/g, " ").slice(0, 40);
   const where = el => { const parts = []; let n = el; for (let i = 0; n && i < 3; i++, n = n.parentElement) parts.unshift(n.tagName.toLowerCase() + (n.classList[0] ? "." + n.classList[0] : "")); return parts.join(">"); };
@@ -91,6 +93,11 @@ function inspect(mobile) {
     const r = el.getBoundingClientRect();
     // 문장 안 글자 링크는 WCAG 2.5.8 예외(인라인)라 뺀다.
     if (el.tagName === "A" && getComputedStyle(el).display === "inline") continue;
+    // 줄 전체를 덮는 링크(::after 절대 위치)와, 44px 라벨 안의 체크 칸은 누르는 곳이 더 크다.
+    const after = getComputedStyle(el, "::after");
+    if (after.content !== "none" && after.position === "absolute") continue;
+    const box = el.closest("label")?.getBoundingClientRect();
+    if (box && box.width >= 44 && box.height >= 44) continue;
     if (r.width < 44 || r.height < 44) small.push(where(el) + " '" + label(el) + "' " + Math.round(r.width) + "x" + Math.round(r.height));
   }
   const unnamed = controls.filter(el => {
@@ -139,10 +146,13 @@ async function focusCheck(page) {
     const result = await page.evaluate(() => {
       const el = document.activeElement;
       if (!el || el === document.body) return null;
-      const s = getComputedStyle(el);
-      const ring = (s.outlineStyle !== "none" && parseFloat(s.outlineWidth) > 0) || s.boxShadow !== "none";
-      const parentRing = el.parentElement?.matches(":has(:focus-visible)") && getComputedStyle(el.parentElement).outlineStyle !== "none";
-      return ring || parentRing ? "" : (el.tagName.toLowerCase() + "." + (el.className || "") + " '" + (el.getAttribute("aria-label") || el.textContent || "").trim().slice(0, 30) + "'");
+      // 초점 테두리는 그 요소나 가까운 조상(:has(:focus-visible)로 카드 전체에 그리는 경우)에 있으면 보인다.
+      let ring = false;
+      for (let n = el, i = 0; n && i < 4 && !ring; n = n.parentElement, i++) {
+        const s = getComputedStyle(n);
+        ring = (s.outlineStyle !== "none" && parseFloat(s.outlineWidth) > 0) || (n === el && s.boxShadow !== "none");
+      }
+      return ring ? "" : (el.tagName.toLowerCase() + "." + (el.className || "") + " '" + (el.getAttribute("aria-label") || el.textContent || "").trim().slice(0, 30) + "'");
     });
     if (result === null) break;
     if (result) missing.push(result);

@@ -4,7 +4,7 @@ import type { Gateway, Label, Snapshot } from "./data";
 import { buildConnectPrompt, connectRestriction, keyWarning, publicKeyOriginNotice } from "./domain";
 import { appStacks, stackKind, type AppStack } from "./stack-prompt";
 import { displayText, sanitizeRoute } from "./normalize";
-import { Hero, CurrentAppName } from "./Layout";
+import { Hero, CurrentAppName, LoadingRows } from "./Layout";
 import { useToast } from "./Toast";
 import { Icon, PageHead } from "./ui";
 import { cleanFeatureField } from "./deep";
@@ -236,7 +236,7 @@ export function Connect({
       if (kind === "pub") setPub(key);
       else setServer(key);
     } catch {
-      setError("키를 만들지 못했어요. 다시 시도해 주세요");
+      setError("키를 만들지 못했어요. 다시 시도해 주세요.");
     } finally {
       setBusy(false);
     }
@@ -473,7 +473,7 @@ export function Connect({
                     고친 코드를 배포했나요? 배포한 앱에서 기능을 한 번 써
                     봤나요?
                   </p>
-                  <p>코딩 AI에 이 문장을 붙여넣어 보세요.</p>
+                  <p>코딩 AI에 이 문장을 붙여 넣어 보세요.</p>
                   <Copy
                     title="확인 문장 복사"
                     text={`쉽앤핑 연결이 동작하는지 확인해 줘. 배포한 앱을 쓸 때 /v1/ingest 응답이 202인지 확인해 줘. 키 값은 출력하지 마.\n\n${connectRestriction}`}
@@ -484,7 +484,7 @@ export function Connect({
           </div>
         </>
       )}
-      {!snapshot && !pollError && <p role="status">앱을 불러오는 중</p>}
+      {!snapshot && !pollError && <LoadingRows>앱을 불러오는 중</LoadingRows>}
       {error && <p role="alert">{error}</p>}
     </>
   );

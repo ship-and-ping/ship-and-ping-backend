@@ -1198,7 +1198,7 @@ it("인증번호 발송 실패 후 다시 받고 빈 번호 제출 시 입력 �
 
 it.each([
   [500, "저장하지 못했어요. 다른 비밀번호로 다시 시도해 주세요."],
-  [429, "요청이 너무 많아요. 잠시 후 다시 시도해 주세요."],
+  [429, "요청이 너무 많아요. 잠시 뒤 다시 시도해 주세요."],
 ] as const)("비밀번호 저장 %s 오류를 안내하고 재시도를 허용한다", async (status, message) => {
   const api = fake();
   vi.mocked(api.updatePassword).mockRejectedValueOnce({status});

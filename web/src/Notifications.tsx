@@ -276,7 +276,7 @@ function Settings({ app, api, origin }: Props & { app: string }) {
           </details>
         </>
       ) : loadState === "loading" ? (
-        <p role="status">알림 설정을 불러오는 중</p>
+        <LoadingRows>알림 설정을 불러오는 중</LoadingRows>
       ) : null}
       {loadState === "failed" && (
         <div className="load-state" role="alert">

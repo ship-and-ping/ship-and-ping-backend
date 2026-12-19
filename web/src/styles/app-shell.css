@@ -127,9 +127,10 @@ html[data-app-mode] .toast { background: var(--app-raise); }
 [data-app-mode] .ax-nav .ax-pill { width: 64px; height: 32px; border-radius: 16px; display: grid; place-items: center; transition: background-color 200ms var(--app-ease-out); }
 [data-app-mode] .ax-nav a[aria-current="page"] { color: var(--app-ink); font-weight: 700; }
 [data-app-mode] .ax-nav a[aria-current="page"] .ax-pill { background: var(--app-tab-pill); }
+/* T148: 숫자 배지도 글자 크기를 따라 커지게(고정 18px이면 200% 글자에서 숫자가 위아래로 잘림) */
 [data-app-mode] .ax-badge {
-  position: absolute; top: -2px; left: calc(50% + 6px); min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px;
-  background: var(--app-badge); color: var(--app-on-badge); font-size: .75rem; font-weight: 700; line-height: 18px; text-align: center; white-space: nowrap;
+  position: absolute; top: -2px; left: calc(50% + 6px); min-width: 18px; min-height: 18px; padding: 0 5px; border-radius: 999px;
+  background: var(--app-badge); color: var(--app-on-badge); font-size: .75rem; font-weight: 700; line-height: max(18px, 1.4em); text-align: center; white-space: nowrap;
 }
 
 /* 아래 조치 막대: 주 단추 하나 + 더 보기 */
@@ -160,7 +161,8 @@ html[data-app-mode] .toast { background: var(--app-raise); }
 /* 문제 상세 머리 */
 [data-app-mode] .ax-dhead { background: var(--app-band); color: var(--app-top-ink); padding: 4px var(--app-edge) 16px; }
 [data-app-mode] .ax-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: var(--app-t6); line-height: var(--app-t6-lh); color: var(--app-top-ink-2); }
-[data-app-mode] .ax-live { display: inline-flex; align-items: center; gap: 6px; height: 26px; padding: 0 10px; border-radius: 999px; background: var(--app-top-bad-soft); color: var(--app-top-bad); font-size: var(--app-t7); font-weight: 700; }
+/* T148: 높이를 고정하면 200% 글자에서 글자가 알약 밖으로 넘친다 → 최소 높이 */
+[data-app-mode] .ax-live { display: inline-flex; align-items: center; gap: 6px; min-height: 26px; padding: 0 10px; border-radius: 999px; background: var(--app-top-bad-soft); color: var(--app-top-bad); font-size: var(--app-t7); font-weight: 700; }
 [data-app-mode] .ax-live.ok { background: var(--app-top-panel); color: var(--app-top-ok); }
 [data-app-mode] .ax-live.wait { background: var(--app-top-panel); color: var(--app-top-ink-2); }
 [data-app-mode] .ax-dhead h2 { margin: 8px 0 4px; font-size: var(--app-t2); line-height: var(--app-t2-lh); letter-spacing: -.03em; font-weight: 800; overflow-wrap: anywhere; text-wrap: balance; }
@@ -233,7 +235,8 @@ html[data-app-mode] .toast { background: var(--app-raise); }
 [data-app-mode] .ax-empty.is-lead { padding-bottom: 0; }
 [data-app-mode] .ax-empty.is-lead p { margin-bottom: 0; }
 [data-app-mode] .ax-strip { display: flex; align-items: center; gap: 8px; margin: 0; padding: 10px var(--app-edge); font-size: var(--app-t7); line-height: var(--app-t7-lh); background: var(--app-wait-soft); color: var(--app-ink); }
-[data-app-mode] .ax-strip button { margin-left: auto; min-height: 36px; padding: 0 12px; font-size: var(--app-t7); }
+/* T148: 다시 불러오기 단추도 다른 앱 단추처럼 48px(전에는 36px라 터치 영역 44px 미만) */
+[data-app-mode] .ax-strip button { margin-left: auto; min-height: var(--app-touch); padding: 0 12px; font-size: var(--app-t7); }
 [data-app-mode] .ax-skel { display: block; background: var(--app-surface-2); border-radius: 8px; animation: ax-skel 1.4s ease-in-out infinite; }
 [data-app-mode] .ax-sum .ax-skel { background: var(--app-top-panel); }
 @keyframes ax-skel { 50% { opacity: .55; } }
@@ -274,6 +277,9 @@ html[data-app-mode] .toast { background: var(--app-raise); }
 /* 앱 틀 안의 웹 페이지(기능·서버·알림 설정 등): 내용은 웹 부품 그대로, 위치 줄만 숨긴다 */
 [data-app-mode] .ax-web { padding: 8px var(--app-edge) 0; }
 [data-app-mode] .ax-web .sp-crumb { display: none; }
+/* T148: 카드 아래 단독 링크(내 앱 목록 보기, AI 활동 기록 보기, GitHub 레포 연결하기)도 앱 단추처럼 48px 터치 영역.
+   웹은 휴대폰 너비에서 .sp-main 아래 같은 규칙이 있지만, 앱 틀에는 .sp-main이 없어 26px였다 */
+[data-app-mode] .ax-web :is(.panel, .ai-pending) > a { display: inline-flex; align-items: center; min-height: var(--app-touch); }
 /* 페이지가 열릴 때 초점을 받는 웹 제목(h1 tabindex=-1)에 앱의 초점 상자가 남지 않게. 웹의 같은 규칙보다 앱 규칙이 앞서서 다시 쓴다(T127 H3) */
 [data-app-mode] .ax-web h1[tabindex="-1"]:focus { outline: none; }
 /* 제목 줄과 같은 웹 페이지 제목은 화면에서만 숨긴다(AppPage가 같을 때만 same-title을 붙임, 화면 낭독기에는 남김, T126) */

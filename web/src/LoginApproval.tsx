@@ -12,7 +12,7 @@ const messages: Record<string,string> = {
   expired:"요청 시간이 지났어요. 가입 중이었다면 다시 가입해 새 메일을 받고, 이미 가입했다면 비밀번호로 로그인해 주세요.",
   used:"이미 처리한 요청이에요.",
   failed:"요청을 확인하지 못했어요. 가입 중이었다면 다시 가입해 새 메일을 받고, 이미 가입했다면 비밀번호로 로그인해 주세요.",
-  limited:"요청이 너무 많아요. 잠시 후 다시 시도해 주세요.",
+  limited:"요청이 너무 많아요. 잠시 뒤 다시 시도해 주세요.",
 };
 
 export function LoginWaiting({api,request,restart}: {api:Gateway; request:LoginRequest; restart:()=>void}) {
