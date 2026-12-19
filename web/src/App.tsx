@@ -55,7 +55,7 @@ function useApps(api: Gateway) {
         if (active) setApps(rows);
       })
       .catch((cause) => {
-        if (active) setError(failureText(cause));
+        if (active) setError(failureText(cause, undefined, "apps.list"));
       });
     return () => {
       active = false;

@@ -97,6 +97,18 @@ pub(crate) enum Delivery {
     },
 }
 
+/// Resend 응답 상태를 발송 결과로(T149). 중복 방지 키를 붙였을 때 409는 같은 키의 앞 요청이 이미
+/// 받아졌거나 처리 중이라는 뜻이다(`invalid_idempotent_request`·`concurrent_idempotent_requests`).
+/// 키는 같은 알림 묶음에만 다시 쓰이므로 이미 간 것으로 센다. 실패로 세면 1·2·4분 뒤 같은 키로
+/// 다시 보내 또 409를 받다가, 메일은 갔는데 알림 기록은 '실패'로 끝난다.
+pub(crate) fn resend_delivery(status: u16, keyed: bool) -> Delivery {
+    if (200..300).contains(&status) || (keyed && status == 409) {
+        Delivery::Accepted
+    } else {
+        Delivery::Rejected { code: status }
+    }
+}
+
 /// RFC 2047 encoded words, folded so every line stays under 78 characters.
 pub(crate) fn encode_header(value: &str) -> String {
     if value.bytes().all(|b| (0x20..0x7f).contains(&b)) && value.len() <= 60 {
@@ -457,31 +469,47 @@ mod io {
         result
     }
 
-    async fn resend(key: &str, from: &str, to: &str, mail: &Mail) -> worker::Result<Delivery> {
+    async fn resend(
+        key: &str,
+        from: &str,
+        to: &str,
+        mail: &Mail,
+        idempotency: Option<&str>,
+    ) -> worker::Result<Delivery> {
+        let mut headers = Vec::new();
+        if let Some(value) = idempotency {
+            headers.push(("Idempotency-Key", value));
+        }
         let status = crate::notify::post(
             "https://api.resend.com/emails",
             "application/json",
             mail.payload(from, to).to_string(),
             Some(&format!("Bearer {key}")),
+            &headers,
         )
         .await?
         .status_code();
-        if (200..300).contains(&status) {
-            Ok(Delivery::Accepted)
-        } else {
-            console_warn!("resend refused with {status}");
-            Ok(Delivery::Rejected { code: status })
+        let delivery = resend_delivery(status, idempotency.is_some());
+        match delivery {
+            Delivery::Rejected { .. } => console_warn!("resend refused with {status}"),
+            Delivery::Accepted if status == 409 => {
+                console_warn!("resend already has this idempotency key (409), counted as sent")
+            }
+            Delivery::Accepted => {}
         }
+        Ok(delivery)
     }
 
+    /// `idempotency`: 같은 메일을 다시 보낼 때 같은 값(Resend `Idempotency-Key`). SMTP에는 쓰지 않는다.
     pub(crate) async fn send(
         transport: &Transport,
         to: &str,
         mail: &Mail,
+        idempotency: Option<&str>,
     ) -> worker::Result<Delivery> {
         match transport {
             Transport::Smtp(s) => smtp(s, to, mail).await,
-            Transport::Resend { key, from } => resend(key, from, to, mail).await,
+            Transport::Resend { key, from } => resend(key, from, to, mail, idempotency).await,
         }
     }
 
@@ -522,6 +550,18 @@ mod tests {
             text: "결제 최근 30분 9건 중 9건이 실패했어요.\n.혼자 점으로 시작하는 줄".into(),
             html: "<html lang=\"ko\"><p>결제 &amp; 실패</p></html>".into(),
         }
+    }
+
+    #[test]
+    fn resend_409_with_a_key_means_already_sent() {
+        assert_eq!(resend_delivery(200, true), Delivery::Accepted);
+        assert_eq!(resend_delivery(202, false), Delivery::Accepted);
+        assert_eq!(resend_delivery(409, true), Delivery::Accepted);
+        // 키 없이 받은 409, 그 밖의 거절은 그대로 실패.
+        assert_eq!(resend_delivery(409, false), Delivery::Rejected { code: 409 });
+        assert_eq!(resend_delivery(422, true), Delivery::Rejected { code: 422 });
+        assert_eq!(resend_delivery(429, true), Delivery::Rejected { code: 429 });
+        assert_eq!(resend_delivery(500, true), Delivery::Rejected { code: 500 });
     }
 
     #[test]

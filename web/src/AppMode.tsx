@@ -91,7 +91,9 @@ function useLoad<T>(load: () => Promise<T>) {
       if (active.current && turn === latest.current) {
         setError(true);
         // 종류를 모르는 실패는 앱 문구(다시 열기)를 그대로 쓴다. 웹 문구의 '새로고침'은 앱 틀에 맞지 않는다(T127 L1).
-        setReason(failureKind(cause) === "unknown" ? "" : failureText(cause));
+        // failureText를 늘 불러 종류를 모르는 실패도 콘솔에 단서(code·status)를 남긴다.
+        const text = failureText(cause, undefined, "app-mode.load");
+        setReason(failureKind(cause) === "unknown" ? "" : text);
       }
     }
   }, [load]);

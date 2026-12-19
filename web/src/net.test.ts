@@ -72,6 +72,10 @@ describe("failureKind", () => {
     [{ code: "PGRST303" }, "session"],
     [{ status: 403 }, "forbidden"],
     [{ code: "42501", message: "permission denied for table apps" }, "forbidden"],
+    [{ code: "42501", message: "app access denied", status: 403 }, "forbidden"],
+    // 우리 DB 함수는 '없거나 내 것이 아님'에도 42501을 쓴다(dismiss_incident 등). 권한이 아니라 없음으로 안내한다.
+    [{ code: "42501", message: "incident unavailable", status: 403 }, "missing"],
+    [{ code: "42501", message: "app unavailable" }, "missing"],
     [{ code: "PGRST116", status: 406 }, "missing"],
     [{ status: 429 }, "limited"],
     [{ status: 500 }, "server"],
@@ -96,6 +100,39 @@ describe("failureKind", () => {
       expect(text).toMatch(/주세요\.$/);
       expect(text).not.toMatch(/[A-Za-z]/);
     }
+  });
+
+  it("권한 없음은 읽기·저장 어디에도 맞게 '이 작업'으로 안내한다", () => {
+    const text = failureText({ code: "42501", message: "permission denied for table notification_settings" }, true);
+    expect(text).toBe("이 작업을 할 권한이 없어요. 로그인한 계정을 확인해 주세요.");
+    expect(text).not.toMatch(/볼 권한/);
+  });
+
+  it("다른 기기에서 지워진 문제를 숨기면 계정 대신 '찾는 내용이 없어요'로 안내한다", () => {
+    expect(failureText({ code: "42501", message: "incident unavailable", status: 403 }, true)).toMatch(/^찾는 내용이 없어요/);
+  });
+});
+
+describe("실패 단서 콘솔 기록", () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  it("code·status·이름·부른 곳만 남기고 메시지·details·hint는 남기지 않는다", () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const error = Object.assign(new Error("duplicate key value (email)=(owner@example.invalid)"), {
+      code: "23505", status: 409, details: "Key (email)=(owner@example.invalid) already exists.", hint: "sb_secret_fixture",
+    });
+    const text = failureText(error, true, "notifications.save");
+    expect(text).toBe("잠시 뒤 다시 시도해 주세요. 계속되면 새로고침해 주세요.");
+    expect(warn).toHaveBeenCalledTimes(1);
+    expect(warn.mock.calls[0][1]).toEqual({ where: "notifications.save", kind: "unknown", code: "23505", status: 409, name: "Error" });
+    const logged = JSON.stringify(warn.mock.calls);
+    expect(logged).not.toMatch(/owner@example|duplicate|sb_secret_/);
+  });
+
+  it("코드 자리에 긴 글이나 다른 값이 오면 남기지 않는다", () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    failureText({ code: "token=abc def", status: "x", name: { secret: 1 } }, true);
+    expect(warn.mock.calls[0][1]).toEqual({ where: "request", kind: "unknown", code: undefined, status: undefined, name: undefined });
   });
 });
 

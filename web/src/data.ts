@@ -480,14 +480,14 @@ export function gateway(client: SupabaseClient, origin?: string): Gateway {
           },
           body: JSON.stringify(params),
         });
-      } catch (error) { throw new Error(failureText(error)); }
+      } catch (error) { throw new Error(failureText(error, undefined, "slack." + path)); }
       const payload = await jsonOrNull(response);
       // Worker는 실패 이유를 한국어 한 문장(error)으로 준다. 본문이 JSON이 아니면(앞단 502 HTML 등) 상태로 고른다.
       if (!response.ok) {
-        const reason = typeof payload?.error === "string" && /[가-힣]/.test(payload.error) ? payload.error : failureText({ status: response.status });
+        const reason = typeof payload?.error === "string" && /[가-힣]/.test(payload.error) ? payload.error : failureText({ status: response.status }, undefined, "slack." + path);
         throw Object.assign(new Error(reason), { status: response.status });
       }
-      if (!payload) throw new Error(failureText({ status: 502 }));
+      if (!payload) throw new Error(failureText({ status: 502 }, undefined, "slack." + path));
       return payload as { url?: string; state?: string; app?: string };
     },
     monitor: (app, feature, issue, days) => loadMonitor(client, app, feature, issue, days),

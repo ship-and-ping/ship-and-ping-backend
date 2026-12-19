@@ -116,6 +116,7 @@ pub async fn route(mut req: Request, env: &Env) -> Result<Response> {
         "application/x-www-form-urlencoded",
         form.query().unwrap_or_default().into(),
         None,
+        &[],
     )
     .await?;
     let result: Value = reply.json().await?;

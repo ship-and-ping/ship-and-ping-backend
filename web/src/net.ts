@@ -50,7 +50,10 @@ export function failureKind(error: unknown, online = typeof navigator === "undef
   if (!online) return "offline";
   // PGRST301·PGRST303: 로그인 토큰이 만료됐거나 맞지 않음. 세션 갱신이 실패한 뒤에 온다.
   if (status === 401 || code === "PGRST301" || code === "PGRST303" || /JWT expired/i.test(message)) return "session";
-  // 42501: 행 권한(RLS)·함수 실행 권한 없음.
+  // 42501 + 'unavailable': 우리 DB 함수가 '없거나 내 것이 아님'(dismiss_incident 'incident unavailable',
+  // 'app unavailable' 등)에 쓰는 문장이다. 권한 문제가 아니라 대상이 없는 것으로 안내한다.
+  if (code === "42501" && /\bunavailable$/.test(message)) return "missing";
+  // 42501: 행 권한(RLS)·함수 실행 권한 없음('app access denied' 등).
   if (status === 403 || code === "42501") return "forbidden";
   // PGRST116: .single()로 읽었는데 행이 없음(지워졌거나 내 것이 아님).
   if (status === 404 || code === "PGRST116") return "missing";
@@ -65,14 +68,40 @@ const texts: Record<FailureKind, string> = {
   offline: "인터넷 연결이 끊겼거나 서버에 닿지 못했어요. 연결을 확인한 뒤 다시 시도해 주세요.",
   timeout: "서버가 20초 넘게 답하지 않았어요. 잠시 뒤 다시 시도해 주세요.",
   session: "로그인이 만료됐어요. 다시 로그인해 주세요.",
-  forbidden: "이 내용을 볼 권한이 없어요. 로그인한 계정을 확인해 주세요.",
+  // 읽기·저장·숨기기에 모두 쓰여 '볼 권한'이 아니라 '이 작업'으로 말한다.
+  forbidden: "이 작업을 할 권한이 없어요. 로그인한 계정을 확인해 주세요.",
   missing: "찾는 내용이 없어요. 지워졌을 수 있으니 목록에서 다시 골라 주세요.",
   limited: "요청이 너무 많아요. 1분쯤 뒤에 다시 시도해 주세요.",
   server: "서버에 일시적인 문제가 있어요. 잠시 뒤 다시 시도해 주세요.",
   unknown: "잠시 뒤 다시 시도해 주세요. 계속되면 새로고침해 주세요.",
 };
 
-/** 실패를 사용자에게 보일 한 문장으로. 원문 오류(영어 DB 메시지 등)는 보이지 않는다. */
-export function failureText(error: unknown, online?: boolean) {
-  return texts[failureKind(error, online)];
+/** 짧은 식별 글자만(PGRST116·42501·TypeError 등). 그 밖의 값은 남기지 않는다. */
+function token(value: unknown) {
+  return typeof value === "string" && /^[A-Za-z0-9_]{1,32}$/.test(value) ? value : undefined;
+}
+
+/**
+ * 화면에서 원문을 숨긴 실패의 단서를 콘솔에 남긴다. 어디서(where), 종류, 오류 코드, HTTP 상태, 오류 이름만.
+ * 메시지·details·hint는 DB 값이나 입력이 섞일 수 있고, 주소·토큰·본문도 남기지 않는다.
+ */
+export function reportFailure(error: unknown, kind: FailureKind, where: string) {
+  const status = Number(field(error, "status"));
+  console.warn("[쉽앤핑] 요청 실패", {
+    where,
+    kind,
+    code: token(field(error, "code")),
+    status: Number.isInteger(status) ? status : undefined,
+    name: token(field(error, "name")),
+  });
+}
+
+/**
+ * 실패를 사용자에게 보일 한 문장으로. 원문 오류(영어 DB 메시지 등)는 보이지 않고,
+ * 대신 code·status·이름을 콘솔에 남긴다(reportFailure). where는 부른 곳(화면·gateway 함수 이름).
+ */
+export function failureText(error: unknown, online?: boolean, where = "request") {
+  const kind = failureKind(error, online);
+  reportFailure(error, kind, where);
+  return texts[kind];
 }

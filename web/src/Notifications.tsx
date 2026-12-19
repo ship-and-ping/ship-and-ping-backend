@@ -15,7 +15,7 @@ type Props = { api: Gateway; origin: string };
 function reason(error: unknown) {
   return error instanceof Error && /[가-힣]/.test(error.message)
     ? displayText(error.message)
-    : "설정을 저장하지 못했어요. " + failureText(error);
+    : "설정을 저장하지 못했어요. " + failureText(error, undefined, "notifications.save");
 }
 export function Notifications({ api, origin }: Props) {
   const { id } = useParams();

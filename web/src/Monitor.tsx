@@ -90,7 +90,7 @@ function MonitorPage({
       setError("");
       heading({id,name:result.name,issues:result.incidents.filter(i => i.status === "open").length});
     } catch (cause) {
-      if (mounted.current) setError(failureText(cause));
+      if (mounted.current) setError(failureText(cause, undefined, "monitor.load"));
     } finally {
       pending.current = false;
       if (mounted.current) setBusy(false);

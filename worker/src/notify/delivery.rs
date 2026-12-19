@@ -1,5 +1,5 @@
 use super::push::Target;
-use super::{Notice, render_mail, sentence};
+use super::{Notice, mail_idempotency_key, render_mail, sentence};
 use crate::endpoint::Supabase;
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
@@ -29,11 +29,21 @@ pub fn setting(env: &Env, name: &str) -> Option<String> {
 /// 남은 알림을 붙잡은 채 런타임에 끊기고, 그 알림들은 10분 임대가 풀릴 때까지 늦어진다(T149).
 pub const POST_TIMEOUT_MS: u32 = 10_000;
 
-pub async fn post(url: &str, mime: &str, body: String, auth: Option<&str>) -> Result<Response> {
+/// `extra`는 업체별 헤더(Resend `Idempotency-Key` 등). Slack 웹훅은 중복 방지 헤더가 없어 비워 둔다.
+pub async fn post(
+    url: &str,
+    mime: &str,
+    body: String,
+    auth: Option<&str>,
+    extra: &[(&str, &str)],
+) -> Result<Response> {
     let headers = Headers::new();
     headers.set("Content-Type", mime)?;
     if let Some(auth) = auth {
         headers.set("Authorization", auth)?;
+    }
+    for (name, value) in extra {
+        headers.set(name, value)?;
     }
     let mut init = RequestInit::new();
     init.with_method(Method::Post)
@@ -78,6 +88,7 @@ async fn email(
     app: uuid::Uuid,
     to: &str,
     mail: super::Mail,
+    key: String,
 ) -> Result<Outcome> {
     let Some(transport) = crate::mail::configured(env) else {
         return Ok(Outcome::Failed("설정 필요"));
@@ -91,7 +102,7 @@ async fn email(
     }
     Ok(
         if matches!(
-            crate::mail::send(&transport, to, &mail).await,
+            crate::mail::send(&transport, to, &mail, Some(key.as_str())).await,
             Ok(crate::mail::Delivery::Accepted)
         ) {
             Outcome::Sent
@@ -125,7 +136,9 @@ async fn deliver_email(
     } else {
         0
     };
-    email(db, env, first.app, to, render_mail(rows, extra, origin))
+    // 10초 제한으로 끊긴 뒤 1·2·4분 뒤 다시 보낼 때 같은 키가 가서 Resend가 중복을 거른다(T149).
+    let key = mail_idempotency_key(rows);
+    email(db, env, first.app, to, render_mail(rows, extra, origin), key)
         .await
         .unwrap_or(Outcome::Failed("메일 예약 실패"))
 }
@@ -139,6 +152,7 @@ async fn slack(hook: &str, body: String) -> Outcome {
         "application/json",
         json!({"text":body,"mrkdwn":false,"unfurl_links":false,"unfurl_media":false}).to_string(),
         None,
+        &[],
     )
     .await
     else {
