@@ -137,6 +137,14 @@ mod tests {
     #[test]
     fn configured_schedules_dispatch_the_expected_rpcs() {
         let config: toml::Table = toml::from_str(include_str!("../wrangler.toml")).unwrap();
+        // T146: the runner expression is read from INVESTIGATE_CRON (src/investigate/index.js),
+        // so changing or reverting it there and in wrangler.toml needs no edit here.
+        let runner = include_str!("investigate/index.js")
+            .lines()
+            .find_map(|line| line.strip_prefix("export const INVESTIGATE_CRON = \""))
+            .and_then(|rest| rest.strip_suffix("\";"))
+            .expect("INVESTIGATE_CRON in src/investigate/index.js");
+        assert!(["*/1 * * * *", "*/2 * * * *"].contains(&runner));
         for triggers in [
             &config["triggers"],
             &config["env"]["production"]["triggers"],
@@ -145,21 +153,18 @@ mod tests {
             assert_eq!(crons.len(), 3);
             // The AI investigation schedule is handled in JS (src/entry.js) and never by Rust.
             // T144: every minute, spelled "*/1" so it stays a separate trigger from evaluation.
-            assert!(
-                crons
-                    .iter()
-                    .any(|value| value.as_str() == Some("*/1 * * * *"))
-            );
-            assert!(
-                !crons
-                    .iter()
-                    .any(|value| value.as_str() == Some("*/2 * * * *"))
-            );
-            assert_eq!(scheduled_rpc("*/1 * * * *"), None);
+            assert!(crons.iter().any(|value| value.as_str() == Some(runner)));
+            // Of "*/1" and "*/2", the one not in use must not be left behind.
+            for previous in ["*/1 * * * *", "*/2 * * * *"] {
+                if previous != runner {
+                    assert!(!crons.iter().any(|value| value.as_str() == Some(previous)));
+                }
+            }
+            assert_eq!(scheduled_rpc(runner), None);
             let routes: BTreeMap<_, _> = crons
                 .iter()
                 .map(|value| value.as_str().unwrap())
-                .filter(|cron| *cron != "*/1 * * * *")
+                .filter(|cron| *cron != runner)
                 .map(|cron| (cron, scheduled_rpc(cron).unwrap()))
                 .collect();
             assert_eq!(

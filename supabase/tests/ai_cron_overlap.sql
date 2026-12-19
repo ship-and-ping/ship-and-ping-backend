@@ -12,7 +12,8 @@ select no_plan();
 
 -- ⓪ (가) 행 잠금. 겹친 회차가 보는 커밋된 행은 아직 queued(잡을 수 있음)라, 건너뛰게 하는 것은 첫 회차의 행 잠금뿐이다.
 -- skip locked가 없다면 두 번째 claim은 기다리다 statement_timeout으로 실패한다. 다른 시험의 데이터와 잠금이 섞이지 않게
--- 이 절을 맨 앞에 두고, 커밋한 준비 데이터는 끝에서 auth.users를 지워(cascade) 치운다. 접속 비밀번호는 TAP 출력에 내지 않는다.
+-- 이 절을 맨 앞에 두고, 커밋한 준비 데이터는 끝에서 auth.users를 지워(cascade) 치운다. 중간 오류로 끊겨 그 정리가 돌지
+-- 않으면 바로 뒤에 도는 ai_cron_overlap_cleanup.sql이 같은 데이터를 지운다(T146). 접속 비밀번호는 TAP 출력에 내지 않는다.
 \getenv db_test_password PGPASSWORD
 select format('hostaddr=%s port=%s dbname=%L user=%L password=%L',inet_server_addr(),inet_server_port(),current_database(),current_user,:'db_test_password') as db_test_connection \gset
 select dblink_connect('first_run',:'db_test_connection');

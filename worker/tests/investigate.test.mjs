@@ -1276,18 +1276,22 @@ test("T144: the runner fires every minute on its own trigger, and every claim's 
 
 // T145: entry.js는 Wasm 빌드(../build/index.js)를 불러와 여기서 직접 열 수 없다. 그래서 분기 판단을 schedule.js로
 // 빼 그 함수를 시험하고, entry.js가 그 함수 하나로 나누는지는 원문으로 확인한다.
-test("T145: '*/1 * * * *' goes to the JS runner and every other schedule, including '* * * * *', goes to Rust", () => {
-  assert.equal(scheduleTarget("*/1 * * * *"), "investigate");
+// T146: 실행기 식은 INVESTIGATE_CRON에서 읽는다. 식을 바꾸거나 되돌릴 때 이 시험은 고치지 않아도 된다.
+// 값 자체를 못박는 곳은 일부러 하나뿐이다(위 'nothing is claimed' 시험의 INVESTIGATE_CRON 비교). src/cron.rs 설정 시험도 INVESTIGATE_CRON을 읽는다.
+test("T145: the runner's own schedule goes to the JS runner and every other schedule, including '* * * * *', goes to Rust", () => {
   assert.equal(scheduleTarget(INVESTIGATE_CRON), "investigate");
   assert.equal(scheduleTarget("* * * * *"), "rust", "evaluation stays in Rust although it is the same minute");
   assert.equal(scheduleTarget("15 0 * * *"), "rust");
   // 배포 반영 중 예전 식이 오면 Rust로 가고 Rust는 아무것도 하지 않는다(docs/deploy.md 'Cron 식을 바꿔 배포할 때').
-  assert.equal(scheduleTarget("*/2 * * * *"), "rust");
+  // 1분·2분 가운데 지금 쓰지 않는 쪽이 예전 식이다.
+  for (const previous of ["*/1 * * * *", "*/2 * * * *"].filter(cron => cron !== INVESTIGATE_CRON)) {
+    assert.equal(scheduleTarget(previous), "rust", previous);
+  }
   assert.equal(scheduleTarget(undefined), "rust");
-  assert.equal(scheduleTarget(" */1 * * * *"), "rust", "exact string, no trimming");
+  assert.equal(scheduleTarget(` ${INVESTIGATE_CRON}`), "rust", "exact string, no trimming");
   const config = readFileSync(new URL("../wrangler.toml", import.meta.url), "utf8");
   for (const [, list] of config.matchAll(/^crons = (\[.*\])$/gm)) {
-    assert.deepEqual(JSON.parse(list).filter(cron => scheduleTarget(cron) === "investigate"), ["*/1 * * * *"],
+    assert.deepEqual(JSON.parse(list).filter(cron => scheduleTarget(cron) === "investigate"), [INVESTIGATE_CRON],
       "exactly one trigger per environment runs the JS runner");
   }
   const entry = readFileSync(new URL("../src/entry.js", import.meta.url), "utf8");
