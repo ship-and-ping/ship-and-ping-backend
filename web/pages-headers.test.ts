@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { expect, it } from "vitest";
 import { renderPagesHeaders } from "./pages-headers";
 
@@ -8,6 +10,12 @@ const env = {
 
 it("serves the root worker with a JavaScript type and revalidation", () => {
   expect(renderPagesHeaders("",env)).toContain("/sw.js\n  Cache-Control: no-cache\n  Content-Type: application/javascript");
+});
+
+it("serves the build id uncached and lets the page read it from its own origin", () => {
+  const rendered = renderPagesHeaders(readFileSync(resolve(__dirname, "public/_headers"), "utf8"), env);
+  expect(rendered).toContain("/version.json\n  Cache-Control: no-store");
+  expect(rendered).toMatch(/connect-src 'self' https:\/\/fixture\.supabase\.co https:\/\/ship-and-ping-ingest\.fixture\.workers\.dev(;|\n)/);
 });
 
 it("serves Digital Asset Links as JSON so the Android app can verify the site", () => {

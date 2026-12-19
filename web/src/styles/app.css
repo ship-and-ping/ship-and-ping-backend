@@ -858,6 +858,15 @@ h1[tabindex="-1"]:focus { outline: none; }
 .stack-pick { min-width: 0; font-weight: 600; }
 .stack-pick select { width: 100%; max-width: 24rem; font-weight: 400; }
 .stack-help { margin: 0; color: var(--sp-ink-2); }
+/* T90: 앱 종류를 고르지 않고 복사했을 때. 디자인 시스템 4.7 띠 알림 .info(전체 테두리 + 옅은 기다려요 바탕). */
+.stack-remind {
+  margin: 0;
+  padding: var(--sp-space-3) var(--sp-space-4);
+  border: 1px solid var(--sp-line-strong);
+  border-radius: var(--sp-radius-md);
+  background: var(--sp-wait-soft);
+  color: var(--sp-ink);
+}
 .key-instructions ol { margin: 0; padding-inline-start: 1.5em; }
 .match-code, .request-info, .key-notice {
   background: var(--sp-surface-2);
@@ -918,6 +927,8 @@ h1[tabindex="-1"]:focus { outline: none; }
   color: var(--sp-ink-2);
 }
 .toast-close:hover { background: var(--sp-surface-2); }
+/* T90 새 버전 안내: 글자 단추의 안쪽 여백만큼 당겨 문장과 왼쪽 시작선을 맞춘다. */
+.update-notice .sp-textbtn { margin: var(--sp-space-1) 0 calc(-1 * var(--sp-space-2)) calc(-1 * var(--sp-space-2)); }
 @container (max-width: 17rem) {
   .toast {
     grid-template-columns: 1fr auto;
