@@ -757,6 +757,49 @@ it("고른 앱 종류에 맞는 키와 요청문을 복사한다", async () => {
   for (const [text] of writeText.mock.calls as [string][])
     if (text.includes("내 앱 종류: 브라우저만")) expect(text).not.toContain("sp_srv_");
 });
+it("앱 종류를 고르지 않고 복사하면 막지 않고 알린다(T90)", async () => {
+  const api = fake();
+  const writeText = vi.fn().mockResolvedValue(undefined);
+  Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText } });
+  open("/apps/a/connect", api);
+  const select = (await screen.findByLabelText("내 앱 종류")) as HTMLSelectElement;
+  // 앱 종류 칸이 이 구역의 첫 입력이고, 기록을 보내는 곳 단추보다 앞에 있다.
+  const panel = select.closest("section")!;
+  expect(panel.querySelector("select, button")).toBe(select);
+  expect(screen.queryByText(/아직 내 앱 종류를 고르지 않았어요/)).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "서버 있음" }));
+  fireEvent.click(await screen.findByRole("button", { name: "서버 키 재발급" }));
+  fireEvent.click(await screen.findByRole("button", { name: "연결 요청문 복사(키 포함)" }));
+  // 복사는 그대로 된다.
+  await waitFor(() => expect(writeText).toHaveBeenLastCalledWith(buildConnectPrompt(secret, base, "unknown")));
+  expect(await screen.findByText(/고르지 않아 ‘잘 모르겠어요’로 만들었어요/)).toBeTruthy();
+  // 미선택 복사에도 다음 행동(대화창에 붙여 넣기)을 알린다(T90 수정1).
+  expect(screen.getByText(/그대로 코딩 AI 대화창에 붙여 넣어도 되고/)).toBeTruthy();
+  const remind = screen.getByText(/아직 내 앱 종류를 고르지 않았어요/);
+  expect(select.getAttribute("aria-describedby")).toBe("stack-help " + remind.id);
+  // 종류를 고르면 알림이 사라지고, 그 뒤 복사에는 알리지 않는다.
+  fireEvent.change(select, { target: { value: "browser" } });
+  expect(screen.queryByText(/아직 내 앱 종류를 고르지 않았어요/)).toBeNull();
+  fireEvent.click(await screen.findByRole("button", { name: "수집 키 재발급" }));
+  fireEvent.click(await screen.findByRole("button", { name: "연결 요청문 복사(키 포함)" }));
+  await waitFor(() => expect(writeText).toHaveBeenLastCalledWith(buildConnectPrompt(pub, base, "browser")));
+  expect(screen.queryByText(/아직 내 앱 종류를 고르지 않았어요/)).toBeNull();
+});
+it("잘 모르겠어요를 직접 고르고 복사하면 알리지 않는다(T90)", async () => {
+  const api = fake();
+  const writeText = vi.fn().mockResolvedValue(undefined);
+  Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText } });
+  open("/apps/a/connect", api);
+  const select = (await screen.findByLabelText("내 앱 종류")) as HTMLSelectElement;
+  fireEvent.change(select, { target: { value: "node" } });
+  fireEvent.change(select, { target: { value: "unknown" } });
+  fireEvent.click(screen.getByRole("button", { name: "브라우저만" }));
+  fireEvent.click(await screen.findByRole("button", { name: "수집 키 재발급" }));
+  fireEvent.click(await screen.findByRole("button", { name: "연결 요청문 복사(키 포함)" }));
+  await waitFor(() => expect(writeText).toHaveBeenLastCalledWith(buildConnectPrompt(pub, base, "unknown")));
+  expect(screen.queryByText(/아직 내 앱 종류를 고르지 않았어요/)).toBeNull();
+  expect(screen.queryByText(/고르지 않아 ‘잘 모르겠어요’로 만들었어요/)).toBeNull();
+});
 it("서버 키 복사는 현재 앱에 한정되고 요청문은 다시 복사해도 같다", async () => {
   const api = fake();
   const other = { ...app, id: "b", name: "두 번째 앱" };
@@ -936,6 +979,8 @@ it("지도 이름을 바로 표시하고 나중에 도착한 이름도 확인 �
   expect(screen.getByText(/기능 1개를 찾았어요/)).toBeTruthy();
   expect(screen.getByDisplayValue("신청")).toBeTruthy();
   expect(screen.getByText("AI가 붙인 이름이에요. 고칠 것만 고치세요.")).toBeTruthy();
+  // T90: 이름만 보내고 아직 기록이 없는 기능(예: GET /)은 목록에 없다는 것을 알린다.
+  expect(screen.getByText("이름을 보낸 기능도 그 기능을 한 번 써서 기록이 와야 여기 보여요. 첫 화면(GET /)처럼 기록 대상이 아닌 페이지 주소는 써 봐도 목록에 안 나올 수 있어요.")).toBeTruthy();
   expect(screen.queryByRole("button", { name: "모두 확인" })).toBeNull();
   expect(api.save).not.toHaveBeenCalled();
   await act(async () => {
@@ -1300,7 +1345,9 @@ describe("연결 요청문과 등록 입력", () => {
   it("휴대폰 앱의 연결 방식을 안내한다", async () => {
     open("/apps/a/connect");
     const guide = await screen.findByText(/휴대폰 앱\(플레이스토어·앱스토어\)이라면/);
-    expect(guide.textContent).toBe("휴대폰 앱(플레이스토어·앱스토어)이라면 앱 서버에서 기록을 보내도록 내 앱 종류에서 서버 언어를 골라 주세요. 휴대폰 앱 코드는 바꾸지 않아도 돼요.");
+    expect(guide.textContent?.trim()).toBe("고른 종류에 맞는 키와 설명만 요청문에 넣어요. 휴대폰 앱(플레이스토어·앱스토어)이라면 앱 서버에서 기록을 보내도록 서버 언어를 골라 주세요. 휴대폰 앱 코드는 바꾸지 않아도 돼요.");
+    // T90: 이 안내는 앱 종류 칸의 설명으로 칸 바로 아래에 있다.
+    expect(screen.getByLabelText("내 앱 종류").getAttribute("aria-describedby")).toBe(guide.id);
   });
   it("공개 수집 키와 환경변수 이름만 제공한다", () => {
     const prompt = buildConnectPrompt(pub, base);

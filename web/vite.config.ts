@@ -26,9 +26,25 @@ function pagesHeaders(): Plugin {
   };
 }
 
-export default defineConfig(({ mode }) => ({
+// 새 버전 알림(src/update-check.ts): 빌드마다 다른 ID를 JS와 /version.json에 함께 넣는다.
+// 같은 커밋을 다시 빌드해도 환경 변수가 바뀌었을 수 있어 커밋 해시 대신 빌드 시각과 난수를 쓴다.
+function versionFile(build: string): Plugin {
+  return {
+    name: "ship-ping-version-file",
+    apply: "build",
+    generateBundle() {
+      this.emitFile({ type: "asset", fileName: "version.json", source: JSON.stringify({ build }) + "\n" });
+    },
+  };
+}
+
+export default defineConfig(({ mode, command }) => {
+  const build = command === "build" ? Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 8) : "dev";
+  return {
+  define: { __BUILD_ID__: JSON.stringify(build) },
   plugins: [
     react(),
+    versionFile(build),
     ...(mode === "pages" ? [pagesHeaders()] : []),
   ],
   build: { rollupOptions: { output: { manualChunks: { supabase: ["@supabase/supabase-js"] } } } },
@@ -39,4 +55,5 @@ export default defineConfig(({ mode }) => ({
     : {}),
   // ?raw는 CSS 순서·특이도 테스트(MonitorToolbar.test.tsx)가 글자로만 읽는다. 일반 import는 계속 비운다.
   test: { environment: "jsdom", css: { include: [/\/styles\/chart\.css$/, /\/styles\/[\w-]+\.css\?raw$/] } },
-}));
+  };
+});
