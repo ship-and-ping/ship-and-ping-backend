@@ -42,12 +42,22 @@ try {
         await mockPage(page, "waiting", true, origin);
         await page.goto(origin + "/apps/demo/connect", { waitUntil: "domcontentloaded" });
         await page.getByLabel("내 앱 종류").waitFor({ timeout: 12000 });
+        let clickedAll = true;
         for (const label of clicks) {
           const button = page.getByRole("button", { name: label, exact: true });
-          // 바꾸기 전 화면에는 복사 뒤 안내가 없다. 단추가 없으면 그 장면은 건너뛴다.
-          if (!(await button.count())) break;
+          // 키 발급은 비동기라 복사 단추는 늦게 나온다. 보일 때까지 기다린다.
+          const shown = await button.waitFor({ state: "visible", timeout: 8000 }).then(() => true, () => false);
+          if (!shown) {
+            // 바꾸기 전 화면에는 없는 단추가 있을 수 있어 그 장면의 나머지를 건너뛴다. 바꾼 뒤에는 실패다.
+            if (phase === "after") throw Error(`${name}: '${label}' 단추가 보이지 않아요`);
+            clickedAll = false;
+            break;
+          }
           await button.click();
         }
+        // 고르지 않고 복사한 장면은 알림 띠가 보인 다음 찍는다.
+        if (phase === "after" && clickedAll && name === "copied-unpicked")
+          await page.getByText("아직 내 앱 종류를 고르지 않았어요", { exact: false }).waitFor({ state: "visible", timeout: 8000 });
         if (mode === "app" && !(await page.locator("html[data-app-mode]").count())) throw Error("앱 모드가 켜지지 않았어요");
         await page.evaluate(() => document.fonts?.ready);
         await page.waitForTimeout(300);

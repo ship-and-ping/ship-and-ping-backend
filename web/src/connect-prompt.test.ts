@@ -46,12 +46,15 @@ describe("앱 종류별 연결 요청문", () => {
       "SHIP_AND_PING_KEY",
       ".gitignore",
       // T90: .env를 저절로 읽지 않는 언어(Python 등)에서 키를 못 읽는 일을 막는다.
-      "앱이 .env를 읽는지 보고, 레포에 읽는 방법이 없으면 python-dotenv 같은",
       "코드나 커밋에 남지 않았는지 검색",
       "멈추고 나에게 물어봐",
       "쉽앤핑 수집 주소(INGEST_URL)는 예외",
       "app_version에는 배포한 git 커밋 짧은 해시(없으면 배포 버전 번호)를 넣고, 서버 시작 시각이나 무작위 값은 쓰지 마세요",
     ]) expect(text).toContain(rule);
+    // T90 수정1: dotenv 안내는 서버 키 요청문에만 넣고, 배포 예시에는 서버·브라우저 쪽을 함께 둔다.
+    if (stack === "browser") expect(text).not.toContain("python-dotenv");
+    else expect(text).toContain("서버가 .env를 읽는지 보고, 레포에 읽는 방법이 없으면 python-dotenv 같은");
+    expect(text).toContain("Vercel·Cloudflare·직접 서버 등");
     expect(text.indexOf("error_kind")).toBeGreaterThan(common);
     expect(text.match(/sp_(?:pub|srv)_\w+/g)).toEqual([stack === "browser" ? pub : srv]);
   });
