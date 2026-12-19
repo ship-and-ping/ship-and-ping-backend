@@ -19,3 +19,5 @@ Thumbs.db
 Desktop.ini
 # 검수 결과 폴더
 .am-review/
+# T148 캡처 스크립트가 before 때 기준 커밋 화면 코드를 잠시 푸는 곳(끝나면 지움)
+web/qa/.t148-base/

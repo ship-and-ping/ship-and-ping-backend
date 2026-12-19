@@ -3,17 +3,37 @@
 // 모든 값은 예시 픽스처다(가짜 세션, 가짜 앱, 가짜 레포). 실제 서비스·운영 데이터는 쓰지 않는다.
 // 저장: docs/design/qa/T148/before|after/*.jpg 와 checks.json(가로 넘침·작은 터치 영역·이름 없는 조작 요소·글자 대비·포커스·200% 글자).
 // 같은 장면·너비·픽스처라 전/후를 그대로 나란히 비교할 수 있다.
-import { mkdir, writeFile } from "node:fs/promises";
+// before는 작업 트리와 상관없이 기준 커밋(기본 origin/main, `--base=커밋`으로 바꿈)의 화면 코드를 git archive로
+// qa/.t148-base/에 풀어 그 사본을 띄운다. 고치는 중에 찍어도 수정이 섞이지 않는다. after는 지금 작업 트리를 띄운다.
+import { execFileSync } from "node:child_process";
+import { mkdir, rm, writeFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import { chromium } from "playwright";
 import { createServer } from "vite";
 import { mockPage, now } from "./fixtures.mjs";
 
 const phase = process.argv[2];
-if (phase !== "before" && phase !== "after") throw Error("사용법: node qa/t148-ux-qa.mjs before|after [장면이름...]");
-const only = process.argv.slice(3);
+if (phase !== "before" && phase !== "after") throw Error("사용법: node qa/t148-ux-qa.mjs before|after [--base=커밋] [장면이름...]");
+const baseRef = process.argv.find(arg => arg.startsWith("--base="))?.slice(7) ?? "origin/main";
+const only = process.argv.slice(3).filter(arg => !arg.startsWith("--"));
 const output = new URL("../../docs/design/qa/T148/" + phase + "/", import.meta.url);
 const origin = "http://127.0.0.1:4193";
+const repo = fileURLToPath(new URL("../../", import.meta.url));
+const git = (...args) => execFileSync("git", ["-C", repo, ...args], { maxBuffer: 1 << 28 });
+let root = fileURLToPath(new URL("../", import.meta.url));
+const baseDir = fileURLToPath(new URL("./.t148-base/", import.meta.url));
+// 무엇을 찍었는지 남긴다: before는 기준 커밋, after는 HEAD와 화면 코드의 커밋 안 된 변경 여부.
+const source = phase === "before"
+  ? { ref: baseRef, commit: git("rev-parse", baseRef).toString().trim() }
+  : { commit: git("rev-parse", "HEAD").toString().trim(), uncommitted: git("status", "--porcelain", "--", "web/src").toString().trim() || null };
+if (phase === "before") {
+  await rm(baseDir, { recursive: true, force: true });
+  await mkdir(baseDir, { recursive: true });
+  // 화면이 가져오는 파일만 푼다(web/src 밖에서는 worker/src/version.js 하나를 가져온다).
+  const tar = git("archive", "--format=tar", source.commit, "web/index.html", "web/src", "web/public", "worker/src/version.js");
+  execFileSync("tar", ["-x", "-C", baseDir], { input: tar });
+  root = baseDir + "web";
+}
 
 // 핵심 흐름 순서: 첫 방문 → 로그인 → 앱 등록 → 연결 → 첫 기록 대기 → 문제 열림 → 문제 상세 → 해결 확인, 그리고 설정.
 // [장면, 주소, 픽스처 상태, 회원 여부]. 상태는 qa/fixtures.mjs의 상태 이름 그대로다.
@@ -160,7 +180,8 @@ async function focusCheck(page) {
   return [...new Set(missing)];
 }
 
-const server = await createServer({ server: { host: "127.0.0.1", port: 4193, strictPort: true, hmr: false },
+const server = await createServer({ root, configFile: fileURLToPath(new URL("../vite.config.ts", import.meta.url)),
+  server: { host: "127.0.0.1", port: 4193, strictPort: true, hmr: false },
   define: { "import.meta.env.VITE_SUPABASE_URL": JSON.stringify("https://example.supabase.co"),
     "import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY": JSON.stringify("sb_publishable_qa_local_only"),
     "import.meta.env.VITE_INGEST_URL": JSON.stringify("https://ingest.ship-and-ping.invalid"),
@@ -203,7 +224,7 @@ try {
       }
     }
   }
-  await writeFile(fileURLToPath(new URL("checks.json", output)), JSON.stringify({ phase, at: now, failures, checks }, null, 1) + "\n");
+  await writeFile(fileURLToPath(new URL("checks.json", output)), JSON.stringify({ phase, source, at: now, failures, checks }, null, 1) + "\n");
   const count = key => Object.values(checks).reduce((sum, c) => sum + (Array.isArray(c[key]) ? c[key].length : c[key] > 1 ? 1 : 0), 0);
   console.log("\n장면 " + Object.keys(checks).length + "장, 실패 " + failures.length +
     " · 가로 넘침 " + count("overflow") + " · 작은 터치 " + count("small") + " · 이름 없음 " + count("unnamed") +
@@ -211,4 +232,5 @@ try {
 } finally {
   await browser?.close();
   await server.close();
+  if (phase === "before") await rm(baseDir, { recursive: true, force: true });
 }
