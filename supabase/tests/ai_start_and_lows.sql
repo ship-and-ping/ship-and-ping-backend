@@ -12,7 +12,7 @@ select set_config('request.jwt.claims',jsonb_build_object('sub',current_setting(
 insert into apps(id,owner_id,name) values (current_setting('test.a')::uuid,current_setting('test.a')::uuid,'앱');
 insert into features(id,app_id,kind,method,route,name)
  select ('00000000-0000-4000-f000-'||lpad((1410+n)::text,12,'0'))::uuid,current_setting('test.a')::uuid,'auto','GET','/t141/'||n,'기능'||n
- from generate_series(1,7) n;
+ from generate_series(1,9) n;
 -- 조사를 여러 건 열므로 체험 한도(3)에 걸리지 않게 늘린다. 돌려주기는 job마다 행 수로 따로 본다.
 insert into private.ai_grants(owner_id,extra_trials) values (current_setting('test.a')::uuid,10);
 select link_github_installation(current_setting('test.a')::uuid,141,'{"login":"team","type":"Organization"}',
@@ -163,6 +163,42 @@ update private.ai_jobs set attempts=calls+4 where id=current_setting('test.j7'):
 select pg_temp.expire(current_setting('test.j7')::uuid);
 select ok(claim_ai_job('call') is null,'nothing claimed');
 select is(pg_temp.state(current_setting('test.j7')::uuid),'failed attempts','runs without a call: attempts as before');
+
+-- T145(T141 검수 낮은 지적): 4번째 호출이 시간 초과면 기록에 HTTP 번호가 없다. 이유는 timeout, http_status는 비어 있다.
+select set_config('test.j8',pg_temp.first_call(8)::text,true);
+select ok(pg_temp.note(current_setting('test.j8')::uuid,'ai_http',503),'call 1 noted');
+select ok(defer_ai_call(current_setting('test.j8')::uuid,1,'ai_http',120,503),'call 1: retry');
+select ok(pg_temp.again(current_setting('test.j8')::uuid),'call 2');
+select ok(pg_temp.note(current_setting('test.j8')::uuid,'ai_http',503),'call 2 noted');
+select ok(defer_ai_call(current_setting('test.j8')::uuid,2,'ai_http',300,503),'call 2: retry');
+select ok(pg_temp.again(current_setting('test.j8')::uuid),'call 3');
+select ok(pg_temp.note(current_setting('test.j8')::uuid,'ai_http',503),'call 3 noted');
+select ok(defer_ai_call(current_setting('test.j8')::uuid,3,'ai_http',600,503),'call 3: retry');
+select ok(pg_temp.again(current_setting('test.j8')::uuid),'call 4');
+select ok(pg_temp.note(current_setting('test.j8')::uuid,'timeout',null),'call 4 noted as a timeout');
+select ok(not (select call_log->-1 ? 'http_status' from private.ai_jobs where id=current_setting('test.j8')::uuid),
+ 'a timeout leaves no HTTP status in the record');
+select pg_temp.expire(current_setting('test.j8')::uuid);
+select ok(claim_ai_job('call') is null,'after four calls nothing is claimed');
+select is(pg_temp.state(current_setting('test.j8')::uuid),'failed timeout','failed with timeout and no HTTP status, not the earlier 503');
+select ok((select http_status is null from private.ai_jobs where id=current_setting('test.j8')::uuid),'http_status stays empty');
+select is(pg_temp.refunds(current_setting('test.j8')::uuid),1::bigint,'trial refunded once');
+
+-- 마지막 기록이 성공(ok)이면(보고서 저장 finish_ai_job이 실패한 경우) 실패 이유로 쓰지 않고 전처럼 attempts.
+select set_config('test.j9',pg_temp.first_call(9)::text,true);
+select ok(pg_temp.note(current_setting('test.j9')::uuid,'timeout',null),'call 1 noted');
+select ok(defer_ai_call(current_setting('test.j9')::uuid,1,'timeout',120),'call 1: retry');
+select ok(pg_temp.again(current_setting('test.j9')::uuid),'call 2');
+select ok(pg_temp.note(current_setting('test.j9')::uuid,'timeout',null),'call 2 noted');
+select ok(defer_ai_call(current_setting('test.j9')::uuid,2,'timeout',300),'call 2: retry');
+select ok(pg_temp.again(current_setting('test.j9')::uuid),'call 3');
+select ok(pg_temp.note(current_setting('test.j9')::uuid,'timeout',null),'call 3 noted');
+select ok(defer_ai_call(current_setting('test.j9')::uuid,3,'timeout',600),'call 3: retry');
+select ok(pg_temp.again(current_setting('test.j9')::uuid),'call 4');
+select ok(pg_temp.note(current_setting('test.j9')::uuid,'ok',200),'call 4 noted as ok');
+select pg_temp.expire(current_setting('test.j9')::uuid);
+select ok(claim_ai_job('call') is null,'nothing claimed');
+select is(pg_temp.state(current_setting('test.j9')::uuid),'failed attempts','a successful last call is not a failure reason: attempts');
 
 -- 권한·보안 속성은 그대로다.
 select ok(has_function_privilege('service_role','claim_ai_job(text)','execute')

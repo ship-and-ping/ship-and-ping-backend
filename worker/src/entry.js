@@ -1,8 +1,9 @@
 import IngestWorker from "../build/index.js";
 import { serveMcp } from "./mcp.js";
 import { serveGithub } from "./github.js";
-import { INVESTIGATE_CRON, runInvestigation } from "./investigate/index.js";
+import { runInvestigation } from "./investigate/index.js";
 import { issuePrompt, isStrong } from "./investigate/issue.js";
+import { scheduleTarget } from "./schedule.js";
 
 export default class ShipAndPingWorker extends IngestWorker {
   fetch(request) {
@@ -13,8 +14,9 @@ export default class ShipAndPingWorker extends IngestWorker {
   }
 
   // T112: the AI investigation schedule runs one step in JS; every other schedule stays in Rust (src/cron.rs).
+  // T145: the decision lives in schedule.js so tests can check it without the Wasm build.
   async scheduled(controller) {
-    if (controller?.cron === INVESTIGATE_CRON) {
+    if (scheduleTarget(controller?.cron) === "investigate") {
       await runInvestigation(this.env, { issuePrompt, isStrong });
       return;
     }
