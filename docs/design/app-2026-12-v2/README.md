@@ -309,7 +309,7 @@ C의 "진짜" 진행 중 알림(잠금 화면 고정)을 원하면 안드로이�
 
 앞의 6장 표에 있던 "어두운 모드 내비게이션 띠 `#0F0A1C`"는 이 표의 `backgroundColor` `#0d1f3d`로 대신한다.
 
-**반영(T147, 2026-12-19)**: `launchUrl`을 뺀 위 표의 모든 줄을 `versionCode 4` / `0.1.3`에 넣었다. 스플래시 그림은 `scripts/splash-from-wordmark.py`가 `docs/design/brand/ship-and-ping-wordmark.png`에서 퍼플 바탕을 빼 만든 512×512 투명 PNG다. 런처 아이콘(`mipmap-xxxhdpi/ic_launcher.png`, 적응형 전경 `drawable-nodpi/ic_launcher_foreground_image.png`)은 여전히 퍼플 네모 바탕이고 이번에는 바꾸지 않았다. 웹 manifest 색도 바뀌므로 Pages 배포 뒤 설치형 PWA에도 적용된다.
+**반영(T147, 2026-12-19)**: `launchUrl`을 뺀 위 표의 모든 줄을 `versionCode 4` / `0.1.3`에 넣었다. 스플래시 그림은 `scripts/splash-from-wordmark.py`가 `docs/design/brand/ship-and-ping-wordmark.png`에서 퍼플 바탕을 빼 만든 512×512 투명 PNG다. 런처 아이콘(`mipmap-xxxhdpi/ic_launcher.png`, 적응형 전경 `drawable-nodpi/ic_launcher_foreground_image.png`)은 여전히 퍼플 네모 바탕이고 이번에는 바꾸지 않았다. 적응형 아이콘 바탕(`mipmap-anydpi-v26/ic_launcher.xml`)은 `colorPrimary` 대신 따로 둔 `@color/iconBackground` `#261b40`을 가리켜 상태 표시줄 색이 바뀌어도 그대로다. 웹 manifest 색도 바뀌므로 Pages 배포 뒤 설치형 PWA에도 적용된다.
 
 ### 12.6 확인
 

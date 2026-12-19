@@ -130,3 +130,10 @@ it.skipIf(!inRepo)("앱 상태 표시줄·스플래시 색이 웹 manifest와 �
   expect(colors).toContain(`<color name="colorprimary">${web.theme_color.toLowerCase()}</color>`);
   expect(colors).toContain(`<color name="backgroundcolor">${web.background_color.toLowerCase()}</color>`);
 });
+
+it.skipIf(!inRepo)("적응형 런처 아이콘 바탕은 상태 표시줄 색과 따로 예전 퍼플을 지킨다", () => {
+  const colors = readFileSync("../android/app/src/main/res/values/colors.xml", "utf8").toLowerCase();
+  const icon = readFileSync("../android/app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml", "utf8");
+  expect(colors).toContain('<color name="iconbackground">#261b40</color>');
+  expect(icon).toContain('<background android:drawable="@color/iconBackground" />');
+});

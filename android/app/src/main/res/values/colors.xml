@@ -3,4 +3,6 @@
     <!-- web/public/manifest.webmanifest의 theme_color·background_color와 같게 둔다(web/assetlinks.test.ts가 확인). -->
     <color name="colorPrimary">#070f22</color>
     <color name="backgroundColor">#0d1f3d</color>
+    <!-- 적응형 런처 아이콘 바탕(mipmap-anydpi-v26/ic_launcher.xml). 상태 표시줄 색(colorPrimary)과 떼어 0.1.2까지의 퍼플을 지킨다. -->
+    <color name="iconBackground">#261b40</color>
 </resources>
