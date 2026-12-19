@@ -17,3 +17,5 @@ keystore.properties
 ._*
 Thumbs.db
 Desktop.ini
+# 검수 결과 폴더
+.am-review/

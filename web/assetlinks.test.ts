@@ -100,13 +100,14 @@ it.skipIf(!inRepo)("안드로이드 앱의 패키지·사이트·시작 주소�
 });
 
 // Play 콘솔이 minSdk 21 번들을 거절했다(Play 자동 보호는 minSdk 24 이상). 다시 내려가지 않게 막는다.
-it.skipIf(!inRepo)("minSdk 24 이상, 알파가 아닌 TWA 라이브러리, 세 번째 업로드 버전", () => {
+// versionCode 3은 이미 플레이에 올라갔으므로 4보다 작아지면 안 된다(T147 밤하늘 색 재업로드).
+it.skipIf(!inRepo)("minSdk 24 이상, 알파가 아닌 TWA 라이브러리, 네 번째 업로드 버전", () => {
   const text = readFileSync(gradle, "utf8");
   expect(Number(text.match(/minSdk (\d+)/)?.[1])).toBeGreaterThanOrEqual(24);
   expect(text).toContain('implementation "com.google.androidbrowserhelper:androidbrowserhelper:2.8.0"');
   expect(text).not.toMatch(/(alpha|beta|rc)\d*"/);
-  expect(Number(text.match(/versionCode (\d+)/)?.[1])).toBeGreaterThanOrEqual(3);
-  expect(text).toContain('versionName "0.1.2"');
+  expect(Number(text.match(/versionCode (\d+)/)?.[1])).toBeGreaterThanOrEqual(4);
+  expect(text).toContain('versionName "0.1.3"');
 });
 
 // keystore.properties가 있을 때만 release 서명을 쓰고, 파일 자체는 커밋되지 않는다.
@@ -128,4 +129,11 @@ it.skipIf(!inRepo)("앱 상태 표시줄·스플래시 색이 웹 manifest와 �
   const colors = readFileSync("../android/app/src/main/res/values/colors.xml", "utf8").toLowerCase();
   expect(colors).toContain(`<color name="colorprimary">${web.theme_color.toLowerCase()}</color>`);
   expect(colors).toContain(`<color name="backgroundcolor">${web.background_color.toLowerCase()}</color>`);
+});
+
+it.skipIf(!inRepo)("적응형 런처 아이콘 바탕은 상태 표시줄 색과 따로 예전 퍼플을 지킨다", () => {
+  const colors = readFileSync("../android/app/src/main/res/values/colors.xml", "utf8").toLowerCase();
+  const icon = readFileSync("../android/app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml", "utf8");
+  expect(colors).toContain('<color name="iconbackground">#261b40</color>');
+  expect(icon).toContain('<background android:drawable="@color/iconBackground" />');
 });

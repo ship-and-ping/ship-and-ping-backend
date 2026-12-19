@@ -37,7 +37,7 @@
             <meta-data
                 android:name="android.support.customtabs.trusted.NAVIGATION_BAR_COLOR"
                 android:resource="@color/backgroundColor" />
-            <!-- 웹에 어두운 테마가 없어 기기 어두운 모드에서도 화면 아래는 밝은 배경이다. 내비게이션 바도 같은 배경색으로 둔다. -->
+            <!-- 앱 화면은 기기 밝은·어두운 설정과 상관없이 같은 밤하늘 테마다. 내비게이션 바는 두 모드 모두 아래 탭과 같은 #0d1f3d(backgroundColor)로 둔다. -->
             <meta-data
                 android:name="android.support.customtabs.trusted.NAVIGATION_BAR_COLOR_DARK"
                 android:resource="@color/backgroundColor" />

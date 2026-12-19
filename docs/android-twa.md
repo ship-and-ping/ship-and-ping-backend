@@ -6,9 +6,10 @@
 |---|---|
 | 패키지 | `com.shipandping.app` (플레이 콘솔에 만든 앱, 바꿀 수 없음) |
 | 시작 주소 | `https://ship-and-ping.pages.dev/apps` (대시보드. 로그인 전이면 웹이 `/login`으로 보냄) |
-| 상태 표시줄 / 스플래시 배경 | `#261b40` / `#FAF9FC` (웹 manifest `theme_color` / `background_color`) |
-| 아이콘 | `web/public`의 `icon-wordmark-192.png`(일반), `icon-wordmark-maskable-512.png`(Android 8 이상 적응형) |
-| 버전 | `versionCode 3`, `versionName 0.1.2` (`android/app/build.gradle`) |
+| 상태 표시줄 / 스플래시 배경 | `#070f22` / `#0d1f3d` (웹 manifest `theme_color` / `background_color`, 밤하늘 테마. 0.1.2까지는 `#261b40` / `#FAF9FC`). 내비게이션 띠도 `#0d1f3d` |
+| 스플래시 그림 | `drawable-xxhdpi/splash.png` 512×512, 투명 바탕 워드마크. `scripts/splash-from-wordmark.py`가 `docs/design/brand/ship-and-ping-wordmark.png`에서 퍼플 바탕을 빼 만든다 |
+| 아이콘 | `web/public`의 `icon-wordmark-192.png`(일반), `icon-wordmark-maskable-512.png`(Android 8 이상 적응형). 적응형 아이콘 바탕은 상태 표시줄 색과 떼어 둔 `@color/iconBackground` `#261b40`이라 0.1.3에서도 그대로다 |
+| 버전 | `versionCode 4`, `versionName 0.1.3` (`android/app/build.gradle`) |
 | SDK | `compileSdk`·`targetSdk` 36, `minSdk` 24 (Android 7.0 이상), Android Gradle Plugin 8.13.1, Gradle 8.14.3, JDK 17 |
 | 의존성 | `androidbrowserhelper` 2.8.0 → `androidx.browser` 1.10.0(정식판), `androidx.core` 1.17.0(compileSdk 36·AGP 8.9.1 이상 필요, 위 조합으로 충족) |
 | 서명 | Play 앱 서명. 우리는 업로드 키만 가진다. 키 파일은 **레포 밖**에 두고, 경로·비밀번호는 git이 무시하는 `android/keystore.properties`에 사용자가 직접 적는다([자동 서명](#keystoreproperties-만들기-자동-서명)). 이 파일이 없으면 서명 없는 번들을 만든다. |
@@ -19,7 +20,8 @@
 |---|---|---|
 | 2026-12-05 | `versionCode 1` / `0.1.0`, `minSdk 21` | **거절**: "Play 자동 보호를 사용하려면 최소 SDK 버전이 24 이상이어야 합니다." → `minSdk 24`, `androidbrowserhelper` 2.6.2 → 2.8.0(알파 `androidx.browser` 1.9.0-alpha04 제거) |
 | | `versionCode 2` / `0.1.1`, `minSdk 24` | 비공개 테스트 배포. **실행 즉시 종료**([실행 즉시 종료(T109)](#실행-즉시-종료t109)) |
-| | `versionCode 3` / `0.1.2` | `ManageDataLauncherActivity` 선언. 다시 올릴 번들 |
+| | `versionCode 3` / `0.1.2` | `ManageDataLauncherActivity` 선언. 비공개 테스트에 올라감. 웹이 밤하늘 테마로 바뀐 뒤 퍼플 상태 표시줄·흰 내비게이션 띠·흰 스플래시가 남음 |
+| | `versionCode 4` / `0.1.3` | 밤하늘 테마 색(상태 표시줄 `#070f22`, 내비게이션 띠·스플래시 `#0d1f3d`)과 투명 바탕 스플래시 그림(T147). 다시 올릴 번들 |
 
 `versionCode 1`은 거절됐더라도 플레이가 번호를 기억할 수 있으므로 2부터 쓴다.
 
@@ -119,7 +121,7 @@ cd C:\work\ship-and-ping-backend\android
 
 ## 버전 올리기
 
-1. `android/app/build.gradle`의 `versionCode`를 1 올린다(플레이는 같은 번호를 다시 받지 않는다. 거절된 번들의 번호도 다시 쓰지 않는다). 사용자에게 보이는 `versionName`도 올린다(지금 `3` / `0.1.2` → 다음은 `4` / `0.1.3`). `web/assetlinks.test.ts`가 `minSdk` 24 미만·알파 의존성으로 되돌아가는 것을 막는다.
+1. `android/app/build.gradle`의 `versionCode`를 1 올린다(플레이는 같은 번호를 다시 받지 않는다. 거절된 번들의 번호도 다시 쓰지 않는다). 사용자에게 보이는 `versionName`도 올린다(지금 `4` / `0.1.3` → 다음은 `5` / `0.1.4`). `web/assetlinks.test.ts`가 `minSdk` 24 미만·알파 의존성으로 되돌아가는 것을 막는다.
 2. PR로 검토받고 병합된 main을 받은 뒤, 위 [빌드](#빌드-서명된-aab)의 `.\gradlew.bat bundleRelease`로 AAB를 만들어 같은 트랙에 새 버전으로 올린다. 올린 결과는 위 [업로드 기록](#업로드-기록)에 한 줄 적는다.
 3. 웹만 바뀐 경우 앱을 다시 올릴 필요가 없다. 앱은 웹을 그대로 연다.
 
