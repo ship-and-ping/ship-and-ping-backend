@@ -6,9 +6,11 @@ const titles = {
   resource: "서버 자원 부족으로", release: "업데이트 후 고장으로", code: "코드 오류 급증으로",
   restart: "재시작 후 문제로",
   external: "외부 서비스 지연으로", database: "DB 지연으로", memory: "메모리 부족으로", leak: "메모리 누수 의심으로",
-  auth: "설정·인증 문제로", traffic: "비정상 트래픽으로", silent: "기록 끊김으로", unknown: "종류 불명으로",
+  auth: "설정·인증 문제로", traffic: "비정상 트래픽으로", client: "바뀐 경로·파일 문제로", silent: "기록 끊김으로", unknown: "종류 불명으로",
 };
 export type IncidentType = keyof typeof titles;
+/** A 4xx surge of these statuses means the address itself is gone; other 4xx (400·409·422) reject the request. */
+const pathStatuses = [404, 405, 410];
 /** Below this app-wide rate a request surge is not declared, whatever the multiple. */
 export const surgeMinimumRpm = 30;
 /** A problem that starts this soon after a version's first record points at the deployed code. */
@@ -16,7 +18,7 @@ export const deployWindowMs = 15 * 60_000;
 /** A version first recorded this long before onset is still the recent deploy. */
 export const recentDeployMs = 30 * 60_000;
 /** The investigation starts in the changed code, not on the server. */
-export const codeCause = (type: IncidentType) => type === "release" || type === "code" || type === "leak";
+export const codeCause = (type: IncidentType) => type === "release" || type === "code" || type === "leak" || type === "client";
 
 type Share = NonNullable<NonNullable<IssueInput["context"]>["external_share"]>;
 /** T132: a call this many times slower than usual, and by this much, is an external slowdown by itself. */
@@ -44,7 +46,8 @@ const versionRanUsual = (share: Share) => share.version_usual_ms != null && (sha
 const clock = (ms: number) => new Date(ms + 9 * 3_600_000).toISOString().slice(11, 16);
 type Confidence = "높음" | "보통" | "낮음";
 function diagnosis(type: IncidentType, confidence: Confidence, ...reasons: string[]) {
-  return { type, overload: false, trafficSurge: false, busy: false, title: titles[type] + " 보여요", confidence, reasons };
+  return { type, overload: false, trafficSurge: false, busy: false, recentDeploy: false, trafficToo: false, requestShape: false,
+    title: titles[type] + " 보여요", confidence, reasons };
 }
 
 const semver = /^v?(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)(?:-[\da-zA-Z-]+(?:\.[\da-zA-Z-]+)*)?(?:\+[\da-zA-Z-]+(?:\.[\da-zA-Z-]+)*)?$/;
@@ -127,6 +130,22 @@ export function classifyIncident(input: IssueInput) {
   if (input.newError && input.kind === "failure")
     return { ...diagnosis("code", "높음", "새 버전에서 이전 버전에 없던 오류가 반복됐어요.",
       ...(deployedLately ? [timing] : []), ...(busy ? [busyReason(load, ctx?.cpu_high)] : [])), busy };
+  // T89: a 4xx surge (T88) means the caller asks for a path or file that is gone, or sends a request the new
+  // checks reject; server load does not explain it. The surge opened the incident, so it stays the judgement even
+  // when this feature's requests also tripled, but a retry loop or bot then stays as a second candidate.
+  if (input.clientSurge && input.kind === "failure") {
+    const trafficToo = Boolean(ctx?.single_feature_spike && ctx.client_spike);
+    const requestShape = input.clientStatus != null && !pathStatuses.includes(input.clientStatus);
+    // T88 opens at max(50%, usual share × 2): "half or more", and "usual" only when a usual share exists.
+    const share = input.clientBasis === "usual" ? "4xx 응답 비율이 이 기능의 평소 비율보다 크게 늘어 요청의 절반 이상이 됐어요." :
+      input.clientBasis === "no_baseline" ? "평소 기록이 없는 기능에서 4xx 응답이 요청의 절반 이상을 차지했어요." :
+      "4xx 응답이 이 기능 요청의 절반 이상을 차지했어요.";
+    return { ...diagnosis("client", deployedLately && !trafficToo ? "높음" : "보통", share,
+      ...(input.clientStatus != null ? ["가장 많이 돌려준 상태 코드: HTTP " + input.clientStatus + "."] : []),
+      deployedLately ? timing : "사건 시작 전 30분 안에 새 버전이 관측되지 않았어요.",
+      ...(trafficToo ? ["이 기능만 분당 요청이 3배 이상 늘어 재시도 반복·봇 같은 비정상 트래픽일 수도 있어요."] : [])),
+      ...(requestShape ? { title: "바뀐 요청 형식·검사 문제로 보여요" } : {}), recentDeploy: deployedLately, trafficToo, requestShape };
+  }
   if (ctx?.single_feature_spike && ctx.client_spike)
     return diagnosis("traffic", "보통", "이 기능만 분당 요청이 3배 이상 늘었어요.", "클라이언트 오류도 3배 이상 늘었어요.");
   if (ctx?.memory_rising)
