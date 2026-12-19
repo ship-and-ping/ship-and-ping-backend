@@ -205,6 +205,14 @@ describe("앱 모드 홈(첫 탭)", () => {
     expect(alert.textContent).not.toMatch(/브라우저/);
     expect(alert.textContent).toMatch(/잠시 뒤 다시 열어 주세요/);
   });
+  it("실패 이유를 알면 할 일을 그 이유에 맞게 안내한다(T149)", async () => {
+    const api = fake();
+    (api.apps as ReturnType<typeof vi.fn>).mockRejectedValue({ status: 401, code: "PGRST303", message: "JWT expired" });
+    open("/apps", api);
+    const alert = await screen.findByRole("alert");
+    expect(alert.textContent).toContain("로그인이 만료됐어요. 다시 로그인해 주세요.");
+    expect(alert.textContent).not.toMatch(/JWT|새로고침/);
+  });
   it("아래 탭 화면은 미끄러져 들어오지 않고, 뒤로 단추가 있는 상세 화면만 움직인다(T127 M4)", async () => {
     open("/apps");
     await screen.findByText("문제 1개");

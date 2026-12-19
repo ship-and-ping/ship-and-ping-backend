@@ -25,6 +25,10 @@ pub fn setting(env: &Env, name: &str) -> Option<String> {
         .filter(|s| !s.is_empty())
 }
 
+/// 외부 발송(Slack 웹훅·Slack OAuth·Resend) 한 번의 최대 대기. 응답이 멈추면 매분 실행 하나가
+/// 남은 알림을 붙잡은 채 런타임에 끊기고, 그 알림들은 10분 임대가 풀릴 때까지 늦어진다(T149).
+pub const POST_TIMEOUT_MS: u32 = 10_000;
+
 pub async fn post(url: &str, mime: &str, body: String, auth: Option<&str>) -> Result<Response> {
     let headers = Headers::new();
     headers.set("Content-Type", mime)?;
@@ -36,8 +40,10 @@ pub async fn post(url: &str, mime: &str, body: String, auth: Option<&str>) -> Re
         .with_headers(headers)
         .with_redirect(RequestRedirect::Manual)
         .with_body(Some(body.into()));
+    // 시간 초과는 Err로 끝나 부르는 쪽의 기존 실패 경로(슬랙 발송 실패·메일 발송 실패)를 그대로 탄다.
+    let deadline = web_sys::AbortSignal::timeout_with_u32(POST_TIMEOUT_MS).into();
     Fetch::Request(Request::new_with_init(url, &init)?)
-        .send()
+        .send_with_signal(&deadline)
         .await
 }
 

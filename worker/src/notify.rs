@@ -871,4 +871,20 @@ mod tests {
             "기타 최근 30분 9건 중 9건이 실패했어요."
         );
     }
+
+    // T149: delivery.rs는 wasm에서만 빌드돼 실제 발송을 여기서 부를 수 없다.
+    // Slack·Resend 발송에서 시간 제한이 빠지지 않게 post 본문을 읽어 확인한다.
+    #[test]
+    fn outbound_posts_have_a_deadline() {
+        let source = include_str!("notify/delivery.rs");
+        let post = source
+            .split("pub async fn post(")
+            .nth(1)
+            .and_then(|rest| rest.split("\n}\n").next())
+            .expect("post in delivery.rs");
+        assert!(post.contains("timeout_with_u32(POST_TIMEOUT_MS)"));
+        assert!(post.contains(".send_with_signal(&deadline)"));
+        assert!(!post.contains(".send()"));
+        assert!(source.contains("pub const POST_TIMEOUT_MS: u32 = 10_000;"));
+    }
 }

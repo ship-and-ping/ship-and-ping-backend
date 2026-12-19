@@ -1,6 +1,33 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { runProbe, checkUrl, publicAddress, runBatch } from "../src/external-probe.mjs";
+import { runProbe, checkUrl, publicAddress, runBatch, probeRpc, RPC_TIMEOUT_MS } from "../src/external-probe.mjs";
+
+// T149: DB 호출이 멈추거나 실패해도 회차가 끝나고, 무엇이 실패했는지 로그에 남는다(키·주소 없이).
+test("probe RPC carries a timeout, logs only the function and status, and rejects failures", async () => {
+  const env = { SUPABASE_URL: "https://db.invalid", SUPABASE_SECRET_KEY: "fixture-not-a-key" };
+  const seen = [];
+  const logged = [];
+  const original = console.error;
+  console.error = line => logged.push(String(line));
+  try {
+    const ok = probeRpc(env, async (_url, init) => { seen.push(init); return Response.json([{ id: "1" }]); });
+    assert.deepEqual(await ok("claim_external_probes", {}), [{ id: "1" }]);
+    assert.ok(seen[0].signal instanceof AbortSignal);
+    assert.equal(RPC_TIMEOUT_MS, 10000);
+
+    const down = probeRpc(env, async () => new Response("bad gateway", { status: 502 }));
+    await assert.rejects(down("finish_external_probes", { results: [] }), /502/);
+
+    const hung = probeRpc(env, async () => { throw new DOMException("timed out", "TimeoutError"); });
+    await assert.rejects(hung("claim_external_probes", {}), { name: "TimeoutError" });
+
+    assert.deepEqual(logged, [
+      "probe_rpc_error rpc=finish_external_probes status=502",
+      "probe_rpc_error rpc=claim_external_probes reason=TimeoutError",
+    ]);
+    assert.ok(logged.every(line => !line.includes("fixture-not-a-key") && !line.includes("db.invalid")));
+  } finally { console.error = original; }
+});
 
 test("only public HTTPS names and standard port", () => {
   for (const url of ["http://example.org", "https://127.1", "https://[::1]", "https://169.254.169.254", "https://localhost", "https://example.org:8443", "https://x.local", "https://u:p@example.org", "https://example.org/?key=x"]) assert.throws(() => checkUrl(url));
