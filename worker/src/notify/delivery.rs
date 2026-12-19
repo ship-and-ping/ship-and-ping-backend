@@ -138,9 +138,16 @@ async fn deliver_email(
     };
     // 10초 제한으로 끊긴 뒤 1·2·4분 뒤 다시 보낼 때 같은 키가 가서 Resend가 중복을 거른다(T149).
     let key = mail_idempotency_key(rows);
-    email(db, env, first.app, to, render_mail(rows, extra, origin), key)
-        .await
-        .unwrap_or(Outcome::Failed("메일 예약 실패"))
+    email(
+        db,
+        env,
+        first.app,
+        to,
+        render_mail(rows, extra, origin),
+        key,
+    )
+    .await
+    .unwrap_or(Outcome::Failed("메일 예약 실패"))
 }
 
 async fn slack(hook: &str, body: String) -> Outcome {

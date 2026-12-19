@@ -558,7 +558,10 @@ mod tests {
         assert_eq!(resend_delivery(202, false), Delivery::Accepted);
         assert_eq!(resend_delivery(409, true), Delivery::Accepted);
         // 키 없이 받은 409, 그 밖의 거절은 그대로 실패.
-        assert_eq!(resend_delivery(409, false), Delivery::Rejected { code: 409 });
+        assert_eq!(
+            resend_delivery(409, false),
+            Delivery::Rejected { code: 409 }
+        );
         assert_eq!(resend_delivery(422, true), Delivery::Rejected { code: 422 });
         assert_eq!(resend_delivery(429, true), Delivery::Rejected { code: 429 });
         assert_eq!(resend_delivery(500, true), Delivery::Rejected { code: 500 });
