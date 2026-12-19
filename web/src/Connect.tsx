@@ -343,8 +343,9 @@ export function Connect({
             <section className="panel">
               <h2>기능 이름표</h2>
               <p>AI가 붙인 이름이에요. 고칠 것만 고치세요.</p>
-              {/* T90: 기능 이름은 그 주소의 기록이 처음 올 때 목록에 생긴다(DB name_new_auto_feature). 이름만 보낸 주소는 아직 없다. */}
-              <p className="stack-help">이름을 보낸 기능도 그 기능을 한 번 써서 기록이 와야 여기 보여요.</p>
+              {/* T90: 기능 이름은 그 주소의 기록이 처음 올 때 목록에 생긴다(DB name_new_auto_feature). 이름만 보낸 주소는 아직 없다.
+                  요청문은 API(브라우저는 저장·조회) 요청만 기록하게 하므로 서버가 그리는 페이지 주소(GET / 등)는 써 봐도 생기지 않을 수 있다(T90 수정1). */}
+              <p className="stack-help">이름을 보낸 기능도 그 기능을 한 번 써서 기록이 와야 여기 보여요. 첫 화면(GET /)처럼 기록 대상이 아닌 페이지 주소는 써 봐도 목록에 안 나올 수 있어요.</p>
               {!labels.length && <p>기능 이름표를 기다리고 있어요.</p>}
               {Object.entries(groups).map(
                 ([group, rows]) =>
@@ -443,7 +444,7 @@ export function Connect({
                   {kind === "pub" && <p className="stack-help">{publicKeyOriginNotice}</p>}
                   <Copy text={buildConnectPrompt(appKey, ingest, stack)} title="연결 요청문 복사(키 포함)"
                     previewKey={appKey}
-                    successMessage={stackChosen ? undefined : "내 앱 종류를 고르지 않아 ‘잘 모르겠어요’로 만들었어요. 앱 언어를 알면 위에서 고른 뒤 다시 복사하세요."}
+                    successMessage={stackChosen ? undefined : "내 앱 종류를 고르지 않아 ‘잘 모르겠어요’로 만들었어요. 그대로 코딩 AI 대화창에 붙여 넣어도 되고, 앱 언어를 알면 위에서 고른 뒤 다시 복사하세요."}
                     onCopy={() => {
                       setCopied(true);
                       if (!stackChosen) setCopiedUnchosen(true);

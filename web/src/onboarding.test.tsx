@@ -773,6 +773,8 @@ it("앱 종류를 고르지 않고 복사하면 막지 않고 알린다(T90)", a
   // 복사는 그대로 된다.
   await waitFor(() => expect(writeText).toHaveBeenLastCalledWith(buildConnectPrompt(secret, base, "unknown")));
   expect(await screen.findByText(/고르지 않아 ‘잘 모르겠어요’로 만들었어요/)).toBeTruthy();
+  // 미선택 복사에도 다음 행동(대화창에 붙여 넣기)을 알린다(T90 수정1).
+  expect(screen.getByText(/그대로 코딩 AI 대화창에 붙여 넣어도 되고/)).toBeTruthy();
   const remind = screen.getByText(/아직 내 앱 종류를 고르지 않았어요/);
   expect(select.getAttribute("aria-describedby")).toBe("stack-help " + remind.id);
   // 종류를 고르면 알림이 사라지고, 그 뒤 복사에는 알리지 않는다.
@@ -978,7 +980,7 @@ it("지도 이름을 바로 표시하고 나중에 도착한 이름도 확인 �
   expect(screen.getByDisplayValue("신청")).toBeTruthy();
   expect(screen.getByText("AI가 붙인 이름이에요. 고칠 것만 고치세요.")).toBeTruthy();
   // T90: 이름만 보내고 아직 기록이 없는 기능(예: GET /)은 목록에 없다는 것을 알린다.
-  expect(screen.getByText("이름을 보낸 기능도 그 기능을 한 번 써서 기록이 와야 여기 보여요.")).toBeTruthy();
+  expect(screen.getByText("이름을 보낸 기능도 그 기능을 한 번 써서 기록이 와야 여기 보여요. 첫 화면(GET /)처럼 기록 대상이 아닌 페이지 주소는 써 봐도 목록에 안 나올 수 있어요.")).toBeTruthy();
   expect(screen.queryByRole("button", { name: "모두 확인" })).toBeNull();
   expect(api.save).not.toHaveBeenCalled();
   await act(async () => {
