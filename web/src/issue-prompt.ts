@@ -65,6 +65,12 @@ export interface IssueInput {
   consecutive?: boolean;
   /** T105 opened this failure because an error absent from the previous version repeats. */
   newError?: boolean;
+  /** T88 opened this failure because 4xx responses suddenly took most of the feature's requests. */
+  clientSurge?: boolean;
+  /** T88 compared the 4xx share with the feature's usual share, or had no usual record. */
+  clientBasis?: "usual" | "no_baseline";
+  /** Most common sampled 4xx status of the surge (not 401·403·429). */
+  clientStatus?: number | null;
   /** T105 detected this stop from minute-by-minute samples, not the same hour of earlier days. */
   steadyHeartbeat?: boolean;
   queueMs?: number;
@@ -97,25 +103,43 @@ export const externalRecoveryRule = "바깥 확인 5회 연속 정상(5분 이�
 export const heartbeatResolution = "같은 버전의 살아 있음 신호가 1회 도착하면 해결";
 export const maxIssuePromptLength = 6000;
 
+// T89: the prompt cannot see the repository, so it never assumes a test suite exists.
+const verifyFix = "테스트가 있으면 같은 입력으로 돌리고, 없으면 고친 경로를 직접 호출해 확인해.";
+const changedPaths = "git diff --stat으로 지워지거나 이름이 바뀐 라우트·정적 파일·데이터 파일을 찾고, 이 기능이 부르는 주소가 코드와 배포 결과물에 그대로 있는지 rg -n으로 확인해. " +
+  "고친 뒤 테스트가 있으면 돌리고, 없으면 같은 주소를 직접 요청해 4xx 대신 정상 응답이 오는지 확인해.";
+const requestChecks = "최근에 바뀐 요청 검사(필수 값·형식·스키마)와 이 기능을 부르는 화면·클라이언트가 보내는 값이 서로 맞는지 git diff --stat과 rg -n으로 찾아 줘. " +
+  "고친 뒤 테스트가 있으면 돌리고, 없으면 같은 요청을 직접 보내 4xx 대신 정상 응답이 오는지 확인해.";
+// T89: a 4xx surge that came with this feature's own traffic tripling may be a retry loop or a bot.
+export const trafficCandidate = "판단 후보: 비정상 트래픽 — 이 기능만 요청이 3배 이상 늘었어. rg -n 'retry|backoff'로 같은 잘못된 요청을 되풀이하는 재시도가 있는지 보고, " +
+  "앱 로그에서 한두 출처에 몰렸는지(봇·부하 시험) 확인해.";
+
 // Only fixed investigation instructions leave the data block.
 const investigation: Record<IncidentType, string> = {
   resource: "요청 증가 시각과 CPU·steal·메모리·연결 풀 대기를 맞춰 봐. 포화된 자원을 찾으면 가장 비싼 조회나 중복 작업부터 줄이고 같은 부하에서 다시 재 줘.",
-  release: "git log --oneline -10으로 배포 변경을 찾고 해당 기능 테스트를 두 버전에서 실행해 줘(테스트가 없으면 같은 요청을 두 버전에서 재현해 비교해). 실패를 처음 만든 변경을 고치고 같은 입력으로 통과를 확인해.",
+  release: "git log --oneline -10으로 배포 변경을 찾고 해당 기능 테스트를 두 버전에서 실행해 줘(테스트가 없으면 같은 요청을 두 버전에서 재현해 비교해). 문제를 처음 만든 변경을 고치고 같은 입력으로 통과를 확인해.",
   restart: "프로세스 시작 기록과 배포 이력을 대조해 줘. 재시작 직후 연결과 초기화가 끝났는지 확인해.",
-  code: "반복 오류 이름으로 저장소를 rg -n 으로 검색하고 예외 경로를 재현해 줘. 첫 실패 지점을 수정하고 동일한 입력의 회귀 테스트를 실행해.",
+  code: "반복 오류 이름으로 저장소를 rg -n 으로 검색하고 예외 경로를 재현해 줘. 첫 실패 지점을 수정하고, " + verifyFix,
   external: "외부 서비스 상태(상태 페이지·공지·직접 호출한 응답 시간)부터 확인해 줘. 외부 서비스가 원인이면 코드 수정 없이 회복을 기다려도 돼. 같은 일이 또 생길 때를 대비해 rg -n 'timeout|deadline'으로 이 호출의 시간 초과(연결·응답) 설정이 있는지 보고, 없거나 너무 길면 짧게 두고 실패 때 대체 응답을 줘. 같은 값을 반복해서 묻는 호출이면 짧은 캐시도 검토해.",
   leak: "요청마다 쌓이는 전역 리스트·딕셔너리·캐시, 닫지 않은 연결·파일·스트림, 해제하지 않은 리스너·타이머를 바뀐 코드와 모든 요청이 지나는 공통 코드(미들웨어·전역 저장소)에서 찾아 줘. 같은 요청을 수백 번 반복해 프로세스 메모리(RSS)가 계속 느는지 재현하고, 고친 뒤 같은 반복에서 메모리가 평평해지는지 확인해.",
   database: "느려진 조회의 실행 계획을 EXPLAIN으로 보고 연결 대기를 확인해 줘. 인덱스나 조회 범위를 수정하고 같은 데이터에서 DB 시간을 비교해.",
   memory: "free -m과 프로세스 RSS를 시간순으로 비교해 줘. 캐시와 해제되지 않은 객체를 확인하고 같은 작업을 반복해 메모리가 안정되는지 봐.",
-  auth: "git log --oneline -10으로 배포 변경과 키 교체 시각을 맞추고 인증 테스트를 실행해 줘. 키 값 출력 없이 만료·권한·설정 참조를 고치고 허용 요청과 거부 요청을 각각 확인해.",
+  auth: "git log --oneline -10으로 배포 변경과 키 교체 시각을 맞춰 줘. 키 값 출력 없이 만료·권한·설정 참조를 고치고, 인증 테스트가 있으면 돌리고 없으면 허용 요청과 거부 요청을 각각 직접 보내 확인해.",
+  client: "배포 직후 시작했으니 바뀐 파일·경로부터 봐 줘. " + changedPaths,
   traffic: "기능별 요청량과 4xx 비율을 비교하고 rg -n 'retry|backoff'로 중복 재시도를 찾아 줘. 호출 횟수나 요청 검사를 고친 뒤 정상 요청과 거절 비율을 다시 재 줘.",
   silent: "systemctl is-active <수집기 서비스명> 또는 해당 호스팅의 상태 조회로 수집기와 마지막 전송 시각을 확인해 줘. 전송 주기·연결 설정을 고친 뒤 시험 신호가 다시 도착하는지 봐.",
-  unknown: "이 기능의 코드와 최근 배포부터 확인하고 기록이 비는 시각을 찾아 줘. 가설 하나씩 테스트를 실행해서 재현된 원인을 고치고 같은 테스트로 확인해.",
+  unknown: "이 기능의 코드와 최근 배포부터 확인하고 기록이 비는 시각을 찾아 줘. 가설을 하나씩 재현해서 확인된 원인을 고치고, " + verifyFix,
 };
 
 const externalWait = "외부 서비스가 원인이면 코드 수정 없이 회복을 기다려도 돼.";
 /** A low-confidence external call is checked against the deploy or the server before anyone waits it out. */
-function investigationFor({ type, confidence, busy }: { type: IncidentType; confidence: string; busy: boolean }) {
+function investigationFor({ type, confidence, busy, recentDeploy, requestShape }:
+  { type: IncidentType; confidence: string; busy: boolean; recentDeploy: boolean; requestShape: boolean }) {
+  // 400·409·422 reject the request itself: the address still exists, its checks or the caller's body changed.
+  if (type === "client" && requestShape)
+    return (recentDeploy ? "배포 직후 시작했으니 " : "새 버전은 관측되지 않았지만 ") + requestChecks;
+  // No new version was seen, yet a data file or route may still have changed outside a versioned deploy.
+  if (type === "client" && !recentDeploy)
+    return "새 버전은 관측되지 않았지만 최근에 바뀐 파일·경로부터 봐 줘(데이터 파일이나 라우트만 바뀌었을 수 있어). 이 기능을 부르는 링크·화면 코드가 없는 주소를 요청하는지도 확인해. " + changedPaths;
   if (type !== "external" || confidence !== "낮음") return investigation[type];
   return (busy
     ? "외부 서비스 탓으로 단정하기 이르니 회복을 기다리기 전에 사건 시각의 서버 CPU·처리 대기(이벤트 루프·스레드 풀)부터 확인해 줘. 서버가 여유로웠을 때만 외부 서비스 쪽으로 봐. "
@@ -404,6 +428,14 @@ export function buildIssuePrompt(input: IssueInput, includeStrong = false) {
   // T94 decision: a rise that came with more traffic keeps the candidate (missing a leak costs more);
   // only the reason line carries the "요청도 늘어서일 수 있음" warning.
   const memoryLines = memory && !leak ? [memoryLeakCandidate] : [];
+  // T89: name only the symptom this incident has; a failure-only incident never asks why it got slow.
+  // One timeout among five 5xx samples is not the main symptom: only a majority names it in the request line.
+  const timeouts = records.filter(r => /^timeout$/i.test(typeof r === "string" ? r : r.error_kind ?? "")).length;
+  const timedOut = timeouts * 2 > records.length;
+  const slowFailed = Number(input.failures) > 0 || Number(ctx?.server_errors) > 0;
+  const symptom = input.clientSurge && input.kind === "failure" ? "왜 평소와 달리 4xx 응답을 많이 돌려주는지" :
+    input.kind === "slow" ? (slowFailed ? "왜 느려지고 일부 요청은 실패하는지" : "왜 느려지는지") :
+    timedOut ? "왜 시간 초과로 실패하는지" : timeouts ? "왜 실패하고 일부는 시간 초과되는지" : "왜 실패하는지";
   const metrics = [
     input.stall && "응답이 멈췄어요 · 확신 " + (input.stall.confidence === "high" ? "높음" : "낮음"),
     input.stall?.peer_drop && "같은 앱의 다른 기능도 동시 급감했고 서버 기록은 계속 도착했어요",
@@ -489,7 +521,7 @@ export function buildIssuePrompt(input: IssueInput, includeStrong = false) {
     overload ? "요청: 수집된 CPU·steal·처리 중 요청(in_flight)을 처리 전 대기와 요청량 변화에 맞춰 봐. 수집된 값이 없으면 그 사실을 보고해." :
     input.stall ? "사건 시각에 남은 자료를 읽기 전용으로 확인해 줘. CPU가 떨어졌다면 작업이 대기 중이었는지 확인해." :
     checkServerFirst ? "요청: 사건 구간 서버 기록을 확인하고 CPU 사용률과 steal, 스레드 풀의 사용량과 대기열 길이를 처리 전 대기 비중과 대조해 줘." :
-      input.kind === "unconfirmed" ? "요청: 실제 저장 뒤 결과 기록 전송이 끊기는지 조사해 원인을 설명하고 고쳐 줘." : "요청: 위 기능이 왜 느려지거나 실패하는지 코드를 조사해 원인을 설명하고 고쳐 줘.",
+      input.kind === "unconfirmed" ? "요청: 실제 저장 뒤 결과 기록 전송이 끊기는지 조사해 원인을 설명하고 고쳐 줘." : "요청: 위 기능이 " + symptom + " 코드를 조사해 원인을 설명하고 고쳐 줘.",
     ...(input.mode === "again"
       ? [
           "이전 수정(" +
@@ -510,7 +542,8 @@ export function buildIssuePrompt(input: IssueInput, includeStrong = false) {
       "출처 분포는 수집하지 않음 — 앱 로그에서 상위 출처 비중 확인. 한두 출처에 몰리면 부하 시험·봇일 수 있어.",
     ] : input.stall ? [...(memory ? ["근거: " + memory.line, ...memoryLines] : []),
       "판단 순서: 스레드 덤프(jstack <PID>, py-spy dump --pid <PID>, 기존 pprof goroutine 프로필) → DB 커넥션 풀 → 잠금 → 외부 호출 대기. 대기 중인 스택과 풀 사용량, 잠금 대기, 호출 시간 기록을 순서대로 대조해."] :
-      [diagnosis.title + " · 확신: " + diagnosis.confidence, "근거: " + reasons.join(" "), ...memoryLines, "판단 순서: " + investigationFor(diagnosis)]),
+      [diagnosis.title + " · 확신: " + diagnosis.confidence, "근거: " + reasons.join(" "), ...memoryLines,
+        ...(diagnosis.trafficToo ? [trafficCandidate] : []), "판단 순서: " + investigationFor(diagnosis)]),
     ...(!aborted ? [] : ctx?.server_connected === true
       ? ["서버 계측의 aborted는 클라이언트 연결 끊김 또는 서버 종료 때 남은 요청 마감이야. 둘은 같은 값으로 기록돼 구분할 수 없어. 사건 시각에 재시작·배포가 없었다면 클라이언트 끊김 쪽이야."]
       : ctx?.server_connected === false
@@ -524,6 +557,9 @@ export function buildIssuePrompt(input: IssueInput, includeStrong = false) {
     // may have stretched the external time itself, so it keeps the server check below.
     diagnosis.type === "external" && !diagnosis.busy && !input.stall ?"서버에 접속해서 확인할 필요는 없어. " +
       (plainRoute(input.route) ? "이 기능 경로(" + plainRoute(input.route) + ")가" : "위 데이터의 기능 경로가") + " 부르는 외부 호출부터 봐." :
+    // T89: a browser-only app has no server of its own to log in to.
+    ctx?.server_connected === false && !input.stall ? "서버 없이 브라우저에서 도는 앱이라 서버에 접속해서 확인할 필요는 없어. 브라우저 개발자 도구의 네트워크 탭에서 " +
+      (plainRoute(input.route) ? "이 기능 경로(" + plainRoute(input.route) + ")의" : "위 데이터의 기능 경로의") + " 실패한 요청과 배포된 파일부터 봐." :
     "추측하기 전에 서버에서 직접 확인해: " + (guide ? "데이터에 나온 앱 프로필의 서버 지표 위치를 우선 확인해. " : "") +
       "top -b -n1, vmstat 1 5, free -m, 클라우드 콘솔 CPU 그래프(무료 서버는 steal 확인). 사건 시각의 CPU·메모리·steal·DB 연결·스레드와 클라이언트 시간 초과를 비교해.",
     ...deployment,
