@@ -196,6 +196,7 @@ export function issueContext(data: Monitor, f: Feature, i: Incident) {
     externalProbe: i.metric_at_open?.external_probe,
     consecutive: i.metric_at_open?.consecutive,
     newError: i.metric_at_open?.failure_rule === "new_error",
+    clientSurge: i.metric_at_open?.failure_rule === "client_error_surge",
     steadyHeartbeat: i.metric_at_open?.silence_basis === "steady_heartbeat",
     unconfirmed: opening?.unconfirmed,
     interruptions: metric?.interruptions ?? i.metric_at_open?.interruptions,

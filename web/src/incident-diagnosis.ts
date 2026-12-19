@@ -6,7 +6,7 @@ const titles = {
   resource: "서버 자원 부족으로", release: "업데이트 후 고장으로", code: "코드 오류 급증으로",
   restart: "재시작 후 문제로",
   external: "외부 서비스 지연으로", database: "DB 지연으로", memory: "메모리 부족으로", leak: "메모리 누수 의심으로",
-  auth: "설정·인증 문제로", traffic: "비정상 트래픽으로", silent: "기록 끊김으로", unknown: "종류 불명으로",
+  auth: "설정·인증 문제로", traffic: "비정상 트래픽으로", client: "바뀐 경로·파일 문제로", silent: "기록 끊김으로", unknown: "종류 불명으로",
 };
 export type IncidentType = keyof typeof titles;
 /** Below this app-wide rate a request surge is not declared, whatever the multiple. */
@@ -16,7 +16,7 @@ export const deployWindowMs = 15 * 60_000;
 /** A version first recorded this long before onset is still the recent deploy. */
 export const recentDeployMs = 30 * 60_000;
 /** The investigation starts in the changed code, not on the server. */
-export const codeCause = (type: IncidentType) => type === "release" || type === "code" || type === "leak";
+export const codeCause = (type: IncidentType) => type === "release" || type === "code" || type === "leak" || type === "client";
 
 type Share = NonNullable<NonNullable<IssueInput["context"]>["external_share"]>;
 /** T132: a call this many times slower than usual, and by this much, is an external slowdown by itself. */
@@ -44,7 +44,7 @@ const versionRanUsual = (share: Share) => share.version_usual_ms != null && (sha
 const clock = (ms: number) => new Date(ms + 9 * 3_600_000).toISOString().slice(11, 16);
 type Confidence = "높음" | "보통" | "낮음";
 function diagnosis(type: IncidentType, confidence: Confidence, ...reasons: string[]) {
-  return { type, overload: false, trafficSurge: false, busy: false, title: titles[type] + " 보여요", confidence, reasons };
+  return { type, overload: false, trafficSurge: false, busy: false, recentDeploy: false, title: titles[type] + " 보여요", confidence, reasons };
 }
 
 const semver = /^v?(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)(?:-[\da-zA-Z-]+(?:\.[\da-zA-Z-]+)*)?(?:\+[\da-zA-Z-]+(?:\.[\da-zA-Z-]+)*)?$/;
@@ -127,6 +127,11 @@ export function classifyIncident(input: IssueInput) {
   if (input.newError && input.kind === "failure")
     return { ...diagnosis("code", "높음", "새 버전에서 이전 버전에 없던 오류가 반복됐어요.",
       ...(deployedLately ? [timing] : []), ...(busy ? [busyReason(load, ctx?.cpu_high)] : [])), busy };
+  // T89: a 4xx surge (T88) means the caller asks for a path or file that is gone; server load does not explain it.
+  if (input.clientSurge && input.kind === "failure")
+    return { ...diagnosis("client", deployedLately ? "높음" : "보통",
+      "평소 드물던 4xx 응답이 이 기능 요청 대부분을 차지했어요.",
+      deployedLately ? timing : "사건 시작 전 30분 안에 새 버전이 관측되지 않았어요."), recentDeploy: deployedLately };
   if (ctx?.single_feature_spike && ctx.client_spike)
     return diagnosis("traffic", "보통", "이 기능만 분당 요청이 3배 이상 늘었어요.", "클라이언트 오류도 3배 이상 늘었어요.");
   if (ctx?.memory_rising)
