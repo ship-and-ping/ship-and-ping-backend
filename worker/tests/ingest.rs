@@ -1,5 +1,5 @@
 use serde_json::{Value, json};
-use ship_ping_ingest::ingest::{ApiError, prepare};
+use ship_ping_ingest::ingest::{ApiError, prepare, prepare_map};
 const NOW: i64 = 1_800_000_000_000;
 const AT: &str = "2027-01-15T08:00:00Z";
 const ID: &str = "badcafe0-0000-4000-8000-000000000001";
@@ -244,6 +244,27 @@ fn masks_credentials_in_attempt_results() {
             "{message}"
         );
     }
+}
+
+// T90: 기능 이름 4개 중 GET /만 화면에 없다는 보고. 루트 경로는 기록과 기능 이름 양쪽에서 그대로 남는다.
+#[test]
+fn keeps_the_root_route_in_records_and_feature_names() {
+    for route in ["/", "/?tab=1", "/#top"] {
+        let mut row = request();
+        row["route"] = json!(route);
+        let out = run(batch(vec![row])).unwrap();
+        assert_eq!(out["payload"]["stats"][0]["route"], "/", "{route}");
+    }
+    let names = json!([
+        {"route":"/","method":"GET","name":"첫 화면"},
+        {"route":"/meetings/12","method":"GET","name":"모임 보기"},
+    ]);
+    let (bytes, counts) = prepare_map("hash", &serde_json::to_vec(&names).unwrap()).unwrap();
+    assert_eq!(counts.accepted, 2);
+    let rpc: Value = serde_json::from_slice(&bytes).unwrap();
+    assert_eq!(rpc["items"][0]["route"], "/");
+    assert_eq!(rpc["items"][0]["name"], "첫 화면");
+    assert_eq!(rpc["items"][1]["route"], "/meetings/:id");
 }
 
 #[test]
