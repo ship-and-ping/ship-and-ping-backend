@@ -75,7 +75,20 @@ const newError = {
     flow_minutes: [], server_connected: true, rpm_fixed: true },
 };
 
-type Shape = { exact: Record<string, string[]>; includes: Record<string, string[]> };
+// T89 검수: metric_at_open.failure_rule='client_error_surge'가 issueContext에서 clientSurge로 이어지는지(웹·AI 조사 공통 경로).
+const todo = feature("f-todo", "할 일 열기", "/data/todos/{id}.json");
+const surgeIncident = incident({ id: "i-4xx", feature_id: todo.id, kind: "failure", opened_version: "d00d123",
+  opened_at: at("11:20"), metric_at_open: { total: 12, failures: 11, failure_rule: "client_error_surge",
+    client_error_basis: "usual", http_status: 404 } });
+const clientSurge = {
+  now: at("11:30"), incident: surgeIncident, feature: todo, features: names(todo), incidents: [surgeIncident],
+  versions: versions(["d00d123", "11:10"], ["abc1234", "09:00"]), step: null, server_context: null, samples: [],
+  verification: unverified,
+  prompt_context: { slow_start: null, incident_start: at("11:18"), usual_rpm: 2, incident_rpm: 2, server_errors: 0, client_errors: 11,
+    flow_minutes: [], server_connected: false, rpm_fixed: true },
+};
+
+type Shape ={ exact: Record<string, string[]>; includes: Record<string, string[]> };
 const shape = JSON.parse(runnerSql.split("$shape$")[1]) as Shape;
 /** pgTAP pg_temp.objects_at과 같은 경로 읽기: a.b[]의 []는 배열의 각 원소다. */
 function objectsAt(doc: unknown, path: string): Record<string, unknown>[] {
@@ -135,7 +148,7 @@ describe("T130 ai_runner_prompt 응답 모양 계약", () => {
 
 describe("T130 AI 조사 실행기 요청문", () => {
   it("대시보드 loadMonitor 모양으로 만든 요청문과 글자 하나까지 같다", () => {
-    for (const data of [s2, s4, newError]) {
+    for (const data of [s2, s4, newError, clientSurge]) {
       // 대시보드가 같은 문제를 열 때 갖는 값(loadMonitor 반환값에서 issueContext가 읽는 칸)
       const dashboard = { name: "앱", features: data.features, incidents: data.incidents, versions: data.versions,
         promptContext: data.prompt_context, serverContext: undefined, verification: data.verification, stats: [],
@@ -170,6 +183,16 @@ describe("T130 AI 조사 실행기 요청문", () => {
     expect(text).toContain("새 버전에서 이전 버전에 없던 같은 오류가 반복돼 실패 비율이 낮아도 열었어요");
     expect(text).toContain("IndexError");
     expect(text).toContain("abc1234..c0ffee1");
+  });
+
+  it("4xx 급증으로 열린 실패(T88)는 failure_rule에서 바뀐 경로·파일 판단과 브라우저 확인으로 이어진다", () => {
+    const text = issuePrompt(clientSurge);
+    expect(text).toContain("바뀐 경로·파일 문제로 보여요 · 확신: 높음");
+    expect(text).toContain("4xx 응답 비율이 이 기능의 평소 비율보다 크게 늘어 요청의 절반 이상이 됐어요.");
+    expect(text).toContain("요청: 위 기능이 왜 평소와 달리 4xx 응답을 많이 돌려주는지");
+    expect(text).not.toContain("종류 불명");
+    const plain = issuePrompt({ ...clientSurge, incident: { ...surgeIncident, metric_at_open: { total: 12, failures: 11 } } });
+    expect(plain).not.toContain("바뀐 경로·파일 문제로");
   });
 
   it("기록 끊김은 기능 없이 앱 전체 요청문을 만들고, 모르는 응답이면 빈 글이다", () => {

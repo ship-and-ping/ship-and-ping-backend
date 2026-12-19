@@ -30,6 +30,12 @@ describe("사건 종류에 맞는 요청 문장", () => {
   });
   it("시간 초과로 실패한 문제는 시간 초과로 실패했다고 묻는다", () => {
     expect(request(build({ errors: [sample("timeout")] }).text)).toContain("왜 시간 초과로 실패하는지");
+    expect(request(build({ errors: [sample("timeout"), sample("timeout"), sample("server")] }).text)).toContain("왜 시간 초과로 실패하는지");
+  });
+  it("오류 예시 중 시간 초과가 절반 이하면 일반 실패로 묻고 일부 시간 초과를 덧붙인다", () => {
+    const errors = [sample("timeout"), ...Array.from({ length: 4 }, () => sample("server"))];
+    expect(request(build({ errors }).text)).toBe("요청: 위 기능이 왜 실패하고 일부는 시간 초과되는지 코드를 조사해 원인을 설명하고 고쳐 줘.");
+    expect(request(build({ errors: [sample("timeout"), sample("server")] }).text)).toContain("왜 실패하고 일부는 시간 초과되는지");
   });
 });
 
@@ -66,6 +72,39 @@ describe("4xx 급증", () => {
   });
   it("4xx 급증 표시가 없는 실패는 예전 판단을 그대로 쓴다", () => {
     expect(build().diagnosis.type).toBe("unknown");
+  });
+  // PR #131 검수: 재시도 루프·봇이 잘못된 요청을 쏟아 이 기능 요청도 3배로 늘면 비정상 트래픽 판단이 사라졌다.
+  it("요청도 3배로 늘었으면 4xx 판단을 지키되 확신을 낮추고 비정상 트래픽 후보와 재시도 점검을 함께 준다", () => {
+    const { text, diagnosis } = build({ ...surge, versionFirstSeen: "2026-11-30T05:15:00Z" },
+      { single_feature_spike: true, client_spike: true });
+    expect(diagnosis.type).toBe("client");
+    expect(diagnosis.confidence).toBe("보통");
+    expect(text).toContain("바뀐 경로·파일 문제로 보여요 · 확신: 보통");
+    expect(text).toContain("이 기능만 분당 요청이 3배 이상 늘어 재시도 반복·봇 같은 비정상 트래픽일 수도 있어요.");
+    expect(text).toContain("판단 후보: 비정상 트래픽 — 이 기능만 요청이 3배 이상 늘었어. rg -n 'retry|backoff'");
+    expect(text).toContain("판단 순서: 배포 직후 시작했으니 바뀐 파일·경로부터 봐 줘.");
+  });
+  it("요청이 늘지 않은 4xx 급증에는 비정상 트래픽 후보 줄이 없다", () => {
+    expect(build({ ...surge, versionFirstSeen: "2026-11-30T05:15:00Z" }).text).not.toContain("판단 후보: 비정상 트래픽");
+  });
+  it("근거 문장은 평소 기록 유무에 맞춘다", () => {
+    expect(build({ ...surge, clientBasis: "usual" }).diagnosis.reasons[0])
+      .toBe("4xx 응답 비율이 이 기능의 평소 비율보다 크게 늘어 요청의 절반 이상이 됐어요.");
+    expect(build({ ...surge, clientBasis: "no_baseline" }).diagnosis.reasons[0])
+      .toBe("평소 기록이 없는 기능에서 4xx 응답이 요청의 절반 이상을 차지했어요.");
+    expect(build(surge).text).not.toMatch(/평소 드물던/);
+  });
+  it("400·422처럼 경로가 아닌 4xx는 요청 형식·검사 변경으로 보고, 404는 경로·파일로 본다", () => {
+    const recent = { ...surge, versionFirstSeen: "2026-11-30T05:15:00Z" };
+    const shape = build({ ...recent, clientStatus: 422 });
+    expect(shape.text).toContain("바뀐 요청 형식·검사 문제로 보여요 · 확신: 높음");
+    expect(shape.text).toContain("가장 많이 돌려준 상태 코드: HTTP 422.");
+    expect(shape.text).toContain("판단 순서: 배포 직후 시작했으니 최근에 바뀐 요청 검사(필수 값·형식·스키마)");
+    expect(shape.text).not.toMatch(/경로·파일 문제|지워지거나 이름이 바뀐 라우트/);
+    expect(build({ ...surge, clientStatus: 400 }).text).toContain("판단 순서: 새 버전은 관측되지 않았지만 최근에 바뀐 요청 검사");
+    const path = build({ ...recent, clientStatus: 404 });
+    expect(path.text).toContain("바뀐 경로·파일 문제로 보여요 · 확신: 높음");
+    expect(path.text).toContain("가장 많이 돌려준 상태 코드: HTTP 404.");
   });
 });
 

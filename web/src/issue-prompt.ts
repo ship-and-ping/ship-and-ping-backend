@@ -67,6 +67,10 @@ export interface IssueInput {
   newError?: boolean;
   /** T88 opened this failure because 4xx responses suddenly took most of the feature's requests. */
   clientSurge?: boolean;
+  /** T88 compared the 4xx share with the feature's usual share, or had no usual record. */
+  clientBasis?: "usual" | "no_baseline";
+  /** Most common sampled 4xx status of the surge (not 401·403·429). */
+  clientStatus?: number | null;
   /** T105 detected this stop from minute-by-minute samples, not the same hour of earlier days. */
   steadyHeartbeat?: boolean;
   queueMs?: number;
@@ -103,6 +107,11 @@ export const maxIssuePromptLength = 6000;
 const verifyFix = "테스트가 있으면 같은 입력으로 돌리고, 없으면 고친 경로를 직접 호출해 확인해.";
 const changedPaths = "git diff --stat으로 지워지거나 이름이 바뀐 라우트·정적 파일·데이터 파일을 찾고, 이 기능이 부르는 주소가 코드와 배포 결과물에 그대로 있는지 rg -n으로 확인해. " +
   "고친 뒤 테스트가 있으면 돌리고, 없으면 같은 주소를 직접 요청해 4xx 대신 정상 응답이 오는지 확인해.";
+const requestChecks = "최근에 바뀐 요청 검사(필수 값·형식·스키마)와 이 기능을 부르는 화면·클라이언트가 보내는 값이 서로 맞는지 git diff --stat과 rg -n으로 찾아 줘. " +
+  "고친 뒤 테스트가 있으면 돌리고, 없으면 같은 요청을 직접 보내 4xx 대신 정상 응답이 오는지 확인해.";
+// T89: a 4xx surge that came with this feature's own traffic tripling may be a retry loop or a bot.
+export const trafficCandidate = "판단 후보: 비정상 트래픽 — 이 기능만 요청이 3배 이상 늘었어. rg -n 'retry|backoff'로 같은 잘못된 요청을 되풀이하는 재시도가 있는지 보고, " +
+  "앱 로그에서 한두 출처에 몰렸는지(봇·부하 시험) 확인해.";
 
 // Only fixed investigation instructions leave the data block.
 const investigation: Record<IncidentType, string> = {
@@ -123,7 +132,11 @@ const investigation: Record<IncidentType, string> = {
 
 const externalWait = "외부 서비스가 원인이면 코드 수정 없이 회복을 기다려도 돼.";
 /** A low-confidence external call is checked against the deploy or the server before anyone waits it out. */
-function investigationFor({ type, confidence, busy, recentDeploy }: { type: IncidentType; confidence: string; busy: boolean; recentDeploy: boolean }) {
+function investigationFor({ type, confidence, busy, recentDeploy, requestShape }:
+  { type: IncidentType; confidence: string; busy: boolean; recentDeploy: boolean; requestShape: boolean }) {
+  // 400·409·422 reject the request itself: the address still exists, its checks or the caller's body changed.
+  if (type === "client" && requestShape)
+    return (recentDeploy ? "배포 직후 시작했으니 " : "새 버전은 관측되지 않았지만 ") + requestChecks;
   // No new version was seen, yet a data file or route may still have changed outside a versioned deploy.
   if (type === "client" && !recentDeploy)
     return "새 버전은 관측되지 않았지만 최근에 바뀐 파일·경로부터 봐 줘(데이터 파일이나 라우트만 바뀌었을 수 있어). 이 기능을 부르는 링크·화면 코드가 없는 주소를 요청하는지도 확인해. " + changedPaths;
@@ -416,11 +429,13 @@ export function buildIssuePrompt(input: IssueInput, includeStrong = false) {
   // only the reason line carries the "요청도 늘어서일 수 있음" warning.
   const memoryLines = memory && !leak ? [memoryLeakCandidate] : [];
   // T89: name only the symptom this incident has; a failure-only incident never asks why it got slow.
-  const timedOut = records.some(r => /^timeout$/i.test(typeof r === "string" ? r : r.error_kind ?? ""));
+  // One timeout among five 5xx samples is not the main symptom: only a majority names it in the request line.
+  const timeouts = records.filter(r => /^timeout$/i.test(typeof r === "string" ? r : r.error_kind ?? "")).length;
+  const timedOut = timeouts * 2 > records.length;
   const slowFailed = Number(input.failures) > 0 || Number(ctx?.server_errors) > 0;
   const symptom = input.clientSurge && input.kind === "failure" ? "왜 평소와 달리 4xx 응답을 많이 돌려주는지" :
     input.kind === "slow" ? (slowFailed ? "왜 느려지고 일부 요청은 실패하는지" : "왜 느려지는지") :
-    timedOut ? "왜 시간 초과로 실패하는지" : "왜 실패하는지";
+    timedOut ? "왜 시간 초과로 실패하는지" : timeouts ? "왜 실패하고 일부는 시간 초과되는지" : "왜 실패하는지";
   const metrics = [
     input.stall && "응답이 멈췄어요 · 확신 " + (input.stall.confidence === "high" ? "높음" : "낮음"),
     input.stall?.peer_drop && "같은 앱의 다른 기능도 동시 급감했고 서버 기록은 계속 도착했어요",
@@ -527,7 +542,8 @@ export function buildIssuePrompt(input: IssueInput, includeStrong = false) {
       "출처 분포는 수집하지 않음 — 앱 로그에서 상위 출처 비중 확인. 한두 출처에 몰리면 부하 시험·봇일 수 있어.",
     ] : input.stall ? [...(memory ? ["근거: " + memory.line, ...memoryLines] : []),
       "판단 순서: 스레드 덤프(jstack <PID>, py-spy dump --pid <PID>, 기존 pprof goroutine 프로필) → DB 커넥션 풀 → 잠금 → 외부 호출 대기. 대기 중인 스택과 풀 사용량, 잠금 대기, 호출 시간 기록을 순서대로 대조해."] :
-      [diagnosis.title + " · 확신: " + diagnosis.confidence, "근거: " + reasons.join(" "), ...memoryLines, "판단 순서: " + investigationFor(diagnosis)]),
+      [diagnosis.title + " · 확신: " + diagnosis.confidence, "근거: " + reasons.join(" "), ...memoryLines,
+        ...(diagnosis.trafficToo ? [trafficCandidate] : []), "판단 순서: " + investigationFor(diagnosis)]),
     ...(!aborted ? [] : ctx?.server_connected === true
       ? ["서버 계측의 aborted는 클라이언트 연결 끊김 또는 서버 종료 때 남은 요청 마감이야. 둘은 같은 값으로 기록돼 구분할 수 없어. 사건 시각에 재시작·배포가 없었다면 클라이언트 끊김 쪽이야."]
       : ctx?.server_connected === false
