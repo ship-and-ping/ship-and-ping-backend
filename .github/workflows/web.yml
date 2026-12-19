@@ -34,7 +34,10 @@ jobs:
           VITE_SUPABASE_PUBLISHABLE_KEY: ${{ format('{0}_{1}_{2}', 'sb', 'publishable', 'ci-fixture') }}
         run: |
           npm run build -- --mode pages
-          grep -F "connect-src $VITE_SUPABASE_URL $VITE_INGEST_URL" dist/_headers
+          # 'self'는 새 버전 알림이 같은 출처의 /version.json을 읽는 데 쓴다(web/src/update-check.ts).
+          grep -F "connect-src 'self' $VITE_SUPABASE_URL $VITE_INGEST_URL" dist/_headers
+          grep -A1 -F "/version.json" dist/_headers | grep -F "Cache-Control: no-store"
+          test -s dist/version.json
           # 안드로이드 앱(TWA) 검증용 자산 링크가 SPA 대체가 아닌 실제 파일로 배포돼야 한다.
           cmp public/.well-known/assetlinks.json dist/.well-known/assetlinks.json
           grep -A1 -F "/.well-known/assetlinks.json" dist/_headers | grep -F "Content-Type: application/json"
