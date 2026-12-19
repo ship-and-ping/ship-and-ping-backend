@@ -309,6 +309,8 @@ C의 "진짜" 진행 중 알림(잠금 화면 고정)을 원하면 안드로이�
 
 앞의 6장 표에 있던 "어두운 모드 내비게이션 띠 `#0F0A1C`"는 이 표의 `backgroundColor` `#0d1f3d`로 대신한다.
 
+**반영(T147, 2026-12-19)**: `launchUrl`을 뺀 위 표의 모든 줄을 `versionCode 4` / `0.1.3`에 넣었다. 스플래시 그림은 `scripts/splash-from-wordmark.py`가 `docs/design/brand/ship-and-ping-wordmark.png`에서 퍼플 바탕을 빼 만든 512×512 투명 PNG다. 런처 아이콘(`mipmap-xxxhdpi/ic_launcher.png`, 적응형 전경 `drawable-nodpi/ic_launcher_foreground_image.png`)은 여전히 퍼플 네모 바탕이고 이번에는 바꾸지 않았다. 웹 manifest 색도 바뀌므로 Pages 배포 뒤 설치형 PWA에도 적용된다.
+
 ### 12.6 확인
 
 - `web/`에서 `npm run lint`, `npm run build`(`tsc --noEmit` 포함), `npm test` 통과(3535개). 웹 불변 테스트(`app-shell.test.tsx`: 앱 모드가 아니면 앱 틀이 없고 기본값 렌더가 `appMode={false}`와 같은 HTML) 포함. 바뀐 규칙은 모두 `[data-app-mode]` 아래라 브라우저 화면의 CSS 계산값은 그대로다.

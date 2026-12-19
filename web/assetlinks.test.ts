@@ -100,13 +100,14 @@ it.skipIf(!inRepo)("안드로이드 앱의 패키지·사이트·시작 주소�
 });
 
 // Play 콘솔이 minSdk 21 번들을 거절했다(Play 자동 보호는 minSdk 24 이상). 다시 내려가지 않게 막는다.
-it.skipIf(!inRepo)("minSdk 24 이상, 알파가 아닌 TWA 라이브러리, 세 번째 업로드 버전", () => {
+// versionCode 3은 이미 플레이에 올라갔으므로 4보다 작아지면 안 된다(T147 밤하늘 색 재업로드).
+it.skipIf(!inRepo)("minSdk 24 이상, 알파가 아닌 TWA 라이브러리, 네 번째 업로드 버전", () => {
   const text = readFileSync(gradle, "utf8");
   expect(Number(text.match(/minSdk (\d+)/)?.[1])).toBeGreaterThanOrEqual(24);
   expect(text).toContain('implementation "com.google.androidbrowserhelper:androidbrowserhelper:2.8.0"');
   expect(text).not.toMatch(/(alpha|beta|rc)\d*"/);
-  expect(Number(text.match(/versionCode (\d+)/)?.[1])).toBeGreaterThanOrEqual(3);
-  expect(text).toContain('versionName "0.1.2"');
+  expect(Number(text.match(/versionCode (\d+)/)?.[1])).toBeGreaterThanOrEqual(4);
+  expect(text).toContain('versionName "0.1.3"');
 });
 
 // keystore.properties가 있을 때만 release 서명을 쓰고, 파일 자체는 커밋되지 않는다.
