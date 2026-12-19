@@ -78,7 +78,7 @@ T46(#44) 다음에 T49를 병합하고 Supabase 마이그레이션을 적용한�
 
 **15분이 지나도 돌지 않으면** 예전 식으로 되돌려 다시 배포한다. 대시보드의 Worker 롤백(6장)이 Cron 식까지 되돌리는지는 문서로 확인하지 못했으므로 코드로 되돌린다.
 
-1. 새 브랜치에서 `worker/src/investigate/index.js`의 `INVESTIGATE_CRON`과 `worker/wrangler.toml`의 두 `crons` 목록에서 실행기 식을 `*/2 * * * *`로 바꾼다. 두 곳이 다르면 실행기가 영영 돌지 않으므로 함께 바꾼다. 값을 일부러 못박아 둔 시험 두 곳도 함께 맞춘다. `worker/src/cron.rs`의 설정 시험에서 `"*/1 * * * *"`과 `"*/2 * * * *"`의 자리를 바꾸고, `worker/tests/investigate.test.mjs`의 'without the Gemini key …' 시험 끝 `assert.equal(INVESTIGATE_CRON, "*/1 * * * *")`을 새 식으로 바꾼다. 그 밖의 T144·T145 시험은 `INVESTIGATE_CRON`과 `wrangler.toml`을 읽어 비교하므로 고칠 필요가 없다(T146). 판정 `* * * * *`과 정리 `15 0 * * *`는 그대로 둔다.
+1. 새 브랜치에서 `worker/src/investigate/index.js`의 `INVESTIGATE_CRON`과 `worker/wrangler.toml`의 두 `crons` 목록에서 실행기 식을 `*/2 * * * *`로 바꾼다. 두 곳이 다르면 실행기가 영영 돌지 않으므로 함께 바꾼다. 값을 일부러 못박아 둔 시험 한 곳도 함께 맞춘다. `worker/tests/investigate.test.mjs`의 'without the Gemini key …' 시험 끝 `assert.equal(INVESTIGATE_CRON, "*/1 * * * *")`을 새 식으로 바꾼다. `worker/src/cron.rs`의 설정 시험과 그 밖의 T144·T145 시험은 `INVESTIGATE_CRON`과 `wrangler.toml`을 읽어 비교하므로 고칠 필요가 없다(T146). 판정 `* * * * *`과 정리 `15 0 * * *`는 그대로 둔다.
 2. PR의 `worker` 검사가 통과하면 머지하고 3장 1번으로 Worker를 배포한다.
 3. 되돌린 배포도 최대 15분 반영을 기다린 뒤 위 확인 방법으로 2분마다 도는지 본다.
 

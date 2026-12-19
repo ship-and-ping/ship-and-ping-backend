@@ -1277,7 +1277,7 @@ test("T144: the runner fires every minute on its own trigger, and every claim's 
 // T145: entry.js는 Wasm 빌드(../build/index.js)를 불러와 여기서 직접 열 수 없다. 그래서 분기 판단을 schedule.js로
 // 빼 그 함수를 시험하고, entry.js가 그 함수 하나로 나누는지는 원문으로 확인한다.
 // T146: 실행기 식은 INVESTIGATE_CRON에서 읽는다. 식을 바꾸거나 되돌릴 때 이 시험은 고치지 않아도 된다.
-// 값 자체를 못박는 곳은 일부러 둘뿐이다(위 'nothing is claimed' 시험의 INVESTIGATE_CRON 비교, src/cron.rs 설정 시험).
+// 값 자체를 못박는 곳은 일부러 하나뿐이다(위 'nothing is claimed' 시험의 INVESTIGATE_CRON 비교). src/cron.rs 설정 시험도 INVESTIGATE_CRON을 읽는다.
 test("T145: the runner's own schedule goes to the JS runner and every other schedule, including '* * * * *', goes to Rust", () => {
   assert.equal(scheduleTarget(INVESTIGATE_CRON), "investigate");
   assert.equal(scheduleTarget("* * * * *"), "rust", "evaluation stays in Rust although it is the same minute");
