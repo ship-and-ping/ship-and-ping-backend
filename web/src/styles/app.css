@@ -927,6 +927,8 @@ h1[tabindex="-1"]:focus { outline: none; }
   color: var(--sp-ink-2);
 }
 .toast-close:hover { background: var(--sp-surface-2); }
+/* T90 새 버전 안내: 글자 단추의 안쪽 여백만큼 당겨 문장과 왼쪽 시작선을 맞춘다. */
+.update-notice .sp-textbtn { margin: var(--sp-space-1) 0 calc(-1 * var(--sp-space-2)) calc(-1 * var(--sp-space-2)); }
 @container (max-width: 17rem) {
   .toast {
     grid-template-columns: 1fr auto;
