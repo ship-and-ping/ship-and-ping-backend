@@ -190,6 +190,10 @@ export function Connect({
   const [server, setServer] = useState("");
   // 키는 앱 종류 하나로 정한다. 잘 모르겠어요일 때만 브라우저만/서버 있음을 고르고, 고르기 전에는 요청문을 내지 않는다.
   const [stack, setStack] = useState<AppStack>("unknown");
+  // T90: 기본값을 그대로 둔 채 복사하는 일이 많았다. 막지는 않고('잘 모르겠어요'도 정상 선택) 복사할 때 알린다.
+  const [stackChosen, setStackChosen] = useState(false);
+  const [copiedUnchosen, setCopiedUnchosen] = useState(false);
+  const remindStack = copiedUnchosen && !stackChosen;
   const [picked, setPicked] = useState<"pub" | "srv">();
   const kind = stackKind(stack) ?? picked;
   const appKey = kind === "pub" ? pub : kind === "srv" ? server : "";
@@ -339,6 +343,8 @@ export function Connect({
             <section className="panel">
               <h2>기능 이름표</h2>
               <p>AI가 붙인 이름이에요. 고칠 것만 고치세요.</p>
+              {/* T90: 기능 이름은 그 주소의 기록이 처음 올 때 목록에 생긴다(DB name_new_auto_feature). 이름만 보낸 주소는 아직 없다. */}
+              <p className="stack-help">이름을 보낸 기능도 그 기능을 한 번 써서 기록이 와야 여기 보여요.</p>
               {!labels.length && <p>기능 이름표를 기다리고 있어요.</p>}
               {Object.entries(groups).map(
                 ([group, rows]) =>
@@ -397,19 +403,27 @@ export function Connect({
           <div className="cols">
             <section className="panel">
               <h2>연결 요청문</h2>
-              <p>휴대폰 앱(플레이스토어·앱스토어)이라면 앱 서버에서 기록을 보내도록 <strong>내 앱 종류</strong>에서 서버 언어를 골라 주세요. 휴대폰 앱 코드는 바꾸지 않아도 돼요.</p>
+              {/* 앱 종류가 이 구역에서 가장 먼저 보이게 설명보다 위에 둔다(T90). */}
               <label className="stack-pick">
                 내 앱 종류
-                <select value={stack} disabled={busy}
+                <select value={stack} disabled={busy} aria-describedby={remindStack ? "stack-help stack-remind" : "stack-help"}
                   onChange={e => {
                     setStack(e.target.value as AppStack);
+                    setStackChosen(true);
                     setPicked(undefined);
                     setCopied(false);
                   }}>
                   {appStacks.map(s => <option key={s.id} value={s.id}>{s.label}</option>)}
                 </select>
               </label>
-              <p className="stack-help">고른 종류에 맞는 키와 설명만 요청문에 넣어요.</p>
+              <p id="stack-help" className="stack-help">
+                고른 종류에 맞는 키와 설명만 요청문에 넣어요. 휴대폰 앱(플레이스토어·앱스토어)이라면 앱 서버에서 기록을 보내도록 서버 언어를 골라 주세요. 휴대폰 앱 코드는 바꾸지 않아도 돼요.
+              </p>
+              {remindStack && (
+                <p id="stack-remind" className="stack-remind">
+                  아직 내 앱 종류를 고르지 않았어요. 복사한 요청문은 AI가 레포를 보고 종류를 판단해요.
+                </p>
+              )}
               {stack === "unknown" && (
                 <>
                   <p className="stack-help">종류를 모르면 기록을 보내는 곳을 골라 주세요. 하나를 고르기 전에는 요청문을 복사할 수 없어요.</p>
@@ -428,7 +442,12 @@ export function Connect({
                   <p className="key-notice">{keyWarning}</p>
                   {kind === "pub" && <p className="stack-help">{publicKeyOriginNotice}</p>}
                   <Copy text={buildConnectPrompt(appKey, ingest, stack)} title="연결 요청문 복사(키 포함)"
-                    previewKey={appKey} onCopy={() => setCopied(true)} />
+                    previewKey={appKey}
+                    successMessage={stackChosen ? undefined : "내 앱 종류를 고르지 않아 ‘잘 모르겠어요’로 만들었어요. 앱 언어를 알면 위에서 고른 뒤 다시 복사하세요."}
+                    onCopy={() => {
+                      setCopied(true);
+                      if (!stackChosen) setCopiedUnchosen(true);
+                    }} />
                   <Copy text={appKey} title={keyTitle + " 복사"} secret />
                 </div>
               ) : (
