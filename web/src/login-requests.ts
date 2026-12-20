@@ -42,6 +42,13 @@ const issueRoute = new RegExp("^/apps/" + uuid + "/issues/" + uuid + "$", "i");
 export function notificationIssuePath(value: unknown): string | null {
   return typeof value === "string" && issueRoute.test(value) ? value : null;
 }
+// 로그인 만료 뒤 '다시 로그인'으로 돌아올 수 있는 주소: 회원 화면(/apps 아래, /account)만.
+// 쿼리·해시·다른 출처는 받지 않아 로그인 뒤 엉뚱한 곳으로 보내지 않는다(T150).
+// 기능 이름 같은 칸은 퍼센트 인코딩으로 온다. 점은 받지 않아 '..' 같은 칸이 생기지 않는다.
+const returnRoute = /^\/(?:apps(?:\/[A-Za-z0-9_%-]{1,200}){0,4}|account)$/;
+export function returnPath(value: unknown): string | null {
+  return typeof value === "string" && returnRoute.test(value) ? value : null;
+}
 export function remembered(): (LoginRequest & {issuePath?: string}) | undefined {
   try {
     const saved = JSON.parse(localStorage.getItem(storageKey) ?? "null");

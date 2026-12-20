@@ -9,11 +9,12 @@ export async function mockPage(page, state, member, origin) {
       expires_at: 2100000000, token_type: "bearer",
     }));
   }, user);
-  const waiting = ["waiting","prompt","masked"].includes(state);
+  // arriving: 첫 기록을 기다리다가 돌려준 arrive()를 부른 뒤부터 첫 기록이 온 앱으로 답한다(T148 제안 P6, 대기 → 도착 전환).
+  let arrived = false;
+  const isWaiting = () => ["waiting","prompt","masked"].includes(state) || (state === "arriving" && !arrived);
   // long: 극단값(T127 break-ui) — 공백 없는 40자 앱 이름(DB 상한), 긴 기능 이름, 다섯 자리 건수의 실패 문제.
   const long = state === "long";
   const problem = ["failure","slow","unconfirmed","resolved","silent","long"].includes(state);
-  const app = { id: "demo", name: long ? "MoimMoaBookingServiceProductionAPIv2Beta" : "모임모아", first_record_at: waiting ? null : at, created_at: at };
   const feature = { id: "apply", name: long ? "모임 신청서 제출과 결제 확인까지 이어지는 전체 흐름" : "모임 신청", kind: "auto", method: "POST",
     route: "/events/:id", hidden: false, name_source: "confirmed", baselines: null, slow_threshold_ms: 5000 };
   const metric = long ? { total: 123456, failures: 12345, baseline: 1100, p50: 3400, unconfirmed: 3 }
@@ -69,6 +70,8 @@ export async function mockPage(page, state, member, origin) {
     if (name === "set_notification_email" && state === "email-saving") return;
     if (name === "issue_key") return route.fulfill({json:"sp_" + route.request().postDataJSON().kind + "_" + "0".repeat(64)});
     const single = route.request().headers().accept?.includes("vnd.pgrst.object");
+    const waiting = isWaiting();
+    const app = { id: "demo", name: long ? "MoimMoaBookingServiceProductionAPIv2Beta" : "모임모아", first_record_at: waiting ? null : at, created_at: at };
     const rows = {
       apps: single ? app : state === "empty" ? [] : [app],
       features: waiting || url.searchParams.get("kind") === "eq.deep" ? [] : [feature],
@@ -101,4 +104,5 @@ export async function mockPage(page, state, member, origin) {
       // 캡처 서버(127.0.0.1)와 가짜 Supabase는 출처가 달라, 노출을 허락하지 않으면 브라우저가 count를 0으로 읽는다.
       "access-control-expose-headers": "content-range" } });
   });
+  return { arrive() { arrived = true; } };
 }

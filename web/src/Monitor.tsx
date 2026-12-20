@@ -169,7 +169,7 @@ function MonitorPage({
         <Link to="/apps">내 앱</Link>
       </ErrorState>
     );
-  if (!data) return <LoadingState title="기록을 불러오는 중" />;
+  if (!data) return <LoadingState title="기록을 불러오는 중이에요." />;
   const incident = data.incidents.find((i) => i.id === issue);
   const selected = incident?.kind === "silent" ? heartbeat : data.features.find(
     (f) => f.id === (feature ?? incident?.feature_id),

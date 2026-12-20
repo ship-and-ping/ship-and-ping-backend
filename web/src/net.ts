@@ -105,3 +105,11 @@ export function failureText(error: unknown, online?: boolean, where = "request")
   reportFailure(error, kind, where);
   return texts[kind];
 }
+
+/**
+ * 화면이 받은 실패 문장이 '로그인 만료'인지. 화면들은 failureText의 문장만 들고 있어(T149),
+ * 오류 부품이 이 문장을 보고 '다시 로그인' 단추를 함께 그린다(T150, T149 제안 P4).
+ */
+export function isSessionText(text: unknown) {
+  return text === texts.session;
+}

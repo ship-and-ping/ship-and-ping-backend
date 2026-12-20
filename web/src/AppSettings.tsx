@@ -2,7 +2,8 @@ import { useContext, useEffect, useLayoutEffect, useRef, useState } from "react"
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { CurrentAppName, LoadingRows } from "./Layout";
 import { Copy } from "./Connect";
-import { PageHead } from "./ui";
+import { ErrorState, PageHead } from "./ui";
+import { failureText } from "./net";
 import { AiConnection } from "./AiConnection";
 import { GithubConnect } from "./GithubConnect";
 import { OriginLockPanel } from "./OriginLock";
@@ -53,8 +54,8 @@ function Settings({ api, id }: { api: Gateway; id: string }) {
         setUrl(displayText(next.app.url ?? ""));
         setKeys(rows);
       })
-      .catch(() => {
-        if (active) setError("앱 설정을 불러오지 못했어요.");
+      .catch((cause) => {
+        if (active) setError(failureText(cause, undefined, "app-settings.load"));
       });
     return () => {
       active = false;
@@ -99,22 +100,19 @@ function Settings({ api, id }: { api: Gateway; id: string }) {
   return (
     <div className="sp-body narrow">
       <PageHead title="앱 설정" app={snapshot ? { id, name: snapshot.app.name } : undefined} trail={[["앱 설정"]]} />
-      {error && (
+      {/* 불러오기 실패는 다른 화면과 같은 공통 오류 부품으로(T148 제안 P1). 변경 실패는 양식 위 한 줄 그대로. */}
+      {error && !snapshot && (
+        <ErrorState level="h2" title="앱 설정을 불러오지 못했어요" detail={error} retry={() => {
+          setError("");
+          reload(attempt + 1);
+        }} />
+      )}
+      {error && snapshot && (
         <p role="alert" ref={feedback} tabIndex={-1}>
-          {error}{" "}
-          {!snapshot && (
-            <button
-              onClick={() => {
-                setError("");
-                reload(attempt + 1);
-              }}
-            >
-              다시 불러오기
-            </button>
-          )}
+          {error}
         </p>
       )}
-      {!snapshot && !error && <LoadingRows>앱 설정을 불러오는 중</LoadingRows>}
+      {!snapshot && !error && <LoadingRows>앱 설정을 불러오는 중이에요.</LoadingRows>}
       {snapshot && (
         <fieldset className="settings-sections" disabled={busy}>
           <section className="panel">

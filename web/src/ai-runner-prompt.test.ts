@@ -195,6 +195,27 @@ describe("T130 AI 조사 실행기 요청문", () => {
     expect(plain).not.toContain("바뀐 경로·파일 문제로");
   });
 
+  // T150(T89 검수 낮음): metric_at_open.http_status가 issueContext에서 clientStatus로 이어져야 400·422를 요청 검사 문제로 가른다.
+  it("4xx 급증의 대표 상태 코드(http_status)가 issueContext의 clientStatus로 이어진다", () => {
+    const withStatus = (http_status: number | null) => {
+      const opened = { ...surgeIncident, metric_at_open: { total: 12, failures: 11, failure_rule: "client_error_surge",
+        client_error_basis: "usual", http_status } };
+      const dashboard = { name: "앱", features: clientSurge.features, incidents: [opened], versions: clientSurge.versions,
+        promptContext: clientSurge.prompt_context, serverContext: undefined, verification: clientSurge.verification, stats: [],
+        samples: [], errorKinds: [], step: undefined, now: Date.parse(clientSurge.now) } as unknown as Monitor;
+      return { input: issueContext(dashboard, todo as never, opened as never).input, text: issuePrompt({ ...clientSurge, incident: opened }) };
+    };
+    const shape = withStatus(422);
+    expect(shape.input.clientStatus).toBe(422);
+    expect(shape.text).toContain("가장 많이 돌려준 상태 코드: HTTP 422.");
+    expect(shape.text).toContain("바뀐 요청 형식·검사 문제로 보여요");
+    expect(withStatus(404).input.clientStatus).toBe(404);
+    expect(withStatus(404).text).toContain("바뀐 경로·파일 문제로 보여요");
+    const none = withStatus(null);
+    expect(none.input.clientStatus).toBeNull();
+    expect(none.text).not.toContain("가장 많이 돌려준 상태 코드");
+  });
+
   it("기록 끊김은 기능 없이 앱 전체 요청문을 만들고, 모르는 응답이면 빈 글이다", () => {
     const silent = incident({ id: "i-silent", feature_id: null, kind: "silent", opened_version: "c0ffee1", opened_at: at("10:20"),
       metric_at_open: { last_received: at("10:00") } });

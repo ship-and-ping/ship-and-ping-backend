@@ -20,8 +20,8 @@ import { status as statusName } from "./IncidentSummary";
 import { buildIssuePrompt, displayVersion, externalRecoveryRule, heartbeatResolution, saturationRecoveryRule, volumeUnverifiedMessage } from "./issue-prompt";
 import { closedAt, details, dismissAsk, dismissWarn, heartbeat, issueContext, recoveryKind, recoveryText, title } from "./incident-view";
 import { displayText } from "./normalize";
-import { failureKind, failureText } from "./net";
-import { Icon, InAppFrame, ShellApp, type IconName } from "./ui";
+import { failureKind, failureText, isSessionText } from "./net";
+import { Icon, InAppFrame, ReloginButton, ShellApp, type IconName } from "./ui";
 import "./styles/app-theme.css";
 import "./styles/app-shell.css";
 
@@ -214,7 +214,7 @@ function usePull(refresh?: () => Promise<unknown>) {
       style={{ transform: "scale(" + (.4 + .6 * progress) + ")" + (phase === "spin" ? "" : " rotate(" + shown * 4 + "deg)"), opacity: progress }}>
       <Icon name="refresh" size={22} />
     </div>
-    {phase === "spin" && <p className="sp-vh" role="status">새로 불러오는 중</p>}
+    {phase === "spin" && <p className="sp-vh" role="status">새로 불러오는 중이에요.</p>}
   </>;
   const style: CSSProperties | undefined = distance ? { transform: "translateY(" + distance + "px)" } : undefined;
   return { indicator, style, settle: phase === "settle" };
@@ -407,7 +407,7 @@ function Skeleton() {
 function Loading() {
   const late = useLate();
   return <>
-    <p className="sp-vh" role="status">불러오는 중</p>
+    <p className="sp-vh" role="status">불러오는 중이에요.</p>
     {late && <Skeleton />}
   </>;
 }
@@ -416,7 +416,9 @@ function LoadFailed({ title: text, retry, detail }: { title: string; retry: () =
     <span className="ax-empty-icon" aria-hidden="true"><Icon name="alert" size={24} /></span>
     <h2>{text}</h2>
     <p>{detail || "계속 안 되면 잠시 뒤 다시 열어 주세요. 인터넷 연결도 확인해 주세요."}</p>
-    <button type="button" className="ax-btn inline" onClick={retry}><Icon name="refresh" size={18} />다시 불러오기</button>
+    {/* 로그인 만료면 '다시 로그인'이 주 행동, 다시 불러오기는 회색(T149 제안 P4). */}
+    {isSessionText(detail) && <ReloginButton className="ax-btn inline" />}
+    <button type="button" className={"ax-btn inline" + (isSessionText(detail) ? " tonal" : "")} onClick={retry}><Icon name="refresh" size={18} />다시 불러오기</button>
   </div>;
 }
 /** 이미 받은 내용이 있을 때: 지우지 않고 맨 위 띠만. */

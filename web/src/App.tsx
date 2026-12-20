@@ -13,11 +13,11 @@ import { appAddressHelp, appAddressLabel, validateApp } from "./domain";
 import { displayText } from "./normalize";
 import { failureText } from "./net";
 import { CurrentAppName, Hero, Landing, LoadingRows, MoreMenu, Shell } from "./Layout";
-import { EmptyState, PageHead, StatePill } from "./ui";
+import { EmptyState, ErrorState, InAppFrame, PageHead, Relogin, StatePill } from "./ui";
 import { ExternalChecks } from "./ExternalChecks";
 import { AuthPage } from "./AuthPage";
 import { ApprovalComplete, LoginApproval } from "./LoginApproval";
-import { notificationIssuePath } from "./login-requests";
+import { notificationIssuePath, returnPath } from "./login-requests";
 import { MonitorRoute } from "./Monitor";
 import { DeepPage } from "./DeepPage";
 import { Notifications } from "./Notifications";
@@ -38,6 +38,13 @@ const loginIssueKey = "ship-ping-login-issue";
 function readLoginIssue() {
   try {
     return notificationIssuePath(sessionStorage.getItem(loginIssueKey));
+  } catch { return null; }
+}
+// 로그인 만료 안내의 '다시 로그인'을 누른 화면. 구글 로그인처럼 페이지를 떠났다 와도 남도록 세션 저장소에 둔다.
+const loginReturnKey = "ship-ping-login-return";
+function readLoginReturn() {
+  try {
+    return returnPath(sessionStorage.getItem(loginReturnKey));
   } catch { return null; }
 }
 
@@ -64,17 +71,13 @@ function useApps(api: Gateway) {
   return { apps, error, retry: () => setAttempt((n) => n + 1) };
 }
 
-function LoadError({ retry, detail }: { retry: () => void; detail?: string }) {
-  return (
-    <div role="alert">
-      앱 목록을 불러오지 못했어요.{" "}{detail && <>{detail}{" "}</>}
-      <button onClick={retry}>다시 불러오기</button>
-    </div>
-  );
+// 앱 목록 불러오기 실패. 다른 화면과 같은 공통 오류 부품이라 로그인 만료면 '다시 로그인'도 함께 나온다.
+function LoadError({ retry, detail, level = "h2" }: { retry: () => void; detail?: string; level?: "h1" | "h2" }) {
+  return <ErrorState level={level} title="앱 목록을 불러오지 못했어요" detail={detail} retry={retry} />;
 }
 function AfterLogin({ api }: { api: Gateway }) {
   const [target, setTarget] = useState("");
-  const [error, setError] = useState(false);
+  const [error, setError] = useState("");
   const [attempt, setAttempt] = useState(0);
   useEffect(() => {
     let active = true;
@@ -84,15 +87,15 @@ function AfterLogin({ api }: { api: Gateway }) {
       const first = await api.firstVisit();
       if (active) setTarget(first && !apps.length ? "/apps/new" : "/apps");
     }
-    setError(false);
-    resolve().catch(() => {
-      if (active) setError(true);
+    setError("");
+    resolve().catch((cause) => {
+      if (active) setError(failureText(cause, undefined, "apps.after-login"));
     });
     return () => {
       active = false;
     };
   }, [api, attempt]);
-  if (error) return <LoadError retry={() => setAttempt((n) => n + 1)} />;
+  if (error) return <LoadError level="h1" detail={error} retry={() => setAttempt((n) => n + 1)} />;
   return target ? (
     <Navigate replace to={target} />
   ) : (
@@ -166,7 +169,7 @@ function Apps({ api }: { api: Gateway }) {
           </div>
         </>
       ) : (
-        <LoadingRows>앱 목록을 불러오는 중</LoadingRows>
+        <LoadingRows>앱 목록을 불러오는 중이에요.</LoadingRows>
       )}
     </>
   );
@@ -179,6 +182,7 @@ function Register({
   enter: (id: string, key?: string) => void;
 }) {
   const { apps, error: loadError, retry } = useApps(api);
+  const inApp = useContext(InAppFrame);
   const [name, setName] = useState("");
   const [url, setUrl] = useState("");
   const [errors, setErrors] = useState<ReturnType<typeof validateApp>>({});
@@ -227,7 +231,8 @@ function Register({
   return (
     <div className="narrow">
       <PageHead title="앱 등록" app={null} trail={[["앱 등록"]]} />
-      <InstallEntry/>
+      {/* 앱 모드에서는 '이 휴대폰 알림 켜기'가 양식보다 먼저 보여 주 행동(등록)이 두 번째가 됐다. 양식 아래로 내린다(T148 제안 P2). */}
+      {!inApp && <InstallEntry/>}
       <p>등록하면 코딩 AI에 붙여 넣을 연결 요청문을 드려요.</p>
       {loadError ? (
         <LoadError retry={retry} detail={loadError} />
@@ -270,6 +275,7 @@ function Register({
           )}
         </form>
       )}
+      {inApp && <InstallEntry/>}
     </div>
   );
 }
@@ -348,6 +354,16 @@ function AppRoutes({ api, ingest, appMode }: { api: Gateway; ingest: string; app
       else sessionStorage.removeItem(loginIssueKey);
     } catch { /* Same-tab navigation still has the path in React state. */ }
   }, [loginIssue]);
+  const [loginReturn, setLoginReturn] = useState(readLoginReturn);
+  useEffect(() => {
+    if ((user && pathname === loginReturn) || pathname === "/") setLoginReturn(null);
+  }, [user, pathname, loginReturn]);
+  useEffect(() => {
+    try {
+      if (loginReturn) sessionStorage.setItem(loginReturnKey, loginReturn);
+      else sessionStorage.removeItem(loginReturnKey);
+    } catch { /* Same-tab navigation still has the path in React state. */ }
+  }, [loginReturn]);
   useEffect(() => {
     let active = true,
       notified = false;
@@ -373,10 +389,25 @@ function AppRoutes({ api, ingest, appMode }: { api: Gateway; ingest: string; app
     };
   }, [api]);
   const markPending = useCallback((active: boolean) => { deleting.current = active; }, []);
+  // 로그인 만료 안내의 '다시 로그인'(T149 제안 P4). 이 기기 세션을 지우고 로그인 화면으로, 로그인 뒤에는 back으로 돌아온다.
+  const relogin = useCallback(async (back: string) => {
+    try {
+      await api.logout();
+    } catch { /* 만료된 세션은 서버 쪽 로그아웃이 실패할 수 있다. 로그인 화면으로는 그대로 보낸다. */ }
+    clearGithubSession();
+    deleting.current = false;
+    issued.current = null;
+    // 로그아웃을 기다린 뒤에 함께 바꾼다. 먼저 바꾸면 아직 로그인된 채 같은 주소라 위 정리 효과가 곧바로 지운다.
+    setLoginReturn(returnPath(back));
+    setUser(null);
+    navigate("/login", { replace: true });
+  }, [api, navigate]);
+  const startRelogin = useCallback(() => void relogin(pathname), [relogin, pathname]);
   async function logout(deviceOnly = false) {
     await api.logout({deviceOnly});
     clearGithubSession();
     setLoginIssue(null);
+    setLoginReturn(null);
     deleting.current = false;
     issued.current = null;
     setUser(null);
@@ -389,6 +420,7 @@ function AppRoutes({ api, ingest, appMode }: { api: Gateway; ingest: string; app
     await api.logout({accountDeleted: result === "done", deviceOnly});
     clearGithubSession();
     setLoginIssue(null);
+    setLoginReturn(null);
     deleting.current=false; issued.current=null;
     const notices = {
       done: { kind: "success", title: "탈퇴를 마쳤어요" },
@@ -424,6 +456,7 @@ function AppRoutes({ api, ingest, appMode }: { api: Gateway; ingest: string; app
   // 로그아웃 상태로 GitHub 설치에서 돌아왔다면 로그인 뒤 그 연결을 이어 간다(GithubSetupLogin).
   const githubResume = githubCallbackPath();
   const afterLogin = loginIssue ? <Navigate replace to={loginIssue}/> :
+    loginReturn ? <Navigate replace to={loginReturn}/> :
     githubResume ? <Navigate replace to={githubResume}/> :
     user && standalone() && !finishedSetup(user) ? <Navigate replace to="/phone-setup"/> : <AfterLogin api={api}/>;
   // /apps 바로 아래 고정 경로(앱이 아닌 페이지). 앱 모드의 :id(앱 개요)가 이 이름을 앱 ID로 잡아 오류 화면을 그리지 않도록
@@ -486,6 +519,7 @@ function AppRoutes({ api, ingest, appMode }: { api: Gateway; ingest: string; app
   // 앱 모드의 알림 탭 배지(모든 앱 합계). 브라우저 화면에서는 아무것도 불러오거나 그리지 않는다.
   return (
     <AppBadgeProvider api={api} active={appMode} member={user}>
+    <Relogin.Provider value={user ? startRelogin : null}>
     <Routes>
       <Route path="/phone-setup" element={!user ? <Navigate replace to="/login"/> :
         finishedSetup(user) ? <Navigate replace to="/apps"/> : <PushSetup key={user} api={api} member={user}/>}/>
@@ -507,7 +541,7 @@ function AppRoutes({ api, ingest, appMode }: { api: Gateway; ingest: string; app
       />
       <Route
         path="/login"
-        element={user ? afterLogin : <AuthPage api={api} mode="login" issuePath={loginIssue} githubResume={!!githubResume}/>}
+        element={user ? afterLogin : <AuthPage api={api} mode="login" issuePath={loginIssue} githubResume={!!githubResume} resumed={!!loginReturn}/>}
       />
       <Route
         path="/apps/*"
@@ -539,6 +573,7 @@ function AppRoutes({ api, ingest, appMode }: { api: Gateway; ingest: string; app
       />
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>
+    </Relogin.Provider>
     </AppBadgeProvider>
   );
 }

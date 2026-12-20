@@ -27,8 +27,12 @@ function gateway(change: Partial<Record<string, unknown>> = {}) {
 }
 const never = () => new Promise<never>(() => {});
 it.each([
-  ["/apps/a/settings", "앱 설정을 불러오는 중", { snapshot: vi.fn(never), appKeys: vi.fn(never) }],
-  ["/account", "내 계정을 불러오는 중", { account: vi.fn(never) }],
+  ["/apps/a/settings", "앱 설정을 불러오는 중이에요.", { snapshot: vi.fn(never), appKeys: vi.fn(never) }],
+  ["/account", "내 계정을 불러오는 중이에요.", { account: vi.fn(never) }],
+  // T150(T148 검수 낮음): 4장 5번의 나머지 두 화면도 같은 뼈대인지 지킨다.
+  ["/apps/a/connect", "앱을 불러오는 중이에요.", { snapshot: vi.fn(never) }],
+  ["/apps/notifications", "알림을 설정할 앱을 불러오는 중이에요.", { apps: vi.fn(never) }],
+  ["/apps/a/notifications", "알림 설정을 불러오는 중이에요.", { settings: vi.fn(never) }],
 ])("5: %s 로딩은 글자 한 줄이 아니라 다른 화면과 같은 뼈대(LoadingRows)로 보인다", async (path, text, change) => {
   render(<MemoryRouter initialEntries={[path]}><App api={gateway(change)} ingest="https://ingest.example.invalid" /></MemoryRouter>);
   const status = (await screen.findByText(text)).closest("[role=status]");

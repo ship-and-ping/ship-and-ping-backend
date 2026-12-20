@@ -152,7 +152,9 @@ mod tests {
             let crons = triggers["crons"].as_array().unwrap();
             assert_eq!(crons.len(), 3);
             // The AI investigation schedule is handled in JS (src/entry.js) and never by Rust.
-            // T144: every minute, spelled "*/1" so it stays a separate trigger from evaluation.
+            // T144 runs it every minute as "*/1 * * * *" (CRON_INTERVAL_MS 60s), spelled apart from the
+            // evaluation's "* * * * *" so the two stay separate triggers. This test also accepts the
+            // earlier "*/2" so a revert edits only INVESTIGATE_CRON and wrangler.toml (T146).
             assert!(crons.iter().any(|value| value.as_str() == Some(runner)));
             // Of "*/1" and "*/2", the one not in use must not be left behind.
             for previous in ["*/1 * * * *", "*/2 * * * *"] {

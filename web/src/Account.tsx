@@ -5,7 +5,8 @@ import { useToast } from "./Toast";
 import { LogoutButton } from "./LogoutButton";
 import type { Gateway } from "./data";
 import { displayText } from "./normalize";
-import { PageHead } from "./ui";
+import { ErrorState, PageHead } from "./ui";
+import { failureText } from "./net";
 import { LoadingRows } from "./Layout";
 
 async function loadAccount(api: Gateway) {
@@ -44,7 +45,8 @@ export function Account({
   const [editingPassword, setEditingPassword] = useState(false);
   const showToast = useToast();
   const passwordButton = useRef<HTMLButtonElement>(null);
-  const [error, setError] = useState(false);
+  // 불러오기 실패 이유 한 문장(net.ts failureText). 빈 글이면 실패 없음.
+  const [error, setError] = useState("");
   const exitResult = useRef<"unauthorized" | "login_required" | undefined>(undefined);
   const [attempt, retry] = useState(0);
   const title = useRef<HTMLHeadingElement>(null);
@@ -65,9 +67,9 @@ export function Account({
       .then((data) => {
         if (active) setInfo(data);
       })
-      .catch(() => {
+      .catch((cause) => {
         if (active) {
-          setError(true);
+          setError(failureText(cause, undefined, "account.load"));
         }
       });
     return () => {
@@ -121,16 +123,19 @@ export function Account({
       setStage("checking");
     }
   }
+  const again = () => { setError(""); retry(n => n + 1); };
+  // 이미 계정 화면이 있을 때(비밀번호 저장 뒤 다시 읽기 실패)는 비밀번호 칸 안 한 줄로 둔다.
   const loadError = error && <p role="alert">
-    계정 정보를 불러오지 못했어요.{" "}
-    <button onClick={() => { setError(false); retry(n => n + 1); }}>다시 불러오기</button>
+    계정 정보를 불러오지 못했어요. {error}{" "}
+    <button onClick={again}>다시 불러오기</button>
   </p>;
   if (!info)
     return (
       <div>
         <PageHead title="내 계정" app={null} trail={[["내 계정"]]} />
-        {loadError || (
-          <LoadingRows>내 계정을 불러오는 중</LoadingRows>
+        {/* 첫 불러오기 실패는 다른 화면과 같은 공통 오류 부품(T148 제안 P1). */}
+        {error ? <ErrorState level="h2" title="계정 정보를 불러오지 못했어요" detail={error} retry={again} /> : (
+          <LoadingRows>내 계정을 불러오는 중이에요.</LoadingRows>
         )}
       </div>
     );

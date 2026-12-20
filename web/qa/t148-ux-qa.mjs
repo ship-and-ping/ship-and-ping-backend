@@ -13,10 +13,13 @@ import { createServer } from "vite";
 import { mockPage, now } from "./fixtures.mjs";
 
 const phase = process.argv[2];
-if (phase !== "before" && phase !== "after") throw Error("사용법: node qa/t148-ux-qa.mjs before|after [--base=커밋] [장면이름...]");
+if (phase !== "before" && phase !== "after") throw Error("사용법: node qa/t148-ux-qa.mjs before|after [--base=커밋] [--out=T150] [장면이름...]");
 const baseRef = process.argv.find(arg => arg.startsWith("--base="))?.slice(7) ?? "origin/main";
+// 저장 폴더 이름(docs/design/qa/<이름>/before|after). 뒤 작업이 T148 캡처를 덮지 않게 따로 둘 수 있다(T150).
+const outName = process.argv.find(arg => arg.startsWith("--out="))?.slice(6) ?? "T148";
+if (!/^T\d+$/.test(outName)) throw Error("--out은 T번호 형식이어야 해요: " + outName);
 const only = process.argv.slice(3).filter(arg => !arg.startsWith("--"));
-const output = new URL("../../docs/design/qa/T148/" + phase + "/", import.meta.url);
+const output = new URL("../../docs/design/qa/" + outName + "/" + phase + "/", import.meta.url);
 const origin = "http://127.0.0.1:4193";
 const repo = fileURLToPath(new URL("../../", import.meta.url));
 const git = (...args) => execFileSync("git", ["-C", repo, ...args], { maxBuffer: 1 << 28 });
@@ -46,6 +49,8 @@ const scenes = [
   ["04-register", "/apps/new", "empty", true],
   ["05-connect", "/apps/demo/connect", "waiting", true],
   ["06-overview-waiting", "/apps/demo", "waiting", true],
+  // 첫 기록 도착(T148 제안 P6): 연결 화면에서 대기를 찍고(-wait), 가짜 응답을 도착으로 바꾼 뒤 다음 확인(5초 주기)에서 바뀐 화면을 찍는다.
+  ["06-first-record-arrival", "/apps/demo/connect", "arriving", true],
   ["07-apps-problem", "/apps", "failure", true],
   ["07-overview-problem", "/apps/demo", "failure", true],
   ["07-issues", "/apps/demo/issues", "failure", true],
@@ -87,14 +92,15 @@ const extra = state => ({
 });
 
 async function mock(page, state, member) {
-  await mockPage(page, state, member, origin);
-  if (["loading", "error"].includes(state)) return;
+  const control = await mockPage(page, state, member, origin);
+  if (["loading", "error"].includes(state)) return control;
   const rows = extra(state);
   await page.route("https://example.supabase.co/rest/v1/**", async route => {
     const name = new URL(route.request().url()).pathname.split("/").pop();
     if (!Object.hasOwn(rows, name)) return route.fallback();
     return route.fulfill({ json: rows[name], headers: { "content-range": "*/0", "access-control-expose-headers": "content-range" } });
   });
+  return control;
 }
 
 // 화면 안에서 재는 자동 점검. 사람이 보는 캡처를 대신하지 않고, 어디를 먼저 볼지 알려 준다.
@@ -114,8 +120,9 @@ function inspect(mobile) {
     // 문장 안 글자 링크는 WCAG 2.5.8 예외(인라인)라 뺀다.
     if (el.tagName === "A" && getComputedStyle(el).display === "inline") continue;
     // 줄 전체를 덮는 링크(::after 절대 위치)와, 44px 라벨 안의 체크 칸은 누르는 곳이 더 크다.
+    // ::after도 44px 이상일 때만 거른다. 작은 장식 ::after가 작은 링크를 가리지 않게(T148 검수 낮음, T150).
     const after = getComputedStyle(el, "::after");
-    if (after.content !== "none" && after.position === "absolute") continue;
+    if (after.content !== "none" && after.position === "absolute" && parseFloat(after.width) >= 44 && parseFloat(after.height) >= 44) continue;
     const box = el.closest("label")?.getBoundingClientRect();
     if (box && box.width >= 44 && box.height >= 44) continue;
     if (r.width < 44 || r.height < 44) small.push(where(el) + " '" + label(el) + "' " + Math.round(r.width) + "x" + Math.round(r.height));
@@ -167,17 +174,40 @@ async function focusCheck(page) {
       const el = document.activeElement;
       if (!el || el === document.body) return null;
       // 초점 테두리는 그 요소나 가까운 조상(:has(:focus-visible)로 카드 전체에 그리는 경우)에 있으면 보인다.
-      let ring = false;
-      for (let n = el, i = 0; n && i < 4 && !ring; n = n.parentElement, i++) {
-        const s = getComputedStyle(n);
-        ring = (s.outlineStyle !== "none" && parseFloat(s.outlineWidth) > 0) || (n === el && s.boxShadow !== "none");
-      }
+      // 평소에도 있는 테두리·그림자(카드 그림자 등)를 초점 표시로 세지 않도록, 초점을 뺐을 때와 비교해 초점 때문에 생긴 것만 센다(T150).
+      const chain = [];
+      for (let n = el, i = 0; n && i < 4; n = n.parentElement, i++) chain.push(n);
+      const look = n => { const s = getComputedStyle(n); return { outline: s.outlineStyle !== "none" && parseFloat(s.outlineWidth) > 0 ? s.outlineStyle + s.outlineWidth + s.outlineColor : "", shadow: s.boxShadow === "none" ? "" : s.boxShadow }; };
+      const focused = chain.map(look);
+      el.blur();
+      const resting = chain.map(look);
+      // 같은 요소에 다시 초점(키보드로 온 초점이라 :focus-visible이 유지된다). 다음 Tab이 이어서 간다.
+      el.focus({ preventScroll: true });
+      const ring = focused.some((now, i) => (now.outline && now.outline !== resting[i].outline) || (i === 0 && now.shadow && now.shadow !== resting[i].shadow));
       return ring ? "" : (el.tagName.toLowerCase() + "." + (el.className || "") + " '" + (el.getAttribute("aria-label") || el.textContent || "").trim().slice(0, 30) + "'");
     });
     if (result === null) break;
     if (result) missing.push(result);
   }
   return [...new Set(missing)];
+}
+
+// 전체 페이지 캡처는 화면을 길게 늘려 찍어, 아래에 붙은 고정 탭 막대가 캡처 중간에 찍힌다(T148 검수 낮음).
+// 캡처 직전에 아래에 붙은 고정 요소를 문서 맨 아래 자리에 절대 위치로 옮긴다. 자동 점검을 모두 마친 뒤에만 부른다.
+function pinBottomBars() {
+  const height = document.documentElement.scrollHeight;
+  for (const el of document.querySelectorAll("body *")) {
+    const s = getComputedStyle(el);
+    if (s.position !== "fixed") continue;
+    const r = el.getBoundingClientRect();
+    // 화면 아래에 붙은 막대만(배경을 덮는 전체 요소·위쪽 띠는 그대로).
+    if (r.height === 0 || r.height > innerHeight / 2 || Math.abs(r.bottom - innerHeight) > 2) continue;
+    // 자리를 옮기지 않고(조상 선택자 스타일 유지) 절대 위치로 바꾼 뒤, 그 기준 상자(offsetParent)의 문서 위치만큼 빼서 맨 아래에 둔다.
+    // 캡처 뒤 페이지를 닫으므로 되돌리지 않는다.
+    Object.assign(el.style, { position: "absolute", bottom: "auto", right: "auto", width: r.width + "px" });
+    const base = el.offsetParent?.getBoundingClientRect() ?? { top: -scrollY, left: -scrollX };
+    Object.assign(el.style, { top: height - r.height - (base.top + scrollY) + "px", left: r.left - base.left + "px" });
+  }
 }
 
 const server = await createServer({ root, configFile: fileURLToPath(new URL("../vite.config.ts", import.meta.url)),
@@ -204,16 +234,26 @@ try {
           await page.clock.setFixedTime(new Date(now));
           if (app) await page.addInitScript(() => sessionStorage.setItem("ship-ping-app-mode", "1"));
           if (big) await page.addInitScript(() => addEventListener("DOMContentLoaded", () => { document.documentElement.style.fontSize = "200%"; }));
-          await mock(page, state, member);
+          const control = await mock(page, state, member);
           await page.goto(origin + path, { waitUntil: "domcontentloaded" });
           await page.locator("h1, [role=alert], [role=status], [aria-busy=true]").first().waitFor({ timeout: 15000 });
           if (state !== "loading") await page.waitForFunction(() => !document.querySelector("[aria-busy=true]"), null, { timeout: 8000 }).catch(() => {});
           await page.evaluate(() => document.fonts.ready);
           await page.waitForTimeout(500);
-          await page.screenshot({ path: fileURLToPath(new URL(file, output)), fullPage: true, type: "jpeg", quality: 70 });
+          if (state === "arriving") {
+            // 대기 장면은 화면만 남기고(자동 점검은 06-overview-waiting·05-connect와 같다), 도착으로 바꿔 다음 확인을 기다린다.
+            await page.screenshot({ path: fileURLToPath(new URL(file.replace(/\.jpg$/, "-wait.jpg"), output)), type: "jpeg", quality: 70 });
+            control.arrive();
+            await page.getByText("기록이 도착했어요").first().waitFor({ timeout: 15000 });
+            await page.waitForTimeout(800);
+          }
+          // 자동 점검을 먼저 하고, 고정 막대를 옮기는 캡처는 마지막에 한다(옮긴 막대가 점검에 섞이지 않게).
           const found = await page.evaluate(inspect, width < 1000);
           if (!big && colorScheme === "light") found.focusMissing = await focusCheck(page);
           checks[file] = found;
+          await page.evaluate(() => { document.activeElement?.blur(); window.scrollTo(0, 0); });
+          await page.evaluate(pinBottomBars);
+          await page.screenshot({ path: fileURLToPath(new URL(file, output)), fullPage: true, type: "jpeg", quality: 70 });
           console.log("ok", file);
         } catch (error) {
           failures.push(file + ": " + error.message.split("\n")[0]);

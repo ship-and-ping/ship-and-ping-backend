@@ -280,7 +280,7 @@ describe("최악 사례", () => {
 describe("상태 화면", () => {
   it.each(["/apps/a", "/apps/a/issues", "/apps/a/features", "/apps/a/server"])("%s 로딩 중에는 뼈대를 보여 준다", async route => {
     open(route, fake(new Promise<Monitor>(() => {})));
-    const loading = (await screen.findByRole("heading", { level: 1, name: "기록을 불러오는 중" })).closest("[role=status]")!;
+    const loading = (await screen.findByRole("heading", { level: 1, name: "기록을 불러오는 중이에요." })).closest("[role=status]")!;
     expect(loading.getAttribute("aria-busy")).toBe("true");
     expect(loading.querySelectorAll("div[aria-hidden=true]").length).toBeGreaterThan(1);
     // 기록이 아직 없어도 메뉴는 주소만으로 그려서 다른 페이지로 갈 수 있다.
@@ -303,6 +303,32 @@ describe("상태 화면", () => {
     const alert = await screen.findByRole("alert");
     expect(alert.textContent).toContain("로그인이 만료됐어요. 다시 로그인해 주세요.");
     expect(alert.textContent).not.toContain("JWT");
+  });
+  // T150(T149 제안 P4): 문장만 있으면 사용자가 로그인 화면을 스스로 찾아가야 한다. 단추로 바로 보내고, 보던 주소를 기억한다.
+  it("로그인 만료 안내의 '다시 로그인'은 이 기기에서 로그아웃하고 로그인 화면으로 보내며 보던 주소를 기억한다", async () => {
+    sessionStorage.clear();
+    const failing = fake();
+    vi.mocked(failing.monitor).mockRejectedValue({ code: "PGRST303", message: "JWT expired", status: 401 });
+    open("/apps/a/issues", failing);
+    const alert = within(await screen.findByRole("alert"));
+    // 주 행동은 다시 로그인, 다시 불러오기는 보조(회색)로 남는다.
+    const [first, second] = alert.getAllByRole("button");
+    expect(first.textContent).toBe("다시 로그인");
+    expect(second.textContent).toBe("다시 불러오기");
+    expect(second.classList.contains("secondary")).toBe(true);
+    fireEvent.click(first);
+    await waitFor(() => expect(failing.logout).toHaveBeenCalledTimes(1));
+    expect(await screen.findByText("로그인이 만료됐어요. 다시 로그인하면 보던 화면으로 돌아가요.")).toBeTruthy();
+    expect(sessionStorage.getItem("ship-ping-login-return")).toBe("/apps/a/issues");
+    sessionStorage.clear();
+  });
+  it("로그인 만료가 아닌 실패에는 '다시 로그인' 단추를 보이지 않는다", async () => {
+    const failing = fake();
+    vi.mocked(failing.monitor).mockRejectedValue({ status: 503 });
+    open("/apps/a", failing);
+    const alert = within(await screen.findByRole("alert"));
+    expect(alert.queryByRole("button", { name: "다시 로그인" })).toBeNull();
+    expect(alert.getByRole("button", { name: "다시 불러오기" }).classList.contains("secondary")).toBe(false);
   });
   it("인터넷이 다시 연결되면 다음 주기를 기다리지 않고 바로 다시 읽는다", async () => {
     const failing = fake();
