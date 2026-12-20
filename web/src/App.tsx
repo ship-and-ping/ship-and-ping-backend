@@ -28,7 +28,7 @@ import { GithubSetup, GithubSetupLogin } from "./GithubSetup";
 import { clearGithubSession, githubCallbackPath } from "./github-api";
 import { AiActivityRoute } from "./AiActivity";
 import { InstallEntry, InstallGuide, PhoneHandoff } from "./InstallGuide";
-import { finishedSetup, markSetup, PushSetup } from "./PushSetup";
+import { finishedSetup, PushSetup } from "./PushSetup";
 import { standalone } from "./push";
 import { ToastProvider, useToast } from "./Toast";
 import { appMode as detectedAppMode } from "./app-mode";
@@ -391,11 +391,10 @@ function AppRoutes({ api, ingest, appMode }: { api: Gateway; ingest: string; app
   }, [api]);
   const markPending = useCallback((active: boolean) => { deleting.current = active; }, []);
   // 로그인 만료 안내의 '다시 로그인'(T149 제안 P4). 이 기기 세션을 지우고 로그인 화면으로, 로그인 뒤에는 back으로 돌아온다.
-  // 기기 한정 로그아웃(deviceOnly)을 쓴다. 일반 로그아웃은 이 휴대폰의 푸시 등록을 정리하고 만료된 JWT로 서버에 요청하다
-  // 실패할 수 있지만, 기기 한정은 푸시를 잠가 두었다가 같은 회원이 다시 로그인하면 recoverLockedPush가 되살린다(T150 수정1).
+  // 기기 한정 로그아웃(deviceOnly)을 써서 만료된 JWT로 서버 로그아웃을 부르지 않는다(T150 수정1). 다만 data.ts의 logout은
+  // deviceOnly여도 이 휴대폰의 푸시 등록을 정리하고(연결이 안 되면 다음 로그인 때 정리) 휴대폰 설정 표시를 지운다.
+  // 그래서 설정 표시를 되돌리지 않는다. 앱 모드에서는 다시 로그인한 뒤 needsPhoneSetup으로 /phone-setup을 거쳐 알림을 다시 켠다(T150 수정2).
   const relogin = useCallback(async (back: string) => {
-    const member = user;
-    const setUp = !!member && finishedSetup(member);
     try {
       await api.logout({ deviceOnly: true });
     } catch {
@@ -403,8 +402,6 @@ function AppRoutes({ api, ingest, appMode }: { api: Gateway; ingest: string; app
       showToast({ kind: "problem", title: "로그아웃하지 못했어요", detail: "연결을 확인한 뒤 다시 로그인을 눌러 주세요." });
       return;
     }
-    // 로그아웃이 지운 휴대폰 설정 표시를 되돌린다. 같은 회원일 때만 맞는 값이라 다른 회원이 로그인하면 /phone-setup으로 간다.
-    if (setUp && member) markSetup(member);
     clearGithubSession();
     deleting.current = false;
     issued.current = null;
@@ -412,7 +409,7 @@ function AppRoutes({ api, ingest, appMode }: { api: Gateway; ingest: string; app
     setLoginReturn(returnPath(back));
     setUser(null);
     navigate("/login", { replace: true });
-  }, [api, navigate, user, showToast]);
+  }, [api, navigate, showToast]);
   const startRelogin = useCallback(() => void relogin(pathname), [relogin, pathname]);
   async function logout(deviceOnly = false) {
     await api.logout({deviceOnly});

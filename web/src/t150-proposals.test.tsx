@@ -72,7 +72,7 @@ it("P1: 내 계정이 로그인 만료로 실패하면 공통 오류 부품에 '
   const alert = within(await screen.findByRole("alert"));
   fireEvent.click(alert.getByRole("button", { name: "다시 로그인" }));
   await waitFor(() => expect(api.logout).toHaveBeenCalledTimes(1));
-  // 기기 한정 로그아웃: 푸시를 정리하지 않고 잠가 두어 같은 회원이 다시 로그인하면 되살아난다(T150 검수).
+  // 기기 한정 로그아웃: 만료된 JWT로 서버 로그아웃을 부르지 않는다(T150 검수).
   expect(api.logout).toHaveBeenCalledWith({ deviceOnly: true });
   await waitFor(() => expect(sessionStorage.getItem("ship-ping-login-return")).toBe("/account"));
   expect(await screen.findByText("로그인이 만료됐어요. 다시 로그인하면 보던 화면으로 돌아가요.")).toBeTruthy();
@@ -94,29 +94,37 @@ it("다시 로그인에서 로그아웃이 실패하면 로그인 화면으로 �
 });
 
 describe("앱 모드에서 다시 로그인한 뒤 휴대폰 알림 설정(T150 검수)", () => {
-  // 실제 data.ts는 로그아웃 때 휴대폰 설정 표시를 지운다. 가짜 게이트웨이도 같게 지우고, 다시 로그인은 listen으로 알린다.
+  // 실제 data.ts의 logout은 deviceOnly여도 cleanFor로 이 휴대폰의 푸시 등록을 정리하고(연결이 안 되면 다음 로그인 때 정리)
+  // 휴대폰 설정 표시를 지운다. 가짜 게이트웨이도 둘 다 흉내 내고, 다시 로그인은 listen으로 알린다.
   function relogging() {
     let notify: (id: string | null) => void = () => {};
+    const device = { pushRegistered: true };
     const api = gateway({
       account: vi.fn(async () => { throw { status: 401, code: "PGRST303", message: "JWT expired" }; }),
       listen: (fn: (id: string | null) => void) => { notify = fn; return () => {}; },
-      logout: vi.fn(async () => { localStorage.removeItem("ship-ping-install-complete"); }),
+      logout: vi.fn(async () => {
+        device.pushRegistered = false;
+        localStorage.removeItem("ship-ping-install-complete");
+      }),
     });
-    return { api, signIn: () => act(() => notify("member")) };
+    return { api, device, signIn: () => act(() => notify("member")) };
   }
   afterEach(() => { sessionStorage.clear(); localStorage.removeItem("ship-ping-install-complete"); });
 
-  it("이 휴대폰 설정을 마친 회원은 다시 로그인하면 보던 화면으로 돌아간다", async () => {
+  it("이 휴대폰 설정을 마친 회원도 다시 로그인하면 푸시 등록이 지워졌으니 /phone-setup을 다시 거친다(T150 수정2)", async () => {
     vi.spyOn(console, "warn").mockImplementation(() => {});
     vi.spyOn(push, "standalone").mockReturnValue(true);
     localStorage.setItem("ship-ping-install-complete", "member");
-    const { api, signIn } = relogging();
+    const { api, device, signIn } = relogging();
     render(<MemoryRouter initialEntries={["/account"]}><Probe /><App api={api} ingest="https://ingest.example.invalid" /></MemoryRouter>);
     fireEvent.click(within(await screen.findByRole("alert")).getByRole("button", { name: "다시 로그인" }));
     await waitFor(() => expect(screen.getByTestId("path").textContent).toBe("/login"));
-    expect(localStorage.getItem("ship-ping-install-complete")).toBe("member");
+    // 설정 표시를 되돌리지 않는다. 되돌리면 알림이 꺼진 채 /phone-setup을 건너뛴다.
+    expect(device.pushRegistered).toBe(false);
+    expect(localStorage.getItem("ship-ping-install-complete")).toBeNull();
     await signIn();
-    await waitFor(() => expect(screen.getByTestId("path").textContent).toBe("/account"));
+    await waitFor(() => expect(screen.getByTestId("path").textContent).toBe("/phone-setup"));
+    await waitFor(() => expect(sessionStorage.getItem("ship-ping-login-return")).toBeNull());
   });
 
   it("이 휴대폰 설정을 마치지 않았으면 돌아올 주소보다 /phone-setup을 먼저 연다", async () => {
