@@ -45,7 +45,8 @@ $$;
 select ok((pg_temp.incident('a001')->'data') ?& array['id','kind','status','opened','closed','feature','route','feature_id',
  'versions','mode','consecutive','evidence','step','errors'],'existing get_incident keys are kept');
 select ok((pg_temp.incident('a001')->'data') ?& array['failure_rule','client_error_basis','slow_rule','source','silence_basis',
- 'server_connected','stall','external_probe','prompt_context'],'new judgement keys are present');
+ 'server_connected','stall','external_probe','prompt_context','method','worst_p50','other_recent_version','no_recent_deployment',
+ 'same_cause_count','related'],'new judgement keys are present');
 
 -- 4xx surge.
 select is(pg_temp.incident('a001')#>>'{data,failure_rule}','client_error_surge','4xx surge: failure rule');
@@ -97,6 +98,46 @@ select is(pg_temp.incident('a001')#>'{data,had_previous_version}','false'::jsonb
 insert into app_versions(app_id,version,first_seen_at,last_seen_at)
  values (current_setting('test.app')::uuid,'v0.9.0',now()-interval '1 day',now()-interval '1 day');
 select is(pg_temp.incident('a001')#>'{data,had_previous_version}','true'::jsonb,'earlier version seen');
+
+-- T151 수정1: another version within 30 minutes before the start (issueContext otherRecentVersion).
+select is(pg_temp.incident('a001')#>'{data,other_recent_version}','false'::jsonb,'no other version near the start');
+insert into app_versions(app_id,version,first_seen_at,last_seen_at)
+ values (current_setting('test.app')::uuid,'v1.1.0',now()-interval '15 minutes',now());
+select is(pg_temp.incident('a001')#>'{data,other_recent_version}','true'::jsonb,'other version seen just before the start');
+
+-- Evidence reads the detection snapshot as the dashboard does; the worst p50 comes apart; interruptions take the worst first.
+update incidents set metric_worst='{"p50":5000,"total":99,"failures":9}' where id='00000000-0000-4000-a003-000000000151';
+update incidents set metric_worst='{"interruptions":9}' where id='00000000-0000-4000-a005-000000000151';
+update incidents set metric_at_open=metric_at_open||'{"requests_per_minute":12}' where id='00000000-0000-4000-a002-000000000151';
+create temp table slow_row as select pg_temp.incident('a003')->'data' j;
+select is(j#>'{evidence,p50}','2400'::jsonb,'evidence p50 is the detection value') from slow_row;
+select is(j#>'{evidence,total}','30'::jsonb,'evidence total is the detection value') from slow_row;
+select is(j->'worst_p50','5000'::jsonb,'worst p50 comes apart') from slow_row;
+select is(j->>'method','GET','feature method for the replay advice') from slow_row;
+select is(j->'same_cause_count','null'::jsonb,'not an overload: no same-cause count') from slow_row;
+select is(pg_temp.incident('a005')#>'{data,evidence,interruptions}','9'::jsonb,'interruptions from the worst snapshot');
+-- Request volume as the dashboard's verification compares it.
+select is(pg_temp.incident('a002')#>'{data,opening_rpm}','12'::jsonb,'opening requests per minute');
+select is(pg_temp.incident('a002')#>'{data,volume_quiet}','false'::jsonb,'volume not quiet');
+
+-- Overload: features overloaded within two minutes count as one cause; neighbours carry names, kinds and numbers only.
+insert into features(id,app_id,kind,method,route,name) values
+ ('00000000-0000-4000-a007-000000000151','00000000-0000-4000-a000-000000000151','auto','GET','/rank','순위');
+insert into incidents(id,app_id,feature_id,kind,status,opened_at,opened_version,metric_at_open)
+ select '00000000-0000-4000-a007-000000000151',app_id,'00000000-0000-4000-a007-000000000151','slow','open',opened_at,'v1.0.0',
+  '{"slow_rule":"saturation","avg_ms":2500,"note":"Bearer fixture"}'
+ from incidents where id='00000000-0000-4000-a004-000000000151';
+create temp table load_row as select pg_temp.incident('a004')->'data' j;
+select is(j->'same_cause_count','2'::jsonb,'two overloaded features within two minutes') from load_row;
+select is(jsonb_array_length(j->'related'),5,'at most five neighbouring features') from load_row;
+-- Same distance and time: the lower id stays, so the sixth neighbour (순위) is left out, as concurrentIssues sorts.
+select ok(not (j->'related') @> '[{"name":"순위"}]' and not (j->'related') @> '[{"name":"검색"}]','own feature and sixth neighbour left out')
+ from load_row;
+select ok(not exists(select from jsonb_array_elements(j->'related') r where r-array['name','kind','opening','worst']<>'{}'),
+ 'neighbours carry only name, kind, opening and worst') from load_row;
+select ok((j->'related') @> '[{"name":"이상한 값","kind":"failure","opening":{"failures":3},"worst":null}]',
+ 'neighbour metrics: numbers only, unknown rule dropped') from load_row;
+select ok((j->'related') @> '[{"name":"피드","opening":{},"worst":{}}]','neighbour app text and stall details dropped') from load_row;
 
 -- Another app's incident stays hidden.
 select is(pg_temp.incident('b001'),'{"status":404}'::jsonb,'other app incident hidden');

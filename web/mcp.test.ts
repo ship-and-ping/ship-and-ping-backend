@@ -7,6 +7,8 @@ import schema from "./fixtures/mcp-2026-07-28/schema.json";
 import { afterAll, beforeAll, expect, it, vi } from "vitest";
 import { serveMcp } from "../worker/src/mcp.js";
 import { buildIssuePrompt } from "./src/issue-prompt";
+import { issueContext } from "./src/incident-view";
+import type { Monitor } from "./src/monitor-data";
 
 const token = "sk_spai_" + "a".repeat(64);
 const id = "00000000-0000-4000-a000-000000000056";
@@ -54,6 +56,117 @@ const judged: Record<string, Record<string, unknown>> = {
   "00000000-0000-4000-a000-000000000156": { ...base, prompt_context: null, server_connected: false, kind: "failure",
     evidence: { total: 30, failures: 12 } },
 };
+// T151 수정1: one incident as the dashboard loads it and as mcp_read returns it.
+const T = (hhmmss: string) => "2026-12-20T" + hhmmss + "Z";
+const unverified = { version: null, consecutive_successes: 0, latest_duration_ms: null, latest_success: null };
+const featureRow = (id: string, name: string, method: string, route: string) =>
+  ({ id, name, method, route, kind: "auto", hidden: false, slow_threshold_ms: 5000, baselines: null });
+const incidentRow = (id: string, feature_id: string, kind: string, opened_at: string, opened_version: string,
+  metric_at_open: Record<string, unknown>, metric_worst: Record<string, unknown> | null = null) =>
+  ({ id, feature_id, kind, status: "open", opened_at, closed_at: null, opened_version, resolved_version: null,
+    metric_at_open, metric_worst, notifications: [] });
+const versionRow = (version: string, first_seen_at: string) => ({ version, first_seen_at, last_seen_at: T("03:30:00") });
+type Parity = { name: string; feature: ReturnType<typeof featureRow>; incident: ReturnType<typeof incidentRow>;
+  peerFeatures: ReturnType<typeof featureRow>[]; peers: ReturnType<typeof incidentRow>[]; versions: ReturnType<typeof versionRow>[];
+  context: Record<string, unknown>; verification: Record<string, unknown>; mcp: Record<string, unknown>;
+  present: string[]; absent: string[] };
+// The row keys every case shares; each case writes its judgement keys as private.ai_incident and mcp_prompt_extra compute them.
+const mcpRow = (c: Omit<Parity, "mcp" | "present" | "absent">, row: Record<string, unknown>) => ({
+  id: c.incident.id, feature_id: c.feature.id, feature: c.feature.name, route: c.feature.route, kind: c.incident.kind, status: "open",
+  opened: c.incident.opened_at, closed: null, mode: "first", consecutive: false, step: null, errors: [],
+  failure_rule: null, client_error_basis: null, slow_rule: null, source: null, silence_basis: null, stall: null, external_probe: null,
+  opened_version: c.incident.opened_version, server_connected: c.context.server_connected, prompt_context: c.context,
+  method: c.feature.method, worst_p50: null, same_cause_count: null, related: [], other_recent_version: false, ...row });
+const parityCase = (c: Omit<Parity, "mcp">, row: Record<string, unknown>): Parity => ({ ...c, mcp: mcpRow(c, row) });
+const parity: Parity[] = [
+  // 4xx surge that grew after detection: evidence keeps the detection numbers; the request count fell away (volume quiet).
+  ((feature = featureRow("f-151", "장소 저장", "POST", "/places")) => parityCase({ name: "4xx 급증, 감지 뒤 더 나빠짐", feature,
+    incident: incidentRow("00000000-0000-4000-a000-000000001511", feature.id, "failure", T("03:00:00"), "v1.2.3",
+      { failure_rule: "client_error_surge", client_error_basis: "usual", http_status: 404, total: 40, failures: 30, window: 30,
+        requests_per_minute: 20 }, { total: 90, failures: 80 }),
+    peerFeatures: [], peers: [], versions: [versionRow("v1.2.3", T("02:00:00"))],
+    context: { slow_start: null, incident_start: T("02:55:00"), usual_rpm: 20, incident_rpm: 22, client_errors: 30, server_errors: 0,
+      server_connected: true },
+    verification: { ...unverified, opening_rpm: 20, current_rpm: 3, volume_quiet: true, volume_recovering: false, volume_unverified: false },
+    present: ["최근 30분 40건", "그중 실패 30건"], absent: ["90건", "80건"] },
+  { failure_rule: "client_error_surge", client_error_basis: "usual", versions: ["v1.2.3"],
+    evidence: { total: 40, failures: 30, window: 30, http_status: 404 },
+    version_first_seen: T("02:00:00"), had_previous_version: false, no_recent_deployment: false,
+    opening_rpm: 20, current_rpm: 3, volume_quiet: true, volume_recovering: false, volume_unverified: false }))(),
+  // Overload on a GET feature with two more overloaded features within two minutes and a failure nearby.
+  ((feature = featureRow("f-154", "장소 목록", "GET", "/places"), search = featureRow("f-p1", "검색", "GET", "/search"),
+    feed = featureRow("f-p2", "피드", "GET", "/feed"), save = featureRow("f-p3", "저장", "POST", "/save")) => parityCase({
+    name: "과부하, 같은 원인 3건", feature,
+    incident: incidentRow("00000000-0000-4000-a000-000000001541", feature.id, "slow", T("03:00:00"), "v1.0.0",
+      { slow_rule: "saturation", window: 2, cpu_pct: 97, queue_pct: 70, queue_ms: 2100, avg_ms: 3000 },
+      { slow_rule: "saturation", cpu_pct: 99, queue_pct: 90, queue_ms: 5000, avg_ms: 8000 }),
+    peerFeatures: [search, feed, save],
+    peers: [incidentRow("p-1", search.id, "slow", T("03:01:00"), "v1.0.0", { slow_rule: "saturation", avg_ms: 2800 }),
+      incidentRow("p-2", feed.id, "slow", T("02:59:30"), "v1.0.0", { slow_rule: "saturation", avg_ms: 3100 }),
+      incidentRow("p-3", save.id, "failure", T("03:05:00"), "v1.0.0", { failures: 5, total: 40 }, { failures: 9 })],
+    versions: [versionRow("v1.0.0", "2026-12-19T03:00:00Z")],
+    context: { slow_start: T("02:58:00"), usual_rpm: 20, incident_rpm: 70, client_errors: 0, server_errors: 0, server_connected: true },
+    verification: unverified,
+    present: ["함께 열린 3건은 같은 원인", "동시 장애", "- 피드 · 과부하 · 대기 포함 평균 3100ms", "처리 전 대기 평균 2.1초(전체의 70%)"],
+    absent: ["8000", "이 기능의 요청은 재생하지 마"] },
+  { slow_rule: "saturation", versions: ["v1.0.0"],
+    evidence: { window: 2, cpu_pct: 97, queue_pct: 70, queue_ms: 2100, avg_ms: 3000,
+      timing_note: "서버가 잰 시간은 사용자 체감보다 짧을 수 있음(접속 대기열·CPU steal)" },
+    version_first_seen: "2026-12-19T03:00:00Z", had_previous_version: false, no_recent_deployment: true, same_cause_count: 3,
+    related: [
+      { name: "피드", kind: "slow", opening: { slow_rule: "saturation", avg_ms: 3100 }, worst: null },
+      { name: "검색", kind: "slow", opening: { slow_rule: "saturation", avg_ms: 2800 }, worst: null },
+      { name: "저장", kind: "failure", opening: { failures: 5 }, worst: { failures: 9 } }] }))(),
+  // A response stall that got worse: the stall and interruptions come from the worst snapshot, as on the dashboard.
+  ((feature = featureRow("f-155", "결제", "POST", "/pay")) => parityCase({ name: "응답 멈춤", feature,
+    incident: incidentRow("00000000-0000-4000-a000-000000001551", feature.id, "failure", T("03:00:00"), "v2.0.0",
+      { interruptions: 3, stall_at: T("02:59:40"),
+        stall: { confidence: "high", completed: 0, window_seconds: 10, in_flight: 4, peer_drop: true } },
+      { interruptions: 7, stall: { confidence: "high", completed: 0, window_seconds: 10, in_flight: 9, peer_drop: true } }),
+    peerFeatures: [], peers: [], versions: [versionRow("v2.0.0", T("02:40:00")), versionRow("v1.0.0", "2026-12-19T03:00:00Z")],
+    context: { slow_start: null, incident_start: T("02:59:00"), usual_rpm: 10, incident_rpm: 10, client_errors: 0, server_errors: 0,
+      server_connected: true },
+    verification: unverified,
+    present: ["끊김 또는 시간 초과 7건"], absent: ["끊김 또는 시간 초과 3건"] },
+  { versions: ["v2.0.0", "v1.0.0"], evidence: { interruptions: 7, completed: 0 },
+    stall: { confidence: "high", completed: 0, window_seconds: 10, in_flight: 9, peer_drop: true },
+    version_first_seen: T("02:40:00"), had_previous_version: true, no_recent_deployment: false }))(),
+  // External calls slowed, but another version appeared within 30 minutes of the start: the dashboard skips the
+  // "no new version before the problem" external judgement (incident-diagnosis.ts external_slow branch).
+  ((feature = featureRow("f-158", "날씨", "GET", "/weather")) => parityCase({ name: "외부 지연, 30분 안에 다른 버전", feature,
+    incident: incidentRow("00000000-0000-4000-a000-000000001581", feature.id, "slow", T("03:00:00"), "v3.0.0",
+      { slow_rule: "relative", total: 30, p50: 2600, baseline_p50: 300, baseline_p95: 600, window: 10 }, { p50: 4100 }),
+    peerFeatures: [], peers: [],
+    versions: [versionRow("v4.0.0", T("02:40:00")), versionRow("v3.0.0", T("01:00:00")), versionRow("v2.0.0", "2026-12-19T03:00:00Z")],
+    context: { slow_start: T("02:55:00"), usual_rpm: 20, incident_rpm: 21, client_errors: 0, server_errors: 0, server_connected: true,
+      external_slow: true },
+    verification: unverified,
+    present: ["최악"], absent: ["문제 직전에 새 버전이 관측되지 않았어요"] },
+  { slow_rule: "relative", versions: ["v3.0.0", "v4.0.0"],
+    evidence: { total: 30, p50: 2600, baseline_p50: 300, baseline_p95: 600, window: 10 }, worst_p50: 4100,
+    version_first_seen: T("01:00:00"), had_previous_version: true, no_recent_deployment: false, other_recent_version: true }))(),
+  // Several features slowed while app traffic quadrupled and the related features returned no server errors.
+  ((feature = featureRow("f-159", "목록", "GET", "/list"), detail = featureRow("f-p4", "상세", "GET", "/detail")) => parityCase({
+    name: "여러 기능 함께 느림, 요청 4배", feature,
+    incident: incidentRow("00000000-0000-4000-a000-000000001591", feature.id, "slow", T("03:00:00"), "v1.0.0",
+      { slow_rule: "relative", total: 200, p50: 1800, baseline_p50: 200, baseline_p95: 400, window: 10 }),
+    peerFeatures: [detail],
+    peers: [incidentRow("p-4", detail.id, "slow", T("03:02:00"), "v1.0.0", { p50: 1500, baseline_p50: 100 }, { p50: 2500 })],
+    versions: [versionRow("v1.0.0", "2026-12-19T03:00:00Z")],
+    context: { slow_start: T("02:56:00"), usual_rpm: 20, incident_rpm: 80, client_errors: 0, server_errors: 0, server_connected: true,
+      related_server_errors: 0, related_server_partial: false },
+    verification: unverified,
+    present: ["여러 기능이 비슷한 시각에 영향을 받았어요", "- 상세 · 느림"], absent: ["종류 불명"] },
+  { slow_rule: "relative", versions: ["v1.0.0"],
+    evidence: { total: 200, p50: 1800, baseline_p50: 200, baseline_p95: 400, window: 10 },
+    version_first_seen: "2026-12-19T03:00:00Z", had_previous_version: false, no_recent_deployment: true,
+    related: [{ name: "상세", kind: "slow", opening: { p50: 1500, baseline_p50: 100 }, worst: { p50: 2500 } }] }))(),
+];
+// Each call gets a fresh copy: the Worker edits the row it receives.
+const parityRows = { get: (id: string) => {
+  const c = parity.find(p => p.incident.id === id);
+  return c && structuredClone(c.mcp);
+} };
 beforeAll(async () => {
   vi.stubGlobal("fetch", async (rpc: URL, init: RequestInit) => {
     expect(rpc.toString()).toBe("https://db.invalid/rest/v1/rpc/mcp_read");
@@ -62,8 +175,10 @@ beforeAll(async () => {
     expect(init.body).not.toContain(token);
     if (audit.p_tool === "get_incident" && (audit.p_args as {id: string}).id === silent.id)
       return Response.json({ status: 200, data: silent });
-    const parity = audit.p_tool === "get_incident" && judged[(audit.p_args as {id: string}).id];
-    if (parity) return Response.json({ status: 200, data: parity });
+    const row = audit.p_tool === "get_incident" && judged[(audit.p_args as {id: string}).id];
+    if (row) return Response.json({ status: 200, data: row });
+    const same = audit.p_tool === "get_incident" && parityRows.get((audit.p_args as {id: string}).id);
+    if (same) return Response.json({ status: 200, data: same });
     return Response.json({ status: storageStatus, data: example[audit.p_tool as keyof typeof example] ?? {} });
   });
   server = createServer(async (incoming, outgoing) => {
@@ -155,15 +270,21 @@ it.each([
   expect(data).not.toHaveProperty("prompt_context");
   expect(data).toHaveProperty("server_connected");
 });
-it("builds the same request line and judgement as the dashboard from the same incident", async () => {
-  const row = judged["00000000-0000-4000-a000-000000000151"];
-  const response = await call("tools/call", { name: "get_incident", arguments: { id: "00000000-0000-4000-a000-000000000151" } });
-  const prompt: string = (await response.json()).result.structuredContent.data.investigation_prompt;
-  // What incident-view.ts issueContext passes for the same metric_at_open.
-  const web = buildIssuePrompt({ feature: "장소 저장", route: "/places", versions: [], errors: [], opened: base.opened, kind: "failure",
-    mode: "first", newError: false, clientSurge: true, clientBasis: "usual", clientStatus: 404, total: 40, failures: 30,
-    context: row.prompt_context as never }).text;
-  expect(prompt).toBe(web);
+// T151 수정1: the dashboard side is issueContext(dashboard, feature, incident) over the same incident, versions,
+// neighbouring incidents, prompt context and verification; the MCP side is the row mcp_read returns for them
+// (private.ai_incident + mcp_prompt_context + mcp_prompt_extra, checked against the DB in supabase/tests/mcp_incident_parity.sql).
+it.each(parity.map(c => [c.name, c] as const))("get_incident prompt equals the dashboard prompt, text for text: %s", async (_, c) => {
+  const dashboard = { name: "앱", features: [c.feature, ...c.peerFeatures], incidents: [c.incident, ...c.peers], versions: c.versions,
+    promptContext: c.context, serverContext: undefined, verification: c.verification, stats: [], samples: [], errorKinds: [],
+    step: undefined, now: Date.now() } as unknown as Monitor;
+  const web = buildIssuePrompt(issueContext(dashboard, c.feature as never, c.incident as never).input).text;
+  const response = await call("tools/call", { name: "get_incident", arguments: { id: c.incident.id } });
+  const data = (await response.json()).result.structuredContent.data;
+  expect(data.investigation_prompt).toBe(web);
+  for (const text of c.present) expect(web).toContain(text);
+  for (const text of c.absent) expect(web).not.toContain(text);
+  expect(data).not.toHaveProperty("related");
+  expect(data).not.toHaveProperty("prompt_context");
 });
 it.each([
   ["server/discover", "DiscoverResultResponse"],

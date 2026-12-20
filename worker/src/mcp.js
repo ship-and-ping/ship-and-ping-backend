@@ -137,6 +137,7 @@ function planMessage(message, headers) {
       const e = data.evidence;
       // T151: the same judgement inputs the dashboard passes from incident-view.ts issueContext.
       const known = value => value ?? undefined;
+      const flag = value => (typeof value === "boolean" ? value : undefined);
       data.investigation_prompt = buildIssuePrompt({ ...data, ...e, route: data.route ?? "", baseline: e.baseline_p50 ?? e.baseline,
         baselineP95: e.baseline_p95, lastReceived: e.last_received,
         newError: data.failure_rule === "new_error", clientSurge: data.failure_rule === "client_error_surge",
@@ -149,11 +150,21 @@ function planMessage(message, headers) {
         openingCpuPct: e.cpu_pct, openingStealPct: e.steal_pct,
         openedVersion: known(data.opened_version), versionFirstSeen: known(data.version_first_seen),
         hadPreviousVersion: data.had_previous_version === true,
+        // T151 수정1: what issueContext computes from the dashboard lists (private.mcp_prompt_extra). An older DB leaves
+        // them undefined, as before. related stays [] when there is none: "no peers" and "unknown" judge differently.
+        method: known(data.method), worst: known(data.worst_p50), sameCauseCount: known(data.same_cause_count),
+        otherRecentVersion: flag(data.other_recent_version), noRecentDeployment: flag(data.no_recent_deployment),
+        related: Array.isArray(data.related) ? data.related : undefined,
+        openingRpm: known(data.opening_rpm), currentRpm: known(data.current_rpm),
+        volumeQuiet: flag(data.volume_quiet), volumeRecovering: flag(data.volume_recovering),
+        volumeUnverified: flag(data.volume_unverified),
         // prompt_context is the dashboard's incident_prompt_context; without it only the server key is known.
         context: data.prompt_context && typeof data.prompt_context === "object" ? data.prompt_context
           : typeof data.server_connected === "boolean" ? { server_connected: data.server_connected } : undefined }).text;
       // Prompt material only: the response keeps the keys it had, plus the structured judgement keys.
       delete data.prompt_context;
+      // Other incidents' snapshots are prompt material too; the reply keeps only this incident's scalar keys.
+      delete data.related;
       data.versions = data.versions.map(displayVersion);
       if (data.opened_version != null) data.opened_version = displayVersion(data.opened_version);
     }
