@@ -6,6 +6,7 @@ import addFormats from "ajv-formats";
 import schema from "./fixtures/mcp-2026-07-28/schema.json";
 import { afterAll, beforeAll, expect, it, vi } from "vitest";
 import { serveMcp } from "../worker/src/mcp.js";
+import { buildIssuePrompt } from "./src/issue-prompt";
 
 const token = "sk_spai_" + "a".repeat(64);
 const id = "00000000-0000-4000-a000-000000000056";
@@ -23,10 +24,35 @@ const example = {
   get_status: { features: [{ id, name: injection }] },
   list_incidents: { incidents: [{ id, kind: "failure" }] },
   get_incident: { id, feature: injection, route: "/save", versions: ["v1.2.3", "arbitrary-private-version"],
-    kind: "failure", errors: [], evidence: { failures: 3 } },
+    opened_version: "arbitrary-private-version", kind: "failure", errors: [], evidence: { failures: 3 } },
   get_feature_metrics: { total: 7, failures: 1, p50_ms: 200, p95_ms: 400 },
   get_server_metrics: { available: false, samples: [] },
   check_resolution: { resolved: false, consecutive_successes: 2, version: "arbitrary-private-version" },
+};
+// T151: get_incident rows as private.ai_incident returns them, with the new judgement keys.
+const base = { feature: "장소 저장", route: "/places", versions: [], errors: [], opened: "2026-12-20T03:00:00Z", status: "open",
+  mode: "first", failure_rule: null, client_error_basis: null, slow_rule: null, source: null, silence_basis: null,
+  stall: null, external_probe: null };
+// incident_prompt_context as mcp_read adds it; the Worker builds the prompt from it and drops it from the reply.
+const context = (server_connected: boolean) => ({ prompt_context: { slow_start: null, incident_start: "2026-12-20T02:55:00Z",
+  usual_rpm: 20, incident_rpm: 22, client_errors: 30, server_errors: 0, server_connected }, server_connected });
+const judged: Record<string, Record<string, unknown>> = {
+  "00000000-0000-4000-a000-000000000151": { ...base, ...context(true), kind: "failure", failure_rule: "client_error_surge",
+    client_error_basis: "usual", evidence: { total: 40, failures: 30, http_status: 404 } },
+  "00000000-0000-4000-a000-000000000152": { ...base, ...context(true), kind: "failure", failure_rule: "new_error",
+    evidence: { total: 40, failures: 4 } },
+  "00000000-0000-4000-a000-000000000153": { ...base, ...context(true), kind: "slow", slow_rule: "no_baseline",
+    evidence: { total: 30, p50: 2400, floor_ms: 1500, window: 30 } },
+  "00000000-0000-4000-a000-000000000154": { ...base, ...context(true), kind: "slow", slow_rule: "saturation",
+    evidence: { avg_ms: 3000, cpu_pct: 97, queue_pct: 70, queue_ms: 2100 } },
+  "00000000-0000-4000-a000-000000000155": { ...base, ...context(false), kind: "failure", evidence: { total: 30, failures: 12 } },
+  // A 4xx surge ten minutes after a release: the deploy timing raises the confidence as on the dashboard.
+  "00000000-0000-4000-a000-000000000157": { ...base, ...context(true), kind: "failure", failure_rule: "client_error_surge",
+    client_error_basis: "usual", opened_version: "v1.2.3", version_first_seen: "2026-12-20T02:45:00Z", had_previous_version: true,
+    evidence: { total: 40, failures: 30, http_status: 404 } },
+  // mcp_prompt_context returned null: the server key alone still picks the browser-only next step.
+  "00000000-0000-4000-a000-000000000156": { ...base, prompt_context: null, server_connected: false, kind: "failure",
+    evidence: { total: 30, failures: 12 } },
 };
 beforeAll(async () => {
   vi.stubGlobal("fetch", async (rpc: URL, init: RequestInit) => {
@@ -36,6 +62,8 @@ beforeAll(async () => {
     expect(init.body).not.toContain(token);
     if (audit.p_tool === "get_incident" && (audit.p_args as {id: string}).id === silent.id)
       return Response.json({ status: 200, data: silent });
+    const parity = audit.p_tool === "get_incident" && judged[(audit.p_args as {id: string}).id];
+    if (parity) return Response.json({ status: 200, data: parity });
     return Response.json({ status: storageStatus, data: example[audit.p_tool as keyof typeof example] ?? {} });
   });
   server = createServer(async (incoming, outgoing) => {
@@ -105,6 +133,37 @@ it("reports the last server receipt and actual gap for an app-wide interruption"
   for (const detail of ["마지막 수신 시각: 11/28 21:00:45 KST", "끊긴 시간: 15분", "서버 프로세스", "배포", "네트워크", "수집 설정"])
     expect(prompt).toContain(detail);
   expect(prompt).not.toMatch(/기능:|느려지거나 실패|같은 부하/);
+});
+// T151: the MCP prompt names the same symptom, judgement and next step as the dashboard (T89).
+it.each([
+  ["4xx 급증", "151", ["왜 평소와 달리 4xx 응답을 많이 돌려주는지", "바뀐 경로·파일 문제로 보여요",
+    "평소 비율보다 크게 늘어", "HTTP 404"], ["왜 실패하는지"]],
+  ["새 오류", "152", ["새 버전에서 이전 버전에 없던 오류가 반복됐어요", "코드 오류 급증으로 보여요"], []],
+  ["느림만", "153", ["위 기능이 왜 느려지는지 코드를", "평소 기록이 없어 임시 기준(1.5초)으로 판단했어요"],
+    ["실패하는지", "4xx 응답을 많이"]],
+  ["과부하", "154", ["서버 CPU 포화", "요청: 수집된 CPU·steal", "처리 전 대기 평균 2.1초(전체의 70%)"], ["왜 느려지는지"]],
+  ["서버 없음", "155", ["서버 없이 브라우저에서 도는 앱이라 서버에 접속해서 확인할 필요는 없어"], ["top -b -n1"]],
+  ["서버 없음, context 없음", "156", ["서버 없이 브라우저에서 도는 앱이라"], ["top -b -n1"]],
+  ["배포 직후 4xx 급증", "157", ["바뀐 경로·파일 문제로 보여요 · 확신: 높음", "새 버전 v1.2.3 첫 기록 11:45 → 문제 시작 11:55 KST(10분 뒤)",
+    "배포 직후 시작했으니 바뀐 파일·경로부터 봐 줘"], ["새 버전은 관측되지 않았지만"]],
+])("get_incident uses the dashboard judgement for %s", async (_, suffix, present, absent) => {
+  const response = await call("tools/call", { name: "get_incident", arguments: { id: "00000000-0000-4000-a000-000000000" + suffix } });
+  const data = (await response.json()).result.structuredContent.data;
+  const prompt: string = data.investigation_prompt;
+  for (const text of present) expect(prompt).toContain(text);
+  for (const text of absent) expect(prompt).not.toContain(text);
+  expect(data).not.toHaveProperty("prompt_context");
+  expect(data).toHaveProperty("server_connected");
+});
+it("builds the same request line and judgement as the dashboard from the same incident", async () => {
+  const row = judged["00000000-0000-4000-a000-000000000151"];
+  const response = await call("tools/call", { name: "get_incident", arguments: { id: "00000000-0000-4000-a000-000000000151" } });
+  const prompt: string = (await response.json()).result.structuredContent.data.investigation_prompt;
+  // What incident-view.ts issueContext passes for the same metric_at_open.
+  const web = buildIssuePrompt({ feature: "장소 저장", route: "/places", versions: [], errors: [], opened: base.opened, kind: "failure",
+    mode: "first", newError: false, clientSurge: true, clientBasis: "usual", clientStatus: 404, total: 40, failures: 30,
+    context: row.prompt_context as never }).text;
+  expect(prompt).toBe(web);
 });
 it.each([
   ["server/discover", "DiscoverResultResponse"],
