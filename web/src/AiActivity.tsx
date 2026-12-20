@@ -108,7 +108,7 @@ export function AiActivity({ api, app }: { api: AiReportApi; app: string }) {
     </Card>
     {error && <p className="sp-note is-bad" role="alert">{error}</p>}
     <Card title="최근 활동" sub="코드 내용은 남기지 않고 파일 경로와 개수만 적어요.">
-      {rows === undefined ? !error && <p role="status">활동 기록을 불러오는 중</p>
+      {rows === undefined ? !error && <p role="status">활동 기록을 불러오는 중이에요.</p>
         : !rows.length ? <EmptyState title="아직 AI 활동이 없어요" detail="레포를 연결하고 문제가 열리면 여기에 기록돼요." />
         : <ol className="ai-log" aria-label="AI 활동 기록">
           {rows.map(row => {

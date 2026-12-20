@@ -2,6 +2,7 @@
 import { createContext, useContext, useEffect, useId, useRef, type ReactNode, type Ref } from "react";
 import { Link } from "react-router-dom";
 import { displayText } from "./normalize";
+import { isSessionText } from "./net";
 
 const paths = {
   home: "M4 11 12 4l8 7v9h-5v-6H9v6H4Z",
@@ -43,6 +44,18 @@ export const ShellApp = createContext<{ id: string; name: string } | undefined>(
  * 브라우저 화면에서는 늘 거짓이라 웹 화면은 그대로다(T128).
  */
 export const InAppFrame = createContext(false);
+/**
+ * 로그인이 만료됐을 때 이 기기에서 로그아웃하고 로그인 화면으로 보낸다. 로그인 뒤에는 지금 주소로 돌아온다.
+ * App.tsx의 AppRoutes가 채운다(지금 주소도 거기서 안다). 비어 있으면(부품만 그린 시험 등) '다시 로그인' 단추를 그리지 않는다.
+ */
+export const Relogin = createContext<(() => void) | null>(null);
+
+/** 로그인 만료 안내 곁의 '다시 로그인' 단추. */
+export function ReloginButton({ className }: { className?: string }) {
+  const relogin = useContext(Relogin);
+  if (!relogin) return null;
+  return <button type="button" className={className} onClick={relogin}>다시 로그인</button>;
+}
 
 type Crumb = [label: string, to?: string];
 /** 현재 위치 줄(내 앱 › 앱 › 페이지)과 페이지 제목, 오른쪽 도구. */
@@ -145,13 +158,24 @@ export function LoadingState({ title, children }: { title?: string; children?: R
     <div aria-hidden="true" /><div aria-hidden="true" /><div aria-hidden="true" />
   </section>;
 }
-/** 오류: 무엇이 안 됐는지와 다시 시도 단추. */
-export function ErrorState({ title, detail, retry, children }: {
-  title: string; detail?: string; retry: () => void; children?: ReactNode;
+/**
+ * 오류: 무엇이 안 됐는지와 다시 시도 단추.
+ * level: 페이지 제목(PageHead의 h1)이 이미 있는 화면은 "h2"로 둬 제목이 둘이 되지 않게 한다.
+ * detail이 로그인 만료 문장이면 '다시 로그인'을 주 행동으로, 다시 불러오기를 보조로 둔다(T149 제안 P4).
+ */
+export function ErrorState({ title, detail, retry, retryLabel = "다시 불러오기", level = "h1", headingRef, children }: {
+  title: string; detail?: string; retry: () => void; retryLabel?: string; level?: "h1" | "h2";
+  /** 실패가 늦게 나타나는 화면은 이 제목으로 초점을 옮긴다(다시 불러오기 단추가 사라지며 초점을 잃지 않게). */
+  headingRef?: Ref<HTMLHeadingElement>; children?: ReactNode;
 }) {
+  const Heading = level;
+  const session = isSessionText(detail);
   return <section className="sp-error load-state" role="alert">
     <span className="sp-empty-icon" aria-hidden="true"><Icon name="alert" size={24} /></span>
-    <h1 tabIndex={-1}>{title}</h1>{detail && <p>{detail}</p>}
-    <div className="sp-actions"><button onClick={retry}>다시 불러오기</button>{children}</div>
+    <Heading ref={headingRef} tabIndex={-1}>{title}</Heading>{detail && <p>{detail}</p>}
+    <div className="sp-actions">
+      {session && <ReloginButton />}
+      <button className={session ? "secondary" : undefined} onClick={retry}>{retryLabel}</button>{children}
+    </div>
   </section>;
 }

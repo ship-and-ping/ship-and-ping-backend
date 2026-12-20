@@ -231,6 +231,8 @@ html[data-app-mode] .toast { background: var(--app-raise); }
 [data-app-mode] .ax-empty h2 { margin: 12px 0 6px; font-size: var(--app-t4); line-height: var(--app-t4-lh); letter-spacing: -.02em; }
 [data-app-mode] .ax-empty p { margin: 0 auto 20px; max-width: 30ch; font-size: var(--app-t6); line-height: var(--app-t6-lh); color: var(--app-ink-2); }
 [data-app-mode] .ax-empty .ax-btn { width: auto; }
+/* 로그인 만료: [다시 로그인] 옆 [다시 불러오기]. 좁아서 줄이 바뀌어도 위아래가 붙지 않게(T150). */
+[data-app-mode] .ax-empty .ax-btn + .ax-btn { margin: 8px 0 0 8px; }
 /* 빈 화면 바로 아래에 단추 묶음이 올 때(앱 개요 · 첫 기록 대기) */
 [data-app-mode] .ax-empty.is-lead { padding-bottom: 0; }
 [data-app-mode] .ax-empty.is-lead p { margin-bottom: 0; }

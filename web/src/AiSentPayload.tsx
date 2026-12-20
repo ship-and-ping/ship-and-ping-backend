@@ -49,7 +49,7 @@ export function AiSentPayload({ api, incident, files, kept }: {
           <p className="sp-note">보낸 원문은 {payloadRetentionDays}일이 지나 지웠어요. 무엇을 보냈는지 목록과 파일 해시만 남아 있어요.</p>
           <FileList files={files} />
         </>
-        : payload === undefined ? <p role="status">보낸 내용을 불러오는 중</p>
+        : payload === undefined ? <p role="status">보낸 내용을 불러오는 중이에요.</p>
         : <>
           <p>쉽앤핑이 비밀값을 가린 뒤 AI에게 보낸 글자 그대로예요. 고정 지시문(판 {payload.prompt_version ?? "-"})은 모든 조사에 같아서 빼고 보여 줘요.</p>
           <dl className="ai-proof">

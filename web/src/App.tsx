@@ -13,11 +13,11 @@ import { appAddressHelp, appAddressLabel, validateApp } from "./domain";
 import { displayText } from "./normalize";
 import { failureText } from "./net";
 import { CurrentAppName, Hero, Landing, LoadingRows, MoreMenu, Shell } from "./Layout";
-import { EmptyState, PageHead, StatePill } from "./ui";
+import { EmptyState, ErrorState, InAppFrame, PageHead, Relogin, StatePill } from "./ui";
 import { ExternalChecks } from "./ExternalChecks";
 import { AuthPage } from "./AuthPage";
 import { ApprovalComplete, LoginApproval } from "./LoginApproval";
-import { notificationIssuePath } from "./login-requests";
+import { notificationIssuePath, returnPath } from "./login-requests";
 import { MonitorRoute } from "./Monitor";
 import { DeepPage } from "./DeepPage";
 import { Notifications } from "./Notifications";
@@ -38,6 +38,13 @@ const loginIssueKey = "ship-ping-login-issue";
 function readLoginIssue() {
   try {
     return notificationIssuePath(sessionStorage.getItem(loginIssueKey));
+  } catch { return null; }
+}
+// 로그인 만료 안내의 '다시 로그인'을 누른 화면. 구글 로그인처럼 페이지를 떠났다 와도 남도록 세션 저장소에 둔다.
+const loginReturnKey = "ship-ping-login-return";
+function readLoginReturn() {
+  try {
+    return returnPath(sessionStorage.getItem(loginReturnKey));
   } catch { return null; }
 }
 
@@ -64,17 +71,13 @@ function useApps(api: Gateway) {
   return { apps, error, retry: () => setAttempt((n) => n + 1) };
 }
 
-function LoadError({ retry, detail }: { retry: () => void; detail?: string }) {
-  return (
-    <div role="alert">
-      앱 목록을 불러오지 못했어요.{" "}{detail && <>{detail}{" "}</>}
-      <button onClick={retry}>다시 불러오기</button>
-    </div>
-  );
+// 앱 목록 불러오기 실패. 다른 화면과 같은 공통 오류 부품이라 로그인 만료면 '다시 로그인'도 함께 나온다.
+function LoadError({ retry, detail, level = "h2" }: { retry: () => void; detail?: string; level?: "h1" | "h2" }) {
+  return <ErrorState level={level} title="앱 목록을 불러오지 못했어요" detail={detail} retry={retry} />;
 }
 function AfterLogin({ api }: { api: Gateway }) {
   const [target, setTarget] = useState("");
-  const [error, setError] = useState(false);
+  const [error, setError] = useState("");
   const [attempt, setAttempt] = useState(0);
   useEffect(() => {
     let active = true;
@@ -84,15 +87,15 @@ function AfterLogin({ api }: { api: Gateway }) {
       const first = await api.firstVisit();
       if (active) setTarget(first && !apps.length ? "/apps/new" : "/apps");
     }
-    setError(false);
-    resolve().catch(() => {
-      if (active) setError(true);
+    setError("");
+    resolve().catch((cause) => {
+      if (active) setError(failureText(cause, undefined, "apps.after-login"));
     });
     return () => {
       active = false;
     };
   }, [api, attempt]);
-  if (error) return <LoadError retry={() => setAttempt((n) => n + 1)} />;
+  if (error) return <LoadError level="h1" detail={error} retry={() => setAttempt((n) => n + 1)} />;
   return target ? (
     <Navigate replace to={target} />
   ) : (
@@ -166,7 +169,7 @@ function Apps({ api }: { api: Gateway }) {
           </div>
         </>
       ) : (
-        <LoadingRows>앱 목록을 불러오는 중</LoadingRows>
+        <LoadingRows>앱 목록을 불러오는 중이에요.</LoadingRows>
       )}
     </>
   );
@@ -179,6 +182,7 @@ function Register({
   enter: (id: string, key?: string) => void;
 }) {
   const { apps, error: loadError, retry } = useApps(api);
+  const inApp = useContext(InAppFrame);
   const [name, setName] = useState("");
   const [url, setUrl] = useState("");
   const [errors, setErrors] = useState<ReturnType<typeof validateApp>>({});
@@ -227,7 +231,8 @@ function Register({
   return (
     <div className="narrow">
       <PageHead title="앱 등록" app={null} trail={[["앱 등록"]]} />
-      <InstallEntry/>
+      {/* 앱 모드에서는 '이 휴대폰 알림 켜기'가 양식보다 먼저 보여 주 행동(등록)이 두 번째가 됐다. 양식 아래로 내린다(T148 제안 P2). */}
+      {!inApp && <InstallEntry/>}
       <p>등록하면 코딩 AI에 붙여 넣을 연결 요청문을 드려요.</p>
       {loadError ? (
         <LoadError retry={retry} detail={loadError} />
@@ -270,6 +275,7 @@ function Register({
           )}
         </form>
       )}
+      {inApp && <InstallEntry/>}
     </div>
   );
 }
@@ -348,6 +354,17 @@ function AppRoutes({ api, ingest, appMode }: { api: Gateway; ingest: string; app
       else sessionStorage.removeItem(loginIssueKey);
     } catch { /* Same-tab navigation still has the path in React state. */ }
   }, [loginIssue]);
+  const [loginReturn, setLoginReturn] = useState(readLoginReturn);
+  useEffect(() => {
+    // /phone-setup으로 먼저 갔다면 돌아올 주소는 버린다. 남겨 두면 다른 회원이 로그인했을 때 앞 회원의 화면으로 보낼 수 있다.
+    if ((user && (pathname === loginReturn || pathname === "/phone-setup")) || pathname === "/") setLoginReturn(null);
+  }, [user, pathname, loginReturn]);
+  useEffect(() => {
+    try {
+      if (loginReturn) sessionStorage.setItem(loginReturnKey, loginReturn);
+      else sessionStorage.removeItem(loginReturnKey);
+    } catch { /* Same-tab navigation still has the path in React state. */ }
+  }, [loginReturn]);
   useEffect(() => {
     let active = true,
       notified = false;
@@ -373,10 +390,32 @@ function AppRoutes({ api, ingest, appMode }: { api: Gateway; ingest: string; app
     };
   }, [api]);
   const markPending = useCallback((active: boolean) => { deleting.current = active; }, []);
+  // 로그인 만료 안내의 '다시 로그인'(T149 제안 P4). 이 기기 세션을 지우고 로그인 화면으로, 로그인 뒤에는 back으로 돌아온다.
+  // 기기 한정 로그아웃(deviceOnly)을 써서 만료된 JWT로 서버 로그아웃을 부르지 않는다(T150 수정1). 다만 data.ts의 logout은
+  // deviceOnly여도 이 휴대폰의 푸시 등록을 정리하고(연결이 안 되면 다음 로그인 때 정리) 휴대폰 설정 표시를 지운다.
+  // 그래서 설정 표시를 되돌리지 않는다. 앱 모드에서는 다시 로그인한 뒤 needsPhoneSetup으로 /phone-setup을 거쳐 알림을 다시 켠다(T150 수정2).
+  const relogin = useCallback(async (back: string) => {
+    try {
+      await api.logout({ deviceOnly: true });
+    } catch {
+      // 실패를 삼키고 로그인 화면으로 보내면 저장된 세션이 남아 화면과 어긋난다. 그대로 두고 다시 누르게 한다.
+      showToast({ kind: "problem", title: "로그아웃하지 못했어요", detail: "연결을 확인한 뒤 다시 로그인을 눌러 주세요." });
+      return;
+    }
+    clearGithubSession();
+    deleting.current = false;
+    issued.current = null;
+    // 로그아웃을 기다린 뒤에 함께 바꾼다. 먼저 바꾸면 아직 로그인된 채 같은 주소라 위 정리 효과가 곧바로 지운다.
+    setLoginReturn(returnPath(back));
+    setUser(null);
+    navigate("/login", { replace: true });
+  }, [api, navigate, showToast]);
+  const startRelogin = useCallback(() => void relogin(pathname), [relogin, pathname]);
   async function logout(deviceOnly = false) {
     await api.logout({deviceOnly});
     clearGithubSession();
     setLoginIssue(null);
+    setLoginReturn(null);
     deleting.current = false;
     issued.current = null;
     setUser(null);
@@ -389,6 +428,7 @@ function AppRoutes({ api, ingest, appMode }: { api: Gateway; ingest: string; app
     await api.logout({accountDeleted: result === "done", deviceOnly});
     clearGithubSession();
     setLoginIssue(null);
+    setLoginReturn(null);
     deleting.current=false; issued.current=null;
     const notices = {
       done: { kind: "success", title: "탈퇴를 마쳤어요" },
@@ -423,9 +463,12 @@ function AppRoutes({ api, ingest, appMode }: { api: Gateway; ingest: string; app
     return <main role="status">로그인 상태를 확인하는 중</main>;
   // 로그아웃 상태로 GitHub 설치에서 돌아왔다면 로그인 뒤 그 연결을 이어 간다(GithubSetupLogin).
   const githubResume = githubCallbackPath();
+  // 앱 모드에서 이 휴대폰 알림 설정을 마치지 않은 회원은 다시 로그인으로 돌아올 주소가 있어도 /phone-setup을 먼저 거친다.
+  const needsPhoneSetup = !!user && standalone() && !finishedSetup(user);
   const afterLogin = loginIssue ? <Navigate replace to={loginIssue}/> :
+    loginReturn && !needsPhoneSetup ? <Navigate replace to={loginReturn}/> :
     githubResume ? <Navigate replace to={githubResume}/> :
-    user && standalone() && !finishedSetup(user) ? <Navigate replace to="/phone-setup"/> : <AfterLogin api={api}/>;
+    needsPhoneSetup ? <Navigate replace to="/phone-setup"/> : <AfterLogin api={api}/>;
   // /apps 바로 아래 고정 경로(앱이 아닌 페이지). 앱 모드의 :id(앱 개요)가 이 이름을 앱 ID로 잡아 오류 화면을 그리지 않도록
   // 웹·앱 모드 모두 이 목록을 :id보다 먼저 고정 경로로 둔다(T126). 새 고정 경로는 여기에만 더한다.
   const fixedPages: readonly (readonly [string, ReactNode])[] = user ? [
@@ -486,6 +529,7 @@ function AppRoutes({ api, ingest, appMode }: { api: Gateway; ingest: string; app
   // 앱 모드의 알림 탭 배지(모든 앱 합계). 브라우저 화면에서는 아무것도 불러오거나 그리지 않는다.
   return (
     <AppBadgeProvider api={api} active={appMode} member={user}>
+    <Relogin.Provider value={user ? startRelogin : null}>
     <Routes>
       <Route path="/phone-setup" element={!user ? <Navigate replace to="/login"/> :
         finishedSetup(user) ? <Navigate replace to="/apps"/> : <PushSetup key={user} api={api} member={user}/>}/>
@@ -507,7 +551,7 @@ function AppRoutes({ api, ingest, appMode }: { api: Gateway; ingest: string; app
       />
       <Route
         path="/login"
-        element={user ? afterLogin : <AuthPage api={api} mode="login" issuePath={loginIssue} githubResume={!!githubResume}/>}
+        element={user ? afterLogin : <AuthPage api={api} mode="login" issuePath={loginIssue} githubResume={!!githubResume} resumed={!!loginReturn}/>}
       />
       <Route
         path="/apps/*"
@@ -539,6 +583,7 @@ function AppRoutes({ api, ingest, appMode }: { api: Gateway; ingest: string; app
       />
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>
+    </Relogin.Provider>
     </AppBadgeProvider>
   );
 }

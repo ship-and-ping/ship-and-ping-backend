@@ -7,7 +7,7 @@ import { failureText } from "./net";
 import { PushChannel } from "./PushChannel";
 import { InstallEntry } from "./InstallGuide";
 import { useToast } from "./Toast";
-import { Icon, PageHead, StatePill } from "./ui";
+import { ErrorState, Icon, PageHead, StatePill } from "./ui";
 
 const ticketKey = "ship-ping-slack-state";
 type Props = { api: Gateway; origin: string };
@@ -22,7 +22,8 @@ export function Notifications({ api, origin }: Props) {
   const { hash } = useLocation();
   const navigate = useNavigate();
   const [apps, setApps] = useState<AppSummary[]>();
-  const [listFailed, setListFailed] = useState(false);
+  // 앱 목록 불러오기 실패 이유 한 문장. 빈 글이면 실패 없음.
+  const [listFailed, setListFailed] = useState("");
   const [message, setMessage] = useState("");
   const [attempt, setAttempt] = useState(0);
   useEffect(() => {
@@ -32,8 +33,8 @@ export function Notifications({ api, origin }: Props) {
       .then((list) => {
         if (active) setApps(list);
       })
-      .catch(() => {
-        if (active) setListFailed(true);
+      .catch((cause) => {
+        if (active) setListFailed(failureText(cause, undefined, "notifications.apps"));
       });
     return () => {
       active = false;
@@ -74,13 +75,12 @@ export function Notifications({ api, origin }: Props) {
       <InstallEntry here/>
       {message && <p role="alert">{message}</p>}
       {!apps ? (
-        listFailed ? <div className="load-state" role="alert">
-          앱 목록을 불러오지 못했어요.{" "}
-          <button onClick={() => {
-            setListFailed(false);
+        // 불러오기 실패는 다른 화면과 같은 공통 오류 부품(T148 제안 P1).
+        listFailed ? <ErrorState level="h2" title="앱 목록을 불러오지 못했어요" detail={listFailed}
+          retryLabel="앱 목록 다시 불러오기" retry={() => {
+            setListFailed("");
             setAttempt(n => n + 1);
-          }}>앱 목록 다시 불러오기</button>
-        </div> : <LoadingRows>알림을 설정할 앱을 불러오는 중이에요.</LoadingRows>
+          }} /> : <LoadingRows>알림을 설정할 앱을 불러오는 중이에요.</LoadingRows>
       ) : !apps.length ? (
         <p>알림을 받을 앱이 아직 없어요. <Link to="/apps/new">앱 등록하기</Link></p>
       ) : (
@@ -119,6 +119,7 @@ function Settings({ app, api, origin }: Props & { app: string }) {
   const [feedbackArea, setFeedbackArea] = useState<"slack" | "email">("slack");
   const [attempt, setAttempt] = useState(0);
   const [loadState, setLoadState] = useState<"loading" | "ready" | "failed">("loading");
+  const [loadError, setLoadError] = useState("");
   const emailSwitch = useRef<HTMLButtonElement>(null);
   function reload() {
     setLoadState("loading");
@@ -134,8 +135,11 @@ function Settings({ app, api, origin }: Props & { app: string }) {
           setLoadState("ready");
         }
       })
-      .catch(() => {
-        if (active) setLoadState("failed");
+      .catch((cause) => {
+        if (active) {
+          setLoadError(failureText(cause, undefined, "notifications.load"));
+          setLoadState("failed");
+        }
       });
     return () => {
       active = false;
@@ -276,11 +280,14 @@ function Settings({ app, api, origin }: Props & { app: string }) {
           </details>
         </>
       ) : loadState === "loading" ? (
-        <LoadingRows>알림 설정을 불러오는 중</LoadingRows>
-      ) : null}
-      {loadState === "failed" && (
+        <LoadingRows>알림 설정을 불러오는 중이에요.</LoadingRows>
+      ) : (
+        // 처음 불러오기 실패는 공통 오류 부품(T148 제안 P1). 이미 보이는 설정이 있으면 아래 한 줄만.
+        <ErrorState level="h2" title="알림 설정을 불러오지 못했어요" detail={loadError} retry={reload} />
+      )}
+      {loadState === "failed" && settings && (
         <div className="load-state" role="alert">
-          {settings ? "최신 상태를 불러오지 못했어요." : "설정을 불러오지 못했어요."}{" "}
+          최신 상태를 불러오지 못했어요.{" "}
           <button onClick={reload}>다시 불러오기</button>
         </div>
       )}

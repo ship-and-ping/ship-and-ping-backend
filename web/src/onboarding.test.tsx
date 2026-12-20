@@ -744,7 +744,12 @@ it("고른 앱 종류에 맞는 키와 요청문을 복사한다", async () => {
   expect(copyPrompt()).toBeNull();
   for (const name of ["브라우저만", "서버 있음"])
     expect(screen.getByRole("button", { name }).getAttribute("aria-pressed")).toBe("false");
+  // T150(T90 검수): 고르기 전에는 할 일로 안내하고, 고른 뒤에는 그 문장을 숨긴다.
+  const choose = /브라우저만·서버 있음 중 하나를 고르면 요청문을 복사할 수 있어요/;
+  expect(screen.getByText(choose)).toBeTruthy();
+  expect(screen.queryByText(/복사할 수 없어요/)).toBeNull();
   fireEvent.click(screen.getByRole("button", { name: "브라우저만" }));
+  expect(screen.queryByText(choose)).toBeNull();
   fireEvent.click(await screen.findByRole("button", { name: "연결 요청문 복사(키 포함)" }));
   await waitFor(() => expect(writeText).toHaveBeenLastCalledWith(buildConnectPrompt(pub, base, "unknown")));
   fireEvent.click(screen.getByRole("button", { name: "서버 있음" }));

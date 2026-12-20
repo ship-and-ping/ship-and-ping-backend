@@ -427,7 +427,11 @@ export function Connect({
               )}
               {stack === "unknown" && (
                 <>
-                  <p className="stack-help">종류를 모르면 기록을 보내는 곳을 골라 주세요. 하나를 고르기 전에는 요청문을 복사할 수 없어요.</p>
+                  {/* '복사할 수 없어요'는 바로 위 미선택 복사 띠(이미 복사함)와 겹쳐 헷갈렸다. 고르기 전에만, 할 일로 말한다(T90 검수). */}
+                  <p className="stack-help">
+                    종류를 모르면 기록을 보내는 곳을 골라 주세요.
+                    {!picked && " 브라우저만·서버 있음 중 하나를 고르면 요청문을 복사할 수 있어요."}
+                  </p>
                   <div id="server-key" className="actions" role="group" aria-label="기록을 보내는 곳">
                     {(["pub", "srv"] as const).map(option => (
                       <button key={option} className="secondary" disabled={busy} aria-pressed={picked === option}
@@ -484,7 +488,7 @@ export function Connect({
           </div>
         </>
       )}
-      {!snapshot && !pollError && <LoadingRows>앱을 불러오는 중</LoadingRows>}
+      {!snapshot && !pollError && <LoadingRows>앱을 불러오는 중이에요.</LoadingRows>}
       {error && <p role="alert">{error}</p>}
     </>
   );

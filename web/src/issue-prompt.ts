@@ -110,8 +110,14 @@ const changedPaths = "git diff --stat으로 지워지거나 이름이 바뀐 라
 const requestChecks = "최근에 바뀐 요청 검사(필수 값·형식·스키마)와 이 기능을 부르는 화면·클라이언트가 보내는 값이 서로 맞는지 git diff --stat과 rg -n으로 찾아 줘. " +
   "고친 뒤 테스트가 있으면 돌리고, 없으면 같은 요청을 직접 보내 4xx 대신 정상 응답이 오는지 확인해.";
 // T89: a 4xx surge that came with this feature's own traffic tripling may be a retry loop or a bot.
-export const trafficCandidate = "판단 후보: 비정상 트래픽 — 이 기능만 요청이 3배 이상 늘었어. rg -n 'retry|backoff'로 같은 잘못된 요청을 되풀이하는 재시도가 있는지 보고, " +
-  "앱 로그에서 한두 출처에 몰렸는지(봇·부하 시험) 확인해.";
+// T150: a browser-only app has no app log of its own (server_connected false), so it points at the browser's
+// network tab for the loop and at the API or hosting provider's logs for the sources.
+export function trafficCandidate(browserOnly = false) {
+  return "판단 후보: 비정상 트래픽 — 이 기능만 요청이 3배 이상 늘었어. rg -n 'retry|backoff'로 같은 잘못된 요청을 되풀이하는 재시도가 있는지 보고, " +
+    (browserOnly
+      ? "브라우저 개발자 도구의 네트워크 탭에서 한 화면이 같은 요청을 되풀이하는지 확인해. 한두 출처에 몰렸는지(봇·부하 시험)는 이 앱이 부르는 API·호스팅 쪽 요청 기록에서 확인해."
+      : "앱 로그에서 한두 출처에 몰렸는지(봇·부하 시험) 확인해.");
+}
 
 // Only fixed investigation instructions leave the data block.
 const investigation: Record<IncidentType, string> = {
@@ -543,7 +549,7 @@ export function buildIssuePrompt(input: IssueInput, includeStrong = false) {
     ] : input.stall ? [...(memory ? ["근거: " + memory.line, ...memoryLines] : []),
       "판단 순서: 스레드 덤프(jstack <PID>, py-spy dump --pid <PID>, 기존 pprof goroutine 프로필) → DB 커넥션 풀 → 잠금 → 외부 호출 대기. 대기 중인 스택과 풀 사용량, 잠금 대기, 호출 시간 기록을 순서대로 대조해."] :
       [diagnosis.title + " · 확신: " + diagnosis.confidence, "근거: " + reasons.join(" "), ...memoryLines,
-        ...(diagnosis.trafficToo ? [trafficCandidate] : []), "판단 순서: " + investigationFor(diagnosis)]),
+        ...(diagnosis.trafficToo ? [trafficCandidate(ctx?.server_connected === false)] : []), "판단 순서: " + investigationFor(diagnosis)]),
     ...(!aborted ? [] : ctx?.server_connected === true
       ? ["서버 계측의 aborted는 클라이언트 연결 끊김 또는 서버 종료 때 남은 요청 마감이야. 둘은 같은 값으로 기록돼 구분할 수 없어. 사건 시각에 재시작·배포가 없었다면 클라이언트 끊김 쪽이야."]
       : ctx?.server_connected === false

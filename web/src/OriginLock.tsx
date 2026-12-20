@@ -60,7 +60,7 @@ export function OriginLockPanel({ app, api }: { app: string; api: NonNullable<Ga
       {failed ? (
         <p role="alert">이 설정을 불러오지 못했어요.</p>
       ) : !loaded ? (
-        <p role="status">불러오는 중</p>
+        <p role="status">불러오는 중이에요.</p>
       ) : (
         <>
           <label className="check">

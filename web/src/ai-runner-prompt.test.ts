@@ -87,6 +87,9 @@ const clientSurge = {
   prompt_context: { slow_start: null, incident_start: at("11:18"), usual_rpm: 2, incident_rpm: 2, server_errors: 0, client_errors: 11,
     flow_minutes: [], server_connected: false, rpm_fixed: true },
 };
+// T150 검수: 브라우저 앱(server_connected false)에서 이 기능만 요청이 늘었을 때의 트래픽 문장이 실행기에서도 같게 나오는지.
+const clientSurgeTraffic = { ...clientSurge,
+  prompt_context: { ...clientSurge.prompt_context, single_feature_spike: true, client_spike: true } };
 
 type Shape ={ exact: Record<string, string[]>; includes: Record<string, string[]> };
 const shape = JSON.parse(runnerSql.split("$shape$")[1]) as Shape;
@@ -148,7 +151,7 @@ describe("T130 ai_runner_prompt 응답 모양 계약", () => {
 
 describe("T130 AI 조사 실행기 요청문", () => {
   it("대시보드 loadMonitor 모양으로 만든 요청문과 글자 하나까지 같다", () => {
-    for (const data of [s2, s4, newError, clientSurge]) {
+    for (const data of [s2, s4, newError, clientSurge, clientSurgeTraffic]) {
       // 대시보드가 같은 문제를 열 때 갖는 값(loadMonitor 반환값에서 issueContext가 읽는 칸)
       const dashboard = { name: "앱", features: data.features, incidents: data.incidents, versions: data.versions,
         promptContext: data.prompt_context, serverContext: undefined, verification: data.verification, stats: [],
@@ -193,6 +196,36 @@ describe("T130 AI 조사 실행기 요청문", () => {
     expect(text).not.toContain("종류 불명");
     const plain = issuePrompt({ ...clientSurge, incident: { ...surgeIncident, metric_at_open: { total: 12, failures: 11 } } });
     expect(plain).not.toContain("바뀐 경로·파일 문제로");
+  });
+
+  it("브라우저 앱에서 이 기능만 요청이 늘었으면 실행기 요청문도 앱 로그 대신 네트워크 탭과 API·호스팅 기록을 가리킨다(T150)", () => {
+    const text = issuePrompt(clientSurgeTraffic);
+    expect(text).toContain("판단 후보: 비정상 트래픽 — 이 기능만 요청이 3배 이상 늘었어.");
+    expect(text).toContain("브라우저 개발자 도구의 네트워크 탭에서 한 화면이 같은 요청을 되풀이하는지 확인해.");
+    expect(text).toContain("이 앱이 부르는 API·호스팅 쪽 요청 기록에서 확인해.");
+    expect(text).not.toContain("앱 로그에서 한두 출처에 몰렸는지");
+    expect(issuePrompt(clientSurge)).not.toContain("판단 후보: 비정상 트래픽");
+  });
+
+  // T150(T89 검수 낮음): metric_at_open.http_status가 issueContext에서 clientStatus로 이어져야 400·422를 요청 검사 문제로 가른다.
+  it("4xx 급증의 대표 상태 코드(http_status)가 issueContext의 clientStatus로 이어진다", () => {
+    const withStatus = (http_status: number | null) => {
+      const opened = { ...surgeIncident, metric_at_open: { total: 12, failures: 11, failure_rule: "client_error_surge",
+        client_error_basis: "usual", http_status } };
+      const dashboard = { name: "앱", features: clientSurge.features, incidents: [opened], versions: clientSurge.versions,
+        promptContext: clientSurge.prompt_context, serverContext: undefined, verification: clientSurge.verification, stats: [],
+        samples: [], errorKinds: [], step: undefined, now: Date.parse(clientSurge.now) } as unknown as Monitor;
+      return { input: issueContext(dashboard, todo as never, opened as never).input, text: issuePrompt({ ...clientSurge, incident: opened }) };
+    };
+    const shape = withStatus(422);
+    expect(shape.input.clientStatus).toBe(422);
+    expect(shape.text).toContain("가장 많이 돌려준 상태 코드: HTTP 422.");
+    expect(shape.text).toContain("바뀐 요청 형식·검사 문제로 보여요");
+    expect(withStatus(404).input.clientStatus).toBe(404);
+    expect(withStatus(404).text).toContain("바뀐 경로·파일 문제로 보여요");
+    const none = withStatus(null);
+    expect(none.input.clientStatus).toBeNull();
+    expect(none.text).not.toContain("가장 많이 돌려준 상태 코드");
   });
 
   it("기록 끊김은 기능 없이 앱 전체 요청문을 만들고, 모르는 응답이면 빈 글이다", () => {

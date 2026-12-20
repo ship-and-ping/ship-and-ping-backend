@@ -83,6 +83,18 @@ describe("4xx 급증", () => {
     expect(text).toContain("이 기능만 분당 요청이 3배 이상 늘어 재시도 반복·봇 같은 비정상 트래픽일 수도 있어요.");
     expect(text).toContain("판단 후보: 비정상 트래픽 — 이 기능만 요청이 3배 이상 늘었어. rg -n 'retry|backoff'");
     expect(text).toContain("판단 순서: 배포 직후 시작했으니 바뀐 파일·경로부터 봐 줘.");
+    expect(text).toContain("앱 로그에서 한두 출처에 몰렸는지(봇·부하 시험) 확인해.");
+  });
+  // T150(T89 검수 낮음): 서버 없이 브라우저에서 도는 앱에는 '앱 로그'가 없다.
+  it("브라우저만 쓰는 앱의 비정상 트래픽 후보는 앱 로그 대신 브라우저 네트워크 탭과 API·호스팅 요청 기록을 보게 한다", () => {
+    const { text } = build({ ...surge, versionFirstSeen: "2026-11-30T05:15:00Z" },
+      { single_feature_spike: true, client_spike: true, server_connected: false });
+    const line = text.split("\n").find(l => l.startsWith("판단 후보: 비정상 트래픽"));
+    expect(line).toContain("브라우저 개발자 도구의 네트워크 탭에서 한 화면이 같은 요청을 되풀이하는지 확인해.");
+    expect(line).toContain("API·호스팅 쪽 요청 기록에서 확인해.");
+    expect(line).not.toContain("앱 로그");
+    // 서버 연결 여부를 모르면(예전 기록) 앱 로그 문장을 그대로 쓴다.
+    expect(build({ ...surge }, { single_feature_spike: true, client_spike: true }).text).toContain("앱 로그에서 한두 출처에 몰렸는지");
   });
   it("요청이 늘지 않은 4xx 급증에는 비정상 트래픽 후보 줄이 없다", () => {
     expect(build({ ...surge, versionFirstSeen: "2026-11-30T05:15:00Z" }).text).not.toContain("판단 후보: 비정상 트래픽");

@@ -212,6 +212,14 @@ describe("앱 모드 홈(첫 탭)", () => {
     const alert = await screen.findByRole("alert");
     expect(alert.textContent).toContain("로그인이 만료됐어요. 다시 로그인해 주세요.");
     expect(alert.textContent).not.toMatch(/JWT|새로고침/);
+    // T150(T149 제안 P4): 만료면 '다시 로그인'이 주 행동, 다시 불러오기는 회색 단추.
+    const [relogin, again] = within(alert).getAllByRole("button");
+    expect(relogin.textContent).toBe("다시 로그인");
+    expect(again.classList.contains("tonal")).toBe(true);
+    fireEvent.click(relogin);
+    await waitFor(() => expect(api.logout).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(sessionStorage.getItem("ship-ping-login-return")).toBe("/apps"));
+    sessionStorage.clear();
   });
   it("아래 탭 화면은 미끄러져 들어오지 않고, 뒤로 단추가 있는 상세 화면만 움직인다(T127 M4)", async () => {
     open("/apps");
@@ -708,6 +716,12 @@ describe("/apps 바로 아래 고정 경로(T126: 앱 모드에서 :id가 앱 ID
     await screen.findByRole("heading", { level: 1, name: "앱 등록" });
     expect(screen.queryByRole("link", { name: "휴대폰으로 알림 받기" })).toBeNull();
     expect(screen.getByRole("link", { name: "이 휴대폰 알림 켜기" }).getAttribute("href")).toBe("/apps/notifications");
+  });
+  it("앱 모드 앱 등록: 주 행동(등록 양식)이 먼저, '이 휴대폰 알림 켜기'는 양식 아래(T148 제안 P2)", async () => {
+    open("/apps/new");
+    const submit = await screen.findByRole("button", { name: "등록하고 연결하기" });
+    const link = screen.getByRole("link", { name: "이 휴대폰 알림 켜기" });
+    expect(submit.compareDocumentPosition(link) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
   it("웹: 알림 설정·앱 등록의 '휴대폰으로 알림 받기'는 그대로 설치 안내로 간다", async () => {
     for (const [route, heading] of [["/apps/notifications", "알림 설정"], ["/apps/new", "앱 등록"]] as const) {
