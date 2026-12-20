@@ -228,7 +228,7 @@ function Register({
     <div className="narrow">
       <PageHead title="앱 등록" app={null} trail={[["앱 등록"]]} />
       <InstallEntry/>
-      <p>등록하면 코딩 AI에 붙여넣을 연결 요청문을 드려요.</p>
+      <p>등록하면 코딩 AI에 붙여 넣을 연결 요청문을 드려요.</p>
       {loadError ? (
         <LoadError retry={retry} detail={loadError} />
       ) : !apps ? (

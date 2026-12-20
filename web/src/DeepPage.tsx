@@ -63,7 +63,7 @@ function Arrival({
   const detail = error
     ? "결과를 다시 확인하는 중이에요."
     : !result
-      ? "코딩 AI에 요청문을 붙여넣고 배포한 뒤 앱에서 이 기능을 한 번 사용해 보세요."
+      ? "코딩 AI에 요청문을 붙여 넣고 배포한 뒤 앱에서 이 기능을 한 번 사용해 보세요."
       : result.status === "failure"
         ? "첫 시도는 실패했어요."
         : result.status === "abandon"

@@ -6,6 +6,7 @@ import { LogoutButton } from "./LogoutButton";
 import type { Gateway } from "./data";
 import { displayText } from "./normalize";
 import { PageHead } from "./ui";
+import { LoadingRows } from "./Layout";
 
 async function loadAccount(api: Gateway) {
   const [member, apps] = await Promise.all([api.account(), api.apps()]);
@@ -129,7 +130,7 @@ export function Account({
       <div>
         <PageHead title="내 계정" app={null} trail={[["내 계정"]]} />
         {loadError || (
-          <p role="status" aria-busy="true">내 계정을 불러오는 중</p>
+          <LoadingRows>내 계정을 불러오는 중</LoadingRows>
         )}
       </div>
     );

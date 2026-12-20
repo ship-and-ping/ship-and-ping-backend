@@ -140,13 +140,13 @@ export function AuthForm({ api, mode, saved, expired, issuePath }: { api: Gatewa
         return;
       }
       const offline = cause instanceof TypeError || status === 0;
-      if (status === 429) setError("요청이 너무 많아요. 잠시 후 다시 시도해 주세요.");
+      if (status === 429) setError("요청이 너무 많아요. 잠시 뒤 다시 시도해 주세요.");
       else if (offline) setError("인터넷 연결을 확인하고 다시 시도해 주세요.");
-      else if (action === "google") setError("Google 로그인을 시작하지 못했어요. 잠시 후 다시 시도해 주세요.");
+      else if (action === "google") setError("Google 로그인을 시작하지 못했어요. 잠시 뒤 다시 시도해 주세요.");
       else if (mode === "login") invalid("password", "이메일이나 비밀번호가 맞지 않아요");
       else setError(mode === "reset" ? "비밀번호를 저장하지 못했어요. 새 링크를 받아 다시 시도해 주세요."
         : newPassword ? "저장하지 못했어요. 다른 비밀번호로 다시 시도해 주세요."
-        : "메일을 보내지 못했어요. 잠시 후 다시 시도해 주세요.");
+        : "메일을 보내지 못했어요. 잠시 뒤 다시 시도해 주세요.");
     } finally {
       locked.current = false;
       setBusy(false);

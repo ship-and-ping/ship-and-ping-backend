@@ -20,7 +20,7 @@ export const CurrentAppName = createContext<(heading: AppHeading) => void>(
 );
 
 export function LoadingRows({ children }: { children: ReactNode }) {
-  return <section className="sp-loading monitor-loading" role="status">
+  return <section className="sp-loading monitor-loading" role="status" aria-busy="true">
     {children}
     <div aria-hidden="true" /><div aria-hidden="true" />
   </section>;
@@ -84,7 +84,8 @@ export const appPages: readonly (readonly [label: string, suffix: string, icon: 
   ["서버 상태", "/server", "server"],
   ["외부 확인", "/probes", "globe"],
   ["알림 설정", "/notifications", "bell"],
-  ["앱 설정", "/settings", "gear"],
+  // T148: 앱 모드의 앱 설정 단추와 같은 조절 막대(tune). gear는 해로 읽힌다(T127 M6).
+  ["앱 설정", "/settings", "tune"],
 ];
 const outside = ["new", "phone", "notifications"];
 

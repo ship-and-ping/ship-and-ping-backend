@@ -1,0 +1,870 @@
+{
+ "phase": "before",
+ "source": {
+  "ref": "origin/main",
+  "commit": "3a52fb2c7c1e049baf738fff5aaaa45c5481adf8"
+ },
+ "at": "2026-11-25T09:10:00Z",
+ "failures": [],
+ "checks": {
+  "01-landing-web-1440.jpg": {
+   "small": [],
+   "unnamed": [],
+   "lowContrast": [],
+   "clipped": [],
+   "overflow": 0,
+   "focusMissing": []
+  },
+  "02-login-web-1440.jpg": {
+   "small": [],
+   "unnamed": [],
+   "lowContrast": [],
+   "clipped": [],
+   "overflow": 0,
+   "focusMissing": []
+  },
+  "03-apps-empty-web-1440.jpg": {
+   "small": [],
+   "unnamed": [],
+   "lowContrast": [],
+   "clipped": [],
+   "overflow": 0,
+   "focusMissing": []
+  },
+  "03-apps-loading-web-1440.jpg": {
+   "small": [],
+   "unnamed": [],
+   "lowContrast": [],
+   "clipped": [],
+   "overflow": 0,
+   "focusMissing": []
+  },
+  "03-apps-error-web-1440.jpg": {
+   "small": [],
+   "unnamed": [],
+   "lowContrast": [],
+   "clipped": [],
+   "overflow": 0,
+   "focusMissing": []
+  },
+  "04-register-web-1440.jpg": {
+   "small": [],
+   "unnamed": [],
+   "lowContrast": [],
+   "clipped": [],
+   "overflow": 0,
+   "focusMissing": []
+  },
+  "05-connect-web-1440.jpg": {
+   "small": [],
+   "unnamed": [],
+   "lowContrast": [],
+   "clipped": [],
+   "overflow": 0,
+   "focusMissing": []
+  },
+  "06-overview-waiting-web-1440.jpg": {
+   "small": [],
+   "unnamed": [],
+   "lowContrast": [],
+   "clipped": [],
+   "overflow": 0,
+   "focusMissing": []
+  },
+  "07-apps-problem-web-1440.jpg": {
+   "small": [],
+   "unnamed": [],
+   "lowContrast": [],
+   "clipped": [],
+   "overflow": 0,
+   "focusMissing": []
+  },
+  "07-overview-problem-web-1440.jpg": {
+   "small": [],
+   "unnamed": [],
+   "lowContrast": [],
+   "clipped": [],
+   "overflow": 0,
+   "focusMissing": []
+  },
+  "07-issues-web-1440.jpg": {
+   "small": [],
+   "unnamed": [],
+   "lowContrast": [],
+   "clipped": [],
+   "overflow": 0,
+   "focusMissing": []
+  },
+  "08-issue-failure-web-1440.jpg": {
+   "small": [],
+   "unnamed": [],
+   "lowContrast": [],
+   "clipped": [],
+   "overflow": 0,
+   "focusMissing": []
+  },
+  "08-issue-slow-ai-web-1440.jpg": {
+   "small": [],
+   "unnamed": [],
+   "lowContrast": [],
+   "clipped": [],
+   "overflow": 0,
+   "focusMissing": []
+  },
+  "09-issue-resolved-web-1440.jpg": {
+   "small": [],
+   "unnamed": [],
+   "lowContrast": [],
+   "clipped": [],
+   "overflow": 0,
+   "focusMissing": []
+  },
+  "10-notifications-web-1440.jpg": {
+   "small": [],
+   "unnamed": [],
+   "lowContrast": [],
+   "clipped": [],
+   "overflow": 0,
+   "focusMissing": []
+  },
+  "10-app-settings-web-1440.jpg": {
+   "small": [],
+   "unnamed": [],
+   "lowContrast": [],
+   "clipped": [],
+   "overflow": 0,
+   "focusMissing": []
+  },
+  "10-account-web-1440.jpg": {
+   "small": [],
+   "unnamed": [],
+   "lowContrast": [],
+   "clipped": [],
+   "overflow": 0,
+   "focusMissing": []
+  },
+  "01-landing-web-1440-dark.jpg": {
+   "small": [],
+   "unnamed": [],
+   "lowContrast": [],
+   "clipped": [],
+   "overflow": 0
+  },
+  "02-login-web-1440-dark.jpg": {
+   "small": [],
+   "unnamed": [],
+   "lowContrast": [],
+   "clipped": [],
+   "overflow": 0
+  },
+  "03-apps-empty-web-1440-dark.jpg": {
+   "small": [],
+   "unnamed": [],
+   "lowContrast": [],
+   "clipped": [],
+   "overflow": 0
+  },
+  "03-apps-loading-web-1440-dark.jpg": {
+   "small": [],
+   "unnamed": [],
+   "lowContrast": [],
+   "clipped": [],
+   "overflow": 0
+  },
+  "03-apps-error-web-1440-dark.jpg": {
+   "small": [],
+   "unnamed": [],
+   "lowContrast": [],
+   "clipped": [],
+   "overflow": 0
+  },
+  "04-register-web-1440-dark.jpg": {
+   "small": [],
+   "unnamed": [],
+   "lowContrast": [],
+   "clipped": [],
+   "overflow": 0
+  },
+  "05-connect-web-1440-dark.jpg": {
+   "small": [],
+   "unnamed": [],
+   "lowContrast": [],
+   "clipped": [],
+   "overflow": 0
+  },
+  "06-overview-waiting-web-1440-dark.jpg": {
+   "small": [],
+   "unnamed": [],
+   "lowContrast": [],
+   "clipped": [],
+   "overflow": 0
+  },
+  "07-apps-problem-web-1440-dark.jpg": {
+   "small": [],
+   "unnamed": [],
+   "lowContrast": [],
+   "clipped": [],
+   "overflow": 0
+  },
+  "07-overview-problem-web-1440-dark.jpg": {
+   "small": [],
+   "unnamed": [],
+   "lowContrast": [],
+   "clipped": [],
+   "overflow": 0
+  },
+  "07-issues-web-1440-dark.jpg": {
+   "small": [],
+   "unnamed": [],
+   "lowContrast": [],
+   "clipped": [],
+   "overflow": 0
+  },
+  "08-issue-failure-web-1440-dark.jpg": {
+   "small": [],
+   "unnamed": [],
+   "lowContrast": [],
+   "clipped": [],
+   "overflow": 0
+  },
+  "08-issue-slow-ai-web-1440-dark.jpg": {
+   "small": [],
+   "unnamed": [],
+   "lowContrast": [],
+   "clipped": [],
+   "overflow": 0
+  },
+  "09-issue-resolved-web-1440-dark.jpg": {
+   "small": [],
+   "unnamed": [],
+   "lowContrast": [],
+   "clipped": [],
+   "overflow": 0
+  },
+  "10-notifications-web-1440-dark.jpg": {
+   "small": [],
+   "unnamed": [],
+   "lowContrast": [],
+   "clipped": [],
+   "overflow": 0
+  },
+  "10-app-settings-web-1440-dark.jpg": {
+   "small": [],
+   "unnamed": [],
+   "lowContrast": [],
+   "clipped": [],
+   "overflow": 0
+  },
+  "10-account-web-1440-dark.jpg": {
+   "small": [],
+   "unnamed": [],
+   "lowContrast": [],
+   "clipped": [],
+   "overflow": 0
+  },
+  "01-landing-web-390.jpg": {
+   "small": [
+    "div.lp>footer.lp-footer>a.privacy-link '개인정보처리방침' 111x26"
+   ],
+   "unnamed": [],
+   "lowContrast": [],
+   "clipped": [],
+   "overflow": 0,
+   "focusMissing": []
+  },
+  "02-login-web-390.jpg": {
+   "small": [],
+   "unnamed": [],
+   "lowContrast": [],
+   "clipped": [],
+   "overflow": 0,
+   "focusMissing": []
+  },
+  "02-login-web-390-200.jpg": {
+   "small": [],
+   "unnamed": [],
+   "lowContrast": [],
+   "clipped": [],
+   "overflow": 0
+  },
+  "03-apps-empty-web-390.jpg": {
+   "small": [],
+   "unnamed": [],
+   "lowContrast": [],
+   "clipped": [],
+   "overflow": 0,
+   "focusMissing": []
+  },
+  "03-apps-loading-web-390.jpg": {
+   "small": [],
+   "unnamed": [],
+   "lowContrast": [],
+   "clipped": [],
+   "overflow": 0,
+   "focusMissing": []
+  },
+  "03-apps-error-web-390.jpg": {
+   "small": [],
+   "unnamed": [],
+   "lowContrast": [],
+   "clipped": [],
+   "overflow": 0,
+   "focusMissing": []
+  },
+  "04-register-web-390.jpg": {
+   "small": [],
+   "unnamed": [],
+   "lowContrast": [],
+   "clipped": [],
+   "overflow": 0,
+   "focusMissing": []
+  },
+  "04-register-web-390-200.jpg": {
+   "small": [],
+   "unnamed": [],
+   "lowContrast": [],
+   "clipped": [],
+   "overflow": 0
+  },
+  "05-connect-web-390.jpg": {
+   "small": [],
+   "unnamed": [],
+   "lowContrast": [],
+   "clipped": [],
+   "overflow": 0,
+   "focusMissing": []
+  },
+  "06-overview-waiting-web-390.jpg": {
+   "small": [],
+   "unnamed": [],
+   "lowContrast": [],
+   "clipped": [],
+   "overflow": 0,
+   "focusMissing": []
+  },
+  "07-apps-problem-web-390.jpg": {
+   "small": [],
+   "unnamed": [],
+   "lowContrast": [],
+   "clipped": [],
+   "overflow": 0,
+   "focusMissing": []
+  },
+  "07-apps-problem-web-390-200.jpg": {
+   "small": [],
+   "unnamed": [],
+   "lowContrast": [],
+   "clipped": [],
+   "overflow": 0
+  },
+  "07-overview-problem-web-390.jpg": {
+   "small": [],
+   "unnamed": [],
+   "lowContrast": [],
+   "clipped": [],
+   "overflow": 0,
+   "focusMissing": []
+  },
+  "07-issues-web-390.jpg": {
+   "small": [],
+   "unnamed": [],
+   "lowContrast": [],
+   "clipped": [],
+   "overflow": 0,
+   "focusMissing": []
+  },
+  "08-issue-failure-web-390.jpg": {
+   "small": [
+    "section.sp-card>section.ai-pending>a 'GitHub 레포 연결하기' 324x26"
+   ],
+   "unnamed": [],
+   "lowContrast": [],
+   "clipped": [],
+   "overflow": 0,
+   "focusMissing": []
+  },
+  "08-issue-failure-web-390-200.jpg": {
+   "small": [],
+   "unnamed": [],
+   "lowContrast": [],
+   "clipped": [],
+   "overflow": 0
+  },
+  "08-issue-slow-ai-web-390.jpg": {
+   "small": [],
+   "unnamed": [],
+   "lowContrast": [],
+   "clipped": [],
+   "overflow": 0,
+   "focusMissing": []
+  },
+  "09-issue-resolved-web-390.jpg": {
+   "small": [
+    "section.sp-card>section.ai-pending>a 'GitHub 레포 연결하기' 324x26"
+   ],
+   "unnamed": [],
+   "lowContrast": [],
+   "clipped": [],
+   "overflow": 0,
+   "focusMissing": []
+  },
+  "10-notifications-web-390.jpg": {
+   "small": [],
+   "unnamed": [],
+   "lowContrast": [],
+   "clipped": [],
+   "overflow": 0,
+   "focusMissing": []
+  },
+  "10-notifications-web-390-200.jpg": {
+   "small": [],
+   "unnamed": [],
+   "lowContrast": [],
+   "clipped": [],
+   "overflow": 0
+  },
+  "10-app-settings-web-390.jpg": {
+   "small": [],
+   "unnamed": [],
+   "lowContrast": [],
+   "clipped": [],
+   "overflow": 0,
+   "focusMissing": []
+  },
+  "10-account-web-390.jpg": {
+   "small": [],
+   "unnamed": [],
+   "lowContrast": [],
+   "clipped": [],
+   "overflow": 0,
+   "focusMissing": []
+  },
+  "01-landing-web-390-dark.jpg": {
+   "small": [
+    "div.lp>footer.lp-footer>a.privacy-link '개인정보처리방침' 111x26"
+   ],
+   "unnamed": [],
+   "lowContrast": [],
+   "clipped": [],
+   "overflow": 0
+  },
+  "02-login-web-390-dark.jpg": {
+   "small": [],
+   "unnamed": [],
+   "lowContrast": [],
+   "clipped": [],
+   "overflow": 0
+  },
+  "03-apps-empty-web-390-dark.jpg": {
+   "small": [],
+   "unnamed": [],
+   "lowContrast": [],
+   "clipped": [],
+   "overflow": 0
+  },
+  "03-apps-loading-web-390-dark.jpg": {
+   "small": [],
+   "unnamed": [],
+   "lowContrast": [],
+   "clipped": [],
+   "overflow": 0
+  },
+  "03-apps-error-web-390-dark.jpg": {
+   "small": [],
+   "unnamed": [],
+   "lowContrast": [],
+   "clipped": [],
+   "overflow": 0
+  },
+  "04-register-web-390-dark.jpg": {
+   "small": [],
+   "unnamed": [],
+   "lowContrast": [],
+   "clipped": [],
+   "overflow": 0
+  },
+  "05-connect-web-390-dark.jpg": {
+   "small": [],
+   "unnamed": [],
+   "lowContrast": [],
+   "clipped": [],
+   "overflow": 0
+  },
+  "06-overview-waiting-web-390-dark.jpg": {
+   "small": [],
+   "unnamed": [],
+   "lowContrast": [],
+   "clipped": [],
+   "overflow": 0
+  },
+  "07-apps-problem-web-390-dark.jpg": {
+   "small": [],
+   "unnamed": [],
+   "lowContrast": [],
+   "clipped": [],
+   "overflow": 0
+  },
+  "07-overview-problem-web-390-dark.jpg": {
+   "small": [],
+   "unnamed": [],
+   "lowContrast": [],
+   "clipped": [],
+   "overflow": 0
+  },
+  "07-issues-web-390-dark.jpg": {
+   "small": [],
+   "unnamed": [],
+   "lowContrast": [],
+   "clipped": [],
+   "overflow": 0
+  },
+  "08-issue-failure-web-390-dark.jpg": {
+   "small": [
+    "section.sp-card>section.ai-pending>a 'GitHub 레포 연결하기' 324x26"
+   ],
+   "unnamed": [],
+   "lowContrast": [],
+   "clipped": [],
+   "overflow": 0
+  },
+  "08-issue-slow-ai-web-390-dark.jpg": {
+   "small": [],
+   "unnamed": [],
+   "lowContrast": [],
+   "clipped": [],
+   "overflow": 0
+  },
+  "09-issue-resolved-web-390-dark.jpg": {
+   "small": [
+    "section.sp-card>section.ai-pending>a 'GitHub 레포 연결하기' 324x26"
+   ],
+   "unnamed": [],
+   "lowContrast": [],
+   "clipped": [],
+   "overflow": 0
+  },
+  "10-notifications-web-390-dark.jpg": {
+   "small": [],
+   "unnamed": [],
+   "lowContrast": [],
+   "clipped": [],
+   "overflow": 0
+  },
+  "10-app-settings-web-390-dark.jpg": {
+   "small": [],
+   "unnamed": [],
+   "lowContrast": [],
+   "clipped": [],
+   "overflow": 0
+  },
+  "10-account-web-390-dark.jpg": {
+   "small": [],
+   "unnamed": [],
+   "lowContrast": [],
+   "clipped": [],
+   "overflow": 0
+  },
+  "01-landing-app-360.jpg": {
+   "small": [
+    "div.lp>footer.lp-footer>a.privacy-link '개인정보처리방침' 111x26"
+   ],
+   "unnamed": [],
+   "lowContrast": [],
+   "clipped": [],
+   "overflow": 0,
+   "focusMissing": []
+  },
+  "02-login-app-360.jpg": {
+   "small": [],
+   "unnamed": [],
+   "lowContrast": [],
+   "clipped": [],
+   "overflow": 0,
+   "focusMissing": []
+  },
+  "02-login-app-360-200.jpg": {
+   "small": [],
+   "unnamed": [],
+   "lowContrast": [],
+   "clipped": [],
+   "overflow": 0
+  },
+  "03-apps-empty-app-360.jpg": {
+   "small": [],
+   "unnamed": [],
+   "lowContrast": [],
+   "clipped": [],
+   "overflow": 0,
+   "focusMissing": []
+  },
+  "03-apps-loading-app-360.jpg": {
+   "small": [],
+   "unnamed": [],
+   "lowContrast": [],
+   "clipped": [],
+   "overflow": 0,
+   "focusMissing": []
+  },
+  "03-apps-error-app-360.jpg": {
+   "small": [],
+   "unnamed": [],
+   "lowContrast": [],
+   "clipped": [],
+   "overflow": 0,
+   "focusMissing": []
+  },
+  "04-register-app-360.jpg": {
+   "small": [],
+   "unnamed": [],
+   "lowContrast": [],
+   "clipped": [],
+   "overflow": 0,
+   "focusMissing": []
+  },
+  "04-register-app-360-200.jpg": {
+   "small": [],
+   "unnamed": [],
+   "lowContrast": [],
+   "clipped": [],
+   "overflow": 0
+  },
+  "05-connect-app-360.jpg": {
+   "small": [],
+   "unnamed": [],
+   "lowContrast": [],
+   "clipped": [],
+   "overflow": 0,
+   "focusMissing": []
+  },
+  "06-overview-waiting-app-360.jpg": {
+   "small": [],
+   "unnamed": [],
+   "lowContrast": [],
+   "clipped": [],
+   "overflow": 0,
+   "focusMissing": []
+  },
+  "07-apps-problem-app-360.jpg": {
+   "small": [],
+   "unnamed": [],
+   "lowContrast": [],
+   "clipped": [],
+   "overflow": 0,
+   "focusMissing": []
+  },
+  "07-apps-problem-app-360-200.jpg": {
+   "small": [],
+   "unnamed": [],
+   "lowContrast": [],
+   "clipped": [],
+   "overflow": 0
+  },
+  "07-overview-problem-app-360.jpg": {
+   "small": [],
+   "unnamed": [],
+   "lowContrast": [],
+   "clipped": [],
+   "overflow": 0,
+   "focusMissing": []
+  },
+  "07-issues-app-360.jpg": {
+   "small": [],
+   "unnamed": [],
+   "lowContrast": [],
+   "clipped": [],
+   "overflow": 0,
+   "focusMissing": []
+  },
+  "08-issue-failure-app-360.jpg": {
+   "small": [],
+   "unnamed": [],
+   "lowContrast": [],
+   "clipped": [],
+   "overflow": 0,
+   "focusMissing": []
+  },
+  "08-issue-failure-app-360-200.jpg": {
+   "small": [],
+   "unnamed": [],
+   "lowContrast": [],
+   "clipped": [],
+   "overflow": 0
+  },
+  "08-issue-slow-ai-app-360.jpg": {
+   "small": [],
+   "unnamed": [],
+   "lowContrast": [],
+   "clipped": [],
+   "overflow": 0,
+   "focusMissing": []
+  },
+  "09-issue-resolved-app-360.jpg": {
+   "small": [],
+   "unnamed": [],
+   "lowContrast": [],
+   "clipped": [],
+   "overflow": 0,
+   "focusMissing": []
+  },
+  "10-notifications-app-360.jpg": {
+   "small": [],
+   "unnamed": [],
+   "lowContrast": [],
+   "clipped": [],
+   "overflow": 0,
+   "focusMissing": []
+  },
+  "10-notifications-app-360-200.jpg": {
+   "small": [],
+   "unnamed": [],
+   "lowContrast": [],
+   "clipped": [],
+   "overflow": 2
+  },
+  "10-app-settings-app-360.jpg": {
+   "small": [
+    "fieldset.settings-sections>section.panel>a 'AI 활동 기록 보기' 290x26"
+   ],
+   "unnamed": [],
+   "lowContrast": [],
+   "clipped": [],
+   "overflow": 0,
+   "focusMissing": []
+  },
+  "10-account-app-360.jpg": {
+   "small": [
+    "div.sp-body>section.panel>a '내 앱 목록 보기' 294x26"
+   ],
+   "unnamed": [],
+   "lowContrast": [],
+   "clipped": [],
+   "overflow": 0,
+   "focusMissing": []
+  },
+  "01-landing-app-360-dark.jpg": {
+   "small": [
+    "div.lp>footer.lp-footer>a.privacy-link '개인정보처리방침' 111x26"
+   ],
+   "unnamed": [],
+   "lowContrast": [],
+   "clipped": [],
+   "overflow": 0
+  },
+  "02-login-app-360-dark.jpg": {
+   "small": [],
+   "unnamed": [],
+   "lowContrast": [],
+   "clipped": [],
+   "overflow": 0
+  },
+  "03-apps-empty-app-360-dark.jpg": {
+   "small": [],
+   "unnamed": [],
+   "lowContrast": [],
+   "clipped": [],
+   "overflow": 0
+  },
+  "03-apps-loading-app-360-dark.jpg": {
+   "small": [],
+   "unnamed": [],
+   "lowContrast": [],
+   "clipped": [],
+   "overflow": 0
+  },
+  "03-apps-error-app-360-dark.jpg": {
+   "small": [],
+   "unnamed": [],
+   "lowContrast": [],
+   "clipped": [],
+   "overflow": 0
+  },
+  "04-register-app-360-dark.jpg": {
+   "small": [],
+   "unnamed": [],
+   "lowContrast": [],
+   "clipped": [],
+   "overflow": 0
+  },
+  "05-connect-app-360-dark.jpg": {
+   "small": [],
+   "unnamed": [],
+   "lowContrast": [],
+   "clipped": [],
+   "overflow": 0
+  },
+  "06-overview-waiting-app-360-dark.jpg": {
+   "small": [],
+   "unnamed": [],
+   "lowContrast": [],
+   "clipped": [],
+   "overflow": 0
+  },
+  "07-apps-problem-app-360-dark.jpg": {
+   "small": [],
+   "unnamed": [],
+   "lowContrast": [],
+   "clipped": [],
+   "overflow": 0
+  },
+  "07-overview-problem-app-360-dark.jpg": {
+   "small": [],
+   "unnamed": [],
+   "lowContrast": [],
+   "clipped": [],
+   "overflow": 0
+  },
+  "07-issues-app-360-dark.jpg": {
+   "small": [],
+   "unnamed": [],
+   "lowContrast": [],
+   "clipped": [],
+   "overflow": 0
+  },
+  "08-issue-failure-app-360-dark.jpg": {
+   "small": [],
+   "unnamed": [],
+   "lowContrast": [],
+   "clipped": [],
+   "overflow": 0
+  },
+  "08-issue-slow-ai-app-360-dark.jpg": {
+   "small": [],
+   "unnamed": [],
+   "lowContrast": [],
+   "clipped": [],
+   "overflow": 0
+  },
+  "09-issue-resolved-app-360-dark.jpg": {
+   "small": [],
+   "unnamed": [],
+   "lowContrast": [],
+   "clipped": [],
+   "overflow": 0
+  },
+  "10-notifications-app-360-dark.jpg": {
+   "small": [],
+   "unnamed": [],
+   "lowContrast": [],
+   "clipped": [],
+   "overflow": 0
+  },
+  "10-app-settings-app-360-dark.jpg": {
+   "small": [
+    "fieldset.settings-sections>section.panel>a 'AI 활동 기록 보기' 290x26"
+   ],
+   "unnamed": [],
+   "lowContrast": [],
+   "clipped": [],
+   "overflow": 0
+  },
+  "10-account-app-360-dark.jpg": {
+   "small": [
+    "div.sp-body>section.panel>a '내 앱 목록 보기' 294x26"
+   ],
+   "unnamed": [],
+   "lowContrast": [],
+   "clipped": [],
+   "overflow": 0
+  }
+ }
+}

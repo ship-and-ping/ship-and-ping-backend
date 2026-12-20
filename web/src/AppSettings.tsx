@@ -1,6 +1,6 @@
 import { useContext, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
-import { CurrentAppName } from "./Layout";
+import { CurrentAppName, LoadingRows } from "./Layout";
 import { Copy } from "./Connect";
 import { PageHead } from "./ui";
 import { AiConnection } from "./AiConnection";
@@ -114,7 +114,7 @@ function Settings({ api, id }: { api: Gateway; id: string }) {
           )}
         </p>
       )}
-      {!snapshot && !error && <p role="status">앱 설정을 불러오는 중</p>}
+      {!snapshot && !error && <LoadingRows>앱 설정을 불러오는 중</LoadingRows>}
       {snapshot && (
         <fieldset className="settings-sections" disabled={busy}>
           <section className="panel">

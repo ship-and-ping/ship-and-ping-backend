@@ -63,8 +63,8 @@
 .sp-nav-foot { margin-top: auto; padding-top: var(--sp-space-3); border-top: 1px solid var(--sp-hero-edge); }
 .sp-side :focus-visible { outline-color: var(--sp-hero-focus); outline-offset: 2px; }
 .sp-count {
-  margin-left: auto; min-width: 22px; height: 22px; padding: 0 7px; border-radius: var(--sp-radius-pill);
-  background: var(--sp-bad); color: var(--sp-on-hero-btn); font-weight: var(--sp-weight-bold); line-height: 22px; text-align: center;
+  margin-left: auto; min-width: 22px; min-height: 22px; padding: 0 7px; border-radius: var(--sp-radius-pill);
+  background: var(--sp-bad); color: var(--sp-on-hero-btn); font-weight: var(--sp-weight-bold); line-height: max(22px, 1.4em); text-align: center;
   font-variant-numeric: tabular-nums;
 }
 .sp-shell .sp-count { font-size: var(--sp-type-caption); }
@@ -448,7 +448,7 @@ body { padding-inline: env(safe-area-inset-left, 0px) env(safe-area-inset-right,
   :root { --sp-card-pad: 16px; --sp-card-gap: 12px; --sp-type-num: 1.5rem; --sp-dock: calc(48px + 2 * var(--sp-space-2) + 1px); }
   .sp-grid-21, .sp-grid-side { grid-template-columns: minmax(0, 1fr); gap: var(--sp-card-gap); }
   .sp-kpi-tile { width: 32px; height: 32px; border-radius: var(--sp-radius-sm); }
-  .sp-main p > a, .sp-main .panel > a, .sp-card > a, .sp-card-head > a, .sp-main small > a { display: inline-flex; align-items: center; min-height: var(--sp-touch); }
+  .sp-main p > a, .sp-main .panel > a, .sp-card > a, .sp-card-head > a, .sp-main small > a, .ai-pending > a { display: inline-flex; align-items: center; min-height: var(--sp-touch); }
   .sp-tabbar {
     position: fixed; left: 0; right: 0; bottom: 0; z-index: 8; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0;
     min-height: calc(var(--sp-tabbar) + env(safe-area-inset-bottom, 0px));
@@ -462,7 +462,7 @@ body { padding-inline: env(safe-area-inset-left, 0px) env(safe-area-inset-right,
   .sp-shell .sp-tabbar a { font-size: var(--sp-type-caption); }
   .sp-tabbar a[aria-current="page"] { color: var(--sp-ink); font-weight: var(--sp-weight-bold); }
   .sp-tabbar a[aria-current="page"]::before { content: ""; position: absolute; top: 0; width: 32px; height: 3px; border-radius: 0 0 3px 3px; background: var(--sp-btn); }
-  .sp-tabbar .sp-count { position: absolute; top: 6px; left: 50%; margin-left: 6px; min-width: 18px; height: 18px; padding: 0 5px; line-height: 18px; background: var(--sp-bad-ink); color: var(--sp-surface); }
+  .sp-tabbar .sp-count { position: absolute; top: 6px; left: 50%; margin-left: 6px; min-width: 18px; min-height: 18px; padding: 0 5px; line-height: max(18px, 1.4em); background: var(--sp-bad-ink); color: var(--sp-surface); }
   /* 표 → 줄 목록: 숫자 열을 한 줄 요약으로 바꾼다 */
   .sp-feature-table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
   .sp-feature-table tbody tr { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 2px var(--sp-space-3); min-height: 64px; padding: var(--sp-space-3) 0; border-top: 1px solid var(--sp-line); }

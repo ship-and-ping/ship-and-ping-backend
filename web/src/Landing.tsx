@@ -9,7 +9,7 @@ import "./styles/landing.css";
 const questions = [
   ["키는 어디에 넣나요?", "서버 키는 서버 환경 변수에만 넣어요. 브라우저만 쓰는 앱에는 기록을 보낼 수만 있는 공개 키를 써요. 문제 해결 요청문에서는 키를 가려요."],
   ["무료로 몇 개의 앱을 쓸 수 있나요?", "무료 베타 기간에는 회원 한 명당 웹앱을 세 개까지 등록할 수 있어요."],
-  ["어떤 앱을 연결할 수 있나요?", "서버가 있는 웹앱도, 브라우저에서만 동작하는 웹앱도 연결할 수 있어요. 쓰던 코딩 AI에 연결 요청문을 붙여넣으면 돼요."],
+  ["어떤 앱을 연결할 수 있나요?", "서버가 있는 웹앱도, 브라우저에서만 동작하는 웹앱도 연결할 수 있어요. 쓰던 코딩 AI에 연결 요청문을 붙여 넣으면 돼요."],
   ["알림은 어디에서 받나요?", "앱의 알림 설정에서 슬랙을 연결하거나 이메일 알림을 켜세요. 앱 홈에서도 문제와 해결 상태를 확인할 수 있어요."],
   ["내 앱에서 어떤 데이터를 보내나요?", "기능별 성공 여부와 걸린 시간을 요약해요. 이름, 이메일, 요청·응답 본문, 쿠키와 토큰은 수집하지 않아요. 5분 요약은 7일, 시간별 요약은 30일, 하루 요약은 1년 보관해요."],
 ];
@@ -22,7 +22,7 @@ const paymentAlert = {
 };
 
 function SignupLink({ className = "" }: { className?: string }) {
-  return <Link to="/signup" className={"lp-start " + className}>회원가입 <span aria-hidden="true">↗</span></Link>;
+  return <Link to="/signup" className={"lp-start " + className}>회원 가입 <span aria-hidden="true">↗</span></Link>;
 }
 
 function SignalStrip() {
@@ -128,7 +128,7 @@ export function Landing() {
     <header className="lp-header"><nav aria-label="시작 메뉴">
       <Link className="lp-brand" to="/"><img src={mark} alt="" width="34" height="34"/>쉽앤핑</Link>
       <Link to="/login">로그인</Link>
-      <Link className="lp-nav-start" to="/signup" ref={navSignup}>회원가입</Link>
+      <Link className="lp-nav-start" to="/signup" ref={navSignup}>회원 가입</Link>
     </nav></header>
     <main id="main" tabIndex={-1} ref={main}>
       <section className="intro lp-hero">
@@ -158,7 +158,7 @@ export function Landing() {
         <div className="lp-copy"><p className="lp-kicker">연결 방법</p><h2>쓰던 코딩 AI와 연결해요.</h2></div>
         <ol>{[
           ["요청문 복사", "앱을 등록하고 내 앱에 맞는 연결 요청문을 복사해요."],
-          ["코딩 AI에 붙여넣기", "대화창에 요청문을 붙여넣고 AI가 바꾼 코드를 확인해요."],
+          ["코딩 AI에 붙여넣기", "대화창에 요청문을 붙여 넣고 AI가 바꾼 코드를 확인해요."],
           ["배포하고 확인", "배포한 뒤 앱을 한 번 써 보세요. 첫 기록이 앱 홈에 도착해요."],
         ].map(([title, detail], i) => <li key={title}><span aria-hidden="true">0{i+1}</span>
           <h3>{title}</h3><p>{detail}</p></li>)}</ol>
