@@ -28,7 +28,7 @@ insert into incidents(id,app_id,feature_id,kind,status,opened_at,opened_version,
   ('a006','failure','{"failure_rule":"evil","client_error_basis":"Bearer x","http_status":"404","slow_rule":"made_up","silence_basis":"Bearer fixture","total":3,"failures":3}'),
   ('b001','failure','{"failure_rule":"client_error_surge","total":40,"failures":30}')
  ) m(tag,kind,metric) on f.id::text like '%-'||m.tag||'-%';
-insert into app_profiles(app_id,profile) values ('00000000-0000-4000-a000-000000000151','{"metrics":"Bearer fixture"}');
+insert into app_profiles(app_id,profile) values ('00000000-0000-4000-a000-000000000151','{"metrics":"CloudWatch Metrics"}');
 
 select set_config('test.app','00000000-0000-4000-a000-000000000151',true);
 set local role authenticated;
@@ -81,7 +81,8 @@ insert into app_keys(app_id,kind,prefix,key_hash) values (current_setting('test.
 select is(pg_temp.incident('a001')#>'{data,server_connected}','true'::jsonb,'server key: connected');
 select is(pg_temp.incident('a001')#>'{data,prompt_context,server_connected}','true'::jsonb,'server key: prompt context agrees');
 select ok((pg_temp.incident('a001')#>'{data,prompt_context}') ? 'flow_minutes','prompt context is the dashboard context');
-select is(pg_temp.incident('a001')#>>'{data,prompt_context,metrics_guide}','[가림]','app profile text is masked');
+-- app_profiles already refuses secret-like text; ai_text on the guide is a second guard, so a plain guide passes as is.
+select is(pg_temp.incident('a001')#>>'{data,prompt_context,metrics_guide}','CloudWatch Metrics','app profile guide reaches the prompt');
 
 -- The owner claim is borrowed only inside the call.
 select set_config('request.jwt.claim.sub','00000000-0000-4000-b000-000000000151',true);
