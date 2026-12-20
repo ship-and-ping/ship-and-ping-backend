@@ -295,4 +295,22 @@ describe("상태 화면", () => {
     fireEvent.click(alert.getByRole("button", { name: "다시 불러오기" }));
     await waitFor(() => expect(failing.monitor).toHaveBeenCalledTimes(2));
   });
+  // T149: 실패 이유에 따라 할 일이 다르다. 세션 만료를 '연결 상태를 확인'으로 안내하지 않는다.
+  it("로그인이 만료돼 실패하면 다시 로그인하라고 안내한다", async () => {
+    const failing = fake();
+    vi.mocked(failing.monitor).mockRejectedValue({ code: "PGRST303", message: "JWT expired", status: 401 });
+    open("/apps/a", failing);
+    const alert = await screen.findByRole("alert");
+    expect(alert.textContent).toContain("로그인이 만료됐어요. 다시 로그인해 주세요.");
+    expect(alert.textContent).not.toContain("JWT");
+  });
+  it("인터넷이 다시 연결되면 다음 주기를 기다리지 않고 바로 다시 읽는다", async () => {
+    const failing = fake();
+    vi.mocked(failing.monitor).mockRejectedValueOnce(new TypeError("Failed to fetch"));
+    open("/apps/a", failing);
+    await screen.findByRole("alert");
+    window.dispatchEvent(new Event("online"));
+    await waitFor(() => expect(failing.monitor).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(screen.queryByRole("heading", { name: "기록을 불러오지 못했어요" })).toBeNull());
+  });
 });

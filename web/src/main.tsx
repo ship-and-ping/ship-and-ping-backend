@@ -4,6 +4,7 @@ import { createClient } from "@supabase/supabase-js";
 import { App } from "./App";
 import { gateway } from "./data";
 import { httpsOrigin } from "./domain";
+import { timedFetch } from "./net";
 import "./styles/tokens.css";
 import "./styles/app.css";
 import "./styles/ui.css";
@@ -26,7 +27,7 @@ function start() {
       return (
         <BrowserRouter>
           <App
-            api={gateway(createClient(httpsOrigin(url), key), endpoint)}
+            api={gateway(createClient(httpsOrigin(url), key, { global: { fetch: timedFetch() } }), endpoint)}
             ingest={endpoint}
           />
         </BrowserRouter>

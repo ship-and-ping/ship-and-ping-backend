@@ -52,7 +52,7 @@ async fn deliver(
     mail: Mail,
 ) -> Result<bool> {
     // A lost response is ambiguous. Only release when the provider actually rejects the send.
-    if send(transport, &reservation.email, &mail).await? == Delivery::Accepted {
+    if send(transport, &reservation.email, &mail, None).await? == Delivery::Accepted {
         return Ok(true);
     }
     rpc(

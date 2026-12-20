@@ -111,10 +111,15 @@ impl Supabase {
             &format!("{}/rest/v1/rpc/{name}", self.url.trim_end_matches('/')),
             &init,
         )?;
-        let mut response = Fetch::Request(req)
-            .send()
-            .await
-            .map_err(|_| SinkError(503, "storage unavailable"))?;
+        // T149: DB에 닿지 못했거나 DB가 실패하면 함수 이름과 상태만 로그에 남긴다(본문·키는 남기지 않는다).
+        // 전에는 바깥 응답이 모두 503 "storage unavailable"이라 DB 장애·함수 없음·네트워크 끊김을 구분할 수 없었다.
+        let mut response = match Fetch::Request(req).send().await {
+            Ok(response) => response,
+            Err(_) => {
+                console_warn!("rpc {} unreachable", name);
+                return Err(SinkError(503, "storage unavailable"));
+            }
+        };
         let status = response.status_code();
         if !(200..300).contains(&status) {
             let code = if matches!(status, 400 | 401 | 404) {
@@ -122,13 +127,23 @@ impl Supabase {
             } else {
                 None
             };
-            return Err(match (status, code.as_deref()) {
+            let failure = match (status, code.as_deref()) {
                 (401, Some("PT401")) => SinkError(401, "invalid or expired key"),
                 (400, Some("22023")) => SinkError(400, "invalid batch"),
                 // 호출한 함수가 DB에 아직 없다(마이그레이션 전). 바깥에는 여전히 503으로 보인다.
                 (404, Some("PGRST202")) => SinkError(503, MISSING_FUNCTION),
                 _ => SinkError(503, "storage unavailable"),
-            });
+            };
+            // 보낸 쪽 잘못(키·묶음 형식)은 로그를 남기지 않는다. 수집 요청마다 쌓여 진짜 장애를 가린다.
+            if failure.0 == 503 {
+                console_warn!(
+                    "rpc {} failed with {} {}",
+                    name,
+                    status,
+                    code.as_deref().unwrap_or("-")
+                );
+            }
+            return Err(failure);
         }
         Ok(response)
     }

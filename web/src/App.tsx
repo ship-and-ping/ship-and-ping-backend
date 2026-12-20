@@ -11,6 +11,7 @@ import {
 import type { AppSummary, Gateway } from "./data";
 import { appAddressHelp, appAddressLabel, validateApp } from "./domain";
 import { displayText } from "./normalize";
+import { failureText } from "./net";
 import { CurrentAppName, Hero, Landing, LoadingRows, MoreMenu, Shell } from "./Layout";
 import { EmptyState, PageHead, StatePill } from "./ui";
 import { ExternalChecks } from "./ExternalChecks";
@@ -42,18 +43,19 @@ function readLoginIssue() {
 
 function useApps(api: Gateway) {
   const [apps, setApps] = useState<AppSummary[]>();
-  const [error, setError] = useState(false);
+  // 실패 이유 한 문장(빈 글이면 실패 없음). 세션 만료·서버 오류마다 할 일이 달라 함께 보인다(T149).
+  const [error, setError] = useState("");
   const [attempt, setAttempt] = useState(0);
   useEffect(() => {
     let active = true;
-    setError(false);
+    setError("");
     api
       .apps()
       .then((rows) => {
         if (active) setApps(rows);
       })
-      .catch(() => {
-        if (active) setError(true);
+      .catch((cause) => {
+        if (active) setError(failureText(cause, undefined, "apps.list"));
       });
     return () => {
       active = false;
@@ -62,10 +64,10 @@ function useApps(api: Gateway) {
   return { apps, error, retry: () => setAttempt((n) => n + 1) };
 }
 
-function LoadError({ retry }: { retry: () => void }) {
+function LoadError({ retry, detail }: { retry: () => void; detail?: string }) {
   return (
     <div role="alert">
-      앱 목록을 불러오지 못했어요.{" "}
+      앱 목록을 불러오지 못했어요.{" "}{detail && <>{detail}{" "}</>}
       <button onClick={retry}>다시 불러오기</button>
     </div>
   );
@@ -113,7 +115,7 @@ function Apps({ api }: { api: Gateway }) {
     <>
       <PageHead title="내 앱" app={null} />
       {error ? (
-        <LoadError retry={retry} />
+        <LoadError retry={retry} detail={error} />
       ) : apps ? (
         <>
           <Hero
@@ -228,7 +230,7 @@ function Register({
       <InstallEntry/>
       <p>등록하면 코딩 AI에 붙여넣을 연결 요청문을 드려요.</p>
       {loadError ? (
-        <LoadError retry={retry} />
+        <LoadError retry={retry} detail={loadError} />
       ) : !apps ? (
         <p role="status">등록 한도를 확인하는 중</p>
       ) : apps.length >= 3 ? (

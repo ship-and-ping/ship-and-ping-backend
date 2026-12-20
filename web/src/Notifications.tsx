@@ -3,6 +3,7 @@ import { CurrentAppName, LoadingRows } from "./Layout";
 import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
 import type { AlertSettings, AppSummary, Gateway } from "./data";
 import { displayText } from "./normalize";
+import { failureText } from "./net";
 import { PushChannel } from "./PushChannel";
 import { InstallEntry } from "./InstallGuide";
 import { useToast } from "./Toast";
@@ -10,10 +11,11 @@ import { Icon, PageHead, StatePill } from "./ui";
 
 const ticketKey = "ship-ping-slack-state";
 type Props = { api: Gateway; origin: string };
+// 우리가 만든 한국어 문장(Worker 슬랙 안내 등)만 그대로 보이고, DB·브라우저의 영어 원문 오류는 종류별 안내로 바꾼다(T149).
 function reason(error: unknown) {
-  return error instanceof Error
+  return error instanceof Error && /[가-힣]/.test(error.message)
     ? displayText(error.message)
-    : "설정을 저장하지 못했어요. 다시 시도해 주세요.";
+    : "설정을 저장하지 못했어요. " + failureText(error, undefined, "notifications.save");
 }
 export function Notifications({ api, origin }: Props) {
   const { id } = useParams();

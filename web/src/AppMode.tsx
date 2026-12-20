@@ -20,6 +20,7 @@ import { status as statusName } from "./IncidentSummary";
 import { buildIssuePrompt, displayVersion, externalRecoveryRule, heartbeatResolution, saturationRecoveryRule, volumeUnverifiedMessage } from "./issue-prompt";
 import { closedAt, details, dismissAsk, dismissWarn, heartbeat, issueContext, recoveryKind, recoveryText, title } from "./incident-view";
 import { displayText } from "./normalize";
+import { failureKind, failureText } from "./net";
 import { Icon, InAppFrame, ShellApp, type IconName } from "./ui";
 import "./styles/app-theme.css";
 import "./styles/app-shell.css";
@@ -72,6 +73,8 @@ function useBack(parent: string) {
 function useLoad<T>(load: () => Promise<T>) {
   const [data, setData] = useState<T>();
   const [error, setError] = useState(false);
+  // 실패 이유 한 문장(net.ts). 세션 만료·권한·서버 오류마다 할 일이 달라 '인터넷 확인' 한 가지로 안내하지 않는다(T149).
+  const [reason, setReason] = useState("");
   const [at, setAt] = useState(0);
   const active = useRef(true);
   // 요청 순번: 먼저 보낸 요청이 늦게 오면(당겨서 새로고침 뒤 이전 읽기가 늦게 도착 등) 새 답을 덮지 않게 마지막 요청의 답만 쓴다.
@@ -84,8 +87,14 @@ function useLoad<T>(load: () => Promise<T>) {
       setData(value);
       setError(false);
       setAt(Date.now());
-    } catch {
-      if (active.current && turn === latest.current) setError(true);
+    } catch (cause) {
+      if (active.current && turn === latest.current) {
+        setError(true);
+        // 종류를 모르는 실패는 앱 문구(다시 열기)를 그대로 쓴다. 웹 문구의 '새로고침'은 앱 틀에 맞지 않는다(T127 L1).
+        // failureText를 늘 불러 종류를 모르는 실패도 콘솔에 단서(code·status)를 남긴다.
+        const text = failureText(cause, undefined, "app-mode.load");
+        setReason(failureKind(cause) === "unknown" ? "" : text);
+      }
     }
   }, [load]);
   useEffect(() => {
@@ -98,7 +107,7 @@ function useLoad<T>(load: () => Promise<T>) {
       window.removeEventListener("online", again);
     };
   }, [run]);
-  return { data, error, at, run };
+  return { data, error, reason, at, run };
 }
 function useOnline() {
   const [online, setOnline] = useState(() => navigator.onLine !== false);
@@ -402,11 +411,11 @@ function Loading() {
     {late && <Skeleton />}
   </>;
 }
-function LoadFailed({ title: text, retry }: { title: string; retry: () => void }) {
+function LoadFailed({ title: text, retry, detail }: { title: string; retry: () => void; detail?: string }) {
   return <div className="ax-empty" role="alert">
     <span className="ax-empty-icon" aria-hidden="true"><Icon name="alert" size={24} /></span>
     <h2>{text}</h2>
-    <p>계속 안 되면 잠시 뒤 다시 열어 주세요. 인터넷 연결도 확인해 주세요.</p>
+    <p>{detail || "계속 안 되면 잠시 뒤 다시 열어 주세요. 인터넷 연결도 확인해 주세요."}</p>
     <button type="button" className="ax-btn inline" onClick={retry}><Icon name="refresh" size={18} />다시 불러오기</button>
   </div>;
 }
@@ -437,14 +446,14 @@ const shownAtFirst = 3;
 export function AppHome({ api }: { api: Gateway }) {
   const { apps: shared } = useContext(BadgeContext);
   const load = useCallback(() => loadOpenIssues(api, shared), [api, shared]);
-  const { data, error, at, run } = useLoad(load);
+  const { data, error, reason, at, run } = useLoad(load);
   const online = useOnline();
   const [all, setAll] = useState(false);
   useReportBadge(data && openTotal(data.apps));
   useEffect(() => { rememberHome(); }, []);
   const account = <Link className="ax-iconbtn" to="/account" aria-label="내 계정"><Icon name="user" size={24} /></Link>;
   let body: ReactNode;
-  if (!data) body = error ? <LoadFailed title="앱 목록을 불러오지 못했어요" retry={() => void run()} /> : <Loading />;
+  if (!data) body = error ? <LoadFailed title="앱 목록을 불러오지 못했어요" detail={reason} retry={() => void run()} /> : <Loading />;
   else if (!data.apps.length) body = <div className="ax-empty">
     <Sheep /><h2>아직 등록한 앱이 없어요</h2>
     <p>앱을 등록하면 느려지거나 실패할 때 바로 알려 드릴게요. 연결은 PC에서 하면 더 편해요.</p>
@@ -488,11 +497,11 @@ export function AppHome({ api }: { api: Gateway }) {
 export function AppMine({ api }: { api: Gateway }) {
   const { apps: shared } = useContext(BadgeContext);
   const load = useCallback(() => shared ? shared() : api.apps(), [api, shared]);
-  const { data, error, at, run } = useLoad(load);
+  const { data, error, reason, at, run } = useLoad(load);
   const online = useOnline();
   useReportBadge(data && openTotal(data));
   return <AppFrame title="내 앱" tab="apps" refresh={run}>
-    {!data ? error ? <LoadFailed title="앱 목록을 불러오지 못했어요" retry={() => void run()} /> : <Loading />
+    {!data ? error ? <LoadFailed title="앱 목록을 불러오지 못했어요" detail={reason} retry={() => void run()} /> : <Loading />
       : <>
         <Stale online={online} error={error} at={at} retry={() => void run()} />
         {data.length ? <>
@@ -532,7 +541,7 @@ export function AppSettingsTab({ onLogout }: { onLogout: (deviceOnly?: boolean) 
 export function AppOverview({ api }: { api: Gateway }) {
   const { id = "" } = useParams();
   const load = useCallback(() => api.monitor(id), [api, id]);
-  const { data, error, at, run } = useLoad(load);
+  const { data, error, reason, at, run } = useLoad(load);
   const { refresh: refreshBadge } = useContext(BadgeContext);
   // 당겨서 새로고침하면 이 앱 기록과 함께 알림 탭 배지(모든 앱 합계)도 새로 읽는다(T125).
   const refresh = useCallback(() => Promise.all([run(), refreshBadge()]), [run, refreshBadge]);
@@ -541,7 +550,7 @@ export function AppOverview({ api }: { api: Gateway }) {
   const open = data?.incidents.filter(i => i.status === "open") ?? [];
   const settings = <Link className="ax-iconbtn" to={base + "/settings"} aria-label="앱 설정"><Icon name="tune" size={24} /></Link>;
   let body: ReactNode;
-  if (!data) body = error ? <LoadFailed title="기록을 불러오지 못했어요" retry={() => void run()} /> : <Loading />;
+  if (!data) body = error ? <LoadFailed title="기록을 불러오지 못했어요" detail={reason} retry={() => void run()} /> : <Loading />;
   else {
     const features = data.features.filter(f => !f.hidden);
     const last = data.versions.map(v => v.last_seen_at).sort().at(-1);
@@ -759,7 +768,7 @@ export function AppIssue({ api }: { api: Gateway }) {
   const { id = "", issue = "" } = useParams();
   useParentUnder("/apps");
   const load = useCallback(() => api.monitor(id, undefined, issue), [api, id, issue]);
-  const { data, error, at, run } = useLoad(load);
+  const { data, error, reason, at, run } = useLoad(load);
   const { refresh: refreshBadge } = useContext(BadgeContext);
   // 해결 확인(T127 H4 안 A): 당겨서 새로고침하거나 다른 앱(코딩 AI)에서 돌아오면 이 문제와 홈 탭 배지를 다시 읽는다.
   // 알림을 눌러 이미 열린 창이 앞으로 올 때도 화면이 다시 보이므로(visibilitychange) 같은 길로 새로 읽힌다.
@@ -809,7 +818,7 @@ export function AppIssue({ api }: { api: Gateway }) {
     }
   }
   let body: ReactNode, bottom: ReactNode;
-  if (!data) body = error ? <LoadFailed title="기록을 불러오지 못했어요" retry={() => void run()} /> : <Loading />;
+  if (!data) body = error ? <LoadFailed title="기록을 불러오지 못했어요" detail={reason} retry={() => void run()} /> : <Loading />;
   else if (!incident || !feature || !ctx || !prompt) body = <div className="ax-empty">
     <span className="ax-empty-icon" aria-hidden="true"><Icon name="alert" size={24} /></span>
     <h2>문제 기록을 찾지 못했어요</h2><p>이미 정리된 문제일 수 있어요.</p>

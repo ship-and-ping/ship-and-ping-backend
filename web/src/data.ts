@@ -10,6 +10,7 @@ import type { DeepFeature, Definitions, FirstResult } from "./deep";
 import { resultKinds } from "./deep";
 import { changePushPrivacy, closePushNotifications, configuredKey, currentSubscription, fingerprint, notifyPushChange, PushCleanupError } from "./push";
 import { withPushLock } from "./push-lock";
+import { failureText, timedFetch } from "./net";
 
 interface CleanupTarget {
   id?: string;
@@ -143,16 +144,27 @@ export interface PushDevice {
   created_at: string;
 }
 
-function value<T>(result: { data: T | null; error: unknown }): NonNullable<T> {
-  if (result.error || result.data == null)
-    throw result.error ?? new Error("데이터가 없어요");
+function value<T>(result: { data: T | null; error: unknown; status?: number }): NonNullable<T> {
+  if (result.error || result.data == null) {
+    const error = result.error ?? new Error("데이터가 없어요");
+    // 화면이 세션 만료(401)·권한(403)·서버 오류(5xx)를 구분해 안내하도록 응답 상태를 오류에 붙인다(net.ts failureKind).
+    if (typeof error === "object" && result.status !== undefined && !("status" in error))
+      Object.assign(error, { status: result.status });
+    throw error;
+  }
   return result.data;
+}
+/** Worker 직접 호출. 브라우저 fetch에는 시간 제한이 없어 Supabase 클라이언트와 같은 제한을 붙인다(T149). */
+const workerFetch = timedFetch();
+/** 응답 본문이 JSON이 아니어도(502 HTML 등) 던지지 않는다. */
+async function jsonOrNull(response: Response): Promise<Record<string, unknown> | null> {
+  return response.json().then(body => body && typeof body === "object" ? body : null, () => null);
 }
 export function gateway(client: SupabaseClient, origin?: string): Gateway {
   const requests = origin ? loginRequests(client,origin) : undefined;
   async function installCodeRequest(path:string, body:{email:string;code?:string}) {
     if (!origin) throw Error("코드 로그인 설정이 필요해요.");
-    const response = await fetch(origin+"/v1/install-code"+path, {
+    const response = await workerFetch(origin+"/v1/install-code"+path, {
       method:"POST",credentials:"omit",redirect:"error",cache:"no-store",
       headers:{"Content-Type":"application/json"},body:JSON.stringify(body),
     });
@@ -458,17 +470,25 @@ export function gateway(client: SupabaseClient, origin?: string): Gateway {
     async slack(path, origin, params) {
       const { data } = await client.auth.getSession();
       if (!data.session) throw new Error("로그인이 필요해요.");
-      const response = await fetch(origin + "/v1/slack/" + path, {
-        method: "POST",
-        headers: {
-          Authorization: "Bearer " + data.session.access_token,
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify(params),
-      });
-      const payload = await response.json();
-      if (!response.ok) throw new Error(payload.error);
-      return payload;
+      let response: Response;
+      try {
+        response = await workerFetch(origin + "/v1/slack/" + path, {
+          method: "POST",
+          headers: {
+            Authorization: "Bearer " + data.session.access_token,
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify(params),
+        });
+      } catch (error) { throw new Error(failureText(error, undefined, "slack." + path)); }
+      const payload = await jsonOrNull(response);
+      // Worker는 실패 이유를 한국어 한 문장(error)으로 준다. 본문이 JSON이 아니면(앞단 502 HTML 등) 상태로 고른다.
+      if (!response.ok) {
+        const reason = typeof payload?.error === "string" && /[가-힣]/.test(payload.error) ? payload.error : failureText({ status: response.status }, undefined, "slack." + path);
+        throw Object.assign(new Error(reason), { status: response.status });
+      }
+      if (!payload) throw new Error(failureText({ status: 502 }, undefined, "slack." + path));
+      return payload as { url?: string; state?: string; app?: string };
     },
     monitor: (app, feature, issue, days) => loadMonitor(client, app, feature, issue, days),
     async threshold(app, feature, ms) {
@@ -544,14 +564,14 @@ export function gateway(client: SupabaseClient, origin?: string): Gateway {
     },
     async pushReady() {
       if (!origin || !import.meta.env.VITE_VAPID_PUBLIC_KEY) return false;
-      const response = await fetch(origin + "/v1/push-config",{redirect:"error"});
+      const response = await workerFetch(origin + "/v1/push-config",{redirect:"error"});
       if (!response.ok) throw Error("푸시 설정 확인 실패");
       return (await response.json()).public_key === import.meta.env.VITE_VAPID_PUBLIC_KEY;
     },
     async sendInstallMail() {
       const {data,error} = await client.auth.getSession();
       if (error || !origin || !data.session) throw Error("로그인이 필요해요.");
-      const response = await fetch(origin + "/v1/install-mail", {
+      const response = await workerFetch(origin + "/v1/install-mail", {
         method:"POST", redirect:"error", headers:{Authorization:"Bearer " + data.session.access_token},
       });
       if (response.status === 429) return "limited";

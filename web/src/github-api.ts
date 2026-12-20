@@ -1,4 +1,5 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { timedFetch } from "./net";
 
 /**
  * 가린 사본 보관 기간(일). DB의 private.ai_payload_retention()과 같은 값이다(사용자 승인 2026-12-08).
@@ -91,7 +92,8 @@ export function githubConnect(client: SupabaseClient, origin: string, slug: stri
       if (!data.session) throw Error("login_required");
       let response: Response;
       try {
-        response = await fetch(origin + "/v1/github/link", {
+        // 시간 제한(T149): 응답이 멈추면 '연결 중'에 갇히지 않고 'unavailable' 안내로 끝난다.
+        response = await timedFetch()(origin + "/v1/github/link", {
           method: "POST", redirect: "error",
           headers: { Authorization: "Bearer " + data.session.access_token, "Content-Type": "application/json" },
           body: JSON.stringify({ code, installation_id: installationId }),

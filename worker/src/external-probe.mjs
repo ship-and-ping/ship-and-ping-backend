@@ -114,15 +114,33 @@ export async function runBatch(rpc, send = fetch) {
   if (results.length) await rpc("finish_external_probes",{results});
 }
 
+/** DB 호출 한 번의 최대 대기(T149). 응답이 멈추면 이번 회차가 끝나지 않고 잡은 확인 임대도 늦게 풀린다. */
+export const RPC_TIMEOUT_MS = 10000;
+
+export function probeRpc(env, send = fetch) {
+  return async (name,args) => {
+    let response;
+    try {
+      response = await send(new URL("/rest/v1/rpc/"+name,env.SUPABASE_URL),{
+        method:"POST",redirect:"error",headers:{apikey:env.SUPABASE_SECRET_KEY,"Content-Type":"application/json"},
+        body:JSON.stringify(args),signal:AbortSignal.timeout(RPC_TIMEOUT_MS)
+      });
+    } catch (error) {
+      // 함수 이름과 오류 이름만 남긴다(키·주소 없음).
+      console.error(`probe_rpc_error rpc=${name} reason=${error?.name ?? "unknown"}`);
+      throw error;
+    }
+    if (!response.ok) {
+      await response.body?.cancel().catch(() => {});
+      console.error(`probe_rpc_error rpc=${name} status=${response.status}`);
+      throw Error("Probe RPC failed: "+response.status);
+    }
+    return name==="claim_external_probes" ? response.json() : undefined;
+  };
+}
+
 export default {
   async scheduled(_event,env) {
-    await runBatch(async (name,args) => {
-      const response = await fetch(new URL("/rest/v1/rpc/"+name,env.SUPABASE_URL),{
-        method:"POST",redirect:"error",headers:{apikey:env.SUPABASE_SECRET_KEY,"Content-Type":"application/json"},
-        body:JSON.stringify(args)
-      });
-      if (!response.ok) throw Error("Probe RPC failed: "+response.status);
-      return name==="claim_external_probes" ? response.json() : undefined;
-    });
+    await runBatch(probeRpc(env));
   }
 };

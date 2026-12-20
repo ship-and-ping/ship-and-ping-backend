@@ -17,6 +17,7 @@ import { formatMetric, serverMetrics } from "./server-data";
 import { Card, Chips, EmptyState, ErrorState, Icon, InAppFrame, LoadingState, PageHead, StatCard, StatePill, StatRow } from "./ui";
 import "./styles/dashboard.css";
 import { displayText } from "./normalize";
+import { failureText } from "./net";
 import { buildIssuePrompt, displayVersion, saturationRecoveryRule, externalRecoveryRule, heartbeatResolution, noErrorSamples, queueDescription, volumeComparison, volumeQuietMessage, volumeRecoveringMessage, volumeUnverifiedMessage } from "./issue-prompt";
 import {
   summarize,
@@ -64,7 +65,8 @@ function MonitorPage({
   view: MonitorView;
 }) {
   const [data, setData] = useState<Monitor>();
-  const [error, setError] = useState(false);
+  // 실패 이유 문장(net.ts failureText). 빈 글이면 실패 없음.
+  const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [interval, setIntervalSeconds] = useState(60);
   const [days, setDays] = useState(1);
@@ -85,10 +87,10 @@ function MonitorPage({
       currentDays.current = range;
       setDays(range);
       setUpdated(Date.now());
-      setError(false);
+      setError("");
       heading({id,name:result.name,issues:result.incidents.filter(i => i.status === "open").length});
-    } catch {
-      if (mounted.current) setError(true);
+    } catch (cause) {
+      if (mounted.current) setError(failureText(cause, undefined, "monitor.load"));
     } finally {
       pending.current = false;
       if (mounted.current) setBusy(false);
@@ -97,7 +99,13 @@ function MonitorPage({
   useEffect(() => {
     mounted.current = true;
     void reload();
-    return () => { mounted.current = false; };
+    // 인터넷이 다시 연결되면 다음 주기(최대 1분)를 기다리지 않고 바로 다시 읽는다(T149).
+    const again = () => void reload();
+    window.addEventListener("online", again);
+    return () => {
+      mounted.current = false;
+      window.removeEventListener("online", again);
+    };
   }, [reload]);
   useEffect(() => {
     if (issue || !interval) return;
@@ -157,7 +165,7 @@ function MonitorPage({
   }
   if (error && !data)
     return (
-      <ErrorState title="기록을 불러오지 못했어요" detail="연결 상태를 확인한 뒤 다시 불러와 주세요." retry={retry}>
+      <ErrorState title="기록을 불러오지 못했어요" detail={error} retry={retry}>
         <Link to="/apps">내 앱</Link>
       </ErrorState>
     );
@@ -172,7 +180,7 @@ function MonitorPage({
       else if (range !== days) void reload(range);
     }} />;
   const app = { id, name: data.name };
-  const stale = error && <p className="refresh-error sp-note is-bad" role="alert">새 기록을 불러오지 못했어요. 마지막으로 확인한 내용이에요. {issue && <button className="secondary" onClick={retry}>다시 불러오기</button>}</p>;
+  const stale = error && <p className="refresh-error sp-note is-bad" role="alert">새 기록을 불러오지 못했어요. {error} 아래는 마지막으로 확인한 내용이에요. {issue && <button className="secondary" onClick={retry}>다시 불러오기</button>}</p>;
   return (
     <div className="monitor sp-page">
       {selected && incident ? (

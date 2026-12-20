@@ -487,6 +487,19 @@ fn digest(rows: &[Notice], extra: u32, origin: Option<&str>) -> MailContent {
     }
 }
 
+/// T149: Resend `Idempotency-Key`. 같은 알림 묶음(알림 id 집합)이면 다시 보낼 때도 같은 값이라,
+/// 10초 제한으로 끊긴 발송이 실제로는 성공했어도 Resend가 24시간 안의 같은 키를 한 번만 보낸다.
+/// 순서와 상관없게 정렬하고, 묶음이 커도 Resend 키 길이 제한(256자) 안에 들게 SHA-256으로 줄인다.
+fn mail_idempotency_key(rows: &[Notice]) -> String {
+    use sha2::{Digest, Sha256};
+    let mut ids: Vec<String> = rows.iter().map(|n| n.id.to_string()).collect();
+    ids.sort();
+    ids.dedup();
+    let hash = Sha256::digest(ids.join(",").as_bytes());
+    let hex: String = hash.iter().map(|b| format!("{b:02x}")).collect();
+    format!("notice-{hex}")
+}
+
 fn render_mail(rows: &[Notice], extra: u32, origin: Option<&str>) -> Mail {
     let origin = web_origin(origin);
     let mut mail = if rows[0].digest {
@@ -870,5 +883,55 @@ mod tests {
             sentence(&notice("open", "failure")),
             "기타 최근 30분 9건 중 9건이 실패했어요."
         );
+    }
+
+    #[test]
+    fn mail_idempotency_key_is_stable_per_notice_set() {
+        let one = || notice("open", "failure");
+        let two = || {
+            let mut n = notice("open", "slow");
+            n.id = uuid::Uuid::parse_str(APP).unwrap();
+            n
+        };
+        let key = mail_idempotency_key(&[one()]);
+        // 다시 보낼 때(같은 알림) 같은 키, 묶음 순서가 바뀌어도 같은 키.
+        assert_eq!(key, mail_idempotency_key(&[one()]));
+        assert_eq!(
+            mail_idempotency_key(&[one(), two()]),
+            mail_idempotency_key(&[two(), one()])
+        );
+        // 다른 알림·다른 묶음은 다른 키(새 알림을 막지 않는다).
+        assert_ne!(key, mail_idempotency_key(&[two()]));
+        assert_ne!(key, mail_idempotency_key(&[one(), two()]));
+        // Resend 제한 256자 안, 받는 주소 같은 값은 들어가지 않는다.
+        assert!(key.starts_with("notice-") && key.len() <= 256);
+        assert!(!key.contains(ISSUE));
+    }
+
+    #[test]
+    fn notice_mail_send_passes_the_idempotency_key() {
+        let source = include_str!("notify/delivery.rs");
+        assert!(source.contains("mail_idempotency_key(rows)"));
+        assert!(source.contains("Some(key.as_str())"));
+        let mail = include_str!("mail.rs");
+        assert!(mail.contains("headers.push((\"Idempotency-Key\", value))"));
+        // Slack 웹훅은 중복 방지 헤더가 없다(결과 문서 J4).
+        assert!(source.contains("None,\n        &[],"));
+    }
+
+    // T149: delivery.rs는 wasm에서만 빌드돼 실제 발송을 여기서 부를 수 없다.
+    // Slack·Resend 발송에서 시간 제한이 빠지지 않게 post 본문을 읽어 확인한다.
+    #[test]
+    fn outbound_posts_have_a_deadline() {
+        let source = include_str!("notify/delivery.rs");
+        let post = source
+            .split("pub async fn post(")
+            .nth(1)
+            .and_then(|rest| rest.split("\n}\n").next())
+            .expect("post in delivery.rs");
+        assert!(post.contains("timeout_with_u32(POST_TIMEOUT_MS)"));
+        assert!(post.contains(".send_with_signal(&deadline)"));
+        assert!(!post.contains(".send()"));
+        assert!(source.contains("pub const POST_TIMEOUT_MS: u32 = 10_000;"));
     }
 }
