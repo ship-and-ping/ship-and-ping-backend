@@ -8,6 +8,9 @@ import { displayText } from "./normalize";
 export function finishedSetup(member:string) {
   try { return localStorage.getItem("ship-ping-install-complete") === member; } catch {return false;}
 }
+export function markSetup(member:string) {
+  try { localStorage.setItem("ship-ping-install-complete", member); } catch { /* navigation still works */ }
+}
 export function PushSetup({api,member}: {api:Gateway;member?:string}) {
   const navigate = useNavigate();
   const [apps,setApps] = useState<AppSummary[]>();
@@ -58,7 +61,7 @@ export function PushSetup({api,member}: {api:Gateway;member?:string}) {
     finally {setBusy(false);}
   }
   function finish() {
-    try { if (member) localStorage.setItem("ship-ping-install-complete", member); } catch { /* navigation still works */ }
+    if (member) markSetup(member);
     navigate("/apps/"+encodeURIComponent(app),{replace:true});
   }
   const supported = "Notification" in window && "PushManager" in window && "serviceWorker" in navigator;

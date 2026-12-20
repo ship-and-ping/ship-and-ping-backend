@@ -163,14 +163,16 @@ export function LoadingState({ title, children }: { title?: string; children?: R
  * level: 페이지 제목(PageHead의 h1)이 이미 있는 화면은 "h2"로 둬 제목이 둘이 되지 않게 한다.
  * detail이 로그인 만료 문장이면 '다시 로그인'을 주 행동으로, 다시 불러오기를 보조로 둔다(T149 제안 P4).
  */
-export function ErrorState({ title, detail, retry, retryLabel = "다시 불러오기", level = "h1", children }: {
-  title: string; detail?: string; retry: () => void; retryLabel?: string; level?: "h1" | "h2"; children?: ReactNode;
+export function ErrorState({ title, detail, retry, retryLabel = "다시 불러오기", level = "h1", headingRef, children }: {
+  title: string; detail?: string; retry: () => void; retryLabel?: string; level?: "h1" | "h2";
+  /** 실패가 늦게 나타나는 화면은 이 제목으로 초점을 옮긴다(다시 불러오기 단추가 사라지며 초점을 잃지 않게). */
+  headingRef?: Ref<HTMLHeadingElement>; children?: ReactNode;
 }) {
   const Heading = level;
   const session = isSessionText(detail);
   return <section className="sp-error load-state" role="alert">
     <span className="sp-empty-icon" aria-hidden="true"><Icon name="alert" size={24} /></span>
-    <Heading tabIndex={-1}>{title}</Heading>{detail && <p>{detail}</p>}
+    <Heading ref={headingRef} tabIndex={-1}>{title}</Heading>{detail && <p>{detail}</p>}
     <div className="sp-actions">
       {session && <ReloginButton />}
       <button className={session ? "secondary" : undefined} onClick={retry}>{retryLabel}</button>{children}

@@ -28,7 +28,7 @@ import { GithubSetup, GithubSetupLogin } from "./GithubSetup";
 import { clearGithubSession, githubCallbackPath } from "./github-api";
 import { AiActivityRoute } from "./AiActivity";
 import { InstallEntry, InstallGuide, PhoneHandoff } from "./InstallGuide";
-import { finishedSetup, PushSetup } from "./PushSetup";
+import { finishedSetup, markSetup, PushSetup } from "./PushSetup";
 import { standalone } from "./push";
 import { ToastProvider, useToast } from "./Toast";
 import { appMode as detectedAppMode } from "./app-mode";
@@ -356,7 +356,8 @@ function AppRoutes({ api, ingest, appMode }: { api: Gateway; ingest: string; app
   }, [loginIssue]);
   const [loginReturn, setLoginReturn] = useState(readLoginReturn);
   useEffect(() => {
-    if ((user && pathname === loginReturn) || pathname === "/") setLoginReturn(null);
+    // /phone-setup으로 먼저 갔다면 돌아올 주소는 버린다. 남겨 두면 다른 회원이 로그인했을 때 앞 회원의 화면으로 보낼 수 있다.
+    if ((user && (pathname === loginReturn || pathname === "/phone-setup")) || pathname === "/") setLoginReturn(null);
   }, [user, pathname, loginReturn]);
   useEffect(() => {
     try {
@@ -390,10 +391,20 @@ function AppRoutes({ api, ingest, appMode }: { api: Gateway; ingest: string; app
   }, [api]);
   const markPending = useCallback((active: boolean) => { deleting.current = active; }, []);
   // 로그인 만료 안내의 '다시 로그인'(T149 제안 P4). 이 기기 세션을 지우고 로그인 화면으로, 로그인 뒤에는 back으로 돌아온다.
+  // 기기 한정 로그아웃(deviceOnly)을 쓴다. 일반 로그아웃은 이 휴대폰의 푸시 등록을 정리하고 만료된 JWT로 서버에 요청하다
+  // 실패할 수 있지만, 기기 한정은 푸시를 잠가 두었다가 같은 회원이 다시 로그인하면 recoverLockedPush가 되살린다(T150 수정1).
   const relogin = useCallback(async (back: string) => {
+    const member = user;
+    const setUp = !!member && finishedSetup(member);
     try {
-      await api.logout();
-    } catch { /* 만료된 세션은 서버 쪽 로그아웃이 실패할 수 있다. 로그인 화면으로는 그대로 보낸다. */ }
+      await api.logout({ deviceOnly: true });
+    } catch {
+      // 실패를 삼키고 로그인 화면으로 보내면 저장된 세션이 남아 화면과 어긋난다. 그대로 두고 다시 누르게 한다.
+      showToast({ kind: "problem", title: "로그아웃하지 못했어요", detail: "연결을 확인한 뒤 다시 로그인을 눌러 주세요." });
+      return;
+    }
+    // 로그아웃이 지운 휴대폰 설정 표시를 되돌린다. 같은 회원일 때만 맞는 값이라 다른 회원이 로그인하면 /phone-setup으로 간다.
+    if (setUp && member) markSetup(member);
     clearGithubSession();
     deleting.current = false;
     issued.current = null;
@@ -401,7 +412,7 @@ function AppRoutes({ api, ingest, appMode }: { api: Gateway; ingest: string; app
     setLoginReturn(returnPath(back));
     setUser(null);
     navigate("/login", { replace: true });
-  }, [api, navigate]);
+  }, [api, navigate, user, showToast]);
   const startRelogin = useCallback(() => void relogin(pathname), [relogin, pathname]);
   async function logout(deviceOnly = false) {
     await api.logout({deviceOnly});
@@ -455,10 +466,12 @@ function AppRoutes({ api, ingest, appMode }: { api: Gateway; ingest: string; app
     return <main role="status">로그인 상태를 확인하는 중</main>;
   // 로그아웃 상태로 GitHub 설치에서 돌아왔다면 로그인 뒤 그 연결을 이어 간다(GithubSetupLogin).
   const githubResume = githubCallbackPath();
+  // 앱 모드에서 이 휴대폰 알림 설정을 마치지 않은 회원은 다시 로그인으로 돌아올 주소가 있어도 /phone-setup을 먼저 거친다.
+  const needsPhoneSetup = !!user && standalone() && !finishedSetup(user);
   const afterLogin = loginIssue ? <Navigate replace to={loginIssue}/> :
-    loginReturn ? <Navigate replace to={loginReturn}/> :
+    loginReturn && !needsPhoneSetup ? <Navigate replace to={loginReturn}/> :
     githubResume ? <Navigate replace to={githubResume}/> :
-    user && standalone() && !finishedSetup(user) ? <Navigate replace to="/phone-setup"/> : <AfterLogin api={api}/>;
+    needsPhoneSetup ? <Navigate replace to="/phone-setup"/> : <AfterLogin api={api}/>;
   // /apps 바로 아래 고정 경로(앱이 아닌 페이지). 앱 모드의 :id(앱 개요)가 이 이름을 앱 ID로 잡아 오류 화면을 그리지 않도록
   // 웹·앱 모드 모두 이 목록을 :id보다 먼저 고정 경로로 둔다(T126). 새 고정 경로는 여기에만 더한다.
   const fixedPages: readonly (readonly [string, ReactNode])[] = user ? [

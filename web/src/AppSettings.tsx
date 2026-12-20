@@ -34,10 +34,12 @@ function Settings({ api, id }: { api: Gateway; id: string }) {
   const [deletion, setDeletion] = useState<"ready" | "pending" | "failed">("ready");
   const retryDelete = useRef<HTMLButtonElement>(null);
   const feedback = useRef<HTMLParagraphElement>(null);
+  const loadFailed = useRef<HTMLHeadingElement>(null);
   useLayoutEffect(() => {
     if (busy) return;
     if (deletion === "failed") retryDelete.current?.focus();
-    else if (error) feedback.current?.focus();
+    // 첫 불러오기 실패는 공통 오류 부품의 제목(h2)으로, 변경 실패는 양식 위 한 줄로 초점을 옮긴다.
+    else if (error) (feedback.current ?? loadFailed.current)?.focus();
   }, [busy, deletion, error]);
   const [issued, setIssued] = useState<Partial<Record<KeySummary["kind"], {
     raw: string;
@@ -102,7 +104,7 @@ function Settings({ api, id }: { api: Gateway; id: string }) {
       <PageHead title="앱 설정" app={snapshot ? { id, name: snapshot.app.name } : undefined} trail={[["앱 설정"]]} />
       {/* 불러오기 실패는 다른 화면과 같은 공통 오류 부품으로(T148 제안 P1). 변경 실패는 양식 위 한 줄 그대로. */}
       {error && !snapshot && (
-        <ErrorState level="h2" title="앱 설정을 불러오지 못했어요" detail={error} retry={() => {
+        <ErrorState level="h2" headingRef={loadFailed} title="앱 설정을 불러오지 못했어요" detail={error} retry={() => {
           setError("");
           reload(attempt + 1);
         }} />
