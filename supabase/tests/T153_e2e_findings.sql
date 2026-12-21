@@ -14,7 +14,8 @@ insert into app_versions(app_id,version,first_seen_at)
  select id,v,now()-a from t153_app cross join (values ('old',interval '2 days'),('new',interval '3 minutes')) x(v,a);
 insert into features(app_id,kind,name,route,method)
  select a.id,'auto',r,r,'POST' from t153_app a cross join unnest(array[
-  '/memo','/memo-old-version','/memo-70','/memo-usual-4xx','/memo-few','/memo-mixed']) r;
+  '/memo','/memo-old-version','/memo-70','/memo-usual-4xx','/memo-few','/memo-mixed',
+  '/memo-9of10','/memo-80','/memo-usual-10','/memo-usual-19','/memo-401','/memo-unsplit','/memo-closed','/live']) r;
 
 -- 평소(하루 전 old 40건), 30분 창 앞쪽(15분 전 old 45건, 4xx 없음), 지금 구간(version별).
 with traffic(route,version,age,total,client_errors) as (values
@@ -28,8 +29,26 @@ with traffic(route,version,age,total,client_errors) as (values
  -- 평소에도 4xx가 20%인 기능: 거의 없던 4xx가 아니다.
  ('/memo-usual-4xx','old',interval '1 day',40,8),('/memo-usual-4xx','old',interval '15 minutes',45,0),
  ('/memo-usual-4xx','new',interval '0',12,12),
- -- 요청 9건: 10건에 못 미친다.
+ -- 4xx 9건: 10건에 못 미친다.
  ('/memo-few','old',interval '1 day',40,0),('/memo-few','old',interval '15 minutes',45,0),('/memo-few','new',interval '0',9,9),
+ -- 배포 직후 검증 실패 경로를 손으로 눌러 본 정도(422 9건 + 200 1건, 90%)는 열지 않는다.
+ ('/memo-9of10','old',interval '1 day',40,0),('/memo-9of10','old',interval '15 minutes',45,0),('/memo-9of10','new',interval '0',10,9),
+ -- 정확히 80%(15건 중 12건)는 연다.
+ ('/memo-80','old',interval '1 day',40,0),('/memo-80','old',interval '15 minutes',45,0),('/memo-80','new',interval '0',15,12),
+ -- 평소 4xx가 정확히 10%(40건 중 4건)면 연다.
+ ('/memo-usual-10','old',interval '1 day',40,4),('/memo-usual-10','old',interval '15 minutes',45,0),
+ ('/memo-usual-10','new',interval '0',12,12),
+ -- 평소 기록 19건: 20건에 못 미쳐 평소를 모른다.
+ ('/memo-usual-19','old',interval '1 day',19,0),('/memo-usual-19','old',interval '15 minutes',45,0),
+ ('/memo-usual-19','new',interval '0',12,12),
+ -- 새 버전 401·403·429만: 아래에서 excluded를 채운다.
+ ('/memo-401','old',interval '1 day',40,0),('/memo-401','old',interval '15 minutes',45,0),('/memo-401','new',interval '0',12,12),
+ -- 이전 수집기 구간(excluded 없음): 아래에서 비운다.
+ ('/memo-unsplit','old',interval '1 day',40,0),('/memo-unsplit','old',interval '15 minutes',45,0),
+ ('/memo-unsplit','new',interval '0',12,12),
+ -- 7분 전에 닫힌 사건이 있다: 그 앞 구간(10분 전 12건)은 빼고 지금 구간 3건만 남는다.
+ ('/memo-closed','old',interval '1 day',40,0),('/memo-closed','new',interval '10 minutes',12,12),
+ ('/memo-closed','new',interval '0',3,3),
  -- 30분 규칙에도 걸리는 기능은 30분 규칙 값(window 30)으로 연다.
  ('/memo-mixed','old',interval '1 day',40,0),('/memo-mixed','new',interval '0',12,12)
 )
@@ -37,6 +56,14 @@ insert into stats_5m(app_id,feature_id,version,bucket,total,failures,client_erro
  select f.app_id,f.id,t.version,date_bin('5 minutes',now(),'epoch')-t.age,t.total,0,t.client_errors,0,t.total*100,
   array[0,0,t.total]||array_fill(0,array[13])
  from traffic t join features f on f.route=t.route and f.app_id=(select id from t153_app);
+update stats_5m set excluded_client_errors=client_errors where version='new'
+ and feature_id=(select id from features where route='/memo-401' and app_id=(select id from t153_app));
+update stats_5m set excluded_client_errors=null where version='new'
+ and feature_id=(select id from features where route='/memo-unsplit' and app_id=(select id from t153_app));
+insert into incidents(app_id,feature_id,kind,status,opened_at,closed_at,opened_version,metric_at_open)
+ select app_id,id,'failure','resolved',now()-interval '20 minutes',date_bin('5 minutes',now(),'epoch')-interval '7 minutes','new',
+  '{"total":12,"failures":12}'
+ from features where route='/memo-closed' and app_id=(select id from t153_app);
 insert into error_samples(app_id,feature_id,version,at,error_kind,message,http_status)
  select f.app_id,f.id,'new',now()-interval '1 minute',null,'Unprocessable',422
  from features f cross join generate_series(1,3) where f.route='/memo' and f.app_id=(select id from t153_app);
@@ -49,15 +76,36 @@ select evaluate_all();
 
 select results_eq($$select metric_at_open->>'failure_rule',(metric_at_open->>'window')::int,(metric_at_open->>'total')::int,
  (metric_at_open->>'client_errors')::int,(metric_at_open->>'client_error_fast')::boolean,
- (metric_at_open->>'client_error_threshold')::numeric,metric_at_open->>'client_error_basis',
- (metric_at_open->>'http_status')::int,opened_version from t153_failures where route='/memo'$$,
- $$values ('client_error_surge',10,12,12,true,0.5,'usual',422,'new')$$,
- '결함5: 새 버전 4xx 100%는 30분 창이 절반을 넘기 전에 최근 10분 값으로 열린다');
-select is((select count(*) from t153_failures where route in ('/memo-old-version','/memo-70','/memo-usual-4xx','/memo-few')),
- 0::bigint,'오래된 버전, 80% 미만, 평소에도 4xx가 있던 기능, 10건 미만은 빠른 규칙으로 열지 않는다');
+ (metric_at_open->>'client_error_threshold')::numeric,(metric_at_open->>'client_error_recovery_threshold')::numeric,
+ metric_at_open->>'client_error_basis',(metric_at_open->>'http_status')::int,opened_version from t153_failures where route='/memo'$$,
+ $$values ('client_error_surge',10,12,12,true,0.8,0.5,'usual',422,'new')$$,
+ '결함5: 새 버전 4xx 100%는 30분 창이 절반을 넘기 전에 최근 10~15분 값으로 열리고, 연 기준 0.8과 회복 기준을 따로 남긴다');
+select is((select count(*) from t153_failures where route in ('/memo-old-version','/memo-70','/memo-usual-4xx','/memo-few','/memo-9of10')),
+ 0::bigint,'오래된 버전, 80% 미만, 평소에도 4xx가 있던 기능, 4xx 10건 미만은 빠른 규칙으로 열지 않는다');
+select is((select array_agg(route order by route) from t153_failures where route in ('/memo-80','/memo-usual-10')),
+ array['/memo-80','/memo-usual-10'],'경계값: 정확히 80%, 평소 4xx 정확히 10%는 연다');
+select is((select count(*) from t153_failures where route in ('/memo-usual-19','/memo-401','/memo-unsplit','/memo-closed')),
+ 0::bigint,'평소 19건, 401·403·429만, excluded가 비어 있는 이전 수집기 구간, 닫힌 사건 앞 구간은 빠른 규칙으로 열지 않는다');
 select results_eq($$select (metric_at_open->>'window')::int,metric_at_open ? 'client_error_fast'
  from t153_failures where route='/memo-mixed'$$,
  $$values (30,false)$$,'30분 규칙에도 걸리면 30분 규칙 값으로 연다');
+
+-- 빠른 규칙으로 연 사건은 30분 창이 차도 같은 창·같은 버전으로만 비교한다.
+-- 앞 버전 4xx 50건이 20분 전 구간에 생겨 30분 규칙은 62/107(58%)로 걸리지만, 그 값(failures 62)으로 넘어가면
+-- 심각도가 1.0 × 62/12 = 5.17로 부풀어 metric_worst가 바뀐다.
+insert into stats_5m(app_id,feature_id,version,bucket,total,failures,client_errors,excluded_client_errors,duration_sum_ms,hist)
+ select f.app_id,f.id,'old',date_bin('5 minutes',now(),'epoch')-interval '20 minutes',50,0,50,0,5000,array[0,0,50]||array_fill(0,array[13])
+ from features f where f.route='/memo' and f.app_id=(select id from t153_app);
+select ok(exists(select from private.client_error_surges_window((select id from t153_app)) w
+  join features f on f.id=w.feature_id where f.route='/memo' and (w.metric->>'failures')::int=62),
+ '전제: 30분 규칙만 보면 /memo는 4xx 62건으로 걸린다');
+select results_eq($$select (s.metric->>'window')::int,(s.metric->>'failures')::int,s.severity from private.client_error_surges((select id from t153_app)) s
+  join features f on f.id=s.feature_id where f.route='/memo'$$,
+ $$values (10,12,1.000::numeric)$$,'열린 빠른 규칙 사건은 30분 규칙 값 대신 같은 창 값(12건, 100%) 하나만 신호로 낸다');
+select evaluate_app((select id from t153_app));
+select results_eq($$select (metric_worst->>'window')::int,(metric_worst->>'severity')::numeric,last_worse_severity,status
+ from t153_failures where route='/memo'$$,
+ $$values (10,1.000::numeric,null::numeric,'open'::text)$$,'다시 평가해도 심각도가 부풀지 않아 metric_worst·더 나빠짐이 그대로다');
 
 -- 열린 사건의 사건 중 분당 요청: 늦은 기록까지 도착한 5분 구간만 센다.
 -- since부터 끝난 두 구간에 450건(분당 45건), 아직 채워지는 구간에 19건.
@@ -72,6 +120,35 @@ select is((select round(private.incident_live_rpm(i,r.since_at),2) from incident
  '결함1: 아직 채워지는 구간(19건)은 빼고 끝난 구간만 나눠 분당 45건');
 select is((select private.incident_live_rpm(i,now()) from incidents i where i.app_id=(select id from t153_app) limit 1),null,
  '끝난 구간도 끝난 1분도 없으면 값을 비운다');
+
+-- 끝난 5분 구간이 아직 없을 때의 1분 대체: 1분 흐름 표에는 네트워크 오류가 없어 실패 사건은 쓰지 않는다.
+-- since를 끝난 5분 구간 끝으로 두면 5분 경로는 비고, 끝난 1분이 있으면(지금 시각에 따라) 1분 경로만 남는다.
+insert into private.request_flow_seconds(feature_id,stamp,completed,interrupted)
+ select r.feature_id,date_trunc('second',now())-g*interval '10 seconds',5,1 from t153_rpm r cross join generate_series(1,60) g;
+create temp table t153_fallback as select date_bin('5 minutes',now()-interval '90 seconds','epoch') since_at,
+ date_trunc('minute',now()-interval '150 seconds')>date_bin('5 minutes',now()-interval '90 seconds','epoch') has_minute,
+ (select i from incidents i where i.app_id=(select id from t153_app) and i.kind='failure' limit 1) issue;
+select is((select private.incident_live_rpm(issue,since_at) from t153_fallback),null,'실패 사건은 1분 대체를 쓰지 않는다');
+select is((select private.incident_live_rpm(jsonb_populate_record(issue,'{"kind":"slow"}'),since_at) is not null from t153_fallback),
+ (select has_minute from t153_fallback),'느림 사건은 끝난 1분이 있으면 1분 대체로 센다(분당 36건)');
+select is((select round(private.incident_live_rpm(jsonb_populate_record(issue,'{"kind":"slow"}'),since_at)) from t153_fallback
+  where has_minute),(select 36::numeric where (select has_minute from t153_fallback)),'1분 대체 값은 완료+끊김 매분 36건');
+
+-- 열린 사건의 incident_prompt_context는 incident_live_rpm 값으로 바꾸고, 시작이 5분 정각이 아니면 다음 구간부터 센다.
+-- since부터 끝난 두 구간 225건·300건, 채워지는 구간 19건.
+update stats_5m set total=300 where app_id=(select id from t153_app) and bucket=(select since_at+interval '5 minutes' from t153_rpm);
+-- /memo-80의 빠른 규칙 사건은 닫고, 시작 시각만 다른 열린 사건 둘을 새로 둔다.
+update incidents set status='resolved',closed_at=now() where app_id=(select id from t153_app) and status='open'
+ and feature_id=(select id from features where route='/memo-80' and app_id=(select id from t153_app));
+insert into incidents(app_id,feature_id,kind,status,opened_at,opened_version,metric_at_open)
+ select f.app_id,f.id,'failure','open',now(),'new',jsonb_build_object('failure_rule','client_error_surge','total',12,'failures',12,
+  'surge_start',r.since_at+x.o)
+ from t153_rpm r cross join (values ('/live',interval '0'),('/memo-80',interval '2 minutes')) x(route,o)
+ join features f on f.route=x.route and f.app_id=(select id from t153_app);
+select is((select (incident_prompt_context(i.id)->>'incident_rpm')::numeric from incidents i join features f on f.id=i.feature_id
+  where f.route='/live' and i.status='open'),52.5,'열린 사건: 끝난 두 구간(225+300)/10분, 채워지는 구간은 뺀다');
+select is((select (incident_prompt_context(i.id)->>'incident_rpm')::numeric from incidents i join features f on f.id=i.feature_id
+  where f.route='/memo-80' and i.status='open'),60::numeric,'시작이 구간 2분 뒤면 다음 구간(300건/5분)부터 센다');
 
 select * from finish();
 rollback;

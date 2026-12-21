@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { buildIssuePrompt, memoryGrowth, type IssueInput } from "./issue-prompt";
-import { copyPromptLabel } from "./incident-view";
-import { notificationEvents, type PromptContext } from "./monitor-data";
+import { isReleaseVersion } from "./incident-diagnosis";
+import { copyPromptLabel, details } from "./incident-view";
+import { notificationEvents, type Incident, type PromptContext } from "./monitor-data";
 
 // T153: 2026-12-21 전체 흐름 시험(T152, 앱 memo-trial-1221)에서 틀린 판단·요청문을 운영 기록 그대로 다시 만든다.
 const context: PromptContext = { slow_start: null, usual_rpm: 44.33, incident_rpm: 45, server_errors: 0, client_errors: 0 };
@@ -30,24 +31,54 @@ describe("결함5: 새 버전과 같은 집계 구간에서 시작한 4xx 급증
     // 커밋 범위(git log)는 빌드 번호와 구분할 수 없어 쓰지 않는다. 배포 판단만 한다.
     expect(buildIssuePrompt({ ...defect5, versions: ["0771559", "1234567"], openedVersion: "0771559" }).diagnosis.recentDeploy).toBe(true);
   });
-  it("구간 안이면 몇 분 늦은 첫 기록도 같은 구간이다", () => {
-    const { diagnosis } = buildIssuePrompt({ ...defect5, versionFirstSeen: "2026-12-21T03:24:30Z" });
-    expect(diagnosis.recentDeploy).toBe(true);
+  it.each([
+    ["구간 시작 59초 뒤", "2026-12-21T03:20:59Z", true],
+    ["구간 시작 정확히 1분 뒤", "2026-12-21T03:21:00Z", false],
+    ["구간 시작 4분 30초 뒤", "2026-12-21T03:24:30Z", false],
+  ])("모든 버전을 합친 구간(30분 규칙)은 첫 1분 안에 처음 기록된 버전만 같은 구간으로 본다 · %s", (_, firstSeen, expected) => {
+    expect(buildIssuePrompt({ ...defect5, versionFirstSeen: firstSeen }).diagnosis.recentDeploy).toBe(expected);
+  });
+  it.each([
+    ["4분 30초 뒤", "2026-12-21T03:24:30Z", true],
+    ["정확히 5분 뒤(다음 구간)", "2026-12-21T03:25:00Z", false],
+  ])("빠른 규칙은 새 버전만 센 구간이라 구간 안 어디든 같은 구간이다 · %s", (_, firstSeen, expected) => {
+    expect(buildIssuePrompt({ ...defect5, window: 10, total: 12, failures: 12, versionFirstSeen: firstSeen }).diagnosis.recentDeploy)
+      .toBe(expected);
+  });
+  it("1분 정각 시작은 그 1분 안에서만 같은 구간이다", () => {
+    const minute = { ...defect5, context: { ...context, incident_start: "2026-12-21T03:21:00Z" } };
+    expect(buildIssuePrompt({ ...minute, versionFirstSeen: "2026-12-21T03:21:30Z" }).diagnosis.recentDeploy).toBe(true);
+    expect(buildIssuePrompt({ ...minute, versionFirstSeen: "2026-12-21T03:22:00Z" }).diagnosis.recentDeploy).toBe(false);
   });
   it("구간이 끝난 뒤에 처음 기록된 버전은 배포 직후가 아니다", () => {
     const { diagnosis, text } = buildIssuePrompt({ ...defect5, versionFirstSeen: "2026-12-21T03:25:01Z" });
     expect(diagnosis.recentDeploy).toBe(false);
     expect(text).toContain("새 버전은 관측되지 않았지만");
   });
+  it.each([
+    ["20YYMMDD 날짜", "20261221", false],
+    ["YYMMDDHH 시각", "26122114", false],
+    ["시각이 될 수 없는 8자리", "12345678", true],
+    ["9자리", "077155912", true],
+  ])("숫자 버전 · %s", (_, version, expected) => {
+    expect(isReleaseVersion(version)).toBe(expected);
+  });
   it("기록 시각 그대로인 시작(초 단위)보다 늦게 처음 기록된 버전은 배포 직후가 아니다", () => {
     const { diagnosis } = buildIssuePrompt({ ...defect5, versionFirstSeen: "2026-12-21T03:20:09Z",
       context: { ...context, incident_start: "2026-12-21T03:20:08.732Z" } });
     expect(diagnosis.recentDeploy).toBe(false);
   });
-  it("빠른 규칙(최근 10분)으로 열린 사건은 근거와 감지 숫자에 10분을 쓴다", () => {
+  it("빠른 규칙(최근 10~15분)으로 열린 사건은 근거와 감지 숫자에 실제 창을 쓴다", () => {
     const { diagnosis, text } = buildIssuePrompt({ ...defect5, window: 10, total: 12, failures: 12 });
-    expect(diagnosis.reasons[0]).toBe("평소 4xx가 거의 없던 기능에서 새 버전의 최근 10분 요청 80% 이상이 4xx예요.");
-    expect(text).toContain("감지 때 이 기능 최근 10분 12건");
+    expect(diagnosis.reasons[0]).toBe("평소 4xx가 거의 없던 기능에서 새 버전의 최근 10~15분 요청 80% 이상이 4xx예요.");
+    expect(text).toContain("감지 때 이 기능 최근 10~15분 12건");
+  });
+  it("화면의 감지 숫자도 빠른 규칙이면 최근 10~15분이다", () => {
+    const issue = { id: "i", feature_id: "f", kind: "failure", status: "open", opened_at: "2026-12-21T03:35:06Z", closed_at: null,
+      opened_version: "0771559", resolved_version: null, metric_worst: null, notifications: [],
+      metric_at_open: { window: 10, total: 12, failures: 12 } } satisfies Incident;
+    expect(details(issue, issue.metric_at_open)).toBe("최근 10~15분 12건 중 실패 12건");
+    expect(details(issue, { ...issue.metric_at_open, window: 30 })).toBe("최근 30분 12건 중 실패 12건");
   });
 });
 
@@ -81,9 +112,15 @@ describe("결함4: 작은 앱의 메모리 누수", () => {
     ["여섯 번 미만", [61.1, 63.3, 65.6, 68.3, 77.8]],
     ["15% 미만", [300, 302, 304, 306, 308, 310, 312, 314]],
     ["한 번 크게 줄어듦(GC)", [61, 66, 71, 62, 67, 72, 76, 78]],
+    ["10MB 미만(작은 서버의 GC 전 증가 35 → 41MB)", [35, 36.2, 37.4, 38.6, 39.8, 41]],
+    ["15%·10MB 바로 아래(9.5MB)", [40, 41.9, 43.8, 45.7, 47.6, 49.5]],
   ])("작은 증가 기준은 꾸준하고 충분할 때만 · %s", (_, values) => {
     const rows = flow.slice(0, values.length).map((row, i) => ({ ...row, process_mem_mb: values[i] }));
     expect(memoryGrowth(rows)?.steady ?? false).toBe(false);
+  });
+  it("정확히 여섯 번, 10MB·15% 이상이면 누수로 본다", () => {
+    const rows = flow.slice(0, 6).map((row, i) => ({ ...row, process_mem_mb: 40 + i * 2.2 }));
+    expect(memoryGrowth(rows)?.steady).toBe(true);
   });
 });
 
@@ -106,6 +143,16 @@ describe("작은 것", () => {
       { event: "worse", sent_at: "2026-12-21T03:40:00Z", ok: true },
       { event: "worse", sent_at: "2026-12-21T03:40:01Z", ok: true },
     ])).toEqual([{ at: "2026-12-21T03:40:00Z", text: "더 나빠짐 · 알림 보냄" }]);
+  });
+  it("시각이 다른 같은 종류 알림(6시간 뒤 다시 더 나빠짐)은 따로 쓰고, 분 경계를 넘은 한 번의 발송은 묶는다", () => {
+    expect(notificationEvents([
+      { event: "worse", channel: "push", sent_at: "2026-12-21T16:30:00Z", ok: true },
+      { event: "worse", channel: "email", sent_at: "2026-12-21T09:59:59Z", ok: true },
+      { event: "worse", channel: "push", sent_at: "2026-12-21T10:00:01Z", ok: true },
+    ])).toEqual([
+      { at: "2026-12-21T09:59:59Z", text: "더 나빠짐 · 알림 보냄(메일·푸시)" },
+      { at: "2026-12-21T16:30:00Z", text: "더 나빠짐 · 알림 보냄(푸시)" },
+    ]);
   });
   it("AI 조사가 없는 기록 끊김 문제의 복사 단추는 '요청문 복사'다", () => {
     expect(copyPromptLabel("silent")).toBe("요청문 복사");

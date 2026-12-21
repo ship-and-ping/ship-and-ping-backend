@@ -99,20 +99,21 @@ export interface Incident {
 const channelNames: Record<string, string> = { email: "메일", push: "푸시", slack: "Slack" };
 const notifiedEvents: Record<string, string> = { worse: "더 나빠짐 · 알림 보냄", resolved: "해결 알림 보냄", ai_report: "AI 조사 결과 알림 보냄" };
 /**
- * T153: one timeline line per notification event, naming its channels. Each channel is a row, so an email and
- * a push for the same opening showed "알림 보냄" twice at the same minute (every incident of the 2026-12-21 trial).
+ * T153: one timeline line per notification of one event at one minute, naming its channels. Each channel is a
+ * row, so an email and a push for the same opening showed "알림 보냄" twice at the same minute (every incident of
+ * the 2026-12-21 trial). A later notification of the same event (a second "worse" six hours on) keeps its own line.
  */
 export function notificationEvents(rows: Incident["notifications"]) {
-  const groups = new Map<string, { at: string; channels: string[] }>();
-  for (const n of rows) {
-    if (!n.ok || !n.sent_at) continue;
-    const group = groups.get(n.event) ?? { at: n.sent_at, channels: [] };
-    if (Date.parse(n.sent_at) < Date.parse(group.at)) group.at = n.sent_at;
+  // Channels of one send leave within seconds; a minute window also joins a pair split across a minute boundary.
+  const groups: { event: string; at: string; start: number; channels: string[] }[] = [];
+  const sent = (n: Incident["notifications"][number]) => Date.parse(n.sent_at);
+  for (const n of rows.filter(n => n.ok && Number.isFinite(sent(n))).sort((a, b) => sent(a) - sent(b))) {
+    let group = [...groups].reverse().find(g => g.event === n.event);
+    if (!group || sent(n) - group.start >= 60_000) groups.push(group = { event: n.event, at: n.sent_at, start: sent(n), channels: [] });
     const name = n.channel ? channelNames[n.channel] ?? "기타" : "";
     if (name && !group.channels.includes(name)) group.channels.push(name);
-    groups.set(n.event, group);
   }
-  return [...groups].map(([event, { at, channels }]) => ({
+  return groups.map(({ event, at, channels }) => ({
     at, text: (notifiedEvents[event] ?? "알림 보냄") + (channels.length ? "(" + channels.join("·") + ")" : ""),
   }));
 }

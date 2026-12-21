@@ -50,6 +50,8 @@ const versionRanUsual = (share: Share) => share.version_usual_ms != null && (sha
  */
 export const onsetBucketMs = (onset: number) => !Number.isFinite(onset) ? 0 :
   onset % 300_000 === 0 ? 300_000 : onset % 60_000 === 0 ? 60_000 : 0;
+/** T153: how long after a bucket began a version's first record still counts as starting in that bucket. */
+const sameBucketGraceMs = 60_000;
 const clock = (ms: number) => new Date(ms + 9 * 3_600_000).toISOString().slice(11, 16);
 type Confidence = "높음" | "보통" | "낮음";
 function diagnosis(type: IncidentType, confidence: Confidence, ...reasons: string[]) {
@@ -61,10 +63,10 @@ const semver = /^v?(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)(?:-[\da-zA-Z-]
 /**
  * T153: a short commit hash made only of digits (trial 5 of 2026-12-21: 0771559, about 4% of 7-character hashes)
  * is not a commit for isCommitVersion, so its deploy was missed. Seven to nine digits, the short hash width, count
- * as deployed code; a date (20YYMMDD) and ten or thirteen digit epoch times stay timestamps, and build-123·b123
- * keep the earlier decision.
+ * as deployed code; a date (20YYMMDD), a date and hour (YYMMDDHH, about 1% of eight-digit hashes look like one)
+ * and ten or thirteen digit epoch times stay timestamps, and build-123·b123 keep the earlier decision.
  */
-const numericHash = /^(?!20\d{6}$)\d{7,9}$/;
+const numericHash = /^(?!20\d{6}$)(?!\d\d(?:0[1-9]|1[0-2])(?:0[1-9]|[12]\d|3[01])(?:[01]\d|2[0-3])$)\d{7,9}$/;
 /** A commit hash or a release number names deployed code; a timestamp may change on a mere restart. */
 export const isReleaseVersion = (version: string) => isCommitVersion(version) || semver.test(version) || numericHash.test(version);
 
@@ -100,7 +102,11 @@ export function classifyIncident(input: IssueInput) {
   const versionAge = onset - Date.parse(input.versionFirstSeen ?? "");
   // T153: a version first recorded a few seconds after the onset bucket began started in that same bucket
   // (trial 5: surge bucket 12:20:00, first record of 0771559 at 12:20:02), so it still counts as the deploy.
-  const sameBucket = versionAge < 0 && versionAge > -onsetBucketMs(onset);
+  // Only its first minute counts: a bucket that sums every version (the 30-minute 4xx rule, the slow rule) may
+  // hold an older version's problem that began before the deploy. The fast 4xx rule dates its bucket from the
+  // new version's own records, so any time inside that bucket is after the deploy.
+  const fastSurge = Boolean(input.clientSurge) && input.kind === "failure" && input.window === 10;
+  const sameBucket = versionAge < 0 && versionAge > -(fastSurge ? onsetBucketMs(onset) : Math.min(onsetBucketMs(onset), sameBucketGraceMs));
   const afterDeploy = versionAge >= 0 || sameBucket;
   const recentVersion = input.hadPreviousVersion && afterDeploy && versionAge <= 30 * 60_000;
   const version = input.openedVersion ?? input.versions[0] ?? "";
@@ -156,8 +162,8 @@ export function classifyIncident(input: IssueInput) {
     const trafficToo = Boolean(ctx?.single_feature_spike && ctx.client_spike);
     const requestShape = input.clientStatus != null && !pathStatuses.includes(input.clientStatus);
     // T88 opens at max(50%, usual share × 2): "half or more", and "usual" only when a usual share exists.
-    // T153: the fast rule opens on the new version's last ten minutes, 80% or more 4xx where 4xx was rare.
-    const share = input.clientBasis === "usual" && input.window === 10 ? "평소 4xx가 거의 없던 기능에서 새 버전의 최근 10분 요청 80% 이상이 4xx예요." :
+    // T153: the fast rule opens on the new version's last ten to fifteen minutes, 80% or more 4xx where 4xx was rare.
+    const share = input.clientBasis === "usual" && fastSurge ? "평소 4xx가 거의 없던 기능에서 새 버전의 최근 10~15분 요청 80% 이상이 4xx예요." :
       input.clientBasis === "usual" ? "4xx 응답 비율이 이 기능의 평소 비율보다 크게 늘어 요청의 절반 이상이 됐어요." :
       input.clientBasis === "no_baseline" ? "평소 기록이 없는 기능에서 4xx 응답이 요청의 절반 이상을 차지했어요." :
       "4xx 응답이 이 기능 요청의 절반 이상을 차지했어요.";

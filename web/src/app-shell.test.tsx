@@ -663,6 +663,16 @@ describe("브라우저(웹) 화면은 그대로다", () => {
     expect(screen.getByRole("navigation", { name: "현재 위치" })).toBeTruthy();
     expect(screen.queryByRole("list", { name: "해결까지 5단계" })).toBeNull();
   });
+  it("T153: 기록 끊김 문제 상세의 복사 단추는 AI 조사 없이 '요청문 복사'다", async () => {
+    const data = monitor(d => {
+      d.incidents = [{ id: "s", feature_id: null, kind: "silent", status: "open", opened_version: "v1", resolved_version: null,
+        opened_at: at(20), closed_at: null, metric_at_open: null, metric_worst: null, notifications: [] }];
+    });
+    open("/apps/a/issues/s", fake({ data }), false);
+    await screen.findAllByRole("heading", { level: 1 });
+    expect((await screen.findAllByRole("button", { name: "요청문 복사" })).length).toBeGreaterThan(0);
+    expect(screen.queryByRole("button", { name: /AI 조사 요청문 복사/ })).toBeNull();
+  });
 });
 
 describe("/apps 바로 아래 고정 경로(T126: 앱 모드에서 :id가 앱 ID로 잡던 문제)", () => {

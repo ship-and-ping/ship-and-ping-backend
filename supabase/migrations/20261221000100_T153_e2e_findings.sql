@@ -6,12 +6,18 @@
 --    분모는 지금까지 흐른 시간을 다 센다. 열린 사건은 늦게 오는 기록까지 도착한(끝난 지 90초 지난) 5분 구간만 쓰고,
 --    그런 구간이 아직 없으면 끝난 지 150초 지난 1분(흐름 표의 'exact'와 같은 기준)만 쓴다. 둘 다 없으면 값을 비운다
 --    (요청문은 "기록 부족"으로 쓴다). 닫힌 사건은 전부터 끝난 구간만 쓰므로 그대로다.
+--    1분 흐름 표(request_flow_seconds)는 abort·timeout이 아닌 status 0 네트워크 오류를 담지 않는다(worker ingest.rs).
+--    그래서 실패 사건은 1분 대체를 쓰지 않고 끝난 5분 구간을 기다린다. 네트워크 오류가 몰린 실패 사건 초반에
+--    요청이 적게 세어져 "앱 전체 요청이 평소보다 적어요"가 붙는 것보다 몇 분 "기록 부족"이 낫다.
 --
 -- 2) 4xx 급증이 늦게 열렸다(결함5: 12:20부터 메모 추가 100% 422인데 12:35에 열림). 30분 창 전체에서 4xx가 절반을
 --    넘어야 열려서, 앞 버전의 정상 요청이 섞인 창이 절반을 넘기까지 15분이 걸렸다. 30분 규칙은 그대로 두고, 그 규칙에
---    안 걸린 기능에만 빠른 규칙을 더한다. 30분 창 안에 처음 기록된 새 버전이 최근 10분(지금 구간 포함 5분 구간 셋까지)에
---    요청 10건 이상, 4xx 5건 이상, 4xx 비율 80% 이상이고, 이 기능의 평소 기록(7일, 20건 이상)에서 4xx 비율이
+--    안 걸린 기능에만 빠른 규칙을 더한다. 30분 창 안에 처음 기록된 새 버전이 최근 10~15분(10분 전이 든 5분 구간부터
+--    지금 구간까지)에 4xx 10건 이상, 4xx 비율 80% 이상이고, 이 기능의 평소 기록(7일, 20건 이상)에서 4xx 비율이
 --    10% 이하일 때다. 401·403·429 제외, 이전 수집기 구간 대기, 최근 1시간 안에 닫힌 사건 이후만 보는 것은 30분 규칙과 같다.
+--    빠른 규칙으로 연 사건은 닫힐 때까지 같은 창(최근 10~15분)·같은 버전 기준으로만 이어서 판단한다. 30분 규칙 값으로
+--    넘어가면 evaluate_app의 심각도 재계산(여는 심각도 × 지금 실패 수 / 여는 실패 수)이 창 차이만큼 부풀어
+--    metric_worst와 "더 나빠짐" 알림이 틀린다.
 
 ---------------------------------------------------------------------------
 -- 1) 열린 사건의 사건 중 분당 요청
@@ -27,7 +33,8 @@ language sql stable set search_path='' as $$
    (select coalesce(sum(s.total),0) from public.stats_5m s
     where s.app_id=issue.app_id and s.bucket>=since_at and s.bucket<b.bucket_until)
    /(extract(epoch from b.bucket_until-since_at)/60)
-  when b.minute_until>since_at then
+  -- 1분 흐름 표에는 네트워크 오류가 없어 실패 사건이면 낮게 센다.
+  when b.minute_until>since_at and issue.kind<>'failure' then
    (select coalesce(sum(r.completed::bigint+r.interrupted),0) from private.request_flow_seconds r
     join public.features f on f.id=r.feature_id
     where f.app_id=issue.app_id and r.stamp>=since_at and r.stamp<b.minute_until)
@@ -108,8 +115,10 @@ language sql stable set search_path='' as $$
   where f.app_id=target_app and f.kind='auto' and f.method is distinct from '*'
    and (c.closed_at is null or s.bucket>c.closed_at)
   group by f.id,s.version
+  -- 4xx 10건 이상: 80% 조건과 함께 요청도 10건 이상이다. 배포 직후 손으로 검증 실패 경로를 몇 번 눌러 본
+  -- 정도(422 9건 + 200 1건)로는 열지 않는다.
   having not bool_or(s.excluded_client_errors is null and s.client_errors>0)
-   and sum(s.total)>=10 and sum(s.client_errors-s.excluded_client_errors)>=5
+   and sum(s.client_errors-s.excluded_client_errors)>=10
    and sum(s.client_errors-s.excluded_client_errors)*5>=sum(s.total)*4
  ), usual as (
   -- 30분 규칙의 평소와 같다(7일, 창 앞, 실패 사건 구간 제외). 새 버전은 창 안에서 처음 기록돼 평소에 섞이지 않는다.
@@ -131,8 +140,9 @@ language sql stable set search_path='' as $$
   jsonb_build_object('failure_rule','client_error_surge','window',10,'total',j.total,'failures',j.errors,'consecutive',false,
    'client_errors',j.errors,'excluded_client_errors',j.raw_errors-j.errors,'server_failures',j.failures,
    'client_error_ratio',round(j.errors::numeric/j.total,3),
-   -- 회복 판정(verification_progress)은 30분 규칙과 같은 기준을 쓴다. 0.8은 여는 기준만이다.
-   'client_error_threshold',round(greatest(0.5,2*j.usual_ratio),3),'client_error_fast',true,
+   -- client_error_threshold는 실제로 연 기준(0.8)이다. 회복 판정(verification_progress)과 열린 동안의 판단은
+   -- 30분 규칙과 같은 기준을 client_error_recovery_threshold로 따로 남겨 쓴다.
+   'client_error_threshold',0.8,'client_error_recovery_threshold',round(greatest(0.5,2*j.usual_ratio),3),'client_error_fast',true,
    'usual_client_error_ratio',round(j.usual_ratio,3),'usual_total',j.usual_total,'client_error_basis','usual',
    'http_status',(select mode() within group(order by e.http_status) from public.error_samples e cross join bounds b
      where e.app_id=target_app and e.feature_id=j.feature_id and e.version=j.version and e.http_status between 400 and 499
@@ -142,17 +152,78 @@ language sql stable set search_path='' as $$
  from judged j
 $$;
 
+-- 빠른 규칙으로 연 사건이 열려 있는 동안의 신호. 여는 값과 같은 창(10분 전이 든 5분 구간부터 지금까지)과 같은 버전
+-- (연 버전과 그 뒤에 처음 기록된 버전, 앞 버전은 빼기)으로 세어 evaluate_app의 심각도 비교가 같은 척도가 된다.
+-- 계속 열려 있다고 보는 기준은 30분 규칙과 같은 회복 기준(평소 비율 × 2, 최소 50%)과 4xx 5건이다.
+create function private.client_error_fast_held(target_app uuid)
+returns table(feature_id uuid,severity numeric,metric jsonb,version text,latest timestamptz)
+language sql stable set search_path='' as $$
+ with bounds as materialized (
+  select date_bin('5 minutes',now()-interval '10 minutes',timestamptz 'epoch') fast_start
+ ), held as (
+  select i.id,i.feature_id,i.opened_version,i.metric_at_open,sum(s.total)::bigint total,sum(s.failures)::bigint failures,
+   sum(s.client_errors)::bigint raw_errors,sum(s.client_errors-s.excluded_client_errors)::bigint errors,max(s.bucket) latest
+  from public.incidents i cross join bounds b
+  join public.app_versions o on o.app_id=i.app_id and o.version=i.opened_version
+  join public.app_versions v on v.app_id=i.app_id and v.first_seen_at>=o.first_seen_at
+  join public.stats_5m s on s.app_id=i.app_id and s.feature_id=i.feature_id and s.version=v.version
+   and s.bucket between b.fast_start and now()
+  where i.app_id=target_app and i.kind='failure' and i.status='open' and i.metric_at_open->>'client_error_fast'='true'
+  group by i.id
+  having not bool_or(s.excluded_client_errors is null and s.client_errors>0)
+   and sum(s.client_errors-s.excluded_client_errors)>=5
+   and sum(s.client_errors-s.excluded_client_errors)>=sum(s.total)*
+    coalesce((i.metric_at_open->>'client_error_recovery_threshold')::numeric,0.5)
+ )
+ select h.feature_id,round(h.errors::numeric/h.total,3),
+  (h.metric_at_open-'severity'-'requests_per_minute')||jsonb_build_object('total',h.total,'failures',h.errors,
+   'client_errors',h.errors,'excluded_client_errors',h.raw_errors-h.errors,'server_failures',h.failures,
+   'client_error_ratio',round(h.errors::numeric/h.total,3)),
+  h.opened_version,h.latest
+ from held h
+$$;
+
 create function private.client_error_surges(target_app uuid)
 returns table(feature_id uuid,severity numeric,metric jsonb,version text,latest timestamptz)
 language sql stable set search_path='' as $$
- with window_rule as materialized (select * from private.client_error_surges_window(target_app))
+ with fast_open as materialized (
+  select i.feature_id from public.incidents i
+  where i.app_id=target_app and i.kind='failure' and i.status='open' and i.metric_at_open->>'client_error_fast'='true'
+ ), window_rule as materialized (
+  select w.* from private.client_error_surges_window(target_app) w
+  where not exists(select from fast_open o where o.feature_id=w.feature_id)
+ )
  select * from window_rule
  union all
  select q.* from private.client_error_fast_surges(target_app) q
  where not exists(select from window_rule w where w.feature_id=q.feature_id)
+  and not exists(select from fast_open o where o.feature_id=q.feature_id)
+ union all
+ select h.* from private.client_error_fast_held(target_app) h
 $$;
 revoke all on function private.client_error_surges(uuid),private.client_error_surges_window(uuid),
- private.client_error_fast_surges(uuid) from public,anon,authenticated,service_role;
+ private.client_error_fast_surges(uuid),private.client_error_fast_held(uuid) from public,anon,authenticated,service_role;
+
+-- 20261130011000_client_error_surge.sql과 같고, 빠른 규칙 사건은 연 기준(0.8)이 아니라 회복 기준으로 본다.
+create or replace function private.verification_progress(issue public.incidents)
+returns table(version text,consecutive_successes integer,latest_duration_ms integer,latest_success boolean)
+language sql stable set search_path='' as $$
+ select p.version,
+  case when issue.metric_at_open->>'failure_rule'='client_error_surge' and exists(
+    select from (
+     select sum(s.client_errors-coalesce(s.excluded_client_errors,0))::bigint errors,sum(s.total) total from public.stats_5m s
+     where s.app_id=issue.app_id and s.feature_id=issue.feature_id and s.version=p.version
+      and s.bucket>=date_bin('5 minutes',issue.opened_at,timestamptz 'epoch')
+    ) t
+    where t.errors>=5 and t.errors>=t.total*
+     case when issue.metric_at_open->>'client_error_basis'='usual'
+      then coalesce((issue.metric_at_open->>'client_error_recovery_threshold')::numeric,
+       (issue.metric_at_open->>'client_error_threshold')::numeric,0.5) else 0.5 end)
+   then 0 else p.consecutive_successes end,
+  p.latest_duration_ms,p.latest_success
+ from private.verification_before_client_errors(issue) p
+$$;
+revoke all on function private.verification_progress(public.incidents) from public,anon,authenticated,service_role;
 
 ---------------------------------------------------------------------------
 -- 3) 알림 채널: 대시보드 문제 흐름이 메일·푸시 두 줄("알림 보냄" 두 번)을 한 줄로 묶어 채널 이름을 쓴다.
