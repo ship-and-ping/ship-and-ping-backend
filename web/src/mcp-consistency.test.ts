@@ -117,7 +117,8 @@ describe("2) 해결된 문제의 요청문 버전", () => {
     expect(text).not.toContain("같은 버전에서 회복");
   });
   it("수정1: T156 전 DB(resolved_version 키 없음)를 읽은 Worker는 예전처럼 앱 버전으로 쓴다", async () => {
-    const { resolved_version: _dropped, ...older } = incident;
+    const older: Partial<typeof incident> = { ...incident };
+    delete older.resolved_version;
     const data = await call("get_incident", older);
     expect(data.investigation_prompt).toContain("앱 버전: 227172a / 이전 버전: a35be3f");
     expect(data.investigation_prompt).not.toContain("문제 난 버전");
