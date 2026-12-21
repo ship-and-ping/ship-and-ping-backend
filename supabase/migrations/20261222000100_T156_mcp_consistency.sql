@@ -14,7 +14,8 @@
 --    요청문이 웹처럼 slowErrorCandidate로 거를 수 있게 숫자 http_status도 넣는다.
 -- 5) 같은 버전으로 닫힌 문제를 new_version으로 불렀다. resolution이 'resolved_version이 있으면 new_version'이라,
 --    살아 있음 신호가 같은 버전(253e4f8)으로 돌아와 resolved_version=opened_version으로 닫힌 bdaeabda가 new_version이 됐다.
---    웹 recoveryKind(incident-view.ts)처럼 opened_version과 다른 버전일 때만 new_version이고 나머지는 recovered다.
+--    웹 recoveryKind(incident-view.ts)처럼 opened_version과 다른 버전일 때만 new_version이고, 회복 지표가 있으면 recovered,
+--    나머지는 other다(수정1: 처음에는 나머지를 모두 recovered로 불렀는데 웹은 그 경우를 회복이라 하지 않는다).
 --    닫힌 문제의 consecutive_successes는 지금 버전의 연속 정상 횟수라 해결과 무관한 0이 나갔다. 도구 설명대로
 --    열린 문제에만 준다.
 --
@@ -114,10 +115,14 @@ end $$;
 
 -- T156: 웹 원인 카드(public.ai_report, 20261215013800_T138_ai_retry_later.sql)와 같은 조사의 상태와 보고서 본문.
 -- 조사가 없으면 null. 보고서 글은 웹처럼 그대로 주고(AI가 쓴 글, 길이는 ai_reports 제약으로 묶임), Worker가 정리한다.
+-- T156 수정1: 묶인 조사(T131)는 기준 문제의 보고서다. 웹 ai_report처럼 group_incidents(기준 문제가 앞)와 기준 문제의
+-- 기능 이름을 함께 주어, Worker가 '다른 기능 문제를 기준으로 쓴 보고서'라고 밝힌다. 기능 이름은 MCP의 다른 칸처럼 ai_text로 다듬는다.
 create function private.mcp_ai_report(i public.incidents) returns jsonb
 language sql stable set search_path='' as $$
  select jsonb_build_object('status',j.status,'reason',j.reason,'repo',j.full_name,'injection_suspected',j.injection_suspected,
-  'finished_at',j.finished_at,
+  'finished_at',j.finished_at,'group_incidents',to_jsonb(private.ai_job_incident_ids(j.id)),
+  'group_lead_feature',(select private.ai_text(f.name) from public.incidents li join public.features f
+   on f.app_id=li.app_id and f.id=li.feature_id where li.id=j.incident_id),
   'report',case when r.job_id is not null then jsonb_build_object('summary',r.summary,'cause',r.cause,'evidence',r.evidence,
    'confidence',r.confidence,'category',r.category,'category_unsure',r.category_unsure,'category_reason',r.category_reason,
    'next_check',r.next_check,'model',r.model,'created_at',r.created_at) end)
@@ -181,15 +186,17 @@ begin
     || jsonb_build_object('ai_report',private.mcp_ai_report(issue));
   else
    -- T156: 닫힌 문제는 해결 버전만 주고(회복이면 null), 지금 버전의 연속 정상 횟수는 열린 문제에만 준다.
-   -- 해결 방식은 웹 recoveryKind처럼 문제 난 버전과 다른 버전에서 확인했을 때만 new_version이다.
+   -- 해결 방식은 웹 recoveryKind(incident-view.ts)와 같은 세 갈래다(T156 수정1). 회복 지표가 있으면 recovered(웹 same_version),
+   -- 문제 난 버전과 다른 버전에서 확인했으면 new_version(웹 release), 나머지는 other(웹 '해결됐어요'만 씀:
+   -- 해결 버전 없이 닫힌 외부 점검 문제, 같은 버전 신호로 닫힌 앱 멈춤 등). 잠잠해짐(quiet)은 status로만 알린다.
    select jsonb_build_object('id',issue.id,'status',issue.status,'resolved',issue.status='resolved',
     'version',case when issue.closed_at is null then p.version else issue.resolved_version end,
     'consecutive_successes',case when issue.closed_at is null then coalesce(p.consecutive_successes,0) end,
     'required_successes',5,'latest_success',p.latest_success,'latest_duration_ms',p.latest_duration_ms,
     'resolution',case when issue.status<>'resolved' then null
-     when issue.resolved_version is not null and issue.resolved_version is distinct from issue.opened_version
-      and issue.metric_worst->>'resolution' is distinct from 'recovered' then 'new_version'
-     else 'recovered' end,
+     when issue.metric_worst->>'resolution'='recovered' then 'recovered'
+     when issue.resolved_version is not null and issue.resolved_version is distinct from issue.opened_version then 'new_version'
+     else 'other' end,
     'recovered_since',case when issue.status='resolved' and issue.metric_worst->>'resolution'='recovered'
      then issue.metric_worst->'recovered_since' end,
     'recovered_consecutive_successes',case when issue.status='resolved' and issue.metric_worst->>'resolution'='recovered'

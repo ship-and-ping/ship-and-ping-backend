@@ -46,7 +46,15 @@
 
 코드 결함이 그대로인데 잠깐 정상인 경우를 막는 장치는 2(구간 판정 정상 10분), 4(실패는 20건 연속 + 30분 요약 30건 이상 실패 0), 5(같은 부하), 6(재시작 아님)이다.
 
-MCP `check_resolution`은 기존 필드(`version`, `consecutive_successes`, `required_successes` 등)를 그대로 두고 `resolution`(`new_version`·`recovered`, 열린 문제는 null), `recovered_since`, `recovered_consecutive_successes`를 더 돌려준다. 회복으로 닫힌 문제가 'version null, 0/5'로만 보이지 않게 한다. 배포 뒤 새 오류·4xx 급증·멈춤(stall)·과부하·외부 점검 문제는 각자의 해결 규칙을 그대로 따른다.
+MCP `check_resolution`은 `required_successes` 등 기존 필드에 `resolution`(열린 문제는 null), `recovered_since`, `recovered_consecutive_successes`를 더 돌려준다. 회복으로 닫힌 문제가 'version null, 0/5'로만 보이지 않게 한다.
+
+T156(2026-12-22)에서 닫힌 문제의 뜻을 웹 화면에 맞췄다. 처음 결정은 기존 필드를 그대로 두는 것이었으나, 닫힌 문제에서 `version`이 지금 확인 중인 버전(닫힌 뒤에 처음 나온 버전일 수 있음)으로, `consecutive_successes`가 해결과 무관한 지금 버전의 횟수로 나가 코딩 AI가 해결 버전을 잘못 읽었다.
+
+- `version`: 열린 문제는 지금 확인 중인 버전, 닫힌 문제는 `resolved_version`(회복으로 닫혀 없으면 null).
+- `consecutive_successes`: 열린 문제에만 준다. 닫힌 문제는 null이고 회복 근거는 `recovered_consecutive_successes`가 준다.
+- `resolution`: 웹 `recoveryKind`(incident-view.ts)와 같은 세 갈래다. 알림 지표 `metric_worst.resolution`이 `recovered`이면 `recovered`(웹 '같은 버전에서 회복'), 그렇지 않고 `resolved_version`이 문제 난 버전과 다르면 `new_version`(웹 '새 버전에서 해결'), 나머지는 `other`(웹 '해결됐어요'만 씀: 해결 버전 없이 닫힌 외부 점검 문제, 같은 버전 신호로 닫힌 앱 멈춤 등). 잠잠해짐(`quiet`)은 `status`로만 알린다.
+
+배포 뒤 새 오류·4xx 급증·멈춤(stall)·과부하·외부 점검 문제는 각자의 해결 규칙을 그대로 따른다.
 
 알림: 기존 `resolved` 이벤트를 그대로 쓴다(새 이벤트를 만들면 Worker가 모르는 값이 된다). 지금 Worker 문구는 "업데이트 후 … 해결됐어요 / 새 버전에서 5번 연속 성공했어요"라 회복과 맞지 않는다. 문구는 T106에서 `metric.resolution == "recovered"`로 나눈다.
 

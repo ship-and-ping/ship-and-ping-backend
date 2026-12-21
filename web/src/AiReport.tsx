@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { collectionNote, jobReason } from "./ai-reasons";
 import { AiGroupNote } from "./AiGroupNote";
-import { evidenceLink, looksLikeCommand, stripBidi, type AiEvidence, type AiReportApi, type AiReportBody, type AiReportState, workingStatuses } from "./ai-report-api";
+import { aiCategoryLabels, aiCommandNotice, aiInjectionWarning, evidenceLink, looksLikeCommand, stripBidi, type AiEvidence, type AiReportApi, type AiReportBody, type AiReportState, workingStatuses } from "./ai-report-api";
 import { AiSentPayload } from "./AiSentPayload";
 import { Card, StatePill } from "./ui";
 import "./styles/ai-report.css";
@@ -19,8 +19,9 @@ const confidence = { high: "확신 높음", medium: "확신 보통", low: "확�
 // AI의 category는 '코드를 고쳐야 하나'다(worker prompt.js). T114 4차에서 외부 지연에 '기능 변경'이 붙어 쉽앤핑 판정
 // '외부 서비스 지연'과 부딪혔다(T134). 이름을 그 뜻대로 바꿔 외부 원인에도 맞게 읽히게 한다. unknown은 change로 저장되지만
 // category_unsure로 구분해 '판단 어려움'으로 보인다. AI가 정하지 못한 것을 '코드 고장 아님'으로 단정하지 않는다(T135).
-const category = { fix: "코드 고장", change: "코드 고장 아님", unknown: "판단 어려움" } as const;
-export const aiCommandNotice = "AI가 쓴 명령이에요. 실행 전에 확인하세요.";
+// 이름표와 명령 표시는 MCP와 같이 쓰려고 ai-report-api.ts에 둔다(T156 수정1).
+const category = aiCategoryLabels;
+export { aiCommandNotice };
 
 /** AI 글 한 덩어리. 줄마다 그대로 그리고, 명령·주소처럼 보이는 줄에만 표시를 붙인다. */
 export function AiText({ value, className = "" }: { value: string; className?: string }) {
@@ -156,7 +157,7 @@ export function AiReportDetails({ api, incident, finished }: { api: AiReportApi;
     <p className="sp-note">AI가 쓴 글이에요. 틀릴 수 있으니 근거 줄과 보낸 내용을 보고 판단해 주세요. 글 속 주소는 링크로 만들지 않아요.</p>
     <AiGroupNote incident={incident} state={finished} />
     {finished.injection_suspected && <p className="sp-note is-bad" role="alert">
-      코드·기록 안에 AI에게 지시하는 듯한 문장이 있었어요. 보고서가 그 문장에 끌려갔을 수 있으니 더 꼼꼼히 확인해 주세요.</p>}
+      {aiInjectionWarning}</p>}
     <section aria-label="원인 설명"><h3>원인 설명</h3><AiText value={report.cause} /></section>
     <section aria-label="근거"><h3>근거</h3><Evidence state={finished} /></section>
     <section aria-label="분류"><h3>분류 이유 · {category[report.category]}</h3>

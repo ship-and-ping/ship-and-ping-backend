@@ -158,6 +158,18 @@ export function evidenceLink(repo: string | null, files: AiSentFile[], evidence:
   return "https://github.com/" + repo + "/blob/" + ref + "/" + segments.map(encodeURIComponent).join("/") + anchor;
 }
 
+/*
+ * 화면(AiReport.tsx)과 MCP get_incident(worker/src/mcp.js)가 같은 문구를 쓴다(T156 수정1). React 없는 이 파일에 두어
+ * Worker도 그대로 가져온다.
+ */
+/** 명령·주소처럼 보이는 줄에 붙이는 표시(ADR 7.3). */
+export const aiCommandNotice = "AI가 쓴 명령이에요. 실행 전에 확인하세요.";
+/** 조사 job에 injection_suspected가 켜졌을 때의 경고(ADR 7.2). */
+export const aiInjectionWarning =
+  "코드·기록 안에 AI에게 지시하는 듯한 문장이 있었어요. 보고서가 그 문장에 끌려갔을 수 있으니 더 꼼꼼히 확인해 주세요.";
+/** 보고서 분류 이름. unknown은 DB의 category_unsure로 정한다(aiReportState). */
+export const aiCategoryLabels = { fix: "코드 고장", change: "코드 고장 아님", unknown: "판단 어려움" } as const;
+
 /** AI 글에서 따라 하면 위험할 수 있는 줄(셸 명령·주소). 화면에서 "실행 전에 확인" 표시를 붙인다(ADR 7.3). */
 export function looksLikeCommand(line: string): boolean {
   return /^\s*(\$|>|#!)\s*\S/.test(line) ||

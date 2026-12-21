@@ -49,7 +49,11 @@ export interface IssueInput {
   errors: (string | Monitor["samples"][number])[];
   context?: PromptContext;
   closed?: string | null;
-  /** T156: the version the problem was confirmed resolved on (incidents.resolved_version), only once it is closed. */
+  /**
+   * T156: the version the problem was confirmed resolved on (incidents.resolved_version), only once it is closed. null
+   * means it closed without one. undefined means the caller does not know (an MCP Worker reading a DB from before T156,
+   * whose versions still lead with today's version): the header then keeps the earlier "앱 버전 / 이전 버전" wording.
+   */
   resolvedVersion?: string | null;
   now?: number;
   versionFirstSeen?: string;
@@ -415,11 +419,14 @@ export function buildIssuePrompt(input: IssueInput, includeStrong = false) {
   // "앱 버전 / 이전 버전" read the resolving version as the app version and the broken one as the earlier one.
   const resolvedLabel = input.closed && input.resolvedVersion ? versionLabel(input.resolvedVersion) : "";
   const openedLabel = versionLabel(input.openedVersion ?? "");
+  // T156 수정1: compare the raw versions. Two different versions that both fail the format check share one masked label
+  // and must not read as "같은 버전에서 회복".
   const versionLine = resolvedLabel
-    ? (input.openedVersion && openedLabel !== resolvedLabel
+    ? (input.openedVersion && input.openedVersion !== input.resolvedVersion
       ? "문제 난 버전: " + openedLabel + " / 해결 버전: " + resolvedLabel
       : "문제 난 버전·해결 버전: " + resolvedLabel + " (같은 버전에서 회복)")
-    : (input.closed && versions.length ? "문제 난 버전: " : "앱 버전: ") + (versions.join(" / 이전 버전: ") || "미확인");
+    : (input.closed && input.resolvedVersion !== undefined && versions.length ? "문제 난 버전: " : "앱 버전: ") +
+      (versions.join(" / 이전 버전: ") || "미확인");
   const status =
     input.volumeUnverified ? volumeUnverifiedMessage :
     input.volumeRecovering ? volumeRecoveringMessage :
