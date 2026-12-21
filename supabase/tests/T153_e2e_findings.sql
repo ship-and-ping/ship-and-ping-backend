@@ -136,7 +136,7 @@ select is((select round(private.incident_live_rpm(jsonb_populate_record(issue,'{
 
 -- 열린 사건의 incident_prompt_context는 incident_live_rpm 값으로 바꾸고, 시작이 5분 정각이 아니면 다음 구간부터 센다.
 -- since부터 끝난 두 구간 225건·300건, 채워지는 구간 19건.
-update stats_5m set total=300 where app_id=(select id from t153_app) and bucket=(select since_at+interval '5 minutes' from t153_rpm);
+update stats_5m set total=300,duration_sum_ms=30000,hist=array[0,0,300]||array_fill(0,array[13]) where app_id=(select id from t153_app) and bucket=(select since_at+interval '5 minutes' from t153_rpm);
 -- /memo-80의 빠른 규칙 사건은 닫고, 시작 시각만 다른 열린 사건 둘을 새로 둔다.
 update incidents set status='resolved',closed_at=now() where app_id=(select id from t153_app) and status='open'
  and feature_id=(select id from features where route='/memo-80' and app_id=(select id from t153_app));
