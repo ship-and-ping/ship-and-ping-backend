@@ -145,6 +145,8 @@ insert into incidents(app_id,feature_id,kind,status,opened_at,opened_version,met
   'surge_start',r.since_at+x.o)
  from t153_rpm r cross join (values ('/live',interval '0'),('/memo-80',interval '2 minutes')) x(route,o)
  join features f on f.route=x.route and f.app_id=(select id from t153_app);
+-- incident_prompt_context는 소유자만 읽는다(incident_prompt_context.sql과 같은 방식).
+select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000153',true);
 select is((select (incident_prompt_context(i.id)->>'incident_rpm')::numeric from incidents i join features f on f.id=i.feature_id
   where f.route='/live' and i.status='open'),52.5,'열린 사건: 끝난 두 구간(225+300)/10분, 채워지는 구간은 뺀다');
 select is((select (incident_prompt_context(i.id)->>'incident_rpm')::numeric from incidents i join features f on f.id=i.feature_id
