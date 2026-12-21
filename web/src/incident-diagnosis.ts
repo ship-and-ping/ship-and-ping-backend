@@ -43,6 +43,15 @@ export function externalShift(share?: Share | null) {
 /** The opened version made at least two of the same calls before onset at about the usual speed. */
 const versionRanUsual = (share: Share) => share.version_usual_ms != null && (share.version_usual_count ?? 0) >= 2 &&
   share.usual_ms != null && share.version_usual_ms <= Math.max(share.usual_ms * 1.5, share.usual_ms + 50);
+/**
+ * T153: width of the bucket an onset time stands for. Onsets come from 5-minute buckets (first_slow_bucket,
+ * a 4xx surge_start) or from a record's own time (first_failure_at). A time exactly on a 5-minute or minute
+ * boundary is read as that bucket's start, so the problem may have begun anywhere inside it.
+ */
+export const onsetBucketMs = (onset: number) => !Number.isFinite(onset) ? 0 :
+  onset % 300_000 === 0 ? 300_000 : onset % 60_000 === 0 ? 60_000 : 0;
+/** T153: how long after a bucket began a version's first record still counts as starting in that bucket. */
+const sameBucketGraceMs = 60_000;
 const clock = (ms: number) => new Date(ms + 9 * 3_600_000).toISOString().slice(11, 16);
 type Confidence = "높음" | "보통" | "낮음";
 function diagnosis(type: IncidentType, confidence: Confidence, ...reasons: string[]) {
@@ -51,8 +60,15 @@ function diagnosis(type: IncidentType, confidence: Confidence, ...reasons: strin
 }
 
 const semver = /^v?(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)(?:-[\da-zA-Z-]+(?:\.[\da-zA-Z-]+)*)?(?:\+[\da-zA-Z-]+(?:\.[\da-zA-Z-]+)*)?$/;
+/**
+ * T153: a short commit hash made only of digits (trial 5 of 2026-12-21: 0771559, about 4% of 7-character hashes)
+ * is not a commit for isCommitVersion, so its deploy was missed. Seven to nine digits, the short hash width, count
+ * as deployed code; a date (20YYMMDD), a date and hour (YYMMDDHH, about 1% of eight-digit hashes look like one)
+ * and ten or thirteen digit epoch times stay timestamps, and build-123·b123 keep the earlier decision.
+ */
+const numericHash = /^(?!20\d{6}$)(?!\d\d(?:0[1-9]|1[0-2])(?:0[1-9]|[12]\d|3[01])(?:[01]\d|2[0-3])$)\d{7,9}$/;
 /** A commit hash or a release number names deployed code; a timestamp may change on a mere restart. */
-export const isReleaseVersion = (version: string) => isCommitVersion(version) || semver.test(version);
+export const isReleaseVersion = (version: string) => isCommitVersion(version) || semver.test(version) || numericHash.test(version);
 
 /** Load measured from the onset minute on; the deploy minute itself may show a restart spike. */
 function measuredLoad(input: IssueInput, onset: number) {
@@ -84,7 +100,15 @@ export function classifyIncident(input: IssueInput) {
   if (input.kind === "silent") return diagnosis("silent", "높음", "살아 있음 신호가 끊겼어요.");
   const onset = Date.parse(ctx?.incident_start ?? ctx?.slow_start ?? input.opened ?? "");
   const versionAge = onset - Date.parse(input.versionFirstSeen ?? "");
-  const recentVersion = input.hadPreviousVersion && versionAge >= 0 && versionAge <= 30 * 60_000;
+  // T153: a version first recorded a few seconds after the onset bucket began started in that same bucket
+  // (trial 5: surge bucket 12:20:00, first record of 0771559 at 12:20:02), so it still counts as the deploy.
+  // Only its first minute counts: a bucket that sums every version (the 30-minute 4xx rule, the slow rule) may
+  // hold an older version's problem that began before the deploy. The fast 4xx rule dates its bucket from the
+  // new version's own records, so any time inside that bucket is after the deploy.
+  const fastSurge = Boolean(input.clientSurge) && input.kind === "failure" && input.window === 10;
+  const sameBucket = versionAge < 0 && versionAge > -(fastSurge ? onsetBucketMs(onset) : Math.min(onsetBucketMs(onset), sameBucketGraceMs));
+  const afterDeploy = versionAge >= 0 || sameBucket;
+  const recentVersion = input.hadPreviousVersion && afterDeploy && versionAge <= 30 * 60_000;
   const version = input.openedVersion ?? input.versions[0] ?? "";
   const label = versionLabel(version);
   const releaseVersion = isReleaseVersion(version);
@@ -114,11 +138,12 @@ export function classifyIncident(input: IssueInput) {
   if (ctx?.auth_spike && ((recentVersion && releaseVersion) || ctx.key_changed))
     return diagnosis("auth", "높음", ctx.key_changed ? "문제 직전에 키를 교체하거나 폐기했어요." : "새 버전 기록 직후에 시작됐어요.",
       "401·403 응답이 3건 이상이고 분당 빈도가 평소의 3배 이상이에요.");
-  const justDeployed = Boolean(input.hadPreviousVersion) && releaseVersion && versionAge >= 0 && versionAge <= deployWindowMs;
-  const deployedLately = Boolean(input.hadPreviousVersion) && releaseVersion && versionAge >= 0 && versionAge <= recentDeployMs;
-  const minutes = Math.floor(onset / 60_000) - Math.floor((onset - versionAge) / 60_000);
+  const justDeployed = Boolean(input.hadPreviousVersion) && releaseVersion && afterDeploy && versionAge <= deployWindowMs;
+  const deployedLately = Boolean(input.hadPreviousVersion) && releaseVersion && afterDeploy && versionAge <= recentDeployMs;
+  const minutes = Math.max(0, Math.floor(onset / 60_000) - Math.floor((onset - versionAge) / 60_000));
+  const gap = sameBucket && onsetBucketMs(onset) > 60_000 ? "같은 5분 집계 구간" : minutes ? minutes + "분 뒤" : "같은 분";
   const timing = !deployedLately ? "" : "새 버전 " + label + " 첫 기록 " + clock(onset - versionAge) + " → " +
-    (input.kind === "slow" ? "느려짐 " : "문제 시작 ") + clock(onset) + " KST(" + (minutes ? minutes + "분 뒤" : "같은 분") + ").";
+    (input.kind === "slow" ? "느려짐 " : "문제 시작 ") + clock(onset) + " KST(" + gap + ").";
   const deployTiming = justDeployed ? timing : "";
   const load = measuredLoad(input, onset);
   const { cpu, queue, busy } = load;
@@ -137,7 +162,9 @@ export function classifyIncident(input: IssueInput) {
     const trafficToo = Boolean(ctx?.single_feature_spike && ctx.client_spike);
     const requestShape = input.clientStatus != null && !pathStatuses.includes(input.clientStatus);
     // T88 opens at max(50%, usual share × 2): "half or more", and "usual" only when a usual share exists.
-    const share = input.clientBasis === "usual" ? "4xx 응답 비율이 이 기능의 평소 비율보다 크게 늘어 요청의 절반 이상이 됐어요." :
+    // T153: the fast rule opens on the new version's last ten to fifteen minutes, 80% or more 4xx where 4xx was rare.
+    const share = input.clientBasis === "usual" && fastSurge ? "평소 4xx가 거의 없던 기능에서 새 버전의 최근 10~15분 요청 80% 이상이 4xx예요." :
+      input.clientBasis === "usual" ? "4xx 응답 비율이 이 기능의 평소 비율보다 크게 늘어 요청의 절반 이상이 됐어요." :
       input.clientBasis === "no_baseline" ? "평소 기록이 없는 기능에서 4xx 응답이 요청의 절반 이상을 차지했어요." :
       "4xx 응답이 이 기능 요청의 절반 이상을 차지했어요.";
     return { ...diagnosis("client", deployedLately && !trafficToo ? "높음" : "보통", share,

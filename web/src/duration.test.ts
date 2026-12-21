@@ -4,7 +4,7 @@ import { approximateDuration, formatDuration, summarize, type Stat } from "./mon
 
 // T132: 평소 4ms가 초 단위 반올림으로 '약 0초'가 됐다(T114 ② 캡처). 1초 미만은 ms로 쓴다.
 it.each([
-  [0, "0ms"], [0.3, "1ms 미만"], [4, "4ms"], [5.4, "5ms"], [24, "24ms"], [999.4, "999ms"],
+  [0, "1ms 미만"], [0.3, "1ms 미만"], [4, "4ms"], [5.4, "5ms"], [24, "24ms"], [999.4, "999ms"],
   [999.6, "1초"], [1000, "1초"], [2506, "2.51초"], [Infinity, "30초 초과"], [null, "기록 없음"],
 ] as [number | null, string][])("걸린 시간 %s ms는 %s로 쓴다", (ms, text) => {
   expect(formatDuration(ms)).toBe(text);
@@ -12,6 +12,9 @@ it.each([
 it("'약'을 붙인 표시도 같은 규칙이다", () => {
   expect(approximateDuration(4)).toBe("약 4ms");
   expect(approximateDuration(2510)).toBe("약 2.51초");
+  // T153: 결함4 화면의 '평소 약 0ms'. 저장값이 정수 ms라 0은 1ms 미만이고, '약'은 붙이지 않는다.
+  expect(approximateDuration(0)).toBe("1ms 미만");
+  expect(approximateDuration(0.3)).toBe("1ms 미만");
 });
 
 function row(bins: number, entries: [number, number][]): Stat {

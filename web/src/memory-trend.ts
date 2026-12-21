@@ -25,6 +25,18 @@ const glitchShare = 0.5;
  * and floors repeat stays near half.
  */
 const risingPairs = 0.8;
+/**
+ * T153: a small app can leak less than 20 MB over the eight shown minutes (trial ④ of 2026-12-21: 61.1 → 77.8 MB,
+ * every minute higher). A rise that nearly never steps back over at least six minutes, by at least 15% and 10 MB,
+ * is a leak too; a GC sawtooth or a short warm-up cannot keep 95% of its pairs rising for that long.
+ * The 10 MB floor (5 MB at first) leaves out a small server whose heap grows a few MB between major GCs longer
+ * than the shown minutes (35 → 41 MB); trial ④ rose 16.7 MB. A longer warm-up was not chosen: trial ④ was read
+ * 9 minutes after its process started, and a deploy-time leak is exactly what that would hide.
+ */
+const strictPairs = 0.95;
+const strictMinPoints = 6;
+const strictShare = 0.15;
+const strictMinMb = 10;
 /** A request rise below this many per minute is low-traffic noise, not load that holds buffers. */
 const busierMinRpm = 10;
 
@@ -62,7 +74,8 @@ function trend(points: Point[]) {
 /**
  * A steady rise of one process's memory, robust to measurement noise: at least four minutes
  * after its warm-up once broken values (under half the process median) are set aside, at least
- * 80% of minute pairs rising, and a robust rise of at least 10% and 20 MB over the span.
+ * 80% of minute pairs rising, and a robust rise of at least 10% and 20 MB over the span; or, for a small app,
+ * at least six minutes with 95% of pairs rising and a rise of at least 15% and 10 MB (T153).
  * `busier` marks a rise that sustained extra traffic may explain; it is not called steady.
  */
 export function memoryGrowth(rows: PromptContext["flow_minutes"]) {
@@ -84,7 +97,9 @@ export function memoryGrowth(rows: PromptContext["flow_minutes"]) {
     if (kept.length < 4) continue;
     const { rising, growth } = trend(kept);
     const first = kept[0], last = kept[kept.length - 1];
-    if (rising < risingPairs || last.mb <= first.mb || growth < Math.max(20, first.mb * 0.1)) continue;
+    const large = rising >= risingPairs && growth >= Math.max(20, first.mb * 0.1);
+    const strict = rising >= strictPairs && kept.length >= strictMinPoints && growth >= Math.max(strictMinMb, first.mb * strictShare);
+    if (last.mb <= first.mb || !(large || strict)) continue;
     if (!best || growth > best.growth) best = { kept, glitches: points.filter(point => point.mb < floor), growth };
   }
   if (!best) return null;

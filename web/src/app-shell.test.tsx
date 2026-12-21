@@ -663,6 +663,16 @@ describe("브라우저(웹) 화면은 그대로다", () => {
     expect(screen.getByRole("navigation", { name: "현재 위치" })).toBeTruthy();
     expect(screen.queryByRole("list", { name: "해결까지 5단계" })).toBeNull();
   });
+  it("T153: 기록 끊김 문제 상세의 복사 단추는 AI 조사 없이 '요청문 복사'다", async () => {
+    const data = monitor(d => {
+      d.incidents = [{ id: "s", feature_id: null, kind: "silent", status: "open", opened_version: "v1", resolved_version: null,
+        opened_at: at(20), closed_at: null, metric_at_open: null, metric_worst: null, notifications: [] }];
+    });
+    open("/apps/a/issues/s", fake({ data }), false);
+    await screen.findAllByRole("heading", { level: 1 });
+    expect((await screen.findAllByRole("button", { name: "요청문 복사" })).length).toBeGreaterThan(0);
+    expect(screen.queryByRole("button", { name: /AI 조사 요청문 복사/ })).toBeNull();
+  });
 });
 
 describe("/apps 바로 아래 고정 경로(T126: 앱 모드에서 :id가 앱 ID로 잡던 문제)", () => {
@@ -1083,6 +1093,11 @@ describe("T127 앱 모드 문제 상세: 원인 카드 하나·해결까지 하�
     open("/apps/a/issues/i", fake({ data: monitor(d => { d.incidents[0].metric_at_open = { total: 12345, failures: 1234 }; }) }));
     await screen.findByRole("list", { name: "해결까지 5단계" });
     expect(document.querySelector(".ax-cmp")?.textContent).toBe("최근 30분 사용12,345건실패1,234건");
+  });
+  it("T153 수정3: 빠른 4xx 규칙(window 10)으로 연 실패는 웹 상세처럼 최근 10~15분으로 쓴다", async () => {
+    open("/apps/a/issues/i", fake({ data: monitor(d => { d.incidents[0].metric_at_open = { total: 12, failures: 12, window: 10 }; }) }));
+    await screen.findByRole("list", { name: "해결까지 5단계" });
+    expect(document.querySelector(".ax-cmp")?.textContent).toBe("최근 10~15분 사용12건실패12건");
   });
   it("닫기 확인 문구: 신호 끊김은 '같은 기능의'라고 하지 않는다(앱·웹 같은 말)", async () => {
     expect(dismissWarn("failure")).toMatch(/^같은 기능의 같은 문제는 24시간/);

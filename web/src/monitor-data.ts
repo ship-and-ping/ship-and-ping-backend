@@ -93,7 +93,29 @@ export interface Incident {
   closed_at: string | null;
   metric_at_open: Metric | null;
   metric_worst: Metric | null;
-  notifications: { event: string; sent_at: string; ok: boolean }[];
+  notifications: { event: string; sent_at: string; ok: boolean; channel?: string }[];
+}
+
+const channelNames: Record<string, string> = { email: "메일", push: "푸시", slack: "Slack" };
+const notifiedEvents: Record<string, string> = { worse: "더 나빠짐 · 알림 보냄", resolved: "해결 알림 보냄", ai_report: "AI 조사 결과 알림 보냄" };
+/**
+ * T153: one timeline line per notification of one event at one minute, naming its channels. Each channel is a
+ * row, so an email and a push for the same opening showed "알림 보냄" twice at the same minute (every incident of
+ * the 2026-12-21 trial). A later notification of the same event (a second "worse" six hours on) keeps its own line.
+ */
+export function notificationEvents(rows: Incident["notifications"]) {
+  // Channels of one send leave within seconds; a minute window also joins a pair split across a minute boundary.
+  const groups: { event: string; at: string; start: number; channels: string[] }[] = [];
+  const sent = (n: Incident["notifications"][number]) => Date.parse(n.sent_at);
+  for (const n of rows.filter(n => n.ok && Number.isFinite(sent(n))).sort((a, b) => sent(a) - sent(b))) {
+    let group = [...groups].reverse().find(g => g.event === n.event);
+    if (!group || sent(n) - group.start >= 60_000) groups.push(group = { event: n.event, at: n.sent_at, start: sent(n), channels: [] });
+    const name = n.channel ? channelNames[n.channel] ?? "기타" : "";
+    if (name && !group.channels.includes(name)) group.channels.push(name);
+  }
+  return groups.map(({ event, at, channels }) => ({
+    at, text: (notifiedEvents[event] ?? "알림 보냄") + (channels.length ? "(" + channels.join("·") + ")" : ""),
+  }));
 }
 export interface FlowMinute {
   minute_at: string;
@@ -262,7 +284,7 @@ export async function loadMonitor(
       client
         .from("incidents")
         .select(
-          "id,feature_id,kind,status,opened_at,closed_at,opened_version,resolved_version,metric_at_open,metric_worst,notifications(event,sent_at,ok)",
+          "id,feature_id,kind,status,opened_at,closed_at,opened_version,resolved_version,metric_at_open,metric_worst,notifications(event,sent_at,ok,channel)",
         )
         .eq("app_id", app)
         .order("opened_at", { ascending: false })
@@ -521,7 +543,8 @@ export function summarize(rows: Stat[], thresholds?: ReadonlyMap<string, number>
 export function formatDuration(ms: number | null) {
   if (ms === null) return "기록 없음";
   if (ms === Infinity) return "30초 초과";
-  if (ms > 0 && ms < 0.5) return "1ms 미만";
+  // T153: durations are whole milliseconds, so a stored 0 is also under 1 ms ('평소 약 0ms' in the 2026-12-21 trial).
+  if (ms >= 0 && ms < 0.5) return "1ms 미만";
   if (Math.round(ms) < 1000) return Math.round(ms) + "ms";
   return +(ms / 1000).toFixed(2) + "초";
 }
@@ -536,8 +559,14 @@ export function failureRate(failures: number, eligible: number) {
   return "0.01% 미만";
 }
 
+/** 실패 사건이 센 기간. 빠른 4xx 규칙(window 10)은 10분 전이 든 5분 구간부터 세어 "최근 10~15분"이고, 나머지는 30분 창이다.
+ * 웹 상세·목록, 앱 모드, 요청문이 이 함수 하나를 쓰고, 메일·푸시는 worker/src/notify.rs의 failure_period가 같은 문구를 쓴다. */
+export function failurePeriod(m: { window?: number } | null | undefined) {
+  return m?.window === 10 ? "최근 10~15분" : "최근 30분";
+}
+
 export function approximateDuration(ms: number | null) {
-  return (ms !== null && Number.isFinite(ms) ? "약 " : "") + formatDuration(ms);
+  return (ms !== null && Number.isFinite(ms) && !(ms >= 0 && ms < 0.5) ? "약 " : "") + formatDuration(ms);
 }
 
 /** Says which stand-in the slow rule used when the feature had no learned baseline. */
