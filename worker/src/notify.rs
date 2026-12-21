@@ -904,7 +904,8 @@ mod tests {
     fn fast_client_error_failure_uses_its_window() {
         for (event, prefix) in [("open", ""), ("worse", "문제가 더 나빠졌어요. ")] {
             let mut n = notice(event, "failure");
-            n.metric = json!({"failure_rule":"client_error_surge","window":10,"total":12,"failures":12});
+            n.metric =
+                json!({"failure_rule":"client_error_surge","window":10,"total":12,"failures":12});
             assert_eq!(
                 sentence(&n),
                 format!("{prefix}기타 최근 10~15분 12건 중 12건이 실패했어요.")

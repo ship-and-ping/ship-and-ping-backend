@@ -196,10 +196,14 @@ select results_eq($$select f.route::text,(h.metric->>'window')::int,(h.metric->>
  $$values ('/held-6of12',10,12,6,0.500::numeric,'new'),('/held-later',10,6,6,1.000::numeric,'new'),
   ('/held-low',30,8,8,1.000::numeric,'new'),('/held-version',10,12,12,1.000::numeric,'new'),('/held-window',10,12,12,1.000::numeric,'new')$$,
  '열린 빠른 규칙 사건: 회복 기준 50%와 4xx 5건 경계에서 유지·끊김, 짧은 창·버전 조건은 따로, 요청이 적으면 30분 창으로 이어 본다');
+-- evaluate_app은 연 버전 뒤에 기록된 버전이 있으면(고친 버전 확인 중) below_since를 찍지 않는다. 고친 버전이 없는
+-- 상황을 보려고 평가 동안만 다른 버전의 마지막 기록을 사건 전으로 돌린다.
+update app_versions set last_seen_at=now()-interval '1 hour' where app_id=(select id from t153_app) and version<>'new';
 select evaluate_app((select id from t153_app));
 select results_eq($$select route::text,status,below_since is null from t153_failures where route in ('/held-4of12','/held-low') order by route collate "C"$$,
  $$values ('/held-4of12','open'::text,false),('/held-low','open'::text,true)$$,
  '신호가 끊긴 사건만 below_since가 찍히고, 요청이 적은 기능은 계속 열려 있어 조용히 닫혔다 다시 열리지 않는다');
+update app_versions set last_seen_at=now() where app_id=(select id from t153_app) and version='newer';
 
 -- 수정2: 빠른 규칙 사건의 회복 판정은 연 기준(0.8)이 아니라 회복 기준(client_error_recovery_threshold)을 먼저 쓴다.
 insert into private.latest_results(app_id,feature_id,version,received_at,position,ms,success)
