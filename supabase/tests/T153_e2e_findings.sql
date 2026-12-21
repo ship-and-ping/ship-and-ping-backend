@@ -278,8 +278,8 @@ insert into incidents(app_id,feature_id,kind,status,opened_at,opened_version,met
   'severity',1.0,'total',12,'failures',12) m) x
  where f.app_id=(select id from t153_app) and f.route in ('/fast-5xx','/fast-worse');
 insert into stats_5m(app_id,feature_id,version,bucket,total,failures,client_errors,excluded_client_errors,duration_sum_ms,hist)
- select f.app_id,f.id,'new',date_bin('5 minutes',now(),'epoch'),t.total,t.failures,t.client_errors,0,(t.total-t.failures-t.client_errors)*100,
-  array[0,0,t.total-t.failures-t.client_errors]||array_fill(0,array[13])
+ select f.app_id,f.id,'new',date_bin('5 minutes',now(),'epoch'),t.total,t.failures,t.client_errors,0,t.total*100,
+  array[0,0,t.total]||array_fill(0,array[13])
  from features f join (values ('/fast-5xx',60,50,0),('/fast-worse',24,0,24)) t(route,total,failures,client_errors) on f.route=t.route
  where f.app_id=(select id from t153_app);
 select evaluate_app((select id from t153_app));
