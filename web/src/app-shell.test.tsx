@@ -1264,14 +1264,20 @@ describe("T128 앱 재점검(에뮬레이터 3부)", () => {
     expect(pageInfo("/apps/notifications", "모임모아")).toEqual({ title: "알림 설정", parent: "/apps/settings", tab: "settings" });
   });
   it("앱 문제 목록: 끝난 문제에 끝난 때(해결 시각)를 보조 줄 앞에 쓴다", async () => {
-    open("/apps/a/issues");
-    const list = await screen.findByRole("list", { name: "문제 목록" });
-    fireEvent.click(screen.getByRole("button", { name: /해결됨/ }));
-    const row = await within(list).findByRole("link", { name: /모임 목록/ });
-    const small = row.closest("li")!.querySelector("small")!.textContent!;
-    const closed = new Date(at(2900)).toLocaleString("ko-KR", { month: "long", day: "numeric", hour: "numeric", minute: "2-digit", timeZone: "Asia/Seoul" });
-    expect(closed).toMatch(/^\d+월 \d+일 (오전|오후) \d+:\d{2}$/);
-    expect(small.startsWith(closed + " 해결 · ")).toBe(true);
+    // T155: 자료를 만들 때와 기대값을 만들 때 Date.now()를 따로 읽으면 그 사이 분이 바뀔 때 흔들린다.
+    // Date만 고정하고 setTimeout은 진짜로 둬서 findBy·waitFor의 기다림은 그대로 돈다.
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-12-21T03:00:30Z"));
+    try {
+      open("/apps/a/issues");
+      const list = await screen.findByRole("list", { name: "문제 목록" });
+      fireEvent.click(screen.getByRole("button", { name: /해결됨/ }));
+      const row = await within(list).findByRole("link", { name: /모임 목록/ });
+      // at(2900)은 고정 시각 2900분 전, 2026-12-19T02:40:30Z(한국 시각 12월 19일 오전 11:40)다.
+      expect(row.closest("li")!.querySelector("small")!.textContent!.startsWith("12월 19일 오전 11:40 해결 · ")).toBe(true);
+    } finally {
+      vi.useRealTimers();
+    }
   });
   it("웹 문제 목록은 그대로(끝난 때를 붙이지 않는다)", async () => {
     open("/apps/a/issues", fake(), false);

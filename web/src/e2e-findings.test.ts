@@ -61,6 +61,20 @@ describe("결함5: 새 버전과 같은 집계 구간에서 시작한 4xx 급증
       versions: ["838dae2", "c4bbd68"], versionFirstSeen: firstSeen, context: { ...context, incident_start: start } });
     expect(timingLine(diagnosis.reasons)).toBe(line);
   });
+  // T155: 느린 사건도 같은 시각 줄을 쓰고 끝말만 '느려짐'이다. 시작 시각은 incident_start 대신 slow_start에서 온다.
+  it.each([
+    ["같은 구간(첫 기록 18:30:20)", "2026-12-21T09:30:20Z",
+      "새 버전 838dae2 첫 기록 18:30 KST → 같은 5분 집계 구간(18:30~18:35)에서 느려짐."],
+    ["다음 구간(첫 기록 18:28)", "2026-12-21T09:28:00Z",
+      "새 버전 838dae2 첫 기록 18:28 → 느려짐 18:30 KST(2분 뒤)."],
+  ])("느린 사건도 시작 시각이 새 버전 첫 기록보다 앞서 보이지 않는다 · %s", (_, firstSeen, line) => {
+    const { diagnosis } = buildIssuePrompt({ ...defect5, kind: "slow", clientSurge: false, clientBasis: undefined,
+      clientStatus: undefined, openingCpuPct: 30, openedVersion: "838dae2", versions: ["838dae2", "c4bbd68"],
+      versionFirstSeen: firstSeen, context: { ...context, slow_start: "2026-12-21T09:30:00Z" } });
+    // recentDeploy는 4xx 급증 판단에서만 채운다. 느린 사건은 배포 판단(release)과 시각 줄로 본다.
+    expect(diagnosis.type).toBe("release");
+    expect(timingLine(diagnosis.reasons)).toBe(line);
+  });
   it("1분 정각 시작은 그 1분 안에서만 같은 구간이다", () => {
     const minute = { ...defect5, context: { ...context, incident_start: "2026-12-21T03:21:00Z" } };
     expect(buildIssuePrompt({ ...minute, versionFirstSeen: "2026-12-21T03:21:30Z" }).diagnosis.recentDeploy).toBe(true);
