@@ -17,16 +17,19 @@
 --    10% 이하일 때다. 401·403·429 제외, 이전 수집기 구간 대기, 최근 1시간 안에 닫힌 사건 이후만 보는 것은 30분 규칙과 같다.
 --    빠른 규칙으로 연 사건은 닫힐 때까지 같은 창(최근 10~15분)·같은 버전 기준으로만 이어서 판단한다. 30분 규칙 값으로
 --    넘어가면 evaluate_app의 심각도 재계산(여는 심각도 × 지금 실패 수 / 여는 실패 수)이 창 차이만큼 부풀어
---    metric_worst와 "더 나빠짐" 알림이 틀린다.
+--    metric_worst와 "더 나빠짐" 알림이 틀린다. 다만 짧은 창의 4xx가 5건이 안 될 만큼 요청이 적으면 같은 버전 범위의
+--    30분 창으로 이어서 본다(앞 버전 행은 여전히 빼고, window 30으로 낸다). 그러지 않으면 사건이 알림 없이 닫혔다가
+--    30분 규칙으로 다시 열린다.
 
 ---------------------------------------------------------------------------
 -- 1) 열린 사건의 사건 중 분당 요청
 ---------------------------------------------------------------------------
-create function private.incident_live_rpm(issue public.incidents,since_at timestamptz) returns numeric
+-- now_at은 기준 시각이다. 부르는 곳은 비워 두어 now()를 쓰고, 시험은 고정 시각을 넘겨 실행 시각과 상관없이 같은 경로를 본다.
+create function private.incident_live_rpm(issue public.incidents,since_at timestamptz,now_at timestamptz default now()) returns numeric
 language sql stable set search_path='' as $$
  with bounds as (
-  select date_bin('5 minutes',now()-interval '90 seconds',timestamptz 'epoch') bucket_until,
-   date_trunc('minute',now()-interval '150 seconds') minute_until
+  select date_bin('5 minutes',now_at-interval '90 seconds',timestamptz 'epoch') bucket_until,
+   date_trunc('minute',now_at-interval '150 seconds') minute_until
  )
  select case
   when b.bucket_until>since_at then
@@ -42,7 +45,7 @@ language sql stable set search_path='' as $$
  end
  from bounds b
 $$;
-revoke all on function private.incident_live_rpm(public.incidents,timestamptz) from public,anon,authenticated,service_role;
+revoke all on function private.incident_live_rpm(public.incidents,timestamptz,timestamptz) from public,anon,authenticated,service_role;
 
 -- 20261205010600_incident_external_share.sql과 같고, 열린 사건의 incident_rpm만 incident_live_rpm으로 바꾼다.
 -- traffic_start는 incident_context_before_peak와 같은 규칙으로 다시 구한다.
@@ -155,28 +158,48 @@ $$;
 -- 빠른 규칙으로 연 사건이 열려 있는 동안의 신호. 여는 값과 같은 창(10분 전이 든 5분 구간부터 지금까지)과 같은 버전
 -- (연 버전과 그 뒤에 처음 기록된 버전, 앞 버전은 빼기)으로 세어 evaluate_app의 심각도 비교가 같은 척도가 된다.
 -- 계속 열려 있다고 보는 기준은 30분 규칙과 같은 회복 기준(평소 비율 × 2, 최소 50%)과 4xx 5건이다.
+-- 수정2: 요청이 적은 기능(15분에 4xx 4건 같은)은 짧은 창에서 5건이 안 돼 신호가 끊기고, 2시간 뒤 알림 없이 quiet으로
+-- 닫힌 다음 30분 규칙이 같은 문제로 새 사건을 다시 연다. 짧은 창이 기준에 못 미치면 같은 버전 범위의 30분 창
+-- (30분 규칙과 같은 창)으로 한 번 더 보고, 그때는 window 30으로 낸다. 짧은 창이 기준을 넘으면 언제나 짧은 창 값이다.
 create function private.client_error_fast_held(target_app uuid)
 returns table(feature_id uuid,severity numeric,metric jsonb,version text,latest timestamptz)
 language sql stable set search_path='' as $$
  with bounds as materialized (
-  select date_bin('5 minutes',now()-interval '10 minutes',timestamptz 'epoch') fast_start
- ), held as (
-  select i.id,i.feature_id,i.opened_version,i.metric_at_open,sum(s.total)::bigint total,sum(s.failures)::bigint failures,
-   sum(s.client_errors)::bigint raw_errors,sum(s.client_errors-s.excluded_client_errors)::bigint errors,max(s.bucket) latest
+  select date_bin('5 minutes',now()-interval '10 minutes',timestamptz 'epoch') fast_start,
+   date_bin('5 minutes',now()-interval '30 minutes',timestamptz 'epoch') window_start
+ ), counted as (
+  select i.id,i.feature_id,i.opened_version,i.metric_at_open,
+   coalesce((i.metric_at_open->>'client_error_recovery_threshold')::numeric,0.5) threshold,
+   sum(s.total) filter(where s.bucket>=b.fast_start)::bigint fast_total,
+   sum(s.failures) filter(where s.bucket>=b.fast_start)::bigint fast_failures,
+   sum(s.client_errors) filter(where s.bucket>=b.fast_start)::bigint fast_raw,
+   sum(s.client_errors-s.excluded_client_errors) filter(where s.bucket>=b.fast_start)::bigint fast_errors,
+   bool_or(s.excluded_client_errors is null and s.client_errors>0) filter(where s.bucket>=b.fast_start) fast_unsplit,
+   sum(s.total)::bigint long_total,sum(s.failures)::bigint long_failures,sum(s.client_errors)::bigint long_raw,
+   sum(s.client_errors-s.excluded_client_errors)::bigint long_errors,
+   bool_or(s.excluded_client_errors is null and s.client_errors>0) long_unsplit,
+   max(s.bucket) latest
   from public.incidents i cross join bounds b
   join public.app_versions o on o.app_id=i.app_id and o.version=i.opened_version
   join public.app_versions v on v.app_id=i.app_id and v.first_seen_at>=o.first_seen_at
   join public.stats_5m s on s.app_id=i.app_id and s.feature_id=i.feature_id and s.version=v.version
-   and s.bucket between b.fast_start and now()
+   and s.bucket between b.window_start and now()
   where i.app_id=target_app and i.kind='failure' and i.status='open' and i.metric_at_open->>'client_error_fast'='true'
   group by i.id
-  having not bool_or(s.excluded_client_errors is null and s.client_errors>0)
-   and sum(s.client_errors-s.excluded_client_errors)>=5
-   and sum(s.client_errors-s.excluded_client_errors)>=sum(s.total)*
-    coalesce((i.metric_at_open->>'client_error_recovery_threshold')::numeric,0.5)
+ ), held as (
+  select distinct on (c.id) c.feature_id,c.opened_version,c.metric_at_open,c.latest,w.*
+  from counted c cross join lateral (values
+   (10,c.fast_total,c.fast_failures,c.fast_raw,c.fast_errors,c.fast_unsplit),
+   (30,c.long_total,c.long_failures,c.long_raw,c.long_errors,c.long_unsplit)
+  ) w(win,total,failures,raw_errors,errors,unsplit)
+  where not coalesce(w.unsplit,false) and w.errors>=5 and w.errors>=w.total*c.threshold
+   -- 30분 창은 짧은 창의 4xx가 5건이 안 될 때(요청이 적을 때)만 본다. 짧은 창에 4xx가 충분한데 비율이 회복 기준
+   -- 아래로 내려갔으면 회복 중이므로, 앞 구간 4xx로 붙잡아 두거나 실패 수를 키워 심각도를 부풀리지 않는다.
+   and (w.win=10 or coalesce(c.fast_errors,0)<5)
+  order by c.id,w.win
  )
  select h.feature_id,round(h.errors::numeric/h.total,3),
-  (h.metric_at_open-'severity'-'requests_per_minute')||jsonb_build_object('total',h.total,'failures',h.errors,
+  (h.metric_at_open-'severity'-'requests_per_minute')||jsonb_build_object('window',h.win,'total',h.total,'failures',h.errors,
    'client_errors',h.errors,'excluded_client_errors',h.raw_errors-h.errors,'server_failures',h.failures,
    'client_error_ratio',round(h.errors::numeric/h.total,3)),
   h.opened_version,h.latest

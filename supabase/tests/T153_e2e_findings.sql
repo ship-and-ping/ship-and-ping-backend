@@ -15,7 +15,8 @@ insert into app_versions(app_id,version,first_seen_at)
 insert into features(app_id,kind,name,route,method)
  select a.id,'auto',r,r,'POST' from t153_app a cross join unnest(array[
   '/memo','/memo-old-version','/memo-70','/memo-usual-4xx','/memo-few','/memo-mixed',
-  '/memo-9of10','/memo-80','/memo-usual-10','/memo-usual-19','/memo-401','/memo-unsplit','/memo-closed','/live']) r;
+  '/memo-9of10','/memo-80','/memo-usual-10','/memo-usual-19','/memo-401','/memo-unsplit','/memo-closed','/live','/memo-10',
+  '/held-4of12','/held-6of12','/held-4of4','/held-low','/held-recovering','/held-window','/held-version','/held-later','/vp-fast']) r;
 
 -- 평소(하루 전 old 40건), 30분 창 앞쪽(15분 전 old 45건, 4xx 없음), 지금 구간(version별).
 with traffic(route,version,age,total,client_errors) as (values
@@ -33,6 +34,8 @@ with traffic(route,version,age,total,client_errors) as (values
  ('/memo-few','old',interval '1 day',40,0),('/memo-few','old',interval '15 minutes',45,0),('/memo-few','new',interval '0',9,9),
  -- 배포 직후 검증 실패 경로를 손으로 눌러 본 정도(422 9건 + 200 1건, 90%)는 열지 않는다.
  ('/memo-9of10','old',interval '1 day',40,0),('/memo-9of10','old',interval '15 minutes',45,0),('/memo-9of10','new',interval '0',10,9),
+ -- 4xx 정확히 10건(12건 중 10건, 83%)은 연다.
+ ('/memo-10','old',interval '1 day',40,0),('/memo-10','old',interval '15 minutes',45,0),('/memo-10','new',interval '0',12,10),
  -- 정확히 80%(15건 중 12건)는 연다.
  ('/memo-80','old',interval '1 day',40,0),('/memo-80','old',interval '15 minutes',45,0),('/memo-80','new',interval '0',15,12),
  -- 평소 4xx가 정확히 10%(40건 중 4건)면 연다.
@@ -82,8 +85,8 @@ select results_eq($$select metric_at_open->>'failure_rule',(metric_at_open->>'wi
  '결함5: 새 버전 4xx 100%는 30분 창이 절반을 넘기 전에 최근 10~15분 값으로 열리고, 연 기준 0.8과 회복 기준을 따로 남긴다');
 select is((select count(*) from t153_failures where route in ('/memo-old-version','/memo-70','/memo-usual-4xx','/memo-few','/memo-9of10')),
  0::bigint,'오래된 버전, 80% 미만, 평소에도 4xx가 있던 기능, 4xx 10건 미만은 빠른 규칙으로 열지 않는다');
-select is((select array_agg(route order by route) from t153_failures where route in ('/memo-80','/memo-usual-10')),
- array['/memo-80','/memo-usual-10'],'경계값: 정확히 80%, 평소 4xx 정확히 10%는 연다');
+select is((select array_agg(route order by route) from t153_failures where route in ('/memo-10','/memo-80','/memo-usual-10')),
+ array['/memo-10','/memo-80','/memo-usual-10'],'경계값: 4xx 정확히 10건, 정확히 80%, 평소 4xx 정확히 10%는 연다');
 select is((select count(*) from t153_failures where route in ('/memo-usual-19','/memo-401','/memo-unsplit','/memo-closed')),
  0::bigint,'평소 19건, 401·403·429만, excluded가 비어 있는 이전 수집기 구간, 닫힌 사건 앞 구간은 빠른 규칙으로 열지 않는다');
 select results_eq($$select (metric_at_open->>'window')::int,metric_at_open ? 'client_error_fast'
@@ -122,17 +125,20 @@ select is((select private.incident_live_rpm(i,now()) from incidents i where i.ap
  '끝난 구간도 끝난 1분도 없으면 값을 비운다');
 
 -- 끝난 5분 구간이 아직 없을 때의 1분 대체: 1분 흐름 표에는 네트워크 오류가 없어 실패 사건은 쓰지 않는다.
--- since를 끝난 5분 구간 끝으로 두면 5분 경로는 비고, 끝난 1분이 있으면(지금 시각에 따라) 1분 경로만 남는다.
+-- 실행 시각에 따라 갈리지 않게 기준 시각을 10:04:30으로 고정한다. 끝난 5분 구간 끝은 10:00(10:03의 구간 시작),
+-- 끝난 1분 끝은 10:02(10:02:00의 분)다. since를 10:00으로 두면 5분 경로는 비고 10:00~10:02의 1분 경로만 남는다.
+-- 10초마다 완료 5·끊김 1을 09:59:50부터 10:02:50까지 넣어, 범위 안 12줄(72건/2분 = 분당 36건)만 세는지 본다.
 insert into private.request_flow_seconds(feature_id,stamp,completed,interrupted)
- select r.feature_id,date_trunc('second',now())-g*interval '10 seconds',5,1 from t153_rpm r cross join generate_series(1,60) g;
-create temp table t153_fallback as select date_bin('5 minutes',now()-interval '90 seconds','epoch') since_at,
- date_trunc('minute',now()-interval '150 seconds')>date_bin('5 minutes',now()-interval '90 seconds','epoch') has_minute,
+ select r.feature_id,timestamptz '2026-12-21 09:59:50+00'+g*interval '10 seconds',5,1 from t153_rpm r cross join generate_series(0,18) g;
+create temp table t153_fallback as select timestamptz '2026-12-21 10:00:00+00' since_at,timestamptz '2026-12-21 10:04:30+00' at_time,
  (select i from incidents i where i.app_id=(select id from t153_app) and i.kind='failure' limit 1) issue;
-select is((select private.incident_live_rpm(issue,since_at) from t153_fallback),null,'실패 사건은 1분 대체를 쓰지 않는다');
-select is((select private.incident_live_rpm(jsonb_populate_record(issue,'{"kind":"slow"}'),since_at) is not null from t153_fallback),
- (select has_minute from t153_fallback),'느림 사건은 끝난 1분이 있으면 1분 대체로 센다(분당 36건)');
-select is((select round(private.incident_live_rpm(jsonb_populate_record(issue,'{"kind":"slow"}'),since_at)) from t153_fallback
-  where has_minute),(select 36::numeric where (select has_minute from t153_fallback)),'1분 대체 값은 완료+끊김 매분 36건');
+select is((select private.incident_live_rpm(issue,since_at,at_time) from t153_fallback),null,'실패 사건은 1분 대체를 쓰지 않는다');
+select is((select private.incident_live_rpm(jsonb_populate_record(issue,'{"kind":"slow"}'),since_at,at_time) from t153_fallback),
+ 36::numeric,'느림 사건은 끝난 1분(10:00~10:02)으로 센다: 완료+끊김 72건/2분 = 분당 36건');
+select is((select private.incident_live_rpm(jsonb_populate_record(issue,'{"kind":"slow"}'),since_at,timestamptz '2026-12-21 10:03:30+00')
+  from t153_fallback),36::numeric,'10:03:30이면 끝난 1분은 10:00~10:01 하나: 6줄 36건/1분');
+select is((select private.incident_live_rpm(jsonb_populate_record(issue,'{"kind":"slow"}'),since_at,timestamptz '2026-12-21 10:02:00+00')
+  from t153_fallback),null,'10:02:00이면 끝난 1분도 끝난 5분 구간도 없어 값을 비운다');
 
 -- 열린 사건의 incident_prompt_context는 incident_live_rpm 값으로 바꾸고, 시작이 5분 정각이 아니면 다음 구간부터 센다.
 -- since부터 끝난 두 구간 225건·300건, 채워지는 구간 19건.
@@ -151,6 +157,61 @@ select is((select (incident_prompt_context(i.id)->>'incident_rpm')::numeric from
   where f.route='/live' and i.status='open'),52.5,'열린 사건: 끝난 두 구간(225+300)/10분, 채워지는 구간은 뺀다');
 select is((select (incident_prompt_context(i.id)->>'incident_rpm')::numeric from incidents i join features f on f.id=i.feature_id
   where f.route='/memo-80' and i.status='open'),60::numeric,'시작이 구간 2분 뒤면 다음 구간(300건/5분)부터 센다');
+
+-- 수정2: 빠른 규칙으로 연 사건이 열려 있는 동안의 신호(client_error_fast_held). 모두 회복 기준 0.5로 연 사건이다.
+-- newer는 연 버전(new) 뒤에 처음 기록된 버전이다. b0는 지금 5분 구간 시작이고 짧은 창은 b0-10분부터다.
+insert into app_versions(app_id,version,first_seen_at,last_seen_at) select id,'newer',now()-interval '1 minute',now() from t153_app;
+insert into incidents(app_id,feature_id,kind,status,opened_at,opened_version,metric_at_open)
+ select f.app_id,f.id,'failure','open',now()-interval '20 minutes','new',jsonb_build_object('failure_rule','client_error_surge',
+  'window',10,'client_error_fast',true,'client_error_threshold',0.8,'client_error_recovery_threshold',0.5,'client_error_basis','usual',
+  'severity',1.0,'total',12,'failures',12)
+ from features f where f.app_id=(select id from t153_app) and (f.route like '/held-%' or f.route='/vp-fast');
+with traffic(route,version,age,total,client_errors) as (values
+ -- 12건 중 4건(33%): 회복 기준 아래이고 5건도 안 된다. 30분 창도 4건이라 끊긴다.
+ ('/held-4of12','new',interval '0',12,4),
+ -- 12건 중 6건(정확히 50%): 회복 기준과 같아 유지한다. 연 기준 0.8로 보면 끊긴다.
+ ('/held-6of12','new',interval '0',12,6),
+ -- 4건 모두 4xx: 비율은 높지만 5건이 안 된다.
+ ('/held-4of4','new',interval '0',4,4),
+ -- 요청이 적은 기능: 짧은 창 4건, 15분 전 4건. 짧은 창은 5건이 안 되지만 30분 창 8건 100%로 이어서 연다(window 30).
+ ('/held-low','new',interval '5 minutes',4,4),('/held-low','new',interval '15 minutes',4,4),
+ -- 회복 중: 짧은 창 12건 중 5건(42%). 20분 전 20건 모두 4xx라 30분 창은 25/32(78%)지만, 짧은 창에 4xx가 5건 있으니 30분 창으로 붙잡지 않는다.
+ ('/held-recovering','new',interval '0',12,5),('/held-recovering','new',interval '20 minutes',20,20),
+ -- 창 조건만 가르는 경우: 같은 버전의 20분 전 정상 50건이 짧은 창 밖이다. 창 조건을 지우면 12/62(19%)로 끊긴다.
+ ('/held-window','new',interval '0',12,12),('/held-window','new',interval '20 minutes',50,0),
+ -- 버전 조건만 가르는 경우: 짧은 창 안의 앞 버전 정상 50건. 버전 조건을 지우면 12/62(19%)로 끊긴다.
+ ('/held-version','new',interval '0',12,12),('/held-version','old',interval '0',50,0),
+ -- 연 버전 뒤 버전도 센다: new 3건 + newer 3건 = 6건. newer를 빼면 3건이라 끊긴다.
+ ('/held-later','new',interval '0',3,3),('/held-later','newer',interval '0',3,3),
+ -- 회복 판정: 고친 버전(newer)이 여전히 10건 중 6건(60%) 4xx다.
+ ('/vp-fast','newer',interval '0',10,6)
+)
+insert into stats_5m(app_id,feature_id,version,bucket,total,failures,client_errors,excluded_client_errors,duration_sum_ms,hist)
+ select f.app_id,f.id,t.version,date_bin('5 minutes',now(),'epoch')-t.age,t.total,0,t.client_errors,0,t.total*100,
+  array[0,0,t.total]||array_fill(0,array[13])
+ from traffic t join features f on f.route=t.route and f.app_id=(select id from t153_app);
+select results_eq($$select f.route::text,(h.metric->>'window')::int,(h.metric->>'total')::int,(h.metric->>'failures')::int,h.severity,h.version
+ from private.client_error_fast_held((select id from t153_app)) h join features f on f.id=h.feature_id
+ where f.route like '/held-%' order by f.route collate "C"$$,
+ $$values ('/held-6of12',10,12,6,0.500::numeric,'new'),('/held-later',10,6,6,1.000::numeric,'new'),
+  ('/held-low',30,8,8,1.000::numeric,'new'),('/held-version',10,12,12,1.000::numeric,'new'),('/held-window',10,12,12,1.000::numeric,'new')$$,
+ '열린 빠른 규칙 사건: 회복 기준 50%와 4xx 5건 경계에서 유지·끊김, 짧은 창·버전 조건은 따로, 요청이 적으면 30분 창으로 이어 본다');
+select evaluate_app((select id from t153_app));
+select results_eq($$select route::text,status,below_since is null from t153_failures where route in ('/held-4of12','/held-low') order by route collate "C"$$,
+ $$values ('/held-4of12','open'::text,false),('/held-low','open'::text,true)$$,
+ '신호가 끊긴 사건만 below_since가 찍히고, 요청이 적은 기능은 계속 열려 있어 조용히 닫혔다 다시 열리지 않는다');
+
+-- 수정2: 빠른 규칙 사건의 회복 판정은 연 기준(0.8)이 아니라 회복 기준(client_error_recovery_threshold)을 먼저 쓴다.
+insert into private.latest_results(app_id,feature_id,version,received_at,position,ms,success)
+ select f.app_id,f.id,'newer',now()-interval '1 minute',n,100,true from features f cross join generate_series(1,5) n
+ where f.route='/vp-fast' and f.app_id=(select id from t153_app);
+select is((select p.consecutive_successes from incidents i join features f on f.id=i.feature_id
+  cross join lateral private.verification_progress(i) p where f.route='/vp-fast' and i.status='open' and p.version='newer'),0,
+ '4xx 60%면 회복 기준(50%) 위라 성공 5건이어도 진행은 0이다');
+select is((select p.consecutive_successes from incidents i join features f on f.id=i.feature_id
+  cross join lateral private.verification_progress(jsonb_populate_record(i,jsonb_build_object('metric_at_open',i.metric_at_open-'client_error_recovery_threshold'))) p
+  where f.route='/vp-fast' and i.status='open' and p.version='newer'),5,
+ '전제: 회복 기준 키가 없으면 연 기준 0.8로 보아 같은 기록이 성공 5건으로 센다');
 
 select * from finish();
 rollback;

@@ -122,6 +122,15 @@ describe("결함4: 작은 앱의 메모리 누수", () => {
     const rows = flow.slice(0, 6).map((row, i) => ({ ...row, process_mem_mb: 40 + i * 2.2 }));
     expect(memoryGrowth(rows)?.steady).toBe(true);
   });
+  // 수정2: 두 기준의 정확한 경계. 40MB에서는 10MB가, 100MB에서는 15%가 더 큰 기준이다.
+  it.each([
+    ["정확히 10MB(40 → 50MB, 25%)", 40, 2, true],
+    ["정확히 15%(100 → 115MB)", 100, 3, true],
+    ["10MB는 넘지만 15% 바로 아래(100 → 114.5MB)", 100, 2.9, false],
+  ])("작은 증가 경계 · %s", (_, start, step, steady) => {
+    const rows = flow.slice(0, 6).map((row, i) => ({ ...row, process_mem_mb: start + i * step }));
+    expect(memoryGrowth(rows)?.steady ?? false).toBe(steady);
+  });
 });
 
 describe("작은 것", () => {

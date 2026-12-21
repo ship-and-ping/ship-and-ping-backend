@@ -147,6 +147,16 @@ fn error_name(n: &Notice) -> Option<String> {
     plain.then_some(name)
 }
 
+/// 실패 사건이 센 기간. 빠른 4xx 규칙(window 10)은 10분 전이 든 5분 구간부터 세어 대시보드처럼
+/// "최근 10~15분"으로 쓰고, 나머지 실패 규칙은 30분 창이다.
+fn failure_period(n: &Notice) -> &'static str {
+    if n.metric["window"].as_u64() == Some(10) {
+        "최근 10~15분"
+    } else {
+        "최근 30분"
+    }
+}
+
 fn sentence(n: &Notice) -> String {
     if matches!(n.event.as_str(), "volume_quiet" | "volume_unverified") {
         return metric_summary(n);
@@ -164,13 +174,15 @@ fn sentence(n: &Notice) -> String {
         ("resolved", _) if recovered(n) => format!("{name} 문제가 배포 없이 정상으로 돌아왔어요."),
         ("resolved", _) => format!("업데이트 후 {name} 문제가 해결됐어요."),
         (_, Some("failure")) if new_error(n) => format!(
-            "{name} 새 버전에서 이전에 없던 {}오류가 반복돼요(최근 30분 {}건 중 {}건 실패).",
+            "{name} 새 버전에서 이전에 없던 {}오류가 반복돼요({} {}건 중 {}건 실패).",
             error_name(n).map(|e| e + " ").unwrap_or_default(),
+            failure_period(n),
             count("total"),
             count("failures")
         ),
         (_, Some("failure")) => format!(
-            "{name} 최근 30분 {}건 중 {}건이 실패했어요.",
+            "{name} {} {}건 중 {}건이 실패했어요.",
+            failure_period(n),
             count("total"),
             count("failures")
         ),
@@ -259,12 +271,14 @@ fn metric_summary(n: &Notice) -> String {
         }
         ("test", _) => "쉽앤핑 시험 알림이에요.".into(),
         (_, Some("failure")) if new_error(n) => format!(
-            "최근 30분 {}건 중 {}건 실패 · 이전 버전에 없던 오류",
+            "{} {}건 중 {}건 실패 · 이전 버전에 없던 오류",
+            failure_period(n),
             count("total"),
             count("failures")
         ),
         (_, Some("failure")) => format!(
-            "최근 30분 동안 {}건 중 {}건 실패",
+            "{} 동안 {}건 중 {}건 실패",
+            failure_period(n),
             count("total"),
             count("failures")
         ),
@@ -882,6 +896,42 @@ mod tests {
         assert_eq!(
             sentence(&notice("open", "failure")),
             "기타 최근 30분 9건 중 9건이 실패했어요."
+        );
+    }
+
+    // T153: 빠른 4xx 규칙(window 10)으로 연 사건은 메일·푸시도 대시보드처럼 최근 10~15분으로 쓴다.
+    #[test]
+    fn fast_client_error_failure_uses_its_window() {
+        for (event, prefix) in [("open", ""), ("worse", "문제가 더 나빠졌어요. ")] {
+            let mut n = notice(event, "failure");
+            n.metric = json!({"failure_rule":"client_error_surge","window":10,"total":12,"failures":12});
+            assert_eq!(
+                sentence(&n),
+                format!("{prefix}기타 최근 10~15분 12건 중 12건이 실패했어요.")
+            );
+            assert_eq!(
+                metric_summary(&n),
+                "최근 10~15분 동안 12건 중 12건 실패".to_string()
+            );
+            n.metric["window"] = json!(30);
+            assert_eq!(
+                sentence(&n),
+                format!("{prefix}기타 최근 30분 12건 중 12건이 실패했어요.")
+            );
+            assert_eq!(
+                metric_summary(&n),
+                "최근 30분 동안 12건 중 12건 실패".to_string()
+            );
+        }
+        let mut n = notice("open", "failure");
+        n.metric = json!({"failure_rule":"new_error","window":10,"total":12,"failures":4});
+        assert_eq!(
+            sentence(&n),
+            "기타 새 버전에서 이전에 없던 오류가 반복돼요(최근 10~15분 12건 중 4건 실패)."
+        );
+        assert_eq!(
+            metric_summary(&n),
+            "최근 10~15분 12건 중 4건 실패 · 이전 버전에 없던 오류"
         );
     }
 

@@ -816,6 +816,17 @@ it("버전 목록에서 빠져도 서버에 기록된 해결 버전을 보여 �
   expect(container.querySelector("pre")?.textContent).toContain("v0.0.1");
 });
 
+it("T153: 앱 개요 열린 문제 줄의 기록 끊김 복사 단추도 AI 조사 없이 '요청문 복사'다", async () => {
+  setup("/apps/a", [], rows => {
+    Object.assign((rows.incidents as object[])[0], { kind: "silent", feature_id: null });
+  });
+  const summary = await screen.findByRole("region", { name: "앱 상태 요약" });
+  const rows = within(within(summary).getByRole("list", { name: "열린 문제" }));
+  const copy = rows.getByRole("button", { name: /기록 끊김 요청문 복사$/ });
+  expect(copy.getAttribute("aria-label") ?? copy.textContent).not.toMatch(/AI 조사/);
+  expect(rows.queryByRole("button", { name: /AI 조사 요청문 복사/ })).toBeNull();
+});
+
 it("앱 단위 기록 끊김도 기능 ID 없이 열리고 판단 근거와 확신을 표시한다", async () => {
   setup("/apps/a/issues/i", [], rows => {
     Object.assign((rows.incidents as object[])[0], { kind: "silent", feature_id: null });
