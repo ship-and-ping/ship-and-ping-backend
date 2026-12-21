@@ -22,7 +22,7 @@ describe("결함5: 새 버전과 같은 집계 구간에서 시작한 4xx 급증
     expect(diagnosis.type).toBe("client");
     expect(diagnosis.recentDeploy).toBe(true);
     expect(diagnosis.confidence).toBe("높음");
-    expect(diagnosis.reasons).toContain("새 버전 0771559 첫 기록 12:20 → 문제 시작 12:20 KST(같은 5분 집계 구간).");
+    expect(diagnosis.reasons).toContain("새 버전 0771559 첫 기록 12:20 KST → 같은 5분 집계 구간(12:20~12:25)에서 문제 시작.");
     expect(text).not.toContain("새 버전이 관측되지 않았어요");
     expect(text).not.toContain("새 버전은 관측되지 않았지만");
     expect(text).toContain("배포 직후 시작했으니");
@@ -44,6 +44,22 @@ describe("결함5: 새 버전과 같은 집계 구간에서 시작한 4xx 급증
   ])("빠른 규칙은 새 버전만 센 구간이라 구간 안 어디든 같은 구간이다 · %s", (_, firstSeen, expected) => {
     expect(buildIssuePrompt({ ...defect5, window: 10, total: 12, failures: 12, versionFirstSeen: firstSeen }).diagnosis.recentDeploy)
       .toBe(expected);
+  });
+  // T154: 2026-12-21 재시험(사건 c7efdb1b)은 첫 기록 18:33인데 "문제 시작 18:30"으로 써서 시작이 배포보다 앞서 보였다.
+  const timingLine = (reasons: string[]) => reasons.find(reason => reason.startsWith("새 버전 "));
+  it.each([
+    ["같은 구간(첫 기록 3분 뒤 18:33, 빠른 규칙)", 10, "2026-12-21T09:30:00Z", "2026-12-21T09:33:10Z",
+      "새 버전 838dae2 첫 기록 18:33 KST → 같은 5분 집계 구간(18:30~18:35)에서 문제 시작."],
+    ["다음 구간(첫 기록 18:28, 시작 18:30)", 10, "2026-12-21T09:30:00Z", "2026-12-21T09:28:00Z",
+      "새 버전 838dae2 첫 기록 18:28 → 문제 시작 18:30 KST(2분 뒤)."],
+    ["9분 뒤", 30, "2026-12-21T09:30:00Z", "2026-12-21T09:21:00Z",
+      "새 버전 838dae2 첫 기록 18:21 → 문제 시작 18:30 KST(9분 뒤)."],
+    ["1분 정각 구간 안", 30, "2026-12-21T09:31:00Z", "2026-12-21T09:31:30Z",
+      "새 버전 838dae2 첫 기록 18:31 → 문제 시작 18:31 KST(같은 분)."],
+  ])("시작 시각은 새 버전 첫 기록보다 앞서 보이지 않는다 · %s", (_, window, start, firstSeen, line) => {
+    const { diagnosis } = buildIssuePrompt({ ...defect5, window, total: 12, failures: 12, openedVersion: "838dae2",
+      versions: ["838dae2", "c4bbd68"], versionFirstSeen: firstSeen, context: { ...context, incident_start: start } });
+    expect(timingLine(diagnosis.reasons)).toBe(line);
   });
   it("1분 정각 시작은 그 1분 안에서만 같은 구간이다", () => {
     const minute = { ...defect5, context: { ...context, incident_start: "2026-12-21T03:21:00Z" } };

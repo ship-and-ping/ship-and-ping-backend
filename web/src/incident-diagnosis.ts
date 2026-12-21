@@ -141,9 +141,15 @@ export function classifyIncident(input: IssueInput) {
   const justDeployed = Boolean(input.hadPreviousVersion) && releaseVersion && afterDeploy && versionAge <= deployWindowMs;
   const deployedLately = Boolean(input.hadPreviousVersion) && releaseVersion && afterDeploy && versionAge <= recentDeployMs;
   const minutes = Math.max(0, Math.floor(onset / 60_000) - Math.floor((onset - versionAge) / 60_000));
-  const gap = sameBucket && onsetBucketMs(onset) > 60_000 ? "같은 5분 집계 구간" : minutes ? minutes + "분 뒤" : "같은 분";
-  const timing = !deployedLately ? "" : "새 버전 " + label + " 첫 기록 " + clock(onset - versionAge) + " → " +
-    (input.kind === "slow" ? "느려짐 " : "문제 시작 ") + clock(onset) + " KST(" + gap + ").";
+  const started = input.kind === "slow" ? "느려짐" : "문제 시작";
+  // T154: an onset in the deploy's own 5-minute bucket is that bucket's start, which can read earlier than the
+  // first record (18:30 for a first record at 18:33). Show the bucket as a range after the first record instead.
+  const bucket = onsetBucketMs(onset);
+  const timing = !deployedLately ? "" : sameBucket && bucket > 60_000
+    ? "새 버전 " + label + " 첫 기록 " + clock(onset - versionAge) + " KST → 같은 5분 집계 구간(" + clock(onset) + "~" +
+      clock(onset + bucket) + ")에서 " + started + "."
+    : "새 버전 " + label + " 첫 기록 " + clock(onset - versionAge) + " → " + started + " " + clock(onset) + " KST(" +
+      (minutes ? minutes + "분 뒤" : "같은 분") + ").";
   const deployTiming = justDeployed ? timing : "";
   const load = measuredLoad(input, onset);
   const { cpu, queue, busy } = load;
