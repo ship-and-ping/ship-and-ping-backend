@@ -265,5 +265,29 @@ select is((select (incident_prompt_context(i.id)->>'incident_rpm')::numeric from
  case when date_bin('5 minutes',now()-interval '90 seconds','epoch')=date_bin('5 minutes',now(),'epoch') then 20::numeric else 0::numeric end,
  '열린 느림 사건(window 10)은 10분 창 밖 구간을 빼고 b0-5분 구간부터 센다');
 
+-- 수정4: 창이 다르면 심각도를 비우는 분기는 4xx 신호(failure_rule client_error_surge)에만 쓴다.
+-- 둘 다 빠른 규칙(window 10, 심각도 1.0, 12건 중 12건)으로 연 사건이고, 마지막 알림이 7시간 전이라 심각도가 2배면 '더 나빠짐'이 나간다.
+-- /fast-5xx: 같은 기능에서 5xx가 60건 중 50건. 기본 실패 신호(window 키 없음)가 걸려 1.0 × 50/12로 견준다.
+-- /fast-worse: 같은 창(window 10)에서 4xx가 24건 중 24건. 1.0 × 24/12 = 2.0으로 견준다.
+insert into features(app_id,kind,name,route,method)
+ select id,'auto',r,r,'POST' from t153_app cross join unnest(array['/fast-5xx','/fast-worse']) r;
+insert into incidents(app_id,feature_id,kind,status,opened_at,opened_version,metric_at_open,metric_worst,last_notified_at)
+ select f.app_id,f.id,'failure','open',now()-interval '20 minutes','new',m,m,now()-interval '7 hours'
+ from features f cross join (select jsonb_build_object('failure_rule','client_error_surge',
+  'window',10,'client_error_fast',true,'client_error_threshold',0.8,'client_error_recovery_threshold',0.5,'client_error_basis','usual',
+  'severity',1.0,'total',12,'failures',12) m) x
+ where f.app_id=(select id from t153_app) and f.route in ('/fast-5xx','/fast-worse');
+insert into stats_5m(app_id,feature_id,version,bucket,total,failures,client_errors,excluded_client_errors,duration_sum_ms,hist)
+ select f.app_id,f.id,'new',date_bin('5 minutes',now(),'epoch'),t.total,t.failures,t.client_errors,0,(t.total-t.failures-t.client_errors)*100,
+  array[0,0,t.total-t.failures-t.client_errors]||array_fill(0,array[13])
+ from features f join (values ('/fast-5xx',60,50,0),('/fast-worse',24,0,24)) t(route,total,failures,client_errors) on f.route=t.route
+ where f.app_id=(select id from t153_app);
+select evaluate_app((select id from t153_app));
+select results_eq($$select route::text,(metric_worst->>'failures')::int,round((metric_worst->>'severity')::numeric,2),round(last_worse_severity,2),
+  last_notified_at>now()-interval '1 minute'
+ from t153_failures where route in ('/fast-5xx','/fast-worse') order by route collate "C"$$,
+ $$values ('/fast-5xx',50,4.17::numeric,4.17::numeric,true),('/fast-worse',24,2.00::numeric,2.00::numeric,true)$$,
+ '빠른 4xx 사건 위 5xx 급증(창 키 없는 기본 신호)과 같은 창 4xx 2배는 심각도를 견주어 metric_worst를 바꾸고 더 나빠짐을 낸다');
+
 select * from finish();
 rollback;

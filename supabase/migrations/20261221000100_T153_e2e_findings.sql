@@ -382,8 +382,9 @@ begin
      -- Only compare stall confidence against stall confidence, never against failure counts.
      signal.severity := case signal.metric->'stall'->>'confidence' when 'high' then 2 when 'low' then 1 else 0 end;
     elsif issue.metric_at_open->>'client_error_fast'='true'
+     and signal.metric->>'failure_rule'='client_error_surge'
      and signal.metric->>'window' is distinct from issue.metric_at_open->>'window' then
-     -- T153: 창이 다른 값끼리는 견주지 않는다.
+     -- T153: 창이 다른 4xx 값끼리는 견주지 않는다. 5xx 기본 신호는 아래에서 견준다.
      signal.severity := null;
     elsif issue.kind='failure' and (issue.metric_at_open->>'severity')::numeric>0.5 then
      -- Express current failure count relative to its opening count on the original scale.
