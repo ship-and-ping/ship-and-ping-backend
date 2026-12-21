@@ -70,6 +70,7 @@ select ok((select p::text !~ 'ops@example\.com' from prompt),'no email anywhere 
 select is((select p#>>'{feature,method}' from prompt),'POST','feature method for the prompt');
 select ok((select (p->>'now')::timestamptz is not null from prompt),'server time for relative wording');
 select is((select p#>>'{incident,notifications,0,event}' from prompt),'open','notifications of the incident like loadMonitor');
+select is((select p#>>'{incident,notifications,0,channel}' from prompt),'slack','T153: each notification names its channel like loadMonitor');
 select is((select jsonb_array_length(p->'incidents') from prompt),50,'at most 50 neighbor incidents');
 select ok((select (select count(*) from jsonb_array_elements(p->'incidents') x
    where x->>'id' like '00000000-0000-4000-c000-0000000001%')=3 from prompt),
@@ -87,7 +88,7 @@ create temp table shape as select $shape${
       "verification", "versions"],
     "incident": ["closed_at", "feature_id", "id", "kind", "metric_at_open", "metric_worst", "notifications", "opened_at",
       "opened_version", "resolved_version", "status"],
-    "incident.notifications[]": ["event", "ok", "sent_at"],
+    "incident.notifications[]": ["channel", "event", "ok", "sent_at"],
     "feature": ["baselines", "id", "kind", "method", "name", "route", "slow_threshold_ms"],
     "features[]": ["id", "name"],
     "incidents[]": ["closed_at", "feature_id", "id", "kind", "metric_at_open", "metric_worst", "notifications", "opened_at",

@@ -33,7 +33,7 @@ const externalShare = { recent_ms: 2500, recent_count: 52, recent_share_pct: 99,
 const s2Incident = incident({ id: "i-s2", feature_id: weather.id, kind: "slow", opened_version: "8f63fb0",
   opened_at: new Date(Date.parse(at("01:23")) + 5000).toISOString(),
   metric_at_open: { total: 52, window: 10, p50: 1260, baseline_p50: 10 }, metric_worst: { p50: 2520 },
-  notifications: [{ event: "open", sent_at: at("01:24"), ok: true }] });
+  notifications: [{ event: "open", sent_at: at("01:24"), ok: true, channel: "push" }] });
 const s2 = {
   now: at("01:30"), incident: s2Incident, feature: weather, features: names(weather), incidents: [s2Incident],
   versions: versions(["8f63fb0", "01:03"], ["fbf6fbe", "00:40"]), samples: [], step: null, server_context: null,

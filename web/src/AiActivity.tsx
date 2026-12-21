@@ -104,7 +104,7 @@ export function AiActivity({ api, app }: { api: AiReportApi; app: string }) {
           <button type="button" className="danger" disabled={busy} onClick={() => void toggle(false)}>AI 조사 지금 끄기</button>
         </> : <button type="button" className="secondary" disabled={busy} onClick={() => void toggle(true)}>AI 조사 다시 켜기</button>}
       </>}
-      {usage && <p className="ai-muted">무료 체험 {usage.trial_left}회 남았어요(전체 {usage.trial_limit}회) · 오늘 {usage.today_used}회 조사</p>}
+      {usage && <p className="ai-muted">무료 체험 {usage.trial_left}회 남았어요(전체 {usage.trial_limit}회) · 오늘 {usage.today_used}회 조사 · 진행 중인 조사도 1회로 세고, 보고서를 만들지 못하면 돌려드려요</p>}
     </Card>
     {error && <p className="sp-note is-bad" role="alert">{error}</p>}
     <Card title="최근 활동" sub="코드 내용은 남기지 않고 파일 경로와 개수만 적어요.">

@@ -33,6 +33,8 @@ export const dismissScope = (kind: Incident["kind"]) =>
   (kind === "silent" ? "앱 전체 기록 끊김은" : "같은 기능의 같은 문제는") + " 24시간 동안 다시 열리지 않아요.";
 export const dismissWarn = (kind: Incident["kind"]) => dismissScope(kind) + " 실제 문제라면 그동안 알림이 오지 않아요.";
 export const kindName = { failure: "실패", slow: "느림", unconfirmed: "결과 미확인", silent: "기록 끊김" };
+/** T153: a records stop is about the collector, not code an AI investigates, and gets no AI investigation. */
+export const copyPromptLabel = (kind: keyof typeof kindName) => kind === "silent" ? "요청문 복사" : "AI 조사 요청문 복사";
 export const heartbeat: Feature = { id: "", name: "앱", method: null, route: null, slow_threshold_ms: 0, baselines: null };
 export const when = (s: string) => new Date(s).toLocaleString("ko-KR", { year: "numeric", month: "numeric", day: "numeric", hour: "numeric", minute: "2-digit", timeZone: "Asia/Seoul" });
 const closedVerb = { resolved: "해결", quiet: "잠잠해짐", dismissed: "닫음" } as const;
@@ -139,7 +141,8 @@ export function details(i: Incident, m: Incident["metric_at_open"], f?: Feature)
     );
   }
   return (
-    "최근 30분 " + displayText(String(m.total ?? 0)) + "건 중 실패 " + displayText(String(m.failures ?? 0)) + "건"
+    // T153: a 4xx surge on a new version opens on its last ten minutes (client_error_fast).
+    "최근 " + (m.window === 10 ? 10 : 30) + "분 " + displayText(String(m.total ?? 0)) + "건 중 실패 " + displayText(String(m.failures ?? 0)) + "건"
   );
 }
 export function issueContext(data: Monitor, f: Feature, i: Incident) {

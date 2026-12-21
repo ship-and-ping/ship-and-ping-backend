@@ -24,11 +24,12 @@ import {
   failureRate,
   approximateDuration,
   usualDuration,
+  notificationEvents,
   type Monitor,
   type Feature,
   type Incident,
 } from "./monitor-data";
-import { closedAt, closedLine, day, details, dismissAsk, dismissScope, dismissWarn, heartbeat, issueContext, kindName, observedAt, recoveryKind, recoveryText, route, time, title, when } from "./incident-view";
+import { closedAt, closedLine, copyPromptLabel, day, details, dismissAsk, dismissScope, dismissWarn, heartbeat, issueContext, kindName, observedAt, recoveryKind, recoveryText, route, time, title, when } from "./incident-view";
 
 type AppRef = { id: string; name: string };
 /** 앱 단위 기록을 함께 쓰는 네 페이지. 주소만 다르고 같은 조회 결과를 본다. */
@@ -293,7 +294,7 @@ function IssueRows({ data, incidents, base, label, copy, past = false }: {
           : closed + (copy ? "감지 당시 · " + details(i, i.metric_at_open, find(data, i))
           : (i.metric_worst ? "가장 나빴을 때 · " : "감지 당시 · ") + details(i, i.metric_worst ?? i.metric_at_open, find(data, i)))}</small></div>
       {copy ? <Copy compact variant="text" text={() => copy(i.id)} title="요청문 복사"
-        label={displayText(find(data, i)?.name ?? "기능") + " " + kindName[i.kind] + " AI 조사 요청문 복사"} />
+        label={displayText(find(data, i)?.name ?? "기능") + " " + kindName[i.kind] + " " + copyPromptLabel(i.kind)} />
         : !past && !closed && <StatusBadge state={i.status} />}
       <Icon name="go" size={18} />
     </li>;
@@ -573,7 +574,7 @@ function FeaturePage({
         <p>최근 {periodName(days)} 사용 {summary.total}건 중 {summary.failures}건 실패 · 보통 시간 {approximateDuration(summary.median)}</p>
         {f.baselines?.p50_ms != null && <p>{usualDuration(f.baselines.p50_ms, f.baselines.p95_ms)}</p>}
         <div className="incident-actions">
-          {open.map(issue => <Copy key={issue.id} compact text={() => loadPrompt(issue.id)} title={kindName[issue.kind] + " AI 조사 요청문 복사"} />)}
+          {open.map(issue => <Copy key={issue.id} compact text={() => loadPrompt(issue.id)} title={kindName[issue.kind] + " " + copyPromptLabel(issue.kind)} />)}
           <Link className="button secondary" to={destination}>{action}</Link>
         </div>
       </section>
@@ -712,12 +713,7 @@ function Issue({
       at: i.opened_at,
       text: i.opened_version ? "버전 " + displayVersion(i.opened_version) + "에서 처음 감지했어요" : "배포 버전 정보가 없는 바깥 확인에서 처음 감지했어요",
     },
-    ...i.notifications
-      .filter((n) => n.ok)
-      .map((n) => ({
-        at: n.sent_at,
-        text: n.event === "worse" ? "더 나빠짐 · 알림 보냄" : "알림 보냄",
-      })),
+    ...notificationEvents(i.notifications),
   ];
   const observed = fresh && observedAt(fresh, i);
   if (fresh && observed && (!i.closed_at || Date.parse(observed) <= Date.parse(i.closed_at)))
@@ -728,7 +724,7 @@ function Issue({
   if (i.closed_at) events.push({ at: i.closed_at, text: (proof?.volume_unverified ? "해결 여부 확인 못 함" : status[i.status]) +
     (i.resolved_version != null ? " · 버전 " + displayVersion(i.resolved_version) : "") });
   const prompt = buildIssuePrompt(input);
-  const copyTitle = prompt.strongCount ? "그 줄 빼고 요청문 복사" : again ? "다시 보낼 요청문 복사" : "AI 조사 요청문 복사";
+  const copyTitle = prompt.strongCount ? "그 줄 빼고 요청문 복사" : again ? "다시 보낼 요청문 복사" : copyPromptLabel(i.kind);
   const hasFailureCounts = i.kind === "failure" && metric?.total != null && metric.failures != null;
   function summaryTitle() {
     if (input.externalIncident) return verificationMessage();

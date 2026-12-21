@@ -93,7 +93,28 @@ export interface Incident {
   closed_at: string | null;
   metric_at_open: Metric | null;
   metric_worst: Metric | null;
-  notifications: { event: string; sent_at: string; ok: boolean }[];
+  notifications: { event: string; sent_at: string; ok: boolean; channel?: string }[];
+}
+
+const channelNames: Record<string, string> = { email: "메일", push: "푸시", slack: "Slack" };
+const notifiedEvents: Record<string, string> = { worse: "더 나빠짐 · 알림 보냄", resolved: "해결 알림 보냄", ai_report: "AI 조사 결과 알림 보냄" };
+/**
+ * T153: one timeline line per notification event, naming its channels. Each channel is a row, so an email and
+ * a push for the same opening showed "알림 보냄" twice at the same minute (every incident of the 2026-12-21 trial).
+ */
+export function notificationEvents(rows: Incident["notifications"]) {
+  const groups = new Map<string, { at: string; channels: string[] }>();
+  for (const n of rows) {
+    if (!n.ok || !n.sent_at) continue;
+    const group = groups.get(n.event) ?? { at: n.sent_at, channels: [] };
+    if (Date.parse(n.sent_at) < Date.parse(group.at)) group.at = n.sent_at;
+    const name = n.channel ? channelNames[n.channel] ?? "기타" : "";
+    if (name && !group.channels.includes(name)) group.channels.push(name);
+    groups.set(n.event, group);
+  }
+  return [...groups].map(([event, { at, channels }]) => ({
+    at, text: (notifiedEvents[event] ?? "알림 보냄") + (channels.length ? "(" + channels.join("·") + ")" : ""),
+  }));
 }
 export interface FlowMinute {
   minute_at: string;
@@ -262,7 +283,7 @@ export async function loadMonitor(
       client
         .from("incidents")
         .select(
-          "id,feature_id,kind,status,opened_at,closed_at,opened_version,resolved_version,metric_at_open,metric_worst,notifications(event,sent_at,ok)",
+          "id,feature_id,kind,status,opened_at,closed_at,opened_version,resolved_version,metric_at_open,metric_worst,notifications(event,sent_at,ok,channel)",
         )
         .eq("app_id", app)
         .order("opened_at", { ascending: false })
@@ -521,7 +542,8 @@ export function summarize(rows: Stat[], thresholds?: ReadonlyMap<string, number>
 export function formatDuration(ms: number | null) {
   if (ms === null) return "기록 없음";
   if (ms === Infinity) return "30초 초과";
-  if (ms > 0 && ms < 0.5) return "1ms 미만";
+  // T153: durations are whole milliseconds, so a stored 0 is also under 1 ms ('평소 약 0ms' in the 2026-12-21 trial).
+  if (ms >= 0 && ms < 0.5) return "1ms 미만";
   if (Math.round(ms) < 1000) return Math.round(ms) + "ms";
   return +(ms / 1000).toFixed(2) + "초";
 }
@@ -537,7 +559,7 @@ export function failureRate(failures: number, eligible: number) {
 }
 
 export function approximateDuration(ms: number | null) {
-  return (ms !== null && Number.isFinite(ms) ? "약 " : "") + formatDuration(ms);
+  return (ms !== null && Number.isFinite(ms) && !(ms >= 0 && ms < 0.5) ? "약 " : "") + formatDuration(ms);
 }
 
 /** Says which stand-in the slow rule used when the feature had no learned baseline. */

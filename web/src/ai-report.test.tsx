@@ -416,6 +416,8 @@ it("lists what the AI did, newest first, with links to the incident", async () =
   expect(items[2].textContent).toContain("src/memo.py");
   expect(within(items[0]).getByRole("link", { name: "문제 보기" }).getAttribute("href")).toBe("/apps/app-1/issues/inc-1");
   expect(await screen.findByText(/무료 체험 2회 남았어요/)).toBeTruthy();
+  // T153: 진행 중 조사는 미리 1회로 세고 실패하면 돌려준다(ai_end_job의 trial_refund). 시험 중 잠깐 줄어든 횟수를 설명한다.
+  expect(screen.getByText(/진행 중인 조사도 1회로 세고, 보고서를 만들지 못하면 돌려드려요/)).toBeTruthy();
 });
 
 it("loads older rows from the last shown time", async () => {
