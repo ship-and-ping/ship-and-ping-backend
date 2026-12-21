@@ -1,4 +1,4 @@
-import { approximateDuration, formatDuration, slowBasis, slowErrorCandidate, usualDuration, type concurrentIssues, type Monitor, type PromptContext } from "./monitor-data";
+import { approximateDuration, failurePeriod, formatDuration, slowBasis, slowErrorCandidate, usualDuration, type concurrentIssues, type Monitor, type PromptContext } from "./monitor-data";
 import { errorName, errorKind, stepName, displayText, normalizePromptInput, sanitizeRoute } from "./normalize";
 
 import { isCommitVersion, maskedVersion, versionLabel } from "../../worker/src/version.js";
@@ -463,7 +463,7 @@ export function buildIssuePrompt(input: IssueInput, includeStrong = false) {
     (overload || checkServerFirst) && Number.isFinite(input.cpuPct) && "사건 구간 시스템 CPU 최대 " + Math.round(input.cpuPct!) + "%",
     (overload || checkServerFirst) && Number.isFinite(input.stealPct) && "사건 구간 CPU steal 최대 " + Math.round(input.stealPct!) + "%",
     input.interruptions && "10초간 응답 멈춤 · 끊김 또는 시간 초과 " + Number(input.interruptions) + "건",
-    !input.saturation && Number.isFinite(input.total) && "감지 때 이 기능 " + (input.kind === "unconfirmed" ? "최근 1시간 " : input.window === 10 ? (input.kind === "failure" ? "최근 10~15분 " : "최근 10분 ") : "최근 30분 ") + Number(input.total) + "건",
+    !input.saturation && Number.isFinite(input.total) && "감지 때 이 기능 " + (input.kind === "unconfirmed" ? "최근 1시간 " : input.kind === "failure" ? failurePeriod(input) + " " : input.window === 10 ? "최근 10분 " : "최근 30분 ") + Number(input.total) + "건",
     // "그중" must follow the total it counts from, not the unconfirmed count.
     Number.isFinite(input.failures) && (!input.saturation && Number.isFinite(input.total) ? "그중 실패 " : "실패 ") + Number(input.failures) + "건",
     input.externalProbe && `바깥 확인: 최근 ${Number(input.externalProbe.total)}회 중 시간 초과 ${Number(input.externalProbe.timeouts)}회, 바깥 p50 ${Number(input.externalProbe.outside_ms)}ms / 서버 측 p50 ${input.externalProbe.server_ms == null ? "표본 없음" : Number(input.externalProbe.server_ms)+"ms"}`,

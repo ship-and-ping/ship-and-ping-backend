@@ -6,6 +6,7 @@ import {
   summarize,
   formatDuration,
   approximateDuration,
+  failurePeriod,
   slowBasis,
   usualDuration,
   concurrentIssues,
@@ -143,7 +144,7 @@ export function details(i: Incident, m: Incident["metric_at_open"], f?: Feature)
   return (
     // T153: a 4xx surge on a new version opens on its last ten to fifteen minutes (client_error_fast): the
     // count starts at the five-minute bucket holding ten minutes ago.
-    "최근 " + (m.window === 10 ? "10~15" : 30) + "분 " + displayText(String(m.total ?? 0)) + "건 중 실패 " + displayText(String(m.failures ?? 0)) + "건"
+    failurePeriod(m) + " " + displayText(String(m.total ?? 0)) + "건 중 실패 " + displayText(String(m.failures ?? 0)) + "건"
   );
 }
 export function issueContext(data: Monitor, f: Feature, i: Incident) {

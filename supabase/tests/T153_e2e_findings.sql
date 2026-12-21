@@ -16,7 +16,8 @@ insert into features(app_id,kind,name,route,method)
  select a.id,'auto',r,r,'POST' from t153_app a cross join unnest(array[
   '/memo','/memo-old-version','/memo-70','/memo-usual-4xx','/memo-few','/memo-mixed',
   '/memo-9of10','/memo-80','/memo-usual-10','/memo-usual-19','/memo-401','/memo-unsplit','/memo-closed','/live','/memo-10',
-  '/held-4of12','/held-6of12','/held-4of4','/held-low','/held-recovering','/held-window','/held-version','/held-later','/vp-fast']) r;
+  '/held-4of12','/held-6of12','/held-4of4','/held-low','/held-recovering','/held-window','/held-version','/held-later','/vp-fast',
+  '/held-burst','/held-null','/slow-open']) r;
 
 -- 평소(하루 전 old 40건), 30분 창 앞쪽(15분 전 old 45건, 4xx 없음), 지금 구간(version별).
 with traffic(route,version,age,total,client_errors) as (values
@@ -139,6 +140,18 @@ select is((select private.incident_live_rpm(jsonb_populate_record(issue,'{"kind"
   from t153_fallback),36::numeric,'10:03:30이면 끝난 1분은 10:00~10:01 하나: 6줄 36건/1분');
 select is((select private.incident_live_rpm(jsonb_populate_record(issue,'{"kind":"slow"}'),since_at,timestamptz '2026-12-21 10:02:00+00')
   from t153_fallback),null,'10:02:00이면 끝난 1분도 끝난 5분 구간도 없어 값을 비운다');
+-- 수정3: 끝난 1분의 끝이 since와 같으면(10:02:30) 나눌 분이 0이라 값을 비운다. >를 >=로 바꾸면 0으로 나누기 오류가 난다.
+select is((select private.incident_live_rpm(jsonb_populate_record(issue,'{"kind":"slow"}'),since_at,timestamptz '2026-12-21 10:02:30+00')
+  from t153_fallback),null,'10:02:30이면 끝난 1분의 끝이 since(10:00)와 같아 값을 비운다');
+-- 수정3: 5분 구간은 끝나고 90초가 지나야 쓴다. 지금 시각과 겹치지 않게 2020-01-01 10:00(225건)·10:05(19건)에 기록을 두고
+-- since 10:00으로 고정 시각 두 개를 본다. 10:06:29는 10:05 구간이 끝난 지 89초라 아직 끝난 구간이 없고, 10:06:30부터 225건/5분이다.
+insert into stats_5m(app_id,feature_id,version,bucket,total,failures,client_errors,excluded_client_errors,duration_sum_ms,hist)
+ select (select id from t153_app),r.feature_id,'new',b.at,b.n,0,0,0,b.n*100,array[0,0,b.n]||array_fill(0,array[13])
+ from t153_rpm r cross join (values (timestamptz '2020-01-01 10:00:00+00',225),(timestamptz '2020-01-01 10:05:00+00',19)) b(at,n);
+select is((select private.incident_live_rpm(issue,timestamptz '2020-01-01 10:00:00+00',timestamptz '2020-01-01 10:06:29+00')
+  from t153_fallback),null,'10:06:29: 10:05 구간이 끝난 지 90초가 안 돼 끝난 구간이 없다(실패 사건이라 1분 대체도 없다)');
+select is((select private.incident_live_rpm(issue,timestamptz '2020-01-01 10:00:00+00',timestamptz '2020-01-01 10:06:30+00')
+  from t153_fallback),45::numeric,'10:06:30: 끝난 10:00 구간만 225건/5분 = 분당 45건, 채워지는 10:05 구간은 뺀다');
 
 -- 열린 사건의 incident_prompt_context는 incident_live_rpm 값으로 바꾸고, 시작이 5분 정각이 아니면 다음 구간부터 센다.
 -- since부터 끝난 두 구간 225건·300건, 채워지는 구간 19건.
@@ -183,6 +196,11 @@ with traffic(route,version,age,total,client_errors) as (values
  ('/held-version','new',interval '0',12,12),('/held-version','old',interval '0',50,0),
  -- 연 버전 뒤 버전도 센다: new 3건 + newer 3건 = 6건. newer를 빼면 3건이라 끊긴다.
  ('/held-later','new',interval '0',3,3),('/held-later','newer',interval '0',3,3),
+ -- 수정3: 요청이 줄어드는 순간. 짧은 창 4건, 15분 전 20건이라 30분 창 24건으로 이어 본다. 여는 실패 수(12)에 견주면
+ -- 심각도가 1.0 × 24/12 = 2.0으로 부풀어 '더 나빠짐'이 나가므로, evaluate_app은 창이 다른 값을 견주지 않아야 한다.
+ ('/held-burst','new',interval '5 minutes',4,4),('/held-burst','new',interval '15 minutes',20,20),
+ -- 수정3: 짧은 창에 기록이 하나도 없다(4xx 수가 NULL). 15분 전 6건만으로 30분 창 6건 100%로 이어 본다.
+ ('/held-null','new',interval '15 minutes',6,6),
  -- 회복 판정: 고친 버전(newer)이 여전히 10건 중 6건(60%) 4xx다.
  ('/vp-fast','newer',interval '0',10,6)
 )
@@ -193,16 +211,24 @@ insert into stats_5m(app_id,feature_id,version,bucket,total,failures,client_erro
 select results_eq($$select f.route::text,(h.metric->>'window')::int,(h.metric->>'total')::int,(h.metric->>'failures')::int,h.severity,h.version
  from private.client_error_fast_held((select id from t153_app)) h join features f on f.id=h.feature_id
  where f.route like '/held-%' order by f.route collate "C"$$,
- $$values ('/held-6of12',10,12,6,0.500::numeric,'new'),('/held-later',10,6,6,1.000::numeric,'new'),
-  ('/held-low',30,8,8,1.000::numeric,'new'),('/held-version',10,12,12,1.000::numeric,'new'),('/held-window',10,12,12,1.000::numeric,'new')$$,
+ $$values ('/held-6of12',10,12,6,0.500::numeric,'new'),('/held-burst',30,24,24,1.000::numeric,'new'),
+  ('/held-later',10,6,6,1.000::numeric,'new'),
+  ('/held-low',30,8,8,1.000::numeric,'new'),('/held-null',30,6,6,1.000::numeric,'new'),('/held-version',10,12,12,1.000::numeric,'new'),('/held-window',10,12,12,1.000::numeric,'new')$$,
  '열린 빠른 규칙 사건: 회복 기준 50%와 4xx 5건 경계에서 유지·끊김, 짧은 창·버전 조건은 따로, 요청이 적으면 30분 창으로 이어 본다');
 -- evaluate_app은 연 버전 뒤에 기록된 버전이 있으면(고친 버전 확인 중) below_since를 찍지 않는다. 고친 버전이 없는
 -- 상황을 보려고 평가 동안만 다른 버전의 마지막 기록을 사건 전으로 돌린다.
 update app_versions set last_seen_at=now()-interval '1 hour' where app_id=(select id from t153_app) and version<>'new';
+-- /held-burst는 마지막 알림이 7시간 전이라 심각도가 2배가 되면 '더 나빠짐'이 나갈 수 있는 상태로 둔다.
+update incidents set metric_worst=metric_at_open,last_notified_at=now()-interval '7 hours'
+ where feature_id=(select id from features where route='/held-burst' and app_id=(select id from t153_app));
 select evaluate_app((select id from t153_app));
 select results_eq($$select route::text,status,below_since is null from t153_failures where route in ('/held-4of12','/held-low') order by route collate "C"$$,
  $$values ('/held-4of12','open'::text,false),('/held-low','open'::text,true)$$,
  '신호가 끊긴 사건만 below_since가 찍히고, 요청이 적은 기능은 계속 열려 있어 조용히 닫혔다 다시 열리지 않는다');
+select results_eq($$select status,below_since is null,metric_worst,last_worse_severity,last_notified_at<=now()-interval '6 hours'
+ from t153_failures where route='/held-burst'$$,
+ $$select 'open'::text,true,metric_at_open,null::numeric,true from t153_failures where route='/held-burst'$$,
+ '30분 창(24건) 신호는 사건을 열어 두기만 하고, 10~15분 창으로 연 값과 견주지 않아 metric_worst·더 나빠짐이 그대로다');
 update app_versions set last_seen_at=now() where app_id=(select id from t153_app) and version='newer';
 
 -- 수정2: 빠른 규칙 사건의 회복 판정은 연 기준(0.8)이 아니라 회복 기준(client_error_recovery_threshold)을 먼저 쓴다.
@@ -216,6 +242,28 @@ select is((select p.consecutive_successes from incidents i join features f on f.
   cross join lateral private.verification_progress(jsonb_populate_record(i,jsonb_build_object('metric_at_open',i.metric_at_open-'client_error_recovery_threshold'))) p
   where f.route='/vp-fast' and i.status='open' and p.version='newer'),5,
  '전제: 회복 기준 키가 없으면 연 기준 0.8로 보아 같은 기록이 성공 5건으로 센다');
+
+-- 수정3: 열린 느림 사건(window 10)의 incident_prompt_context는 traffic_start를 10분 창 안(b0-5분)으로 당겨 센다.
+-- 느려지기 시작한 구간은 b0-30분이고, 10분 창 밖 b0-30~b0-10분 구간마다 300건, b0-5분 구간에 100건, 채워지는 b0 구간에 19건이다.
+-- 앞 기록이 섞이지 않게 이 앱의 5분 구간과 1분 흐름 기록을 비운다. 기대값은 실행 시각에 따라 둘 중 하나다:
+-- b0 구간 시작 뒤 90초가 지났으면 끝난 b0-5분 구간 100건/5분 = 20, 아니면 끝난 구간이 없고 끝난 1분에 기록이 없어 0이다.
+-- 창 밖부터 세면 1600건/30분 또는 1500건/25분이라 어느 쪽이든 다르다.
+delete from stats_5m where app_id=(select id from t153_app);
+delete from private.request_flow_seconds where feature_id in (select id from features where app_id=(select id from t153_app));
+insert into incidents(app_id,feature_id,kind,status,opened_at,opened_version,metric_at_open)
+ select f.app_id,f.id,'slow','open',now(),'new','{"window":10,"total":12,"slow":12,"threshold":1000,"severity":1.0}'
+ from features f where f.route='/slow-open' and f.app_id=(select id from t153_app);
+update incidents set first_slow_bucket=date_bin('5 minutes',now(),'epoch')-interval '30 minutes'
+ where feature_id=(select id from features where route='/slow-open' and app_id=(select id from t153_app));
+insert into stats_5m(app_id,feature_id,version,bucket,total,failures,client_errors,excluded_client_errors,duration_sum_ms,hist)
+ select f.app_id,f.id,'new',date_bin('5 minutes',now(),'epoch')-b.age,b.n,0,0,0,b.n*100,array[0,0,b.n]||array_fill(0,array[13])
+ from features f cross join (values (interval '30 minutes',300),(interval '25 minutes',300),(interval '20 minutes',300),
+  (interval '15 minutes',300),(interval '10 minutes',300),(interval '5 minutes',100),(interval '0',19)) b(age,n)
+ where f.route='/slow-open' and f.app_id=(select id from t153_app);
+select is((select (incident_prompt_context(i.id)->>'incident_rpm')::numeric from incidents i join features f on f.id=i.feature_id
+  where f.route='/slow-open' and i.status='open'),
+ case when date_bin('5 minutes',now()-interval '90 seconds','epoch')=date_bin('5 minutes',now(),'epoch') then 20::numeric else 0::numeric end,
+ '열린 느림 사건(window 10)은 10분 창 밖 구간을 빼고 b0-5분 구간부터 센다');
 
 select * from finish();
 rollback;

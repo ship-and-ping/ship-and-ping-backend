@@ -256,6 +256,19 @@ it("고친 버전이 아직 없으면 배포를 기다리는 단계가 지금 �
   ]);
   expect(steps[1].textContent).toContain("배포하면 여기서 확인해 드려요");
 });
+it("T153 수정3: 문제 흐름은 알림 채널을 읽어 같은 때 보낸 메일·푸시를 한 줄로 쓴다", async () => {
+  const sent = new Date(Date.now() - 60 * 60000).toISOString();
+  const { container, requests } = setup("/apps/a/issues/i", [], rows => {
+    (rows.incidents as { notifications: object[] }[])[0].notifications.push(
+      { event: "open", ok: true, sent_at: sent, channel: "email" }, { event: "open", ok: true, sent_at: sent, channel: "push" });
+  });
+  await screen.findByRole("heading", { level: 1 });
+  await waitFor(() => expect(container.textContent).toContain("알림 보냄(메일·푸시)"));
+  // 확인 단계의 '문제 감지 · 알림 보냄'과 별개로, 흐름에는 채널을 붙인 줄 하나만 있다.
+  expect(container.textContent!.split("알림 보냄(").length - 1).toBe(1);
+  const select = requests.find(url => url.pathname.endsWith("/incidents"))?.searchParams.get("select");
+  expect(select).toContain("notifications(event,sent_at,ok,channel)");
+});
 it.each(["/apps/a", "/apps/a/features/f"])("%s에서 문제 상세와 같은 안전한 요청문을 바로 복사한다", async path => {
   const writeText = vi.fn().mockResolvedValue(undefined);
   Object.defineProperty(navigator, "clipboard", {configurable:true, value:{writeText}});
@@ -654,6 +667,8 @@ it.each([
 const seen = "에 처음 감지했어요";
 it.each([
   ["failure", "open", { total: 6, failures: 2 }, "신청에서 실패가 늘었어요", "신청 6건 중 2건 실패", "감지 구간 · 최근 30분", "문제 있어요"],
+  // T153 수정3: 빠른 4xx 규칙(window 10)으로 연 사건은 상태 카드도 최근 10~15분이다.
+  ["failure", "open", { total: 12, failures: 12, window: 10 }, "신청에서 실패가 늘었어요", "신청 12건 중 12건 실패", "감지 구간 · 최근 10~15분", "문제 있어요"],
   ["failure", "open", { total: 3, failures: 3, consecutive: true }, "신청에서 3건 연속 실패했어요", "최근 30분 3건 중 실패 3건", seen, "문제 있어요"],
   ["slow", "open", { p50: 6000 }, "신청이 느려졌어요", "기준 5초 → 최근 30분 약 6초", seen, "문제 있어요"],
   ["unconfirmed", "open", { unconfirmed: 3 }, "신청의 기록 전송이 끊겼을 수 있어요", "사용 결과를 확인하지 못한 기록 3건", seen, "문제 있어요"],

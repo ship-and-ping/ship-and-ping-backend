@@ -559,6 +559,12 @@ export function failureRate(failures: number, eligible: number) {
   return "0.01% 미만";
 }
 
+/** 실패 사건이 센 기간. 빠른 4xx 규칙(window 10)은 10분 전이 든 5분 구간부터 세어 "최근 10~15분"이고, 나머지는 30분 창이다.
+ * 웹 상세·목록, 앱 모드, 요청문이 이 함수 하나를 쓰고, 메일·푸시는 worker/src/notify.rs의 failure_period가 같은 문구를 쓴다. */
+export function failurePeriod(m: { window?: number } | null | undefined) {
+  return m?.window === 10 ? "최근 10~15분" : "최근 30분";
+}
+
 export function approximateDuration(ms: number | null) {
   return (ms !== null && Number.isFinite(ms) && !(ms >= 0 && ms < 0.5) ? "약 " : "") + formatDuration(ms);
 }

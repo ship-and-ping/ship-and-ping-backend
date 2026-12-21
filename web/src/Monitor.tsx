@@ -23,6 +23,7 @@ import {
   summarize,
   failureRate,
   approximateDuration,
+  failurePeriod,
   usualDuration,
   notificationEvents,
   type Monitor,
@@ -749,7 +750,7 @@ function Issue({
     if (input.interruptions) return "10초 동안 완료 응답 0건 · 끊김 또는 시간 초과 " + input.interruptions + "건";
     if (i.kind === "unconfirmed" && metric?.unconfirmed != null)
       return "사용 결과를 확인하지 못한 기록 " + displayText(String(metric.unconfirmed)) + "건";
-    return hasFailureCounts && !i.metric_at_open?.consecutive ? "감지 구간 · 최근 30분" : details(i, metric, f);
+    return hasFailureCounts && !i.metric_at_open?.consecutive ? "감지 구간 · " + failurePeriod(metric) : details(i, metric, f);
   }
   async function close() {
     setBusy(true);

@@ -148,7 +148,7 @@ fn error_name(n: &Notice) -> Option<String> {
 }
 
 /// 실패 사건이 센 기간. 빠른 4xx 규칙(window 10)은 10분 전이 든 5분 구간부터 세어 대시보드처럼
-/// "최근 10~15분"으로 쓰고, 나머지 실패 규칙은 30분 창이다.
+/// "최근 10~15분"으로 쓰고, 나머지 실패 규칙은 30분 창이다. 웹은 web/src/monitor-data.ts의 failurePeriod가 같은 문구를 쓴다.
 fn failure_period(n: &Notice) -> &'static str {
     if n.metric["window"].as_u64() == Some(10) {
         "최근 10~15분"

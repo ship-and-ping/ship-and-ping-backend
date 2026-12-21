@@ -7,7 +7,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { Link, useLocation, useNavigate, useNavigationType, useParams } from "react-router-dom";
 import type { AppSummary, Gateway } from "./data";
 import type { Feature, Incident, Monitor } from "./monitor-data";
-import { approximateDuration } from "./monitor-data";
+import { approximateDuration, failurePeriod } from "./monitor-data";
 import { copyFeedback } from "./app-mode";
 import { forgetHome, historyIdx, homeSpot, rememberHome } from "./app-history";
 import { Copy } from "./Connect";
@@ -635,7 +635,7 @@ function compare(i: Incident): [string, string, string, string] | null {
       approximateDuration(m.p50)];
   }
   if (i.kind === "failure" && m.total != null && m.failures != null && !m.stall && !m.interruptions)
-    return ["최근 30분 사용", count(m.total) + "건", "실패", count(m.failures) + "건"];
+    return [failurePeriod(m) + " 사용", count(m.total) + "건", "실패", count(m.failures) + "건"];
   return null;
 }
 /** 살아 있음 신호 끊김(silent)의 '해결까지' 문장. 웹 문제 상세의 확인 문장과 같은 말을 쓴다. */

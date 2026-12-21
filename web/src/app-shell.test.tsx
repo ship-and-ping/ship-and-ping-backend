@@ -1094,6 +1094,11 @@ describe("T127 앱 모드 문제 상세: 원인 카드 하나·해결까지 하�
     await screen.findByRole("list", { name: "해결까지 5단계" });
     expect(document.querySelector(".ax-cmp")?.textContent).toBe("최근 30분 사용12,345건실패1,234건");
   });
+  it("T153 수정3: 빠른 4xx 규칙(window 10)으로 연 실패는 웹 상세처럼 최근 10~15분으로 쓴다", async () => {
+    open("/apps/a/issues/i", fake({ data: monitor(d => { d.incidents[0].metric_at_open = { total: 12, failures: 12, window: 10 }; }) }));
+    await screen.findByRole("list", { name: "해결까지 5단계" });
+    expect(document.querySelector(".ax-cmp")?.textContent).toBe("최근 10~15분 사용12건실패12건");
+  });
   it("닫기 확인 문구: 신호 끊김은 '같은 기능의'라고 하지 않는다(앱·웹 같은 말)", async () => {
     expect(dismissWarn("failure")).toMatch(/^같은 기능의 같은 문제는 24시간/);
     expect(dismissWarn("silent")).toBe("앱 전체 기록 끊김은 24시간 동안 다시 열리지 않아요. 실제 문제라면 그동안 알림이 오지 않아요.");
