@@ -71,8 +71,8 @@ describe("결함5: 새 버전과 같은 집계 구간에서 시작한 4xx 급증
     const { diagnosis } = buildIssuePrompt({ ...defect5, kind: "slow", clientSurge: false, clientBasis: undefined,
       clientStatus: undefined, openingCpuPct: 30, openedVersion: "838dae2", versions: ["838dae2", "c4bbd68"],
       versionFirstSeen: firstSeen, context: { ...context, slow_start: "2026-12-21T09:30:00Z" } });
+    // recentDeploy는 4xx 급증 판단에서만 채운다. 느린 사건은 배포 판단(release)과 시각 줄로 본다.
     expect(diagnosis.type).toBe("release");
-    expect(diagnosis.recentDeploy).toBe(true);
     expect(timingLine(diagnosis.reasons)).toBe(line);
   });
   it("1분 정각 시작은 그 1분 안에서만 같은 구간이다", () => {
