@@ -169,8 +169,11 @@ export function issueContext(data: Monitor, f: Feature, i: Incident) {
   const threshold = slowHealthyBound(cap, p95, p50, opening?.slow_rule);
   const slow = i.kind === "slow" && duration != null && duration > threshold;
   const again = (proof?.latest_success === false || slow) && i.status === "open";
-  const versions = version != null
-    ? [version, i.opened_version]
+  // T156: a closed problem names only the version it was resolved on. The verification version is today's version, so a
+  // problem that recovered without a release would otherwise show a version first seen hours after it closed.
+  const promptVersion = i.closed_at ? i.resolved_version : version;
+  const versions = promptVersion != null
+    ? [promptVersion, i.opened_version]
     : [
         i.opened_version,
         ...data.versions
@@ -222,6 +225,7 @@ export function issueContext(data: Monitor, f: Feature, i: Incident) {
     inFlight: opening?.in_flight,
     opened: i.opened_at,
     closed: i.closed_at,
+    resolvedVersion: i.resolved_version,
     versionFirstSeen: openedVersion?.first_seen_at,
     noRecentDeployment: Boolean(openedVersion && Date.parse(openedVersion.first_seen_at) < onset - 3_600_000 &&
       !data.versions.some(v => Math.abs(Date.parse(v.first_seen_at) - onset) <= 3_600_000)),
