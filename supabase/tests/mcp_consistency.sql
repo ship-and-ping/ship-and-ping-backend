@@ -33,7 +33,10 @@ insert into incidents(id,app_id,feature_id,kind,status,opened_at,closed_at,opene
   'slow','resolved',now()-interval '100 minutes',now()-interval '50 minutes','a35be3f','227172a','{"p50":3000,"slow_rule":"relative"}',
   '{"resolution":"recovered","consecutive_successes":20}'),
  ('00000000-0000-4000-c007-000000000156','00000000-0000-4000-a000-000000000156','00000000-0000-4000-a003-000000000156',
-  'slow','resolved',now()-interval '100 minutes',now()-interval '90 minutes','a35be3f','227172a','{"p50":3000,"slow_rule":"relative"}',null);
+  'slow','resolved',now()-interval '100 minutes',now()-interval '90 minutes','a35be3f','227172a','{"p50":3000,"slow_rule":"relative"}',null),
+ -- T157: x1 해결 버전도 회복 지표도 없이 닫힘(외부 점검 문제처럼).
+ ('00000000-0000-4000-c008-000000000156','00000000-0000-4000-a000-000000000156',null,
+  'silent','resolved',now()-interval '80 minutes',now()-interval '70 minutes','a35be3f',null,'{}',null);
 insert into error_samples(app_id,feature_id,version,at,http_status,error_kind,message)
  select '00000000-0000-4000-a000-000000000156','00000000-0000-4000-a001-000000000156',v,now()-age,status,kind,null
  from (values ('838dae2',interval '165 minutes',422,'validation'),('838dae2',interval '164 minutes',422,'validation'),
@@ -101,10 +104,15 @@ select is((select array_agg((e->>'http_status')::int order by (e->>'http_status'
 select is(pg_temp.read('check_resolution','c003')->'version','null'::jsonb,'recovered: no version invented');
 select is(pg_temp.read('check_resolution','c003')->>'resolution','recovered','recovered: resolution');
 select is(pg_temp.read('get_incident','c003')->'versions','["a35be3f","838dae2"]'::jsonb,'recovered: opened then the version before it');
+-- T157: 키가 빠지면 Worker가 예전 DB로 보고 "앱 버전"으로 쓴다. null로 남아야 한다.
+select ok(pg_temp.read('get_incident','c003') ? 'resolved_version','recovered: resolved_version key stays');
+select is(pg_temp.read('get_incident','c003')->'resolved_version','null'::jsonb,'recovered: resolved_version is null');
 
 -- 5) 웹 recoveryKind와 같이: 회복 지표면 recovered, 다른 버전이면 new_version, 나머지(같은 버전 신호로 닫힌 멈춤)는 other.
 -- 연속 정상 횟수는 열린 문제에만.
 select is(pg_temp.read('check_resolution','c004')->>'resolution','other','same version without recovery metric: other');
+select is(pg_temp.read('check_resolution','c008')->>'resolution','other','no resolving version, no recovery metric: other');
+select is(pg_temp.read('check_resolution','c008')->'version','null'::jsonb,'no resolving version: version stays null');
 select is(pg_temp.read('check_resolution','c006')->>'resolution','recovered','recovery metric wins over another resolved version');
 select is(pg_temp.read('check_resolution','c006')->'recovered_consecutive_successes','20'::jsonb,'recovery metric: its streak');
 select is(pg_temp.read('check_resolution','c004')->'consecutive_successes','null'::jsonb,'closed: no current streak');
