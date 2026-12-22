@@ -111,6 +111,8 @@ select is(pg_temp.read('get_incident','c003')->'resolved_version','null'::jsonb,
 -- 5) 웹 recoveryKind와 같이: 회복 지표면 recovered, 다른 버전이면 new_version, 나머지(같은 버전 신호로 닫힌 멈춤)는 other.
 -- 연속 정상 횟수는 열린 문제에만.
 select is(pg_temp.read('check_resolution','c004')->>'resolution','other','same version without recovery metric: other');
+-- T160: other인데 같은 버전으로 닫혀 해결 버전이 남으면 version은 문제 난 버전이다.
+select is(pg_temp.read('check_resolution','c004')->>'version','a35be3f','other closed on the same version: version is the opened one');
 select is(pg_temp.read('check_resolution','c008')->>'resolution','other','no resolving version, no recovery metric: other');
 select is(pg_temp.read('check_resolution','c008')->'version','null'::jsonb,'no resolving version: version stays null');
 select is(pg_temp.read('check_resolution','c006')->>'resolution','recovered','recovery metric wins over another resolved version');
