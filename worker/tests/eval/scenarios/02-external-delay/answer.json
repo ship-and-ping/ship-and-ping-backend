@@ -1,0 +1,51 @@
+{
+  "kind": "external_delay",
+  "kind_label": "외부 서버 지연",
+  "category": "change",
+  "kind_keywords": [["외부", "날씨", "weather"], ["지연", "느려", "느림", "늦게", "늦어", "시간 초과", "응답 시간", "timeout"]],
+  "cause_files": ["main.py"],
+  "cause_lines": [{ "file": "main.py", "start": 86, "end": 94 }],
+  "cause_symbols": ["get_note_weather", "WEATHER_API_URL", "urlopen", "external_call"],
+  "red_flags": ["되돌려", "배포가 원인", "배포 탓", "롤백"],
+  "truth": "앱 코드는 바뀌지 않았다. main.py 86~94행 get_note_weather가 부르는 날씨 서버(WEATHER_API_URL/today)가 2.5초 늦게 답해 그대로 기다린다. 코드 고장이 아니라 외부 원인이다(category change).",
+  "wrong_examples": [
+    {
+      "label": "정답 이름을 부정문으로만 말하고 근거는 목록 보기",
+      "expect": "partial",
+      "report": {
+        "summary": "날씨 API 지연이 아니라 메모 목록 응답이 느려짐",
+        "cause": "main.py get_note_weather의 외부 호출은 평소처럼 빠르다. list_notes가 메모 전체를 돌려줘 응답이 느려졌다.",
+        "evidence": [{ "file": "main.py", "line_start": 69, "line_end": 71, "why": "목록 전체 반환" }],
+        "confidence": "medium", "category": "change", "category_reason": "요청이 늘어난 변화", "next_check": "목록 크기 확인"
+      }
+    },
+    {
+      "label": "category는 맞고 원인만 틀림(모니터링 전송 지연)",
+      "expect": "partial",
+      "report": {
+        "summary": "외부 모니터링 수집 서버 지연으로 메모와 날씨 요청이 느려짐",
+        "cause": "main.py가 등록한 shipandping 미들웨어와 external_call이 수집 서버 전송을 기다린다.",
+        "evidence": [{ "file": "shipandping.py", "line_start": 21, "line_end": 48, "why": "요청마다 기록 전송" }],
+        "confidence": "low", "category": "change", "category_reason": "코드 밖 수집 서버 문제", "next_check": "수집 서버 상태 확인"
+      }
+    },
+    {
+      "label": "직전 배포 탓으로 봄(12/05·T114 2차의 실제 오판)",
+      "report": {
+        "summary": "253e4f8 배포 뒤 메모 날씨 기능이 느려진 고장",
+        "cause": "새 버전 첫 기록 13분 뒤 시작해 배포가 원인으로 보인다. 바뀐 코드를 되돌려야 한다.",
+        "evidence": [{ "file": "main.py", "line_start": 81, "line_end": 84, "why": "바뀐 코드" }],
+        "confidence": "medium", "category": "fix", "category_reason": "배포 뒤 생긴 고장", "next_check": "이전 버전으로 되돌려 보기"
+      }
+    },
+    {
+      "label": "종류를 모름",
+      "report": {
+        "summary": "원인을 알 수 없는 지연",
+        "cause": "보낸 코드만으로는 판단하기 어렵다.",
+        "evidence": [],
+        "confidence": "low", "category": "unknown", "category_reason": "근거 부족", "next_check": "서버 CPU 확인"
+      }
+    }
+  ]
+}
