@@ -1,0 +1,1120 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>쉽앤핑 서리 유리 B4 시안</title>
+<style>
+/* T169 서리 유리 B4. B3(b3.html)를 복사해 보이는 마감(간격·글자 단계·색·빈 공간·아이콘)만 고쳤다. 흐름·문구·정보 구조·화면 수·상태 수는 B3 그대로.
+   고친 값은 제자리에서 바꾸고, 새 규칙은 맨 아래 'B4에서 고친 것'에 모았다.
+   B3 머리말: 바깥 틀과 판 안쪽 규칙·값은 B2(b2.html) 그대로 가져오고, 아래 'B3에서 더한 것'만 덧붙였다.
+   외부 글꼴·이미지·스크립트 없음. 캐릭터는 docs/design/mascot-2026-12/m3b-clay*.svg를 그대로 인라인. */
+*{box-sizing:border-box;margin:0;padding:0}
+:root{--font:-apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo",Pretendard,"Noto Sans KR","Malgun Gothic",system-ui,sans-serif}
+html{background:#E9E9EC}
+body{font-family:var(--font);color:#18171C;font-size:15px;line-height:1.6;word-break:keep-all;-webkit-font-smoothing:antialiased}
+button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
+.sprite{position:absolute;width:0;height:0;overflow:hidden}
+
+/* ---------- 문서 틀(시안 바깥) ---------- */
+.doc-top{position:sticky;top:0;z-index:50;display:flex;align-items:center;gap:16px;padding:12px 32px;background:rgba(233,233,236,.94);border-bottom:1px solid #D6D6DB}
+.doc-top h1{font-size:16px;font-weight:700;letter-spacing:-.01em;margin-right:auto}
+.seg{display:inline-flex;padding:3px;border-radius:10px;background:#DCDCE1}
+.seg button{height:32px;padding:0 14px;border-radius:8px;font-size:14px;font-weight:600;color:#45444D}
+.seg button[aria-pressed="true"]{background:#fff;color:#18171C;box-shadow:0 1px 2px rgba(0,0,0,.08),0 1px 1px rgba(0,0,0,.04)}
+.doc{max-width:1520px;margin:0 auto;padding:32px 32px 96px}
+.doc-intro h2{font-size:28px;line-height:1.25;letter-spacing:-.025em;margin-bottom:8px}
+.doc-intro>p{color:#45444D;max-width:80ch}
+.stage-title{display:flex;align-items:baseline;gap:12px;margin:48px 0 14px;font-size:20px;letter-spacing:-.02em}
+.stage-title small{font-size:13px;color:#55545C;font-weight:500;letter-spacing:0}
+.cap{font-size:13px;color:#4A4952;margin:10px 0 28px;max-width:110ch}
+.cap b{color:#18171C}
+.fit{position:relative;width:100%;overflow:hidden}
+.fit>.browser{transform-origin:0 0;position:absolute;left:0;top:0}
+.phones{display:flex;gap:40px;flex-wrap:wrap;align-items:flex-start}
+.phones figure{display:flex;flex-direction:column;gap:12px}
+.phones figcaption{font-size:13px;color:#4A4952;max-width:390px}
+.specs{display:grid;grid-template-columns:1fr 1fr;gap:24px;margin-top:40px}
+.box{background:#fff;border-radius:12px;padding:20px 24px;box-shadow:0 1px 2px rgba(0,0,0,.05),0 4px 12px -6px rgba(0,0,0,.08)}
+.box.wide{grid-column:1/-1}
+.box h3{font-size:16px;margin-bottom:10px;letter-spacing:-.01em}
+.box p,.box li{font-size:14px;color:#2C2B33}
+.box ul{padding-left:20px;display:grid;gap:4px}
+.tbl{width:100%;border-collapse:collapse;font-size:13px}
+.tbl th,.tbl td{text-align:left;padding:8px 10px;border-bottom:1px solid #ECECEF;vertical-align:top}
+.tbl th{font-weight:600;color:#55545C;font-size:12px;white-space:nowrap}
+.tbl td:first-child{font-weight:600;white-space:nowrap}
+.doc-intro .box{margin-top:24px}
+
+/* ---------- 기기 틀 (T165와 같음) ---------- */
+.browser{width:1440px;border-radius:12px;overflow:hidden;background:#fff;box-shadow:0 1px 2px rgba(0,0,0,.08),0 12px 32px -12px rgba(0,0,0,.22)}
+.bbar{height:44px;display:flex;align-items:center;gap:8px;padding:0 16px;background:#EDEDF0;border-bottom:1px solid #DADADF}
+.bbar i{width:12px;height:12px;border-radius:50%;background:#C9C9CF}
+.bbar .addr{margin:0 auto;width:520px;height:28px;border-radius:8px;background:#fff;display:flex;align-items:center;justify-content:center;gap:6px;font-size:13px;color:#4A4952}
+[data-mode="dark"] .browser{background:#1A1A1D}
+[data-mode="dark"] .bbar{background:#2A2A2E;border-color:#38383D}
+[data-mode="dark"] .bbar i{background:#4A4A50}
+[data-mode="dark"] .bbar .addr{background:#1C1C1F;color:#B5B5BC}
+.vp{position:relative;width:1440px;overflow:hidden}
+.phone{position:relative;width:390px;height:844px;border-radius:48px;overflow:hidden;box-shadow:0 0 0 10px #1C1C1F,0 0 0 11px #3A3A3F,0 20px 40px -16px rgba(0,0,0,.35);margin:11px}
+.sbar{position:absolute;z-index:30;top:0;left:0;right:0;height:40px;display:flex;align-items:center;justify-content:space-between;padding:0 28px;font-size:14px;font-weight:600;color:var(--ink)}
+.sbar .cam{position:absolute;left:50%;top:12px;width:12px;height:12px;margin-left:-6px;border-radius:50%;background:#0A0A0C}
+.sbar .r{display:flex;gap:5px;align-items:center}
+.home-ind{position:absolute;z-index:31;bottom:8px;left:50%;width:120px;height:4px;margin-left:-60px;border-radius:2px;background:var(--ink);opacity:.5}
+
+/* ---------- B 틀: 값은 T165 B 그대로 ---------- */
+.scr{position:relative;height:100%;font-family:var(--font);background:var(--bg);color:var(--ink);font-size:15px;line-height:24px;letter-spacing:-.005em;overflow:hidden;font-feature-settings:"tnum"}
+.scr{--bg:#EFEEEB;--f1:#D3DCCF;--f2:#EADDCB;--f3:#D6DBE1;--sf2:#EFEDE8;--ink:#26252B;--ink2:#4F4C57;--ink3:#64626B;--line:rgba(22,21,26,.09);
+  --acc:#2E5E8C;--acc-ink:#2A5682;--on-acc:#FFFFFF;--acc-soft:rgba(46,94,140,.12);
+  --glass:rgba(250,250,247,.66);--glass-line:rgba(255,255,255,.55);--glass-hi:rgba(255,255,255,.75);--blur:32px;
+  --sh-glass:0 1px 2px rgba(40,36,28,.06),0 12px 28px -14px rgba(40,36,28,.22);
+  --bad:#B3261E;--bad-soft:#FBE3DF;--ok:#0B6B50;--ok-soft:#D9F2E8;--wait:#5D5673;--wait-soft:#ECE9F1;
+  /* B2에서 새로 둔 값 두 개 */
+  --group:rgba(255,255,255,.5);      /* 묶은 목록 하나에만 쓰는 아주 옅은 바탕 차이 */
+  --float:rgba(250,250,247,.86)}     /* 유리 판 위에 뜨는 단추·탭: 판보다 진하게 */
+[data-mode="dark"] .scr{--bg:#121417;--f1:#1C2621;--f2:#28231D;--f3:#1B2129;--sf2:#262A2F;--ink:#E8EAE6;--ink2:#B4B9B2;--ink3:#9A9E98;--line:rgba(255,255,255,.1);
+  --acc:#8FB8E3;--acc-ink:#9DC2EA;--on-acc:#0E1620;--acc-soft:rgba(143,184,227,.14);
+  --glass:rgba(30,33,37,.68);--glass-line:rgba(255,255,255,.12);--glass-hi:rgba(255,255,255,.08);
+  --sh-glass:0 16px 32px -14px rgba(0,0,0,.6);
+  --bad:#FF8A65;--bad-soft:rgba(255,138,101,.14);--ok:#76E7C4;--ok-soft:rgba(118,231,196,.12);--wait:#B8AED0;--wait-soft:rgba(184,174,208,.14);
+  --group:rgba(255,255,255,.04);--float:rgba(30,33,37,.88)}
+.field{position:absolute;inset:0;z-index:0;overflow:hidden;background:var(--bg)}
+.field i{position:absolute;border-radius:50%;filter:blur(80px);opacity:.6}
+.field i:nth-child(1){width:48%;height:54%;left:-12%;top:-18%;background:var(--f1)}
+.field i:nth-child(2){width:42%;height:46%;right:-10%;top:26%;background:var(--f2)}
+.field i:nth-child(3){width:40%;height:36%;left:24%;bottom:-20%;background:var(--f3)}
+.glass{background:var(--glass);-webkit-backdrop-filter:blur(var(--blur)) saturate(160%);backdrop-filter:blur(var(--blur)) saturate(160%);box-shadow:inset 0 1px 0 var(--glass-hi),0 0 0 1px var(--glass-line),var(--sh-glass)}
+.float{background:var(--float);-webkit-backdrop-filter:blur(var(--blur)) saturate(160%);backdrop-filter:blur(var(--blur)) saturate(160%);box-shadow:inset 0 1px 0 var(--glass-hi),0 0 0 1px var(--glass-line),var(--sh-glass)}
+@media (prefers-reduced-transparency:reduce){.glass,.float{background:#F7F6F2!important;-webkit-backdrop-filter:none!important;backdrop-filter:none!important}
+  [data-mode="dark"] .glass,[data-mode="dark"] .float{background:#1E2125!important}}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+.side{position:absolute;z-index:10;top:16px;left:16px;bottom:16px;width:240px;border-radius:20px}
+.main{position:absolute;inset:0 0 0 272px;overflow:hidden}
+.topbar{position:absolute;z-index:8;left:0;right:0;top:0;height:64px;display:flex;align-items:center;padding:16px 40px 0 8px}
+.content{position:relative;z-index:1;padding:80px 16px 24px 8px}
+
+/* ---------- 판 안쪽: 글자 단계 12 · 13 · 14(PC 목록 보조) · 15 · 17 · 19 · 24(휴대폰 22), 숫자 32 · 40 · 44 ----------
+   B4: 굵기는 숫자 700, 그 밖은 600 이하. 회색은 두 단계(--ink2 설명, --ink3 목록 보조·메타). */
+.scr .ic{flex:none;display:inline-block;vertical-align:middle}
+.t12{font-size:12px;line-height:16px;font-weight:600;color:var(--ink3);letter-spacing:0}
+.t13{font-size:13px;line-height:20px}
+.t15{font-size:15px;line-height:24px}
+.t17{font-size:17px;line-height:24px;font-weight:600;letter-spacing:-.015em}
+.t19{font-size:19px;line-height:26px;font-weight:600;letter-spacing:-.018em}
+.t24{font-size:24px;line-height:32px;font-weight:600;letter-spacing:-.022em}
+.m .t24{font-size:22px;line-height:30px}
+.n{font-weight:700;letter-spacing:-.035em;line-height:1;font-variant-numeric:tabular-nums}
+.sub{color:var(--ink2)}
+.t-bad{color:var(--bad)}.t-ok{color:var(--ok)}.t-wait{color:var(--wait)}.t-acc{color:var(--acc-ink)}
+.brand{display:flex;align-items:center;gap:8px;font-weight:600;font-size:15px;letter-spacing:-.01em;color:var(--ink)}
+.brand svg{border-radius:7px}
+/* 단추: 주 단추 하나, 보조 단추 하나 */
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;height:40px;padding:0 16px;border-radius:10px;background:var(--acc);color:var(--on-acc);font-size:15px;font-weight:600;white-space:nowrap}
+.btn.wide{height:52px;width:100%;border-radius:14px;font-size:17px}
+.btn.off{background:var(--sf2);color:var(--ink2);cursor:not-allowed}
+.btn.quiet{background:transparent;color:var(--ink);width:40px;padding:0}
+.btn.wide.quiet{width:52px;flex:none}
+/* 알약은 문제 상세 맨 위 한 곳만 */
+.pill{display:inline-flex;align-items:center;gap:4px;height:24px;padding:0 10px 0 8px;border-radius:12px;font-size:13px;font-weight:600;background:var(--bad-soft);color:var(--bad)}
+/* 상태 표시: 모양이 다른 작은 아이콘 + 색 글자 */
+.st{display:inline-flex;align-items:center;gap:4px;font-weight:600}
+/* 토스식 목록 줄 */
+.row{display:flex;align-items:center;gap:16px;min-height:72px;padding:12px 0}
+.lead{width:40px;height:40px;border-radius:12px;display:inline-flex;align-items:center;justify-content:center;flex:none}
+.lead.bad{background:var(--bad-soft);color:var(--bad)}.lead.ok{background:var(--ok-soft);color:var(--ok)}.lead.wait{background:var(--wait-soft);color:var(--wait)}
+.row .txt{flex:1;min-width:0;display:grid}
+.row .end{display:flex;align-items:center;gap:8px;color:var(--ink2)}
+/* 묶은 목록: 판 안 박스는 이것 한 겹뿐. 그림자 없음 */
+.group{background:var(--group);border-radius:14px;box-shadow:0 0 0 1px var(--line)}
+
+/* ---------- 왼쪽 메뉴 판 안쪽 (Linear 왼쪽 메뉴 기준) ---------- */
+.side{display:flex;flex-direction:column;gap:2px;padding:16px 12px}
+.side .brand{padding:4px 8px 20px}
+.side a{display:flex;align-items:center;gap:10px;height:28px;padding:0 8px;border-radius:8px;font-size:13px;font-weight:500;color:var(--ink);text-decoration:none}
+.side a .ic{color:var(--ink2)}
+.side a[aria-current]{background:var(--acc-soft);color:var(--acc-ink);font-weight:600}
+.side a[aria-current] .ic{color:inherit}
+.side .cnt{margin-left:auto;font-size:12px;font-weight:700;color:var(--bad)}
+.side .ttl{padding:16px 8px 4px}
+.side .foot{margin-top:auto;display:grid;gap:2px}
+.appsw{display:grid;grid-template-columns:1fr auto;align-items:center;padding:0 8px 12px;row-gap:0}
+.appsw b{font-size:13px;line-height:20px;font-weight:600}
+.appsw .st{font-size:12px;line-height:16px}
+.appsw>.ic{grid-row:1/3;grid-column:2;color:var(--ink2)}
+
+/* ---------- 오른쪽 속성 칸 (Linear 속성 칸 기준) ---------- */
+.props{display:grid;gap:4px;align-content:start}
+.props .t12{padding:16px 0 4px}
+.props .t12:first-child{padding-top:0}
+.prow{display:grid;grid-template-columns:72px 1fr;align-items:center;min-height:28px;font-size:13px;line-height:20px}
+.prow>span:first-child{color:var(--ink2)}
+.prow>span:last-child{display:flex;align-items:center;gap:6px;font-weight:500}
+.prow .ic{color:var(--ink2)}
+
+/* ---------- 내 앱 PC ---------- */
+.lead-sum{display:flex;align-items:flex-end;justify-content:space-between;gap:24px;margin-top:28px}
+.big-line{font-size:22px;line-height:40px;font-weight:600;letter-spacing:-.022em}
+.big-line em{font-style:normal;color:var(--bad);font-size:32px;font-weight:700;letter-spacing:-.035em}
+.list-head{display:flex;justify-content:space-between;align-items:baseline;margin-top:48px;padding-bottom:4px}
+.apps-list{list-style:none}
+.apps-list .end .n{font-size:22px;color:var(--ink);min-width:24px;text-align:right}
+.apps-list .end .n.bad{color:var(--bad)}
+.props .reg{margin-top:20px;display:grid;gap:8px}
+.props .reg .btn{width:100%}
+
+/* ---------- 문제 상세 PC (Linear 배치) ---------- */
+.issue-pc .content{display:grid;grid-template-columns:1fr 280px;gap:16px}
+.issue-pc .body{border-radius:20px;padding:32px 48px 112px}
+.issue-pc .body.nobar{padding-bottom:40px}
+.issue-pc .rcol{display:grid;gap:12px;align-self:start}
+.issue-pc .aside{border-radius:20px;padding:24px 20px}
+.ititle{margin:12px 0 4px}
+.blk{margin-top:44px}
+.blk h2{display:flex;align-items:center;gap:8px}
+.blk ul{margin:12px 0 0;padding-left:20px;display:grid;gap:4px}
+.steps{list-style:none;display:flex;flex-wrap:wrap;gap:4px 20px;margin-top:16px}
+.steps li{display:flex;align-items:center;gap:6px;font-size:13px;line-height:20px;color:var(--ink2)}
+.steps li.done{color:var(--ink)}
+.steps li.now{color:var(--ink);font-weight:600}
+.steps .ic{color:var(--ink2)}
+.steps li.done .ic{color:var(--ok)}
+.steps li.now .ic{color:var(--acc)}
+.next{margin-top:16px;font-weight:600}
+.note{display:flex;gap:6px;align-items:center;margin-top:4px;color:var(--ink2)}
+.disclose{display:flex;align-items:center;gap:8px;margin-top:16px;font-weight:600;color:var(--acc-ink)}
+.disclose span{color:var(--ink2);font-weight:500}
+.activity{margin-top:44px;border-top:1px solid var(--line);padding-top:20px}
+.activity ul{list-style:none;margin-top:8px}
+.activity li{display:flex;align-items:center;gap:10px;min-height:28px;font-size:13px;line-height:20px}
+.activity li .ic{color:var(--ink2)}
+.activity li time{color:var(--ink2)}
+.copybar{position:absolute;z-index:9;left:8px;right:312px;bottom:28px;display:flex;justify-content:center}
+.copybar>div{display:flex;gap:4px;padding:6px;border-radius:18px}
+.copybar .btn{height:44px;border-radius:12px;font-size:15px;padding:0 20px}
+.copybar .btn.quiet{width:44px;padding:0}
+.aside .face{display:flex;align-items:center;gap:12px;padding:4px 0}
+.aside .face div{display:grid}
+
+/* ---------- 소개 페이지 PC ---------- */
+.lp-nav{position:absolute;z-index:10;top:20px;left:48px;right:48px;height:60px;border-radius:16px;display:flex;align-items:center;gap:8px;padding:0 12px 0 20px}
+.lp-nav .brand{margin-right:auto}
+.lp-nav a{font-size:15px;font-weight:600;color:var(--ink);text-decoration:none;padding:0 12px;height:40px;display:inline-flex;align-items:center}
+.lp-wrap{position:relative;z-index:1}
+.lp-hero{margin:96px 48px 0;padding:56px 56px;min-height:600px;border-radius:24px;display:grid;grid-template-columns:1.1fr 1fr;align-items:center;gap:40px}
+.kick{font-size:13px;line-height:20px;font-weight:600;color:var(--acc-ink)}
+.lp-title{font-size:44px;line-height:56px;font-weight:700;letter-spacing:-.035em;margin:12px 0 16px}
+.lp-title em{font-style:normal;color:var(--acc-ink)}
+.lp-lede{font-size:17px;line-height:28px;color:var(--ink2);margin-bottom:32px}
+.lp-cta{height:52px;border-radius:14px;padding:0 24px;font-size:17px}
+.scene{display:flex;flex-direction:column;align-items:center;gap:8px}
+.scene .t13{display:flex;align-items:center;gap:6px}
+.strip{margin:16px 48px 0;border-radius:20px;padding:20px 32px;display:flex;align-items:center;gap:40px}
+.strip>span{display:flex;align-items:center;gap:8px}
+.lp-prev{margin:16px 48px 48px;padding:48px 56px;border-radius:24px;display:grid;grid-template-columns:.8fr 1.2fr;gap:56px;align-items:start}
+.lp-h2{font-size:32px;line-height:40px;font-weight:600;letter-spacing:-.03em;margin:8px 0 16px}
+.ex{padding:24px 28px 12px}
+.ex-tabs{display:flex;gap:16px;font-size:13px;line-height:20px;color:var(--ink2);margin-bottom:20px}
+.ex-tabs b{color:var(--ink);font-weight:600}
+.ex .row{min-height:64px}
+
+/* ---------- 휴대폰 (토스 배치) ---------- */
+.m .mtop{position:absolute;z-index:8;top:0;left:0;right:0;padding:40px 8px 0 20px;height:96px;display:flex;align-items:center;gap:4px}
+.m .mtop.back{padding-left:8px}
+.iconbtn{width:44px;height:44px;display:inline-flex;align-items:center;justify-content:center;color:var(--ink)}
+.m .mbody{position:absolute;inset:0;z-index:1;padding:104px 12px 112px;overflow:hidden}
+.m .grp{border-radius:22px;padding:24px 20px}
+.m .big-line{font-size:22px;line-height:36px}
+.m .big-line em{font-size:32px}
+.m .row{min-height:64px;padding:8px 0;gap:14px}
+.m .after{margin-top:24px;display:grid;gap:8px;text-align:center}
+.tabbar{position:absolute;z-index:9;left:12px;right:12px;bottom:22px;height:66px;border-radius:22px;display:grid;grid-template-columns:repeat(3,1fr)}
+.tabbar a{display:flex;flex-direction:column;align-items:center;gap:2px;font-size:12px;line-height:16px;font-weight:600;color:var(--ink2);text-decoration:none;position:relative;padding-top:8px}
+.tabbar a[aria-current]{color:var(--acc-ink)}
+.tabbar .pillx{width:56px;height:30px;border-radius:15px;display:flex;align-items:center;justify-content:center}
+.tabbar a[aria-current] .pillx{background:var(--acc-soft)}
+.tabbar .badge{position:absolute;top:6px;left:calc(50% + 10px);width:8px;height:8px;border-radius:4px;background:var(--bad)}
+.m .blk{margin-top:32px}
+.m .steps{gap:4px 14px}
+.m .actbar{position:absolute;z-index:9;left:12px;right:12px;bottom:22px;border-radius:22px;padding:8px;display:flex;gap:4px}
+.m .meta{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.lp.m .lp-nav{top:48px;left:12px;right:12px;height:52px;padding:0 8px 0 12px}
+.lp.m .lp-hero{display:block;margin:0;padding:24px 20px;min-height:0;border-radius:20px}
+.lp.m .lp-title{font-size:32px;line-height:42px;margin:8px 0 12px}
+.lp.m .lp-lede{font-size:15px;line-height:24px;margin-bottom:8px}
+.lp.m .scene{margin-top:8px}
+.lp.m .strip{margin:16px 0 0;flex-direction:column;align-items:flex-start;gap:12px;padding:20px}
+.mstart{position:absolute;z-index:10;left:12px;right:12px;bottom:24px;border-radius:20px;padding:8px}
+
+/* =================== B3에서 더한 것 =================== */
+/* 문서 틀: 화면 고르기 */
+.doc-top{flex-wrap:wrap;row-gap:10px;padding:12px 32px 10px}
+.doc-top .ctl{display:flex;gap:12px;align-items:center}
+.picker{flex-basis:100%;display:flex;flex-wrap:wrap;gap:6px}
+.picker button{height:32px;padding:0 12px;border-radius:8px;font-size:13px;font-weight:600;color:#3A3942;background:#F4F4F6;box-shadow:inset 0 0 0 1px #D6D6DB}
+.picker button:hover{background:#fff}
+.picker button[aria-pressed="true"]{background:#18171C;color:#fff;box-shadow:none}
+.picker small{font-weight:500;opacity:.8;margin-left:4px}
+button:focus-visible,.seg button:focus-visible{outline:2px solid #2E5E8C;outline-offset:2px}
+::selection{background:rgba(46,94,140,.22)}
+.stage{margin-top:40px;scroll-margin-top:120px}
+.stage-h{display:flex;align-items:baseline;gap:12px;flex-wrap:wrap}
+.stage-h h2{font-size:24px;letter-spacing:-.02em}
+.states{display:flex;flex-wrap:wrap;gap:6px;margin:14px 0 0}
+.states button{height:30px;padding:0 12px;border-radius:15px;font-size:13px;font-weight:600;color:#3A3942;box-shadow:inset 0 0 0 1px #C9C9CF}
+.states button[aria-pressed="true"]{background:#2E5E8C;color:#fff;box-shadow:none}
+.task{display:grid;grid-template-columns:auto 1fr;gap:4px 14px;margin:16px 0 20px;padding:14px 18px;border-radius:12px;background:#fff;max-width:900px;font-size:14px;box-shadow:0 1px 2px rgba(0,0,0,.05)}
+.task dt{font-weight:700;color:#18171C}
+.task dd{color:#2C2B33}
+.task dd.fix{color:#4A4952;font-size:13px}
+.views{display:grid;gap:28px}
+.views .phones{gap:28px}
+.hide{display:none!important}
+
+/* 판 안: 새 값 세 개 */
+.scr{--line2:rgba(22,21,26,.2);--hover:rgba(22,21,26,.06);--inp:rgba(255,255,255,.72)}
+[data-mode="dark"] .scr{--line2:rgba(255,255,255,.2);--hover:rgba(255,255,255,.07);--inp:rgba(255,255,255,.06)}
+.scr ::selection{background:var(--acc-soft)}
+
+/* 단추: 보조(테두리), 글자 단추, 위험 글자 */
+.btn.sec{background:transparent;color:var(--ink);box-shadow:inset 0 0 0 1px var(--line2)}
+.btn.sec.wide{width:100%}
+.btn.sec.t-bad{color:var(--bad)}
+.tlink{display:inline-flex;align-items:center;gap:4px;font-weight:600;color:var(--acc-ink);white-space:nowrap}
+.tlink.bad{color:var(--bad)}
+.tlink.plain{color:var(--ink)}
+
+/* 공통 판 */
+.pg{border-radius:20px;padding:32px 40px 40px;max-width:960px}
+.pg.cols{display:grid;grid-template-columns:1fr 264px;gap:48px}
+.pg.cols>.props{border-left:1px solid var(--line);padding-left:24px}
+.pg .narrow{max-width:640px}
+.crumb{display:flex;align-items:center;gap:6px}
+.crumb b{color:var(--ink);font-weight:600}
+.sec-h{display:flex;justify-content:space-between;align-items:baseline;gap:12px;margin-top:40px;padding-bottom:4px}
+.sec-h:first-child{margin-top:0}
+.lede{margin-top:8px;max-width:60ch}
+.hr{height:1px;background:var(--line);margin:28px 0}
+
+/* 내 앱 맨 위 문장 + 바로 가기 */
+.big-line .tlink{font-size:17px;margin-left:8px;vertical-align:2px}
+.ok-top{display:flex;align-items:center;gap:20px;margin-top:24px}
+.ok-top .big-line em{color:var(--ok)}
+.nothing{display:flex;align-items:center;gap:8px;margin-top:8px}
+.cnt-end{font-size:15px;font-weight:600;color:var(--bad)}
+
+/* 처음 온 사람: 번호 단계 */
+.olist{list-style:none;display:grid;gap:0;margin-top:20px}
+.olist li{display:grid;grid-template-columns:28px 1fr;gap:12px;align-items:start;padding:10px 0}
+.olist .mk{width:28px;height:28px;border-radius:14px;display:flex;align-items:center;justify-content:center;font-style:normal;font-size:13px;font-weight:700;box-shadow:inset 0 0 0 1.5px var(--line2);color:var(--ink2)}
+.olist li.now .mk{background:var(--acc);color:var(--on-acc);box-shadow:none}
+.olist li.done .mk{box-shadow:none;color:var(--ok)}
+.olist li.now b{color:var(--acc-ink)}
+.olist li>span{display:grid;padding-top:2px}
+.olist li b{font-weight:600}
+.olist.compact li{padding:6px 0}
+.first{display:grid;justify-items:start;gap:4px}
+
+/* 불러오는 중 · 오류 */
+.skel{display:grid;gap:12px;margin-top:28px}
+.skel i{display:block;height:16px;border-radius:8px;background:var(--hover)}
+.skel .row i{height:auto}
+.skel .tile{width:40px;height:40px;border-radius:12px;background:var(--hover)}
+.errbox{display:grid;justify-items:start;gap:8px;margin-top:28px;max-width:52ch}
+
+/* 입력 */
+.fld{display:grid;gap:6px;margin-top:20px}
+.fld:first-child{margin-top:0}
+.fld>label,.fld>span.lab{font-size:13px;line-height:20px;font-weight:600}
+.fld .lab-row{display:flex;justify-content:space-between;align-items:baseline}
+.inp{height:48px;border-radius:12px;background:var(--inp);box-shadow:inset 0 0 0 1px var(--line2);display:flex;align-items:center;justify-content:space-between;gap:8px;padding:0 14px;font-size:15px;color:var(--ink)}
+.inp.ph{color:var(--ink2)}
+.inp.focus{box-shadow:inset 0 0 0 2px var(--acc)}
+.inp .ic{color:var(--ink2)}
+.help{font-size:13px;line-height:20px;color:var(--ink2)}
+.or{display:flex;align-items:center;gap:12px;margin:16px 0;font-size:13px;color:var(--ink2)}
+.or::before,.or::after{content:"";flex:1;height:1px;background:var(--line)}
+.sw{width:44px;height:26px;border-radius:13px;background:var(--line2);position:relative;flex:none}
+.sw::after{content:"";position:absolute;top:3px;left:3px;width:20px;height:20px;border-radius:10px;background:#fff;box-shadow:0 1px 2px rgba(0,0,0,.2)}
+.sw.on{background:var(--acc)}
+.sw.on::after{left:21px}
+
+/* 설정 줄(Linear 설정 기준): 이름 · 값 · 오른쪽 동작 */
+.srow{display:flex;align-items:center;gap:16px;min-height:56px;padding:8px 0;border-bottom:1px solid var(--line)}
+.srow:last-child{border-bottom:0}
+.srow .txt{flex:1;display:grid;min-width:0}
+.srow .act{display:flex;align-items:center;gap:12px}
+
+/* 연결하기 */
+.connect{display:grid;grid-template-columns:1fr 280px;gap:56px}
+.wait-line{display:flex;align-items:center;gap:16px;margin-top:20px}
+.keynote{display:flex;gap:8px;margin-top:12px;color:var(--ink2)}
+.keynote .ic{margin-top:3px}
+
+/* 문제 상세 B3 */
+.pill.ok{background:var(--ok-soft);color:var(--ok)}
+.nums2{display:grid;grid-template-columns:auto 1fr;gap:56px;margin-top:28px;align-items:start}
+.nums2 dt{font-size:13px;line-height:20px;color:var(--ink2)}
+.nums2 dd{margin-top:4px}
+.nums2 .n{font-size:40px;display:block}
+.nums2 .n small{font-size:17px;font-weight:600;letter-spacing:-.01em;margin-left:2px}
+.nums2 .now{display:flex;align-items:center;gap:6px;font-size:17px;line-height:24px;font-weight:600;padding-top:8px}
+.nums2 .t13{margin-top:6px}
+.steps li.wait{color:var(--wait);font-weight:600}
+.steps li.wait .ic{color:var(--wait)}
+.why-src{margin-top:12px}
+.verdict{margin-top:16px;padding-top:12px;border-top:1px solid var(--line)}
+.verdict ul{margin-top:4px}
+.ai-now{display:flex;gap:12px;align-items:center;margin-top:12px}
+.ai-now>div{display:grid}
+.tip{display:flex;gap:8px;align-items:flex-start;margin-top:12px;font-size:15px;line-height:24px}
+.tip .ic{margin-top:4px;color:var(--acc-ink)}
+.side-act{margin-top:24px;display:flex;align-items:center;gap:12px}
+.toast{position:absolute;z-index:12;border-radius:18px;padding:18px 20px 16px;width:420px}
+.toast h3{display:flex;align-items:center;gap:8px;font-size:17px;line-height:24px}
+.toast h3 .ic{color:var(--ok)}
+.toast .x{position:absolute;top:10px;right:10px;width:36px;height:36px;display:flex;align-items:center;justify-content:center;color:var(--ink2);border-radius:10px}
+.toast .olist{margin-top:8px}
+.toast .olist li{padding:4px 0}
+
+/* 앱 바꾸기: 올렸을 때 바탕, 큰 화살표, 열린 목록 */
+.appsw{border-radius:10px;padding:6px 8px;margin:0 0 12px;cursor:pointer;column-gap:8px}
+.appsw.is-hover{background:var(--hover);box-shadow:inset 0 0 0 1px var(--line)}
+.appsw>.ic{color:var(--ink)}
+.pop{position:absolute;z-index:20;left:24px;top:116px;width:280px;border-radius:16px;padding:8px}
+.pop .t12{padding:8px 10px 4px}
+.pop a{display:flex;align-items:center;gap:10px;min-height:44px;padding:0 10px;border-radius:10px;font-size:15px;color:var(--ink);text-decoration:none}
+.pop a[aria-current]{background:var(--acc-soft)}
+.pop a .st{margin-left:auto;font-size:13px}
+.pop .foot-l{border-top:1px solid var(--line);margin-top:4px;padding-top:4px}
+.mt-app{display:flex;align-items:center;gap:6px;font-size:17px;font-weight:600;letter-spacing:-.015em;height:44px;padding:0 8px;border-radius:12px}
+.scrim{position:absolute;inset:0;z-index:20;background:rgba(10,10,14,.32)}
+.sheet{position:absolute;z-index:21;left:8px;right:8px;bottom:8px;border-radius:28px;padding:10px 16px 28px}
+.sheet .grab{width:36px;height:5px;border-radius:3px;background:var(--line2);margin:0 auto 12px}
+.sheet h2{padding:4px 4px 8px}
+.sheet a{display:flex;align-items:center;gap:12px;min-height:56px;padding:0 4px;color:var(--ink);text-decoration:none;font-size:17px;font-weight:600;border-bottom:1px solid var(--line)}
+.sheet a:last-child{border-bottom:0}
+.sheet a .st{margin-left:auto;font-size:13px}
+.sheet a[aria-current]{color:var(--acc-ink)}
+
+/* 휴대폰 B3: 머리, 아래 막대 */
+.m .mtop .grow{flex:1}
+.m .actbar.one{display:block}
+.m .grp .sec-h{margin-top:28px}
+.m .pg-m{display:grid;gap:0}
+.m .lede{font-size:15px}
+
+/* 기능 · 서버 · 외부 확인 */
+.period{display:inline-flex;gap:2px;padding:3px;border-radius:10px;box-shadow:inset 0 0 0 1px var(--line)}
+.period span{height:28px;padding:0 12px;border-radius:8px;display:inline-flex;align-items:center;font-size:13px;font-weight:600;color:var(--ink2)}
+.period span[aria-pressed="true"]{background:var(--acc-soft);color:var(--acc-ink)}
+.chart{margin-top:16px;width:100%;height:auto;display:block}
+.chart .grid{stroke:var(--line);stroke-width:1}
+.chart .l1{fill:none;stroke:var(--acc);stroke-width:2;stroke-linejoin:round}
+.chart .l2{fill:none;stroke:var(--wait);stroke-width:2;stroke-dasharray:5 4;stroke-linejoin:round}
+.chart text{fill:var(--ink2);font-size:12px;font-family:var(--font)}
+.legend{display:flex;gap:16px;margin-top:8px}
+.legend span{display:flex;align-items:center;gap:6px}
+.legend i{width:16px;height:2px;background:var(--acc);display:inline-block}
+.legend i.d{background:none;border-top:2px dashed var(--wait)}
+.kv{display:flex;gap:48px;margin-top:20px}
+.kv dt{font-size:13px;color:var(--ink2)}
+.kv dd{font-size:32px;margin-top:4px}
+.mono{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:13px}
+.auth{position:relative;z-index:1;margin:120px auto 0;width:1000px;border-radius:24px;padding:56px 64px;display:grid;grid-template-columns:1fr 400px;gap:72px;align-items:center}
+.auth .intro{display:grid;justify-items:start;gap:8px}
+.auth .fine{display:flex;justify-content:space-between;margin-top:20px}
+.m .auth-m{display:grid;gap:0}
+.danger{margin-top:40px;padding-top:20px;border-top:1px solid var(--line)}
+
+/* =================== B4에서 고친 것: 보이는 마감만 =================== */
+/* 1. 빈 공간: 브라우저 틀·판·휴대폰 높이를 내용에 맞춘다(고정 높이 796~1320 삭제) */
+.vp>.scr{height:auto;min-height:640px}
+.main{position:relative;inset:auto;margin-left:272px}
+.content{padding:80px 16px 16px 8px}
+.auth{margin:120px auto 96px}
+/* 왼쪽 메뉴 판도 내용 높이. 맨 아래 고정 대신 선 하나로 나눔 */
+.side{bottom:auto}
+.side .foot{margin-top:16px;padding-top:12px;border-top:1px solid var(--line)}
+.phone{height:auto;min-height:844px}
+.phone>.scr{height:auto;min-height:844px}
+.m .mbody{position:relative;inset:auto}
+/* 2. 글자 단계: 목록 줄 보조 글 PC 14 · 휴대폰 15(토스 15/20), 색은 셋째 회색 */
+.row .txt>.t13,.srow .txt>.t13{font-size:14px;line-height:20px}
+.m .row .txt>.t13,.m .srow .txt>.t13{font-size:15px}
+.row .txt .sub,.srow .txt>.sub,.prow>span:first-child,.activity li time,.help,.crumb,.nums2 dt,.kv dt,.legend,.row .end{color:var(--ink3)}
+/* 8. 긴 값 줄바꿈: 속성 이름 칸 72 → 64, 속성 칸 240 → 264 */
+.prow{grid-template-columns:64px 1fr}
+/* 3. 복사한 뒤: 안내 판은 오른쪽 칸 속성 아래(PC), 내용 끝 복사 단추 바로 위(휴대폰) */
+.issue-pc .rcol .toast{position:relative;width:auto;padding:16px 16px 14px}
+.issue-pc .rcol .toast h3{padding-right:28px}
+.m .toast.inflow{position:relative;left:auto;right:auto;bottom:auto;width:auto;margin-top:12px}
+/* 4. 문제 상세 양: 제목 줄 옆 80px(휴대폰 56px), 한 화면에 한 번 */
+/* 7. 입력 칸 테두리: 경계 대비 3:1(밝은 약 3.2:1, 어두운 약 3.2:1). 보조 단추·스위치의 --line2는 그대로 */
+.scr{--inp-line:rgba(22,21,26,.48)}
+[data-mode="dark"] .scr{--inp-line:rgba(255,255,255,.36)}
+.inp{box-shadow:inset 0 0 0 1px var(--inp-line)}
+.inp.focus{box-shadow:inset 0 0 0 2px var(--acc)}
+.ihead2{display:grid;grid-template-columns:1fr auto;align-items:center;gap:24px}
+.ihead2 .meta-row{display:flex;align-items:center;gap:12px}
+.ihead2 .ititle{margin:12px 0 0}
+.m .ihead2{gap:12px}
+</style>
+</head>
+<body>
+
+<!-- 캐릭터와 아이콘. 캐릭터 몸·색·눈 값은 docs/design/mascot-2026-12/m3b-clay*.svg와 같다. -->
+<svg class="sprite" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+  <defs>
+    <radialGradient id="m3bc-g" cx="0.38" cy="0.3" r="0.82"><stop offset="0" stop-color="#FFFFFF"/><stop offset="0.42" stop-color="#F1EAFB"/><stop offset="0.8" stop-color="#C8B6EA"/><stop offset="1" stop-color="#A28DD3"/></radialGradient>
+    <linearGradient id="m3bci-bg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#F6F1FD"/><stop offset="1" stop-color="#E2D7F4"/></linearGradient>
+    <filter id="m3bc-b" x="-50%" y="-80%" width="200%" height="260%"><feGaussianBlur stdDeviation="4"/></filter>
+  </defs>
+  <symbol id="s-body" viewBox="0 0 200 200">
+    <ellipse cx="100" cy="176" rx="44" ry="7" fill="#261B40" opacity="0.26" filter="url(#m3bc-b)"/>
+    <path d="M68 67 A9.5 9.5 0 0 1 84 63 A9.5 9.5 0 0 1 100 62 A9.5 9.5 0 0 1 116 63 A9.5 9.5 0 0 1 132 67 A9.5 9.5 0 0 1 139 80 A9.5 9.5 0 0 1 140 96 A9.5 9.5 0 0 1 140 112 A9.5 9.5 0 0 1 140 128 A9.5 9.5 0 0 1 139 144 A9.5 9.5 0 0 1 132 157 C122 165 78 165 68 157 A9.5 9.5 0 0 1 61 144 A9.5 9.5 0 0 1 60 128 A9.5 9.5 0 0 1 60 112 A9.5 9.5 0 0 1 60 96 A9.5 9.5 0 0 1 61 80 A9.5 9.5 0 0 1 68 67 Z" fill="url(#m3bc-g)"/>
+    <ellipse cx="78" cy="84" rx="10" ry="16" fill="#FFFFFF" opacity="0.85" filter="url(#m3bc-b)"/>
+    <g fill="#FFFFFF" opacity="0.3"><circle cx="120" cy="88" r="9"/><circle cx="124" cy="138" r="10"/><circle cx="78" cy="144" r="9"/></g>
+  </symbol>
+  <symbol id="s-normal" viewBox="0 0 200 200"><use href="#s-body"/><g fill="#2E2347"><ellipse cx="88" cy="110" rx="5.5" ry="8.5"/><ellipse cx="112" cy="110" rx="5.5" ry="8.5"/></g></symbol>
+  <symbol id="s-look" viewBox="0 0 200 200"><use href="#s-body"/><g fill="#2E2347"><ellipse cx="93" cy="102" rx="5.5" ry="8"/><ellipse cx="117" cy="102" rx="5.5" ry="8"/></g></symbol>
+  <symbol id="mark" viewBox="0 0 512 512"><rect width="512" height="512" rx="114" fill="url(#m3bci-bg)"/><g transform="translate(36 -3.6) scale(2.2)"><use href="#s-normal" width="200" height="200"/></g></symbol>
+
+  <symbol id="i-alert" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M10.3 4.2 2.6 17.6A2 2 0 0 0 4.3 20.6h15.4a2 2 0 0 0 1.7-3L13.7 4.2a2 2 0 0 0-3.4 0Z"/><path d="M12 9.5v4"/><circle cx="12" cy="17" r=".6" fill="currentColor"/></symbol>
+  <symbol id="i-ok" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="m8 12.4 2.7 2.7L16 9.6"/></symbol>
+  <symbol id="i-wait" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7.5V12l3 2"/></symbol>
+  <symbol id="i-done" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" fill="currentColor"/><path d="m8 12.4 2.7 2.7L16 9.6" fill="none" stroke="#fff" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-now" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75"><circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="3.5" fill="currentColor" stroke="none"/></symbol>
+  <symbol id="i-todo" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-dasharray="3 3"><circle cx="12" cy="12" r="8.5"/></symbol>
+  <symbol id="i-home" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round"><path d="M4 10.5 12 4l8 6.5V20h-5.5v-5.5h-5V20H4Z"/></symbol>
+  <symbol id="i-apps" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75"><rect x="4" y="4" width="6.5" height="6.5" rx="1.5"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="1.5"/><rect x="4" y="13.5" width="6.5" height="6.5" rx="1.5"/><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.5"/></symbol>
+  <symbol id="i-bell" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round" stroke-linecap="round"><path d="M6 16v-5a6 6 0 0 1 12 0v5l1.5 2h-15Z"/><path d="M10 20.5a2 2 0 0 0 4 0"/></symbol>
+  <symbol id="i-user" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"><circle cx="12" cy="8.5" r="3.8"/><path d="M4.8 20a7.2 7.2 0 0 1 14.4 0"/></symbol>
+  <symbol id="i-logout" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M10 4H5v16h5"/><path d="m15 8 4 4-4 4"/><path d="M19 12H9"/></symbol>
+  <symbol id="i-list" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"><path d="M9 6h11M9 12h11M9 18h11"/><circle cx="4.5" cy="6" r=".8" fill="currentColor"/><circle cx="4.5" cy="12" r=".8" fill="currentColor"/><circle cx="4.5" cy="18" r=".8" fill="currentColor"/></symbol>
+  <symbol id="i-server" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75"><rect x="4" y="4.5" width="16" height="6" rx="1.5"/><rect x="4" y="13.5" width="16" height="6" rx="1.5"/><circle cx="8" cy="7.5" r=".8" fill="currentColor"/><circle cx="8" cy="16.5" r=".8" fill="currentColor"/></symbol>
+  <symbol id="i-globe" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75"><circle cx="12" cy="12" r="8.5"/><ellipse cx="12" cy="12" rx="3.6" ry="8.5"/><path d="M3.5 12h17"/></symbol>
+  <symbol id="i-tune" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></symbol>
+  <symbol id="i-cog" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"><circle cx="12" cy="12" r="3"/><path d="M12 3v2.5M12 18.5V21M3 12h2.5M18.5 12H21M5.6 5.6l1.8 1.8M16.6 16.6l1.8 1.8M5.6 18.4l1.8-1.8M16.6 7.4l1.8-1.8"/></symbol>
+  <symbol id="i-back" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5 8 12l7 7"/></symbol>
+  <symbol id="i-go" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="m9 5 7 7-7 7"/></symbol>
+  <symbol id="i-down" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></symbol>
+  <symbol id="i-more" viewBox="0 0 24 24" fill="currentColor"><circle cx="5.5" cy="12" r="1.7"/><circle cx="12" cy="12" r="1.7"/><circle cx="18.5" cy="12" r="1.7"/></symbol>
+  <symbol id="i-lock" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round"><rect x="5" y="10.5" width="14" height="9.5" rx="2"/><path d="M8.5 10.5V8a3.5 3.5 0 0 1 7 0v2.5"/></symbol>
+  <symbol id="i-refresh" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M19.5 12a7.5 7.5 0 1 1-2.2-5.3"/><path d="M19.5 4.5v4.2h-4.2"/></symbol>
+  <symbol id="i-copy" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round"><rect x="8.5" y="8.5" width="11" height="11" rx="2"/><path d="M15.5 8.5V6a1.5 1.5 0 0 0-1.5-1.5H6A1.5 1.5 0 0 0 4.5 6v8A1.5 1.5 0 0 0 6 15.5h2.5"/></symbol>
+  <symbol id="i-arrow" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M7 17 17 7M9 7h8v8"/></symbol>
+  <symbol id="i-signal" viewBox="0 0 16 16" fill="currentColor"><rect x="1" y="10" width="2.5" height="4" rx=".6"/><rect x="5" y="7.5" width="2.5" height="6.5" rx=".6"/><rect x="9" y="5" width="2.5" height="9" rx=".6"/><rect x="13" y="2" width="2.5" height="12" rx=".6" opacity=".35"/></symbol>
+  <symbol id="i-wifi" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M1.8 6.2a9 9 0 0 1 12.4 0M4 8.6a5.8 5.8 0 0 1 8 0M6.2 11a2.6 2.6 0 0 1 3.6 0"/></symbol>
+  <symbol id="i-batt" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.2"><rect x="1" y="4" width="12.5" height="8" rx="2"/><rect x="2.6" y="5.6" width="8" height="4.8" rx="1" fill="currentColor" stroke="none"/><path d="M15 7v2" stroke-linecap="round"/></symbol>
+  <symbol id="i-lockmini" viewBox="0 0 24 24" fill="currentColor"><path d="M7 10V8a5 5 0 0 1 10 0v2h1a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1v-9a1 1 0 0 1 1-1Zm2 0h6V8a3 3 0 0 0-6 0Z"/></symbol>
+  <!-- B3에서 더한 표정 두 개(m3b-clay-happy.svg, m3b-clay-alert.svg의 눈 값)와 아이콘 -->
+  <symbol id="s-happy" viewBox="0 0 200 200"><use href="#s-body"/><g fill="none" stroke="#2E2347" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"><path d="M81 114 Q88 101 95 114"/><path d="M105 114 Q112 101 119 114"/></g></symbol>
+  <symbol id="s-alert" viewBox="0 0 200 200"><use href="#s-body"/><g fill="#2E2347"><circle cx="88" cy="109" r="9"/><circle cx="112" cy="109" r="9"/></g></symbol>
+  <symbol id="i-updown" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="m8 9 4-4 4 4"/><path d="m8 15 4 4 4-4"/></symbol>
+  <symbol id="i-x" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></symbol>
+  <symbol id="i-info" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 11v5.5"/><circle cx="12" cy="7.8" r=".7" fill="currentColor"/></symbol>
+  <symbol id="i-plus" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></symbol>
+  <symbol id="i-key" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="15" r="4"/><path d="m11 12 8-8M16 7l2.5 2.5M14 9l2 2"/></symbol>
+  <symbol id="i-mail" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round"><rect x="3.5" y="5.5" width="17" height="13" rx="2"/><path d="m4 7 8 6 8-6"/></symbol>
+  <symbol id="i-chat" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round"><path d="M4.5 5.5h15v10h-9l-4 3.5v-3.5h-2Z"/></symbol>
+  <symbol id="i-phone" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75"><rect x="7" y="3" width="10" height="18" rx="2.2"/><path d="M11 17.5h2" stroke-linecap="round"/></symbol>
+  <symbol id="i-trash" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M5 7h14M10 7V5h4v2M7 7l1 12h8l1-12"/></symbol>
+  <symbol id="i-eye" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round"><path d="M2.5 12s3.5-6.5 9.5-6.5 9.5 6.5 9.5 6.5-3.5 6.5-9.5 6.5S2.5 12 2.5 12Z"/><circle cx="12" cy="12" r="3"/></symbol>
+  <symbol id="i-minus" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M8 12h8"/></symbol>
+</svg>
+
+<header class="doc-top">
+  <h1>쉽앤핑 서리 유리 B4 · T169</h1>
+  <div class="ctl">
+    <div class="seg" role="group" aria-label="기기">
+      <button type="button" data-dev="both" aria-pressed="true">PC와 휴대폰</button>
+      <button type="button" data-dev="pc" aria-pressed="false">PC 1440</button>
+      <button type="button" data-dev="m" aria-pressed="false">휴대폰 390</button>
+    </div>
+    <div class="seg" role="group" aria-label="화면 모드">
+      <button type="button" data-mode-btn="light" aria-pressed="true">밝은 모드</button>
+      <button type="button" data-mode-btn="dark" aria-pressed="false">어두운 모드</button>
+    </div>
+  </div>
+  <nav class="picker" id="picker" aria-label="화면 고르기"></nav>
+</header>
+
+<div class="doc" id="doc" data-mode="light">
+  <section class="doc-intro">
+    <h2>B3 흐름 그대로, 보이는 마감을 레퍼런스 실측값에 맞춤</h2>
+    <p>B3의 흐름, 정보 구조, 문구, 화면 13개와 상태, 10가지 고친 점은 그대로입니다. 바꾼 것은 간격, 글자 단계, 색, 빈 공간, 아이콘처럼 보이는 마감뿐입니다. 기준은 토스 디자인 시스템(TDS Mobile)과 Linear 앱 화면에서 잰 값입니다. 위 단추로 화면과 기기, 밝기를 고릅니다.</p>
+    <div class="box">
+      <h3>B3 → B4 바뀐 값</h3>
+      <table class="tbl">
+        <thead><tr><th>항목</th><th>B3</th><th>B4</th><th>근거가 된 레퍼런스 값</th></tr></thead>
+        <tbody>
+          <tr><td>화면 제목</td><td>22/30/700</td><td>PC 24/32/600, 휴대폰 22/30/600</td><td>Linear 문서 제목 24/32/590, 토스 화면 제목 22/31/700</td></tr>
+          <tr><td>구역 제목</td><td>17/24/600</td><td>19/26/600. 본문 15와 4px 차이</td><td>Linear 구역 제목 19/24/590</td></tr>
+          <tr><td>목록 줄 제목</td><td>17/24/600</td><td>그대로</td><td>토스 목록 줄 제목 17/23/500~700</td></tr>
+          <tr><td>목록 줄 보조 글</td><td>13/20, #4F4C57</td><td>PC 14/20, 휴대폰 15/20, #64626B</td><td>토스 목록 줄 보조 글 15/20/400, #6B7684</td></tr>
+          <tr><td>내 앱 요약 문장</td><td>22/40/700</td><td>22/40/600, 숫자만 32/700</td><td>토스는 제목만 700, Linear는 590</td></tr>
+          <tr><td>소개 구역 제목 · 메뉴 상표 · 문제 수 · 휴대폰 앱 이름 · 지금 단계</td><td>700</td><td>600</td><td>숫자와 화면 제목 외에는 600 이하</td></tr>
+          <tr><td>굵기 700이 남은 곳</td><td>여러 곳</td><td>숫자(실패율, 요약 숫자, 메뉴 문제 수, 단계 번호)와 소개 큰 제목 44만</td><td>토스 화면 제목 700</td></tr>
+          <tr><td>본문 글자색</td><td>#16151A</td><td>#26252B. 유리 위 최악 13.4:1</td><td>토스는 순검정 대신 #333D4B</td></tr>
+          <tr><td>보조 글자색</td><td>#4F4C57 한 단계</td><td>설명 #4F4C57(최악 7.4:1), 목록 보조·메타·속성 이름 #64626B(최악 5.3:1)</td><td>토스 #4E5968, #6B7684 두 단계</td></tr>
+          <tr><td>어두운 모드 글자</td><td>본문 #EEF0EC, 보조 #B4B9B2</td><td>본문 #E8EAE6(최악 11.7:1), 설명 #B4B9B2(7.1:1), 목록 보조 #9A9E98(5.0:1)</td><td>같은 두 단계 규칙</td></tr>
+          <tr><td>어두운 모드 판 경계</td><td>테두리 흰색 7%, 윗면 빛 5%, 구분선 8%</td><td>테두리 12%, 윗면 빛 8%, 구분선 10%</td><td>판 경계가 바탕과 구분되게</td></tr>
+          <tr><td>입력 칸 테두리</td><td>보조 단추와 같은 검정 20%(약 1.5:1)</td><td>검정 48%, 어두운 모드 흰색 36%(둘 다 약 3.2:1)</td><td>경계 대비 3:1</td></tr>
+          <tr><td>판 높이</td><td>최소 796~1320 고정</td><td>내용 높이. 판 아래 여백 16px</td><td>토스·Linear 모두 내용 높이</td></tr>
+          <tr><td>브라우저 틀 높이</td><td>화면마다 900~1320 고정</td><td>내용 높이(최소 640)</td><td></td></tr>
+          <tr><td>휴대폰 틀 높이</td><td>844 고정, 긴 화면은 손으로 1000~1320</td><td>최소 844, 넘치면 내용 높이로 펼침</td><td></td></tr>
+          <tr><td>판 폭</td><td>본문 칸 전체(1144)</td><td>최대 960</td><td>Linear 문서 폭</td></tr>
+          <tr><td>왼쪽 메뉴 판</td><td>위아래 꽉 참, 계정 메뉴는 맨 아래 고정</td><td>내용 높이, 계정 메뉴는 구분선 아래</td><td>Linear 메뉴 줄 28 그대로</td></tr>
+          <tr><td>오른쪽 속성 칸</td><td>칸 240, 이름 72</td><td>칸 264, 이름 64</td><td>Linear 속성 줄 28 그대로</td></tr>
+          <tr><td>아이콘 선 굵기</td><td>1.8 · 2 · 2.2 섞임</td><td>1.75 하나(기기 상태 막대 아이콘은 기기 그림이라 제외)</td><td></td></tr>
+          <tr><td>문제 상세 양</td><td>48(휴대폰 40), 알약 줄 오른쪽</td><td>80(휴대폰 56), 알약 줄과 제목 두 줄 오른쪽 가운데</td><td></td></tr>
+          <tr><td>바탕</td><td>#E7E4DD</td><td>#EFEEEB</td><td>더 밝은 중립</td></tr>
+          <tr><td>색면 초록 · 베이지 · 푸른 회색</td><td>#C6D1C1 · #E5D0B6 · #CDD3DA</td><td>#D3DCCF · #EADDCB · #D6DBE1</td><td>채도와 대비를 낮춤</td></tr>
+          <tr><td>색면 크기</td><td>62×70% · 55×60% · 50×46%</td><td>48×54% · 42×46% · 40×36%</td><td></td></tr>
+          <tr><td>색면 불투명도 · 흐림</td><td>1 · 60px</td><td>0.6 · 80px</td><td>유리 판 흐림 32px와 채도 160%는 B 틀 그대로</td></tr>
+          <tr><td>어두운 모드 색면</td><td>#1E2C25 · #2E261D · #1B2129</td><td>#1C2621 · #28231D · #1B2129, 불투명도 0.6</td><td></td></tr>
+        </tbody>
+      </table>
+      <p class="cap" style="margin:12px 0 0"><b>화면 제목 굵기를 600으로 고른 이유.</b> 650은 시스템 글꼴에서 한글과 숫자가 다르게 그려집니다. 한글 글꼴(Apple SD Gothic Neo, Noto Sans KR)은 굵기가 600, 700처럼 정해진 단계라 650을 주면 한글은 700으로, 가변 글꼴인 SF Pro의 숫자와 영문은 650으로 나와 한 줄 안에서 굵기가 어긋납니다. 600과 700 중에서는 600이 더 단정합니다. 24px에서 700은 한글 획이 뭉쳐 보이고, 숫자 강조(700)와 같은 굵기라 실패율 같은 숫자가 제목보다 먼저 읽히지 않습니다. Linear 590에 가장 가까운 단계도 600입니다.</p>
+      <p class="cap" style="margin:8px 0 0"><b>대비 계산.</b> 밝은 모드의 가장 어두운 유리 바탕은 초록 색면 위 유리 판(약 rgb 240 242 237)이고, 어두운 모드의 가장 밝은 바탕은 베이지 색면 위 유리 판에 묶은 목록 바탕을 더한 곳(약 rgb 42 43 44)입니다. 위 대비는 이 두 바탕으로 손 계산했습니다.</p>
+    </div>
+    <div class="box">
+      <h3>약점 8가지 처리</h3>
+      <table class="tbl">
+        <thead><tr><th>번호</th><th>약점</th><th>어떻게 고쳤나</th><th>고른 안과 이유</th></tr></thead>
+        <tbody>
+          <tr><td>1</td><td>판 높이가 고정이라 내용 아래가 비어 덜 만든 화면처럼 보임. 왼쪽 메뉴도 큰 빈 유리 판.</td><td>판, 브라우저 틀, 휴대폰 틀 높이를 모두 내용에 맞춤. 판 폭은 최대 960. 왼쪽 메뉴 판은 내용 높이로 줄이고 내 계정·로그아웃은 구분선 아래로.</td><td>PC 내 앱은 <b>폭 줄이기</b>를 골랐습니다. 최근 활동을 아래에 두면 정보 구조가 바뀌어 이번 범위를 넘고, 이 화면의 할 일인 "문제 보기"와 시선을 다툽니다. 메뉴는 <b>높이 줄이기</b>를 골랐습니다. 상단바로 옮기면 앱 단계 화면(메뉴 7줄)과 계정 단계 화면이 서로 다른 탐색 방식을 써서 화면을 오갈 때 메뉴 자리가 바뀝니다.</td></tr>
+          <tr><td>2</td><td>구역 제목과 본문 차이가 작음.</td><td>구역 제목 19/26, 본문 15, 목록 보조 글 14(휴대폰 15). 화면 제목 24.</td><td>위 표의 Linear·토스 값.</td></tr>
+          <tr><td>3</td><td>복사한 뒤 안내 판과 단추가 둘 다 "복사했어요"이고, 안내 판이 활동 기록을 가림.</td><td>단추 글자는 원래대로 "AI에 보낼 요청문 복사", 모양은 보조 단추로 낮춤. "복사했어요"는 안내 판 한 곳에만. 안내 판은 PC에서 오른쪽 칸 속성 아래, 휴대폰에서 내용 끝 복사 단추 바로 위.</td><td>오른쪽 칸 아래는 비어 있던 자리라 아무것도 가리지 않습니다. 복사 단추 바로 위에 띄우면 PC에서는 본문 끝 활동 기록을 여전히 가립니다.</td></tr>
+          <tr><td>4</td><td>문제 상세 오른쪽 위 양 48px가 남는 아이콘처럼 보임.</td><td>80px(휴대폰 56px)로 키워 알약 줄과 제목 두 줄 오른쪽 가운데에 둠. 한 화면에 양은 이 한 번뿐.</td><td>원인 구역으로 옮기면 조사 중·원인 나옴·해결됨마다 표정이 다른 구역에 놓여 상태를 한눈에 읽기 어렵습니다.</td></tr>
+          <tr><td>5</td><td>베이지·초록 번짐이 넓어 화면이 탁함.</td><td>바탕을 더 밝은 중립으로, 색면은 채도를 낮추고 크기를 줄이고 불투명도 0.6. 유리 판 값(흐림 32px, 채도 160%)은 그대로.</td><td>위 표의 바탕·색면 줄.</td></tr>
+          <tr><td>6</td><td>아이콘 선 굵기 1.8과 2가 섞임.</td><td>앱 아이콘 전부 viewBox 24 기준 1.75로 통일. 13px 글줄 옆 14px 아이콘은 위 여백 3px로 세로 가운데를 맞춤(16px 아이콘·24px 줄은 4px 그대로).</td><td>크기별로 굵기를 따로 두면 같은 줄에 14px과 16px이 섞이는 곳(설정 줄, 속성 칸)에서 굵기가 달라 보입니다.</td></tr>
+          <tr><td>7</td><td>어두운 모드 대비와 판 경계.</td><td>글자 세 단계 모두 4.5:1 이상(최악 5.0:1). 판 테두리 12%, 윗면 빛 8%, 구분선 10%로 올림.</td><td></td></tr>
+          <tr><td>8</td><td>속성 칸 "이 휴대폰 · 슬랙 · 이메일"이 줄바꿈됨.</td><td>속성 칸 264, 이름 칸 64로 값 자리를 144에서 176으로 넓힘. 문제 상세 해결됨의 버전 값은 "1.4.1 시작 · 1.4.2 해결"로 줄여 한 줄에.</td><td></td></tr>
+        </tbody>
+      </table>
+    </div>
+    <div class="box">
+      <h3>B3에서 고친 사용 흐름 10가지 (B4도 그대로)</h3>
+      <table class="tbl">
+        <thead><tr><th>번호</th><th>화면</th><th>무엇이 불편했나</th><th>어떻게 바꿨나</th><th>실제 앱에 새로 필요한 것</th></tr></thead>
+        <tbody>
+          <tr><td>1</td><td>문제 상세</td><td>단계는 "원인" 끝남 표시인데 제목은 "원인을 아직 가리지 못했어요"라 서로 반대였어요. AI 조사가 끝나기 전에 복사해도 되는지 몰랐어요.</td><td>원인 단계를 시계 모양 "원인 조사 중"으로. 원인 구역 첫 줄은 "AI가 원인을 조사하고 있어요", 쉽앤핑 판정은 아래 보조 줄로. 요청문 단계 밑에 "AI 조사를 기다리지 않아도 돼요" 한 줄.</td><td>단계 계산만 바꿈. 지금 <code>resolveStage</code>(AppMode.tsx)는 문제가 열리면 원인을 끝남으로 셉니다. 요청문은 AI 보고서를 쓰지 않아(issue-prompt.ts <code>buildIssuePrompt</code>) 조사 전후 내용이 같으므로 "지금 복사해도 돼요"는 사실입니다. 새 데이터 없음.</td></tr>
+          <tr><td>2</td><td>문제 상세</td><td>복사하면 단추 글자만 2.6초 동안 "복사했어요"로 바뀌고, 다음 할 일은 보이지 않았어요.</td><td>복사 직후 떠 있는 안내 "복사했어요"와 할 일 세 줄(코딩 AI에 붙여 넣기 → 고친 버전 배포 → 쉽앤핑이 새 버전 사용 5건으로 해결 확인). 단계는 배포로 넘어감.</td><td>안내 판은 새 화면 요소(지금은 <code>Copy</code>가 토스트 없이 글자만 바꿈). 확인 방식은 지금 동작 그대로: 기록에 새 버전이 보이면 배포 끝, 새 버전에서 최근 5건이 모두 성공하면 해결 판정과 해결 알림(incident-view.ts <code>recoveryText</code>). 새 데이터 없음.</td></tr>
+          <tr><td>3</td><td>문제 상세</td><td>경과·AI 조사·해결 단계가 본문과 오른쪽 칸에 두 번 나왔어요.</td><td>오른쪽 칸에는 시작 시각, 앱, 기능, 처음 본 버전, 종류, 알림 보낸 곳만. 경과·AI 조사·단계는 본문 한 곳.</td><td>버전(<code>opened_version</code>)과 알림 보낸 곳(<code>notifications</code>)은 이미 있는 데이터.</td></tr>
+          <tr><td>4</td><td>문제 상세</td><td>"20건, 6건"만 있어 얼마나 심각한지, 지금도 그런지 판단하기 어려웠어요.</td><td>큰 숫자를 "실패율 30%"로, 아래에 "20건 중 6건 실패". 옆에 지금 상태 "지금도 실패하고 있어요 · 마지막 실패 2분 전"(5분 넘게 없으면 "5분째 실패 없음").</td><td>실패율은 지금 있는 <code>metric.total</code>·<code>failures</code>로 계산. 마지막 실패 시각은 <code>error_samples.at</code>에 있지만 화면에 쓰지 않음 → <b>계산과 표시 새로 필요</b>. 실패 표본을 모두 남기는지는 확인 필요.</td></tr>
+          <tr><td>5</td><td>문제 상세</td><td>"문제 아님으로 닫기"가 "…" 시트 안에 숨어 있었어요.</td><td>해결까지 구역 끝에 이름이 보이는 보조 단추 "문제 아님으로 닫기". "…"는 없앰(시트의 "앱 개요 보기"는 뒤로 가기와 위치 줄이 대신함).</td><td>직접 "해결로 표시"와 "이 문제만 알림 끄기"는 지금 앱에 없음 → <b>새 기능 필요</b>. 시안에 그리지 않았습니다.</td></tr>
+          <tr><td>6</td><td>내 앱</td><td>"모임모아에 문제 1개가 열려 있어요"를 읽고 어디를 눌러야 할지 몰랐어요.</td><td>문장 끝에 "문제 보기" 글자 단추(화살표). 문제가 하나면 그 문제 상세로, 여럿이면 문제 목록으로.</td><td>새 데이터 없음(<code>loadOpenIssues</code>가 이미 문제를 모음).</td></tr>
+          <tr><td>7</td><td>휴대폰 아래 탭</td><td>앱 모드 탭 "홈 · 내 앱 · 설정"에서 홈과 내 앱이 같은 앱 목록을 보여 주고, 빨간 점은 홈에만 있어 내 앱을 보고 있어도 점이 다른 탭에 있었어요.</td><td>홈과 내 앱을 "내 앱" 하나로 합치고(맨 위 문장 + 앱 목록), 설정 탭 안 두 줄을 탭으로 꺼내 "내 앱 · 알림 설정 · 내 계정". 빨간 점은 문제가 보이는 내 앱에만.</td><td>화면 구조 변경(AppMode.tsx <code>tabs</code>, <code>AppHome</code>·<code>AppMine</code> 합치기). 새 데이터 없음. 브라우저 휴대폰 화면은 앱 안 탭이 개요 · 문제 · 기능 · 더보기(Layout.tsx)라 이 안은 앱 모드(안드로이드 TWA)에만 해당.</td></tr>
+          <tr><td>8</td><td>전체</td><td>같은 상태를 "문제 있어요", "열림", "문제 1건 열림"으로 따로 불렀어요.</td><td>상태 이름은 "문제 있어요" 하나(IncidentSummary.tsx <code>status.open</code>, 디자인 시스템 1.3). 수는 "문제 1개". "열림·열린"은 시안에서 모두 뺐습니다.</td><td>문구만 바꿈.</td></tr>
+          <tr><td>9</td><td>PC 왼쪽 메뉴 · 휴대폰 머리</td><td>앱 이름이 바꿀 수 있는 단추로 보이지 않았어요.</td><td>PC: 올리면 바탕과 테두리, 위아래 화살표 16px, 누르면 앱 목록 판. 휴대폰: 머리의 앱 이름 + 화살표, 누르면 아래 시트.</td><td>지금은 누르면 내 앱(/apps)으로 이동(Layout.tsx <code>sp-switch</code>). 목록 판과 시트는 새 화면 요소, 데이터는 이미 있는 앱 목록.</td></tr>
+          <tr><td>10</td><td>소개</td><td>"정상 신호 수신 · 예시"가 무슨 뜻인지 처음 온 사람이 알기 어려웠어요.</td><td>캐릭터 아래 "앱이 괜찮을 때 양은 이렇게 지켜봐요", 알림 예시 띠 앞에 "알림은 이렇게 와요".</td><td>문구만 바꿈.</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <section class="stage" id="stage" aria-live="polite"></section>
+
+  <div class="specs">
+    <div class="box wide">
+      <h3>새로 그린 상태</h3>
+      <ul>
+        <li><b>내 앱 · 다 괜찮아요</b>: 해결 표정 양, "다 괜찮아요", "지금 할 일은 없어요". 주 단추 없음, 앱 등록은 3개 한도라 꺼짐.</li>
+        <li><b>내 앱 · 처음(앱 0개)</b>: 할 일은 앱 등록 하나만 큰 단추로. 연결까지 4단계(앱 등록, 연결 요청문 복사, 코딩 AI에 붙여 넣고 배포, 배포한 앱 한 번 써 보기)를 번호로. 4단계는 연결하기 화면의 "연결 4단계"(Connect.tsx)와 같은 말.</li>
+        <li><b>문제 상세 · 원인 나옴</b>, <b>· 해결됨</b>: 해결 표정, 해결 시각과 확인 방식("새 버전 1.4.2에서 모임 신청 최근 5건이 모두 성공해 해결됐어요"), 해결 알림 보낸 곳.</li>
+        <li><b>불러오는 중 · 오류</b>: 내 앱 한 화면에만. 오류는 지금 문구 "앱 목록을 불러오지 못했어요"와 "다시 불러오기".</li>
+      </ul>
+    </div>
+    <div class="box wide">
+      <h3>점검 결과 (간격 → 색 → 아이콘 → 문구 → 글자 → 배치 → 테두리와 그림자 → 이미지 → 움직임)</h3>
+      <table class="tbl">
+        <thead><tr><th>순서</th><th>찾은 것</th><th>고친 것</th></tr></thead>
+        <tbody>
+          <tr><td>간격</td><td>판 아래 빈 공간(약점 1). 판 아래 여백 24px와 메뉴 판 바깥 여백 16px가 달랐어요.</td><td>모든 틀을 내용 높이로. 판 아래 여백을 16px로 맞춰 메뉴 판, 본문 판, 브라우저 틀 가장자리 여백이 모두 16px. 구역 제목 위 40px, 아래 4px로 위가 더 넓은 규칙은 그대로.</td></tr>
+          <tr><td>색</td><td>본문이 거의 검정이고 회색이 한 단계뿐. 바탕 색면이 탁했어요(약점 5).</td><td>본문 #26252B, 회색 두 단계, 색면 옅게. 대비는 유리 위 최악 바탕으로 다시 계산(위 표). 입력 칸 테두리는 B3가 약 3.1:1로 적었지만 다시 계산하니 약 1.5:1이라, 입력 칸에만 테두리 48%(어두운 36%)를 따로 두어 약 3.2:1로 올림.</td></tr>
+          <tr><td>아이콘</td><td>선 굵기 1.8 · 2 · 2.2가 섞였고, 13px 글줄 옆 14px 아이콘이 1px 아래로 처졌어요(약점 6).</td><td>1.75 하나로. 위 여백 4px를 3px로.</td></tr>
+          <tr><td>문구</td><td>복사한 뒤 "복사했어요"가 단추와 안내 판에 두 번 나왔어요(약점 3). 해결됨 버전 값이 줄바꿈됐어요(약점 8).</td><td>"복사했어요"는 안내 판 한 곳에만. 버전 값은 같은 사실을 짧게 "1.4.1 시작 · 1.4.2 해결". 그 밖의 문구는 B3 그대로.</td></tr>
+          <tr><td>글자</td><td>구역 제목 17과 본문 15가 2px 차이뿐이라 위계가 흐렸어요. 굵기 700이 많았어요(약점 2).</td><td>단계 12 · 13 · 14 · 15 · 17 · 19 · 24, 숫자 32 · 40 · 44. 700은 숫자와 소개 큰 제목에만.</td></tr>
+          <tr><td>배치</td><td>PC 판이 1144px까지 넓어 목록 3줄과 좁은 입력 칸 오른쪽이 비었어요. 메뉴 판이 위아래로 꽉 찼어요.</td><td>판 최대 960, 메뉴 판 내용 높이(약점 1). 문제 상세 양을 제목 옆으로(약점 4), 복사 안내를 오른쪽 칸 아래로(약점 3).</td></tr>
+          <tr><td>테두리·그림자</td><td>어두운 모드에서 유리 판 경계가 바탕에 묻혔어요(약점 7).</td><td>테두리 12%, 윗면 빛 8%. 그림자 값은 그대로, 떠 있는 유리에만 그림자를 두는 규칙도 그대로.</td></tr>
+          <tr><td>이미지</td><td>문제 상세 양 48px가 남는 아이콘처럼 보였어요.</td><td>80px(휴대폰 56px). 화면마다 양 한 번, 표정은 B3대로 상태에 맞춤.</td></tr>
+          <tr><td>움직임</td><td>시안은 정지 화면.</td><td>더한 움직임 없음. B3와 같음.</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <div class="box wide">
+      <h3>쓴 스킬과 못 한 것</h3>
+      <ul>
+        <li><b>impeccable</b>(썼음): 맥락 불러오기 명령은 이번에도 작업자 가드에 막혀, 스킬의 polish 절차와 craft-floor 기준 문서를 직접 읽고 적용했습니다. polish의 "같은 역할의 글자는 같게, 아이콘 굵기·크기·광학 정렬을 맞춤, 모든 상태에서 대비 확인, 다듬으며 생긴 죽은 코드 정리"와 craft-floor의 "위가 아래보다 넓은 제목 간격, 분명한 크기·굵기 단계, 글자 4.5:1"을 위 점검 순서대로 확인했습니다. 다듬기로 안 쓰게 된 규칙(옛 문제 상세 머리, 옛 숫자 줄, 복사 완료 단추 모양, 화면별 고정 높이 값)은 지웠습니다.</li>
+        <li>바뀐 결정: 없음. 흐름, 문구, 정보 구조, 화면 13개와 상태, 화면마다 강조 단추 하나는 B3 그대로입니다. 복사한 뒤 단추는 글자를 원래대로 두고 보조 모양으로 낮춰, 이 상태의 "그 단추: 없음. 안내 닫기만"과 맞췄습니다.</li>
+        <li>못 한 것: 지시대로 브라우저 캡처와 node 실행을 하지 않아, 높이 자동 맞춤과 줄바꿈은 계산으로만 확인했습니다. 대비도 손 계산입니다. 유리의 채도 160%가 색면을 조금 진하게 만들 수 있어, 매니저 캡처에서 실제 바탕색을 한 번 재 보면 좋습니다. B3에서 그리지 않은 화면(문제 목록, 기능 상세 등)은 이번 범위가 아닙니다.</li>
+      </ul>
+    </div>
+  </div>
+</div>
+
+<script>
+(function(){
+  const ic = (n, s = 20, cls = "") => `<svg class="ic ${cls}" width="${s}" height="${s}" aria-hidden="true"><use href="#i-${n}"/></svg>`;
+  const faceName = {normal:"평소", look:"조사 중", happy:"해결", alert:"문제"};
+  const sheep = (f, s) => `<svg width="${s}" height="${s}" role="img" aria-label="쉽앤핑 양, ${faceName[f]} 표정"><use href="#s-${f}"/></svg>`;
+  const mark = s => `<svg width="${s}" height="${s}" aria-hidden="true"><use href="#mark"/></svg>`;
+  const brand = (s = 28) => `<span class="brand">${mark(s)}쉽앤핑</span>`;
+  const field = `<div class="field" aria-hidden="true"><i></i><i></i><i></i></div>`;
+  const stIcon = {bad:"alert", ok:"ok", wait:"wait"};
+  const st = (k, t, s = 14) => `<span class="st t-${k}">${ic(stIcon[k], s)}${t}</span>`;
+  const BAD = "문제 있어요";
+
+  const browser = (path, inner) => `<div class="browser"><div class="bbar"><i></i><i></i><i></i><div class="addr">${ic("lockmini",12)}ship-and-ping.pages.dev${path}</div></div><div class="vp">${inner}</div></div>`;
+  const sbar = `<div class="sbar"><span>18:12</span><span class="cam"></span><span class="r">${ic("signal",16)}${ic("wifi",16)}${ic("batt",18)}</span></div><div class="home-ind"></div>`;
+
+  /* ---------- 공통 조각 ---------- */
+  const apps = [
+    {name:"모임모아", st:"bad", text:BAD, issues:1, last:"마지막 기록 1분 전"},
+    {name:"메모장", st:"ok", text:"괜찮아요", issues:0, last:"마지막 기록 12분 전"},
+    {name:"여행일지", st:"wait", text:"기록을 기다려요", issues:0, last:"기록 없음"},
+  ];
+  const appsOk = [
+    {name:"모임모아", st:"ok", text:"괜찮아요", issues:0, last:"마지막 기록 1분 전"},
+    {name:"메모장", st:"ok", text:"괜찮아요", issues:0, last:"마지막 기록 12분 전"},
+    {name:"여행일지", st:"ok", text:"괜찮아요", issues:0, last:"마지막 기록 3분 전"},
+  ];
+  const appRow = a => `<li class="row"><span class="lead ${a.st}">${ic(stIcon[a.st],20)}</span>
+    <span class="txt"><b class="t17">${a.name}</b><span class="t13"><span class="t-${a.st}" style="font-weight:600">${a.text}</span><span class="sub"> · ${a.last}</span></span></span>
+    <span class="end">${a.issues ? `<span class="cnt-end">문제 ${a.issues}개</span>` : ""}${ic("go",16)}</span></li>`;
+  const rowX = (k, icon, title, sub, end = "") => `<li class="row"><span class="lead ${k}">${ic(icon,20)}</span><span class="txt"><b class="t17">${title}</b><span class="t13 sub">${sub}</span></span><span class="end">${end}${ic("go",16)}</span></li>`;
+  const goProblem = `<a class="tlink">문제 보기${ic("go",16)}</a>`;
+  const sumBad = `<p class="t13 sub">앱 3개 중 1개</p><p class="big-line">모임모아에 <em>문제 1개</em>가 있어요${goProblem}</p>`;
+  const prow = (k, v) => `<div class="prow"><span>${k}</span><span>${v}</span></div>`;
+  const olist = (items, cls = "") => `<ol class="olist ${cls}">${items.map(([s, b, sub], i) =>
+    `<li class="${s}"${s === "now" ? ' aria-current="step"' : ""}><i class="mk">${s === "done" ? ic("done",28) : i + 1}</i><span><b>${b}</b>${sub ? `<span class="t13 sub">${sub}</span>` : ""}</span></li>`).join("")}</ol>`;
+  const inp = (label, value, {ph = false, focus = false, help = "", right = "", labRight = ""} = {}) =>
+    `<div class="fld">${labRight ? `<div class="lab-row"><span class="lab">${label}</span>${labRight}</div>` : `<span class="lab">${label}</span>`}<div class="inp${ph ? " ph" : ""}${focus ? " focus" : ""}"><span>${value}</span>${right}</div>${help ? `<span class="help">${help}</span>` : ""}</div>`;
+  const select = (label, value, help = "") => inp(label, value, {right: ic("down",18), help});
+
+  /* ---------- PC 틀 ---------- */
+  function sideOut(cur){
+    const a = (k, i, t) => `<a${cur === k ? ' aria-current="page"' : ""}>${ic(i,14)}${t}</a>`;
+    return `<aside class="side glass">${brand(28)}${a("apps","apps","내 앱")}${a("bell","bell","알림 설정")}<div class="foot">${a("user","user","내 계정")}<a>${ic("logout",14)}로그아웃</a></div></aside>`;
+  }
+  function sideIn(cur, {hover = false, state = "bad", name = "모임모아"} = {}){
+    const label = {bad:BAD, ok:"괜찮아요", wait:"기록을 기다려요"}[state];
+    const a = ([k, i, t]) => `<a${cur === k ? ' aria-current="page"' : ""}>${ic(i,14)}${t}${k === "alert" && state === "bad" ? '<span class="cnt" aria-label="문제 1개">1</span>' : ""}</a>`;
+    return `<aside class="side glass">${brand(28)}
+      <div class="appsw${hover ? " is-hover" : ""}" role="button" tabindex="0" aria-haspopup="menu" aria-label="앱 바꾸기, 지금 ${name}"><b>${name}</b>${ic("updown",16)}${st(state, label, 12)}</div>
+      ${[["home","home","개요"],["alert","alert","문제"],["list","list","기능"],["server","server","서버 상태"],["globe","globe","외부 확인"]].map(a).join("")}
+      <p class="ttl t12">설정</p>${[["bell","bell","알림 설정"],["tune","tune","앱 설정"]].map(a).join("")}
+      <div class="foot"><a>${ic("user",14)}내 계정</a><a>${ic("logout",14)}로그아웃</a></div></aside>`;
+  }
+  const crumb = (...parts) => `<header class="topbar"><span class="t13 sub crumb">${parts.map((p, i) => i === parts.length - 1 ? `<b>${p}</b>` : p + ic("go",14)).join(" ")}</span></header>`;
+  const pc = (cls, side, top, inner, extra = "", over = "") => `<div class="scr ${cls}">${field}${side}<div class="main">${top}<div class="content">${inner}</div>${extra}</div>${over}</div>`;
+  const panel = (body, props = "") => props
+    ? `<div class="pg cols glass"><div>${body}</div><aside class="props">${props}</aside></div>`
+    : `<div class="pg glass"><div class="narrow">${body}</div></div>`;
+  const panelWide = body => `<div class="pg glass">${body}</div>`;
+
+  /* ---------- 휴대폰 틀 ---------- */
+  const tabbar = (cur, dot = false) => `<nav class="tabbar float" aria-label="아래 탭">${[["apps","apps","내 앱"],["bell","bell","알림 설정"],["user","user","내 계정"]].map(([k, i, t]) =>
+    `<a${k === cur ? ' aria-current="page"' : ""}><span class="pillx">${ic(i,24)}</span>${t}${k === "apps" && dot ? '<span class="badge" aria-label="문제 있어요"></span>' : ""}</a>`).join("")}</nav>`;
+  const topTitle = t => `<header class="mtop"><h1 class="t24">${t}</h1></header>`;
+  const topBack = t => `<header class="mtop back"><span class="iconbtn" aria-label="뒤로 가기">${ic("back",24)}</span><h1 class="t17">${t}</h1></header>`;
+  const topApp = (name = "모임모아") => `<header class="mtop back"><span class="iconbtn" aria-label="내 앱으로 돌아가기">${ic("back",24)}</span><span class="mt-app" role="button" aria-haspopup="dialog" aria-label="앱 바꾸기, 지금 ${name}">${name}${ic("updown",18)}</span></header>`;
+  const phone = (top, body, bottom = "", over = "", padB = 0) => `<div class="scr m">${field}${sbar}${top}<main class="mbody"${padB ? ` style="padding-bottom:${padB}px"` : ""}><div class="grp glass">${body}</div></main>${bottom}${over}</div>`;
+  const bar = btn => `<div class="mstart float">${btn}</div>`;
+
+  /* ================= 화면 ================= */
+
+  /* 소개 */
+  const signals = [["alert","bad","로그인에서 실패가 늘었어요"],["wait","wait","결제가 느려졌어요"],["ok","ok","업데이트 후 해결됐어요"]];
+  const strip = `<p class="t12">알림은 이렇게 와요</p>` + signals.map(([i, k, t]) => `<span class="t15">${ic(i,16,"t-"+k)}${t}</span>`).join("");
+  const scene = s => `<div class="scene">${sheep("normal", s)}<p class="t13 sub">앱이 괜찮을 때 양은 이렇게 지켜봐요</p></div>`;
+  const hero = m => `<div><h1 class="lp-title">내 앱의 이상 신호,<br><em>양이 알려드려요.</em></h1>
+      <p class="lp-lede">로그인이 막히거나 결제가 느려질 때,<br>쉽앤핑이 슬랙이나 메일로 알려드려요.</p>
+      ${m ? "" : `<span class="btn lp-cta">회원 가입 ${ic("arrow",18)}</span>`}</div>`;
+  const example = `<div class="group ex" role="region" aria-label="예시 화면">
+      <div class="ex-tabs"><b>내 앱</b><span>문제 상세</span></div>${sumBad}
+      <p class="t12" style="margin-top:24px">문제</p>
+      <div class="row"><span class="lead bad">${ic("alert",20)}</span><span class="txt"><b class="t17">모임 신청에서 실패가 늘었어요</b><span class="t13 sub">최근 30분 20건 중 6건 실패</span></span><span class="end t13">10분째${ic("go",16)}</span></div></div>`;
+  const landingPC = () => `<div class="scr lp">${field}
+      <header class="lp-nav glass">${brand(32)}<a>로그인</a><a>회원 가입</a></header>
+      <div class="lp-wrap">
+        <section class="lp-hero glass">${hero(false)}${scene(300)}</section>
+        <div class="strip glass" aria-label="알림 예시">${strip}</div>
+        <section class="lp-prev glass"><div><h2 class="lp-h2">어디서 막혔는지<br>한눈에 보여요.</h2><p class="t15 sub">사용자 리뷰를 기다리는 동안에도 쉽앤핑은 기록을 살펴요. 문제가 생기면 무엇이 얼마나 실패했는지, 지금 무엇을 하면 되는지 한 화면에 보여 드려요.</p></div>${example}</section>
+      </div></div>`;
+  const landingM = () => `<div class="scr lp m">${field}${sbar}
+      <header class="lp-nav glass">${brand(28)}<a>로그인</a></header>
+      <div style="position:absolute;left:12px;right:12px;top:112px;z-index:1">
+        <section class="lp-hero glass">${hero(true)}${scene(150)}</section>
+        <div class="strip glass" aria-label="알림 예시">${strip}</div>
+      </div>${bar(`<span class="btn wide">회원 가입 ${ic("arrow",18)}</span>`)}</div>`;
+
+  /* 로그인 · 회원 가입 */
+  const authForm = signup => signup
+    ? `${inp("이메일 주소","me@example.com")}
+       ${inp("비밀번호","••••••••",{right:ic("eye",18),help:"8자 이상으로 적어 주세요. 생일이나 연속된 숫자는 쉽게 짐작할 수 있어요."})}
+       ${inp("비밀번호 확인","",{ph:true})}`
+    : `${inp("이메일 주소","me@example.com")}
+       ${inp("비밀번호","••••••••",{focus:true,labRight:`<a class="tlink t13">비밀번호 찾기</a>`})}`;
+  function authPC(signup){
+    return `<div class="scr lp">${field}
+      <header class="lp-nav glass">${brand(32)}<a>${signup ? "로그인" : "회원 가입"}</a></header>
+      <section class="auth glass">
+        <div class="intro">${sheep("normal",168)}<p class="t17" style="margin-top:8px">내 앱, 지금도 괜찮을까요?</p><p class="t15 sub">앱이 어디서 막혔는지 쉽앤핑이 지켜보고 알려 드려요.</p></div>
+        <div><h1 class="t24" style="margin-bottom:20px">${signup ? "회원 가입" : "로그인"}</h1>${authForm(signup)}
+          <span class="btn wide" style="margin-top:24px">${signup ? "회원 가입" : "로그인"}</span>
+          ${signup ? "" : `<div class="or">또는</div><span class="btn sec wide">Google로 로그인</span>`}
+          <div class="fine t13"><a class="tlink">${signup ? "이미 계정이 있다면 로그인" : "처음이라면 회원 가입"}</a><a class="sub">개인정보처리방침</a></div></div>
+      </section></div>`;
+  }
+  function authM(signup){
+    return `<div class="scr m">${field}${sbar}
+      <header class="lp-nav glass" style="position:absolute;top:48px;left:12px;right:12px;height:52px;padding:0 8px 0 12px;border-radius:16px;display:flex;align-items:center;z-index:10">${brand(28)}<a style="margin-left:auto;font-weight:600;padding:0 12px">${signup ? "로그인" : "회원 가입"}</a></header>
+      <main class="mbody" style="padding-top:112px"><div class="grp glass">
+        <div style="display:flex;align-items:center;gap:12px">${sheep("normal",56)}<p class="t15 sub">앱이 어디서 막혔는지 쉽앤핑이 지켜보고 알려 드려요.</p></div>
+        <h1 class="t24" style="margin:20px 0 16px">${signup ? "회원 가입" : "로그인"}</h1>${authForm(signup)}
+        ${signup ? "" : `<div class="or">또는</div><span class="btn sec wide">Google로 로그인</span>`}
+        <p class="t13" style="margin-top:16px"><a class="tlink">${signup ? "이미 계정이 있다면 로그인" : "처음이라면 회원 가입"}</a></p>
+      </div></main>${bar(`<span class="btn wide">${signup ? "회원 가입" : "로그인"}</span>`)}</div>`;
+  }
+
+  /* 내 앱 */
+  const appsProps = (n = 3) => `<p class="t12">등록</p>${prow("앱", ic("apps",14) + n + "개 / 3개")}${prow("요금","무료 베타")}
+      <p class="t12">알림</p>${prow("받는 곳", ic("bell",14) + "이 휴대폰 · 슬랙 · 이메일")}
+      <div class="reg"><span class="btn ${n >= 3 ? "off" : "sec"}" ${n >= 3 ? 'aria-disabled="true"' : ""}>앱 등록하기</span><p class="t13 sub">무료 베타는 회원당 앱 3개까지예요.</p></div>`;
+  const loadingBody = `<p class="t13 sub" role="status" style="margin-top:28px">앱 목록을 불러오는 중이에요.</p>
+      <div class="skel" aria-hidden="true"><i style="width:40%"></i><i style="width:64%;height:28px"></i>
+      ${[0,1,2].map(() => `<div class="row"><span class="tile"></span><span class="txt" style="gap:8px"><i style="width:30%"></i><i style="width:55%;height:12px"></i></span></div>`).join("")}</div>`;
+  const errorBody = `<div class="errbox" role="alert"><span class="lead bad">${ic("alert",20)}</span>
+      <h2 class="t17">앱 목록을 불러오지 못했어요</h2><p class="t15 sub">계속 안 되면 잠시 뒤 다시 열어 주세요. 인터넷 연결도 확인해 주세요.</p>
+      <span class="btn" style="margin-top:8px">${ic("refresh",18)}다시 불러오기</span></div>`;
+  const firstSteps = olist([["now","앱 등록","앱 이름만 적으면 돼요"],["","연결 요청문 복사","키가 든 요청문을 드려요"],["","코딩 AI에 붙여 넣고 배포","쉽앤핑 밖에서 해요"],["","배포한 앱 한 번 써 보기","첫 기록이 오면 연결 끝이에요"]]);
+  function appsPC(s){
+    const head = `<h1 class="t24">내 앱</h1>`;
+    if (s === "empty") return pc("", sideOut("apps"), "", panel(`${head}
+      <div class="first" style="margin-top:32px">${sheep("normal",96)}<p class="big-line" style="margin-top:8px">아직 등록한 앱이 없어요</p><p class="t15 sub">앱을 등록하면 느려지거나 실패할 때 바로 알려 드릴게요. 연결까지 4단계예요.</p></div>
+      ${firstSteps}<span class="btn wide" style="width:320px;margin-top:20px">앱 등록하기</span>`));
+    if (s === "loading") return pc("", sideOut("apps"), "", panel(head + loadingBody, appsProps()));
+    if (s === "error") return pc("", sideOut("apps"), "", panel(head + errorBody, appsProps()));
+    const ok = s === "ok";
+    const top = ok
+      ? `<div class="ok-top">${sheep("happy",72)}<div><p class="big-line">다 괜찮아요</p><p class="t15 sub">앱 3개 모두 평소대로 돌고 있어요 · 마지막 기록 1분 전</p><p class="nothing t13 sub">${ic("ok",14,"t-ok")}지금 할 일은 없어요. 문제가 생기면 알림으로 알려 드릴게요.</p></div></div>`
+      : `<div class="lead-sum"><div>${sumBad}</div>${sheep("look",64)}</div>`;
+    return pc("", sideOut("apps"), "", panel(`${head}${top}
+      <div class="list-head"><h2 class="t19">등록한 앱</h2><span class="t13 sub">3개 / 3개</span></div>
+      <ul class="apps-list" aria-label="등록한 앱">${(ok ? appsOk : apps).map(appRow).join("")}</ul>`, appsProps()));
+  }
+  function appsM(s){
+    if (s === "empty") return phone(topTitle("내 앱"), `<div class="first">${sheep("normal",80)}<p class="big-line">아직 등록한 앱이 없어요</p><p class="t15 sub">연결까지 4단계예요.</p></div>
+      ${olist([["now","앱 등록","앱 이름만 적으면 돼요"],["","연결 요청문 복사",""],["","코딩 AI에 붙여 넣고 배포",""],["","배포한 앱 한 번 써 보기",""]], "compact")}
+      <span class="btn wide" style="margin-top:16px">앱 등록하기</span>`, tabbar("apps"));
+    if (s === "loading") return phone(topTitle("내 앱"), loadingBody.replace('margin-top:28px','margin-top:0'), tabbar("apps"));
+    if (s === "error") return phone(topTitle("내 앱"), errorBody.replace('margin-top:28px','margin-top:0'), tabbar("apps"));
+    const ok = s === "ok";
+    const top = ok
+      ? `<div style="display:flex;align-items:center;gap:14px">${sheep("happy",64)}<div><p class="big-line" style="font-size:22px">다 괜찮아요</p><p class="t13 sub">앱 3개 모두 평소대로 돌고 있어요</p></div></div><p class="nothing t13 sub">${ic("ok",14,"t-ok")}지금 할 일은 없어요. 문제가 생기면 알려 드릴게요.</p>`
+      : sumBad;
+    return phone(topTitle("내 앱"), `${top}
+      <div class="list-head" style="margin-top:28px"><h2 class="t19">등록한 앱</h2><span class="t13 sub">3개 / 3개</span></div>
+      <ul class="apps-list" aria-label="등록한 앱">${(ok ? appsOk : apps).map(appRow).join("")}</ul>
+      <p class="t13 sub" style="margin-top:16px">무료 베타는 회원당 앱 3개까지예요.</p>`, tabbar("apps", !ok));
+  }
+
+  /* 앱 등록 */
+  const regForm = `${inp("앱 이름 (필수)","여행일지",{focus:true,help:"1~40자로 적어 주세요."})}
+      ${inp("앱 주소 (선택 · 웹사이트나 스토어 링크)","https://",{ph:true,help:"비워 둬도 돼요. 연결은 주소가 아니라 다음 단계의 연결 키로 해요."})}`;
+  const regSteps = olist([["now","앱 등록",""],["","연결 요청문 복사",""],["","코딩 AI에 붙여 넣고 배포",""],["","배포한 앱 한 번 써 보기",""]], "compact");
+  const registerPC = () => pc("", sideOut("apps"), crumb("내 앱","앱 등록"), panel(`<h1 class="t24">앱 등록</h1>
+      <p class="t15 sub lede">등록하면 코딩 AI에 붙여 넣을 연결 요청문을 드려요.</p>
+      <div style="max-width:480px;margin-top:28px">${regForm}<span class="btn" style="margin-top:28px">등록하고 연결하기</span></div>`,
+      `<p class="t12">연결까지 4단계</p>${regSteps}<p class="t12">등록</p>${prow("앱","2개 / 3개")}<p class="t13 sub" style="margin-top:8px">무료 베타는 회원당 앱 3개까지예요.</p>`));
+  const registerM = () => phone(topBack("앱 등록"), `<p class="t13 sub">연결까지 4단계 중 1단계</p><p class="t15" style="margin:4px 0 24px">등록하면 코딩 AI에 붙여 넣을 연결 요청문을 드려요.</p>${regForm}`,
+      bar(`<span class="btn wide">등록하고 연결하기</span>`));
+
+  /* 연결하기 */
+  const keyWarning = "이 요청문에는 앱의 키가 들어 있어요. 내 코딩 AI에만 붙여 넣고 다른 사람에게 보내지 마세요. 새어 나갔다면 앱 설정에서 [폐기] 후 [재발급]하세요.";
+  const conSteps = s => olist([
+    [s === "before" ? "now" : "done","연결 요청문 복사",""],
+    [s === "wait" ? "now" : s === "arrived" ? "done" : "","코딩 AI 대화창에 붙여 넣기",s === "wait" ? "지금 할 일 · 쉽앤핑 밖" : ""],
+    [s === "arrived" ? "done" : "","바뀐 코드 확인 후 배포",""],
+    [s === "arrived" ? "done" : "","배포한 앱 한 번 써 보기",""]], "compact");
+  const features = [["모임 신청","AI가 붙인 이름"],["모임 목록 보기","AI가 붙인 이름"],["로그인","AI가 붙인 이름"],["사진 올리기","AI가 붙인 이름"]];
+  function conBody(s, m){
+    const status = s === "arrived"
+      ? `<div class="wait-line">${sheep("happy", m ? 48 : 56)}<div><p class="t17 t-ok">기록이 도착했어요</p><p class="t13 sub">기능 4개를 찾았어요</p></div></div>`
+      : `<div class="wait-line">${sheep("normal", m ? 48 : 56)}<div><p class="t17">첫 기록을 기다리고 있어요</p><p class="t13 sub">여행일지에서 보낸 기록을 5초마다 확인해요.</p></div></div>`;
+    if (s === "arrived") return `${status}
+      <div class="sec-h" style="margin-top:32px"><h2 class="t19">기능 이름표</h2></div><p class="t15 sub">AI가 붙인 이름이에요. 고칠 것만 고치세요.</p>
+      <div style="margin-top:8px">${features.map(([n, sub]) => `<div class="srow"><span class="txt"><b class="t15" style="font-weight:600">${n}</b><span class="t13 sub">${sub}</span></span><span class="act"><a class="tlink t13">이름 고치기</a></span></div>`).join("")}</div>`;
+    return `${status}
+      <div class="sec-h" style="margin-top:32px"><h2 class="t19">연결 요청문</h2></div>
+      ${select("내 앱 종류","Next.js","고른 종류에 맞는 키와 설명만 요청문에 넣어요.")}
+      <p class="keynote t13">${ic("lock",14)}<span>${keyWarning}</span></p>
+      <div style="display:flex;align-items:center;gap:16px;margin-top:20px">${m ? "" : `<span class="btn${s === "wait" ? " sec" : ""}">${ic(s === "wait" ? "refresh" : "copy",18)}${s === "wait" ? "연결 요청문 다시 복사" : "연결 요청문 복사(키 포함)"}</span>`}<a class="tlink plain t13">수집 키만 복사</a></div>`;
+  }
+  const connectPC = s => pc("", sideIn("", {state: s === "arrived" ? "ok" : "wait", name:"여행일지"}), crumb("내 앱","여행일지","연결하기"),
+      panel(`<h1 class="t24">연결하기</h1>${conBody(s, false)}${s === "arrived" ? `<span class="btn" style="margin-top:28px">앱 개요 보기</span>` : ""}`,
+      `<p class="t12">연결 4단계</p>${conSteps(s)}`));
+  const connectM = s => phone(topBack("여행일지 연결하기"), `${conSteps(s)}<div class="hr" style="margin:12px 0 0"></div>${conBody(s, true)}`,
+      s === "before" ? bar(`<span class="btn wide">${ic("copy",20)}연결 요청문 복사(키 포함)</span>`)
+      : s === "arrived" ? bar(`<span class="btn wide">앱 개요 보기</span>`) : tabbar("apps"));
+
+  /* 앱 개요 */
+  const featRows = [["bad","alert","모임 신청","최근 30분 20건 중 6건 실패"],["ok","ok","모임 목록 보기","보통 0.3초 · 오늘 1,204건"],["ok","ok","로그인","보통 0.5초 · 오늘 388건"]];
+  const ovBody = m => `${m ? "" : `<h1 class="t24">모임모아</h1>`}
+      <p class="t13 sub" style="margin-top:${m ? 0 : 8}px">마지막 기록 1분 전 · 기능 8개</p>
+      <div class="sec-h" style="margin-top:${m ? 20 : 32}px"><h2 class="t19">문제</h2><span class="t13 t-bad" style="font-weight:600">${BAD}</span></div>
+      <ul class="apps-list">${rowX("bad","alert","모임 신청에서 실패가 늘었어요","10분째 · 20건 중 6건 실패")}</ul>
+      <div class="sec-h"><h2 class="t19">많이 쓰인 기능</h2><a class="tlink t13">기능 전체 보기</a></div>
+      <ul class="apps-list">${featRows.map(([k, i, t, s]) => rowX(k, i, t, s)).join("")}</ul>`;
+  const ovProps = `<p class="t12">앱</p>${prow("주소","moim.example")}${prow("버전","1.4.1")}${prow("기록", ic("refresh",14) + "1분 전")}
+      <p class="t12">서버</p>${prow("CPU","23%")}${prow("메모리","41%")}
+      <p class="t12">알림</p>${prow("받는 곳", ic("bell",14) + "슬랙 · 이메일")}`;
+  const switchList = cur => apps.map(a => `<a${a.name === cur ? ' aria-current="true"' : ""}>${mark(24)}${a.name}${st(a.st, a.text, 14)}</a>`).join("");
+  const pop = `<div class="pop float" role="menu" aria-label="앱 바꾸기"><p class="t12">앱 바꾸기</p>${switchList("모임모아")}<div class="foot-l"><a>${ic("apps",18)}내 앱 전체 보기</a></div></div>`;
+  const overviewPC = s => pc("", sideIn("home", {hover: s === "switch"}), crumb("내 앱","모임모아"), panel(ovBody(false), ovProps), "", s === "switch" ? pop : "");
+  const sheet = `<div class="scrim" aria-hidden="true"></div><div class="sheet float" role="dialog" aria-label="앱 바꾸기"><div class="grab"></div><h2 class="t17">앱 바꾸기</h2>${switchList("모임모아")}<a>${ic("apps",22)}내 앱 전체 보기${ic("go",18)}</a></div>`;
+  const overviewM = s => phone(topApp(), ovBody(true), tabbar("apps", true), s === "switch" ? sheet : "");
+
+  /* 문제 상세 */
+  const ST = {
+    inv:   {steps:["done","wait","now","",""], face:"look"},
+    copied:{steps:["done","wait","done","now",""], face:"look"},
+    found: {steps:["done","done","now","",""], face:"alert"},
+    done:  {steps:["done","done","done","done","done"], face:"happy"},
+  };
+  const stepNames = ["찾음","원인","요청문","배포","확인"];
+  const stepsList = s => `<ol class="steps" aria-label="해결까지 5단계">${ST[s].steps.map((k, i) => {
+    const icon = k === "done" ? "done" : k === "now" ? "now" : k === "wait" ? "wait" : "todo";
+    const name = k === "wait" ? "원인 조사 중" : stepNames[i];
+    return `<li class="${k}"${k === "now" ? ' aria-current="step"' : ""}>${ic(icon,16)}${name}</li>`; }).join("")}</ol>`;
+  const issueHead = (s, m) => {
+    const done = s === "done";
+    return `<div class="ihead2"><div><div class="meta-row"><span class="pill${done ? " ok" : ""}">${ic(done ? "ok" : "alert",14)}${done ? "해결됐어요" : BAD}</span>
+      <span class="t13 sub">${done ? "오후 6:00 시작 · 오후 6:42 해결" : "10분째 · 오후 6:00부터"}</span></div>
+      <h1 class="t24 ititle">모임 신청에서 실패가 늘었어요</h1></div>${sheep(ST[s].face, m ? 56 : 80)}</div>`;
+  };
+  const issueNums = s => s === "done"
+    ? `<dl class="nums2"><div><dt>문제 때 실패율</dt><dd><span class="n">30<small>%</small></span><p class="t13 sub">20건 중 6건 실패</p></dd></div>
+        <div><dt>새 버전 1.4.2</dt><dd><span class="now t-ok">${ic("ok",18)}최근 5건 모두 성공</span><p class="t13 sub">마지막 사용 1분 전</p></dd></div></dl>`
+    : `<dl class="nums2"><div><dt>실패율 · 최근 30분</dt><dd><span class="n t-bad">30<small>%</small></span><p class="t13 sub">20건 중 6건 실패</p></dd></div>
+        <div><dt>지금</dt><dd><span class="now t-bad">${ic("alert",18)}지금도 실패하고 있어요</span><p class="t13 sub">마지막 실패 2분 전</p></dd></div></dl>`;
+  const verdict = `<div class="verdict"><p class="t13 sub">쉽앤핑 판정 · 원인을 아직 가리지 못했어요 · 아직 확실하지 않아요 · 근거 2개</p>
+      <ul class="t13 sub"><li>현재 기록만으로 원인을 가릴 수 없어요.</li><li>서버 CPU·메모리·DB 시간 확인이 필요해요.</li></ul></div>`;
+  const issueCause = (s, m) => {
+    if (s === "inv" || s === "copied") return `<section class="blk"><h2 class="t19">원인</h2>
+      <div class="ai-now">${m ? "" : `<span class="lead wait">${ic("wait",20)}</span>`}<div><p class="t15 t-wait" style="font-weight:600">${m ? ic("wait",16) + " " : ""}AI가 원인을 조사하고 있어요</p><p class="t13 sub">보통 몇 분 안에 끝나요. 끝나면 알림을 보내 드려요.</p></div></div>${verdict}</section>`;
+    return `<section class="blk"><h2 class="t19">원인</h2>
+      <p class="t13 sub why-src">AI가 찾은 원인 · 확신 높음 · 코드 문제</p>
+      <p class="t17" style="margin-top:4px">정원이 찬 모임에 신청하면 저장 전에 정원을 다시 확인하지 않아 실패해요.</p>
+      ${s === "done" ? "" : `<ul class="t15"><li>1.4.1에서 신청 저장 순서가 바뀌었어요.</li><li>실패 6건 모두 정원이 찬 모임이었어요.</li></ul>
+      <p class="disclose t15">근거와 확인할 것 <span class="t13">파일 2개</span>${ic("down",16)}</p>`}
+      ${s === "done" ? "" : `<p class="t13 sub" style="margin-top:12px">쉽앤핑 판정: 새 버전 뒤 실패 · 확신 중간 · 근거 2개</p>`}</section>`;
+  };
+  const issueSteps = (s, m) => {
+    const next = {
+      inv: "아래 단추로 요청문을 복사해 코딩 AI에 붙여 넣으세요.",
+      found: "아래 단추로 요청문을 복사해 코딩 AI에 붙여 넣으세요.",
+      copied: "고친 버전을 배포해 주세요. 배포하면 여기서 확인해 드려요.",
+      done: "오후 6:42, 새 버전 1.4.2에서 모임 신청 최근 5건이 모두 성공해 해결됐어요.",
+    }[s];
+    const extra = s === "inv" ? `<p class="tip">${ic("info",16)}<span>AI 조사를 기다리지 않아도 돼요. 요청문에는 기록과 쉽앤핑 판정이 들어 있어 지금 복사해도 내용이 같아요.</span></p>`
+      : s === "copied" ? `<p class="tip">${ic("info",16)}<span>새 버전에서 모임 신청 5건이 모두 성공하면 해결로 확인하고 알림을 보내요.</span></p>`
+      : s === "done" ? `<p class="note t13">${ic("bell",14)}오후 6:42에 슬랙 · 이메일로 해결 알림을 보냈어요.</p>` : "";
+    const notes = s === "done" ? "" : `<p class="note t13">${ic("lock",14)}비밀 키는 빠지고, 이메일·전화번호는 가린 뒤 복사돼요.</p>
+      <p class="note t13">${ic("refresh",14)}오후 6:10에 확인했어요${m ? " · 당기면 다시 확인해요" : ""}</p>
+      ${m ? "" : `<p class="disclose t15">보낼 내용 미리 보기 <span class="t13">26줄</span>${ic("down",16)}</p>`}`;
+    const side = s === "done" ? "" : `<div class="side-act"><span class="btn sec">${ic("minus",18)}문제 아님으로 닫기</span>${m ? "" : `<span class="t13 sub">문제가 아니라면 닫아요. 닫으면 그동안 이 문제 알림은 오지 않아요.</span>`}</div>`;
+    return `<section class="blk"><h2 class="t19">해결까지</h2>${stepsList(s)}<p class="next t15">${next}</p>${extra}${notes}${side}</section>`;
+  };
+  const activity = s => {
+    const rows = [["alert","문제를 찾았어요 · 슬랙 · 이메일 알림 보냄","오후 6:00"],["wait","AI 조사를 시작했어요","오후 6:01"]];
+    if (s === "copied") rows.push(["copy","요청문을 복사했어요","오후 6:11"]);
+    if (s === "found" || s === "done") rows.push(["ok","AI 조사 결과 알림 보냄","오후 6:05"]);
+    if (s === "done") rows.push(["server","새 버전 1.4.2를 봤어요","오후 6:31"], ["ok","해결됐어요 · 해결 알림 보냄","오후 6:42"]);
+    return `<section class="activity"><h2 class="t12">활동</h2><ul>${rows.map(([i, t, at]) => `<li>${ic(i,14)}<span>${t}</span><time>${at}</time></li>`).join("")}</ul></section>`;
+  };
+  const issueBody = (s, m) => `${issueHead(s, m)}${issueNums(s)}${s === "done" ? issueSteps(s, m) + issueCause(s, m) : issueCause(s, m) + issueSteps(s, m)}${m ? "" : activity(s)}`;
+  const issueProps = s => `<p class="t12">속성</p>
+      ${prow("시작", ic("wait",14) + "오후 6:00")}${s === "done" ? prow("해결", ic("ok",14,"t-ok") + "오후 6:42") : ""}
+      ${prow("앱", mark(14) + "모임모아")}${prow("기능", ic("list",14) + "모임 신청")}${prow("종류","실패")}
+      ${prow("버전", s === "done" ? "1.4.1 시작 · 1.4.2 해결" : "1.4.1에서 시작")}
+      <p class="t12">알림</p>${prow("보낸 곳", ic("bell",14) + "슬랙 · 이메일")}`;
+  /* B4: 복사한 뒤에도 단추 글자는 그대로. "복사했어요"는 안내 판 한 곳에만, 단추는 보조 모양으로 낮춤 */
+  const copyLabel = () => `${ic("copy",18)}AI에 보낼 요청문 복사`;
+  const copyCls = s => s === "copied" ? " sec" : "";
+  const toast = `<div class="toast float" role="status"><h3>${ic("done",20)}복사했어요</h3><span class="x" aria-label="안내 닫기">${ic("x",18)}</span>
+      ${olist([["done","요청문 복사",""],["now","코딩 AI 대화창에 붙여 넣기","AI가 고친 코드를 확인해요"],["","고친 버전 배포",""],["","쉽앤핑이 해결 확인","새 버전 사용 5건이 모두 성공하면 알림을 보내요"]], "compact")}
+      <p class="t13 sub" style="margin-top:4px">이 화면은 닫아도 돼요.</p></div>`;
+  function issuePC(s){
+    const top = crumb("내 앱","모임모아","문제 상세");
+    const body = `<article class="body glass${s === "done" ? " nobar" : ""}">${issueBody(s, false)}${s === "done" ? `<span class="btn" style="margin-top:32px">앱 개요 보기</span>` : ""}</article>
+      <div class="rcol"><aside class="aside glass props" aria-label="문제 속성">${issueProps(s)}</aside>${s === "copied" ? toast : ""}</div>`;
+    const copy = s === "done" ? "" : `<div class="copybar"><div class="float"><span class="btn${copyCls(s)}">${copyLabel()}</span></div></div>`;
+    return `<div class="scr issue-pc">${field}${sideIn("alert", {state: s === "done" ? "ok" : "bad"})}<div class="main">${top}<div class="content">${body}</div>${copy}</div></div>`;
+  }
+  function issueM(s){
+    const barH = s === "done" ? `<div class="actbar float one"><span class="btn wide">앱 개요 보기</span></div>`
+      : `<div class="actbar float one"><span class="btn wide${copyCls(s)}">${copyLabel()}</span></div>`;
+    return `<div class="scr m">${field}${sbar}${topBack("모임모아")}<main class="mbody"><div class="grp glass">${issueBody(s, true)}</div>${s === "copied" ? toast.replace('class="toast float"', 'class="toast float inflow"') : ""}</main>${barH}</div>`;
+  }
+
+  /* 기능 */
+  const period = `<span class="period" role="group" aria-label="기간"><span aria-pressed="true">30분</span><span>하루</span><span>7일</span></span>`;
+  const featAll = [["bad","alert","모임 신청","20건 중 6건 실패 · 보통 0.4초"],["ok","ok","모임 목록 보기","보통 0.3초 · 312건"],["ok","ok","로그인","보통 0.5초 · 96건"],["ok","ok","프로필 수정","보통 0.6초 · 12건"],["wait","wait","사진 올리기","이 기간에는 사용 기록이 없어요"]];
+  const featList = `<ul class="apps-list" aria-label="기능">${featAll.map(([k, i, t, s]) => rowX(k, i, t, s, k === "bad" ? `<span class="cnt-end">${BAD}</span>` : "")).join("")}</ul>
+      <p class="t13 sub" style="margin-top:12px">이름 없는 기능 2개는 앱 설정의 기능 이름표에서 이름을 붙일 수 있어요.</p>`;
+  const featuresPC = () => pc("", sideIn("list"), crumb("내 앱","모임모아","기능"), panelWide(`<div class="sec-h"><h1 class="t24">기능</h1>${period}</div>
+      <p class="t15 sub lede">기능 8개 중 1개에 문제가 있어요.</p><div style="margin-top:20px">${featList}</div>`));
+  const featuresM = () => phone(topBack("기능"), `<div class="sec-h" style="margin-top:0"><p class="t15">기능 8개 중 1개에 문제가 있어요.</p></div>${period}<div style="margin-top:8px">${featList}</div>`, tabbar("apps", true));
+
+  /* 서버 상태 */
+  const chart = (w, h) => {
+    const cpu = [22,24,21,26,23,25,24,30,31,28,24,23], mem = [38,39,40,40,41,41,42,43,43,42,41,41];
+    const x = i => 32 + i * (w - 48) / 11, y = v => h - 24 - v / 100 * (h - 40);
+    const line = a => a.map((v, i) => `${i ? "L" : "M"}${x(i).toFixed(1)} ${y(v).toFixed(1)}`).join(" ");
+    return `<svg class="chart" viewBox="0 0 ${w} ${h}" role="img" aria-label="최근 하루 서버 CPU는 21~31%, 메모리는 38~43%">
+      ${[0,50,100].map(v => `<line class="grid" x1="32" x2="${w-16}" y1="${y(v)}" y2="${y(v)}"/><text x="0" y="${y(v)+4}">${v}%</text>`).join("")}
+      <path class="l1" d="${line(cpu)}"/><path class="l2" d="${line(mem)}"/>
+      <text x="32" y="${h-4}">어제 오후 6시</text><text x="${w-16}" y="${h-4}" text-anchor="end">지금</text></svg>
+      <div class="legend t13"><span><i></i>CPU</span><span><i class="d"></i>메모리</span></div>`;
+  };
+  const serverBody = m => `<dl class="kv"><div><dt>서버 CPU</dt><dd class="n">23<small style="font-size:17px">%</small></dd></div><div><dt>메모리</dt><dd class="n">41<small style="font-size:17px">%</small></dd></div>${m ? "" : `<div><dt>가장 최근 기록</dt><dd class="t17" style="padding-top:8px">1분 전</dd></div>`}</dl>
+      <div class="sec-h" style="margin-top:32px"><h2 class="t19">서버 기록</h2><span class="t13 sub">최근 하루 · 구간별 최댓값</span></div>${chart(m ? 320 : 880, m ? 160 : 220)}
+      <div class="sec-h" style="margin-top:32px"><h2 class="t19">문제 때 서버</h2></div>
+      <ul class="apps-list">${rowX("bad","alert","모임 신청 실패 · 오후 6:00","그때 CPU 31% · 메모리 43%, 평소와 비슷했어요")}</ul>`;
+  const serverPC = () => pc("", sideIn("server"), crumb("내 앱","모임모아","서버 상태"), panelWide(`<div class="sec-h"><h1 class="t24">서버 상태</h1>${period}</div>${serverBody(false)}`));
+  const serverM = () => phone(topBack("서버 상태"), `${period}${serverBody(true)}`, tabbar("apps", true));
+
+  /* 외부 확인 */
+  const probeBody = m => `<p class="t15 sub lede" style="margin-top:${m ? 0 : 8}px">쉽앤핑이 바깥에서 앱 주소를 직접 불러 봐요. 서버 안에서 잰 시간에는 안 보이는, 사용자가 실제로 기다린 시간을 알 수 있어요.</p>
+      <div class="sec-h" style="margin-top:28px"><h2 class="t19">바깥에서 확인</h2><span class="t13 sub">1개 / 3개</span></div>
+      <ul class="apps-list">${rowX("ok","globe","모임 신청", "moim.example/api/join · 소유 확인 완료")}</ul>
+      <div class="sec-h" style="margin-top:28px"><h2 class="t19">주소 추가</h2></div>
+      ${select("연결할 기능","기능 선택")}${inp("주소","https://",{ph:true,help:"깊게 추적하는 기능에 HTTPS GET 주소를 최대 3개 연결해요. 응답 기한은 10초예요."})}
+      ${m ? "" : `<span class="btn" style="margin-top:24px">${ic("plus",18)}주소 추가</span>`}`;
+  const probesPC = () => pc("", sideIn("globe"), crumb("내 앱","모임모아","외부 확인"), panel(`<h1 class="t24">외부 확인</h1>${probeBody(false)}`));
+  const probesM = () => phone(topBack("외부 확인"), probeBody(true), bar(`<span class="btn wide">${ic("plus",20)}주소 추가</span>`));
+
+  /* 알림 설정 */
+  const notiBody = (s, m) => {
+    const on = s === "on";
+    const banner = on ? "" : `<div class="errbox" style="margin-top:24px"><span class="lead bad">${ic("bell",20)}</span><h2 class="t17">알림을 받을 곳이 없어요</h2>
+      <p class="t15 sub">문제가 생겨도 이 화면을 열기 전에는 알 수 없어요. 슬랙을 연결하거나 이메일 알림을 켜세요.</p>${m ? "" : `<span class="btn" style="margin-top:8px">이메일 알림 켜기</span>`}</div>`;
+    return `${select("앱 고르기","모임모아")}${banner}
+      <div class="sec-h" style="margin-top:32px"><h2 class="t19">받을 곳</h2></div>
+      <div class="srow">${ic("chat",20)}<span class="txt"><b class="t15" style="font-weight:600">슬랙 <span class="t13 sub" style="font-weight:500">팀용 · 선택</span></b><span class="t13 ${on ? "t-ok" : "sub"}"${on ? ' style="font-weight:600"' : ""}>${on ? "연결됐어요 · 문제가 생길 때 한 번, 해결될 때 한 번 보내요" : "연결하지 않았어요"}</span></span>
+        <span class="act">${on ? `<a class="tlink plain t13">슬랙 연결 끊기</a>` : `<span class="btn sec">슬랙 연결</span>`}</span></div>
+      <div class="srow">${ic("mail",20)}<span class="txt"><b class="t15" style="font-weight:600">이메일</b><span class="t13 sub">로그인한 이메일로 보내요.</span></span><span class="act"><span class="sw${on ? " on" : ""}" role="switch" aria-checked="${on}" aria-label="이메일로도 받기"></span></span></div>
+      <div class="srow">${ic("phone",20)}<span class="txt"><b class="t15" style="font-weight:600">앱 푸시</b><span class="t13 sub">${on ? "이 기기에서 푸시를 받을 수 있어요." : "휴대폰에 쉽앤핑을 설치하면 받을 수 있어요."}</span></span><span class="act"><a class="tlink t13">${on ? "기기 관리" : "설치 안내"}</a></span></div>
+      ${on && !m ? `<span class="btn" style="margin-top:28px">시험 알림 보내기</span><p class="help" style="margin-top:8px">시험 알림은 분당 한 번 보낼 수 있어요.</p>` : ""}`;
+  };
+  const notiPC = s => pc("", sideOut("bell"), crumb("알림 설정"), panel(`<h1 class="t24" style="margin-bottom:24px">알림 설정</h1>${notiBody(s, false)}`));
+  const notiM = s => phone(topTitle("알림 설정"), notiBody(s, true), `${tabbar("bell")}<div class="mstart float" style="bottom:100px">${s === "on" ? `<span class="btn wide">시험 알림 보내기</span>` : `<span class="btn wide">이메일 알림 켜기</span>`}</div>`, "", 184);
+
+  /* 앱 설정 */
+  const setBody = m => `<div class="sec-h" style="margin-top:${m ? 0 : 28}px"><h2 class="t19">앱 정보</h2></div>
+      ${inp("앱 이름","모임모아 베타",{focus:true})}${inp("앱 주소","https://moim.example")}
+      ${m ? "" : `<span class="btn" style="margin-top:20px">저장</span>`}
+      <div class="sec-h"><h2 class="t19">키</h2></div>
+      <div class="srow">${ic("key",20)}<span class="txt"><b class="t15" style="font-weight:600">수집 키</b><span class="t13 sub">브라우저에서 기록을 보낼 때 써요 · ••••</span></span><span class="act"><a class="tlink plain t13">새 키로 교체하기</a></span></div>
+      <div class="srow">${ic("server",20)}<span class="txt"><b class="t15" style="font-weight:600">서버 키</b><span class="t13 sub">서버에서 기록을 보낼 때 써요 · ••••</span></span><span class="act"><a class="tlink plain t13">새 키로 교체하기</a></span></div>
+      <div class="sec-h"><h2 class="t19">기능과 확인</h2></div>
+      <div class="srow">${ic("list",20)}<span class="txt"><b class="t15" style="font-weight:600">기능 이름표</b><span class="t13 sub">이름 8개 · 숨긴 기능 없음</span></span><span class="act">${ic("go",16)}</span></div>
+      <div class="srow">${ic("globe",20)}<span class="txt"><b class="t15" style="font-weight:600">서버와 바깥 확인</b><span class="t13 sub">앱 프로필은 서버 상태에서, 확인할 주소는 외부 확인에서 관리해요</span></span><span class="act">${ic("go",16)}</span></div>
+      <div class="srow">${ic("wait",20)}<span class="txt"><b class="t15" style="font-weight:600">AI 활동 기록</b><span class="t13 sub">AI 조사와 코딩 AI 연결 기록</span></span><span class="act">${ic("go",16)}</span></div>
+      <div class="danger"><h2 class="t19">앱 삭제</h2><p class="t15 sub" style="margin:4px 0 12px">모든 기록이 바로 지워지고 되돌릴 수 없어요.</p><span class="btn sec t-bad">${ic("trash",18)}앱 삭제</span></div>`;
+  const appsetPC = () => pc("", sideIn("tune"), crumb("내 앱","모임모아","앱 설정"), panel(`<h1 class="t24">앱 설정</h1>${setBody(false)}`));
+  const appsetM = () => phone(topBack("앱 설정"), setBody(true), bar(`<span class="btn wide">저장</span>`));
+
+  /* 내 계정 */
+  const accBody = m => `<div class="sec-h" style="margin-top:${m ? 0 : 28}px"><h2 class="t19">계정 정보</h2></div>
+      <div class="srow"><span class="txt"><span class="t13 sub">로그인 이메일</span><b class="t15" style="font-weight:600">me@example.com</b></span></div>
+      <div class="srow"><span class="txt"><span class="t13 sub">로그인 방법</span><b class="t15" style="font-weight:600">이메일 · 비밀번호</b></span><span class="act"><span class="btn sec">비밀번호 바꾸기</span></span></div>
+      <div class="srow"><span class="txt"><span class="t13 sub">등록한 앱</span><b class="t15" style="font-weight:600">3개 / 3개</b></span><span class="act"><a class="tlink t13">내 앱 목록 보기</a></span></div>
+      <div class="sec-h"><h2 class="t19">알림 받을 곳</h2></div>
+      ${[["모임모아","슬랙 연결됨 · 이메일 켜짐 · 앱 푸시 켜짐",""],["메모장","슬랙 미연결 · 이메일 켜짐",""],["여행일지","받을 곳 없음","t-bad"]].map(([n, s, k]) =>
+        `<div class="srow"><span class="txt"><b class="t15" style="font-weight:600">${n}</b><span class="t13 ${k || "sub"}"${k ? ' style="font-weight:600"' : ""}>${s}</span></span><span class="act">${ic("go",16)}</span></div>`).join("")}
+      <div class="danger" style="display:flex;gap:24px;align-items:center"><a class="tlink plain">${ic("logout",18)}로그아웃</a><a class="tlink bad">회원 탈퇴</a></div>`;
+  const accountPC = () => pc("", sideOut("user"), crumb("내 계정"), panel(`<h1 class="t24">내 계정</h1>${accBody(false)}`));
+  const accountM = () => phone(topTitle("내 계정"), accBody(true), tabbar("user", true));
+
+  /* ================= 화면 목록 ================= */
+  const S = [
+    {id:"landing", name:"소개", path:"/", states:[{n:"기본", task:"쉽앤핑이 무엇을 해 주는지 보고 가입하기", btn:"회원 가입", fix:"10번. 머리 줄 회원 가입은 글자 링크로 낮춤, 제목 위 꼬리표 삭제.", pc:landingPC, m:landingM}]},
+    {id:"auth", name:"로그인 · 회원 가입", path:"/login", states:[
+      {n:"로그인", task:"로그인하기", btn:"로그인", fix:"Google로 로그인은 환경 설정이 켜졌을 때만 보이는 보조 단추.", pc:() => authPC(false), m:() => authM(false)},
+      {n:"회원 가입", task:"이메일과 비밀번호로 가입하기", btn:"회원 가입", path:"/signup", pc:() => authPC(true), m:() => authM(true)}]},
+    {id:"apps", name:"내 앱", path:"/apps", states:[
+      {n:"문제 있음", task:"문제가 난 앱의 문제로 가기", btn:"문제 보기(문장 끝 글자 단추)", fix:"6번, 7번, 8번. 목록 끝 숫자는 문제 있는 앱에만.", pc:() => appsPC("bad"), m:() => appsM("bad")},
+      {n:"다 괜찮음", task:"다 괜찮은지 확인하고 닫기", btn:"없음. 누를 것이 없다고 문장으로 알림", pc:() => appsPC("ok"), m:() => appsM("ok")},
+      {n:"처음(앱 0개)", task:"첫 앱 등록하기", btn:"앱 등록하기", fix:"연결까지 4단계를 번호로 보여 줌.", pc:() => appsPC("empty"), m:() => appsM("empty")},
+      {n:"불러오는 중", task:"기다리기", btn:"없음", pc:() => appsPC("loading"), m:() => appsM("loading")},
+      {n:"오류", task:"다시 불러오기", btn:"다시 불러오기", pc:() => appsPC("error"), m:() => appsM("error")}]},
+    {id:"register", name:"앱 등록", path:"/apps/new", states:[{n:"기본", task:"앱 이름을 적고 등록하기", btn:"등록하고 연결하기", pc:registerPC, m:registerM}]},
+    {id:"connect", name:"연결하기", path:"/apps/trip/connect", states:[
+      {n:"복사 전", task:"연결 요청문 복사하기", btn:"연결 요청문 복사(키 포함)", pc:() => connectPC("before"), m:() => connectM("before")},
+      {n:"첫 기록 기다림", task:"코딩 AI에 붙여 넣고 배포한 뒤 앱을 한 번 써 보기(쉽앤핑 밖)", btn:"없음. 다시 복사는 보조", pc:() => connectPC("wait"), m:() => connectM("wait")},
+      {n:"기록 도착", task:"기능 이름 확인하고 앱 개요로 가기", btn:"앱 개요 보기", fix:"'앱 홈 보기'를 '앱 개요 보기'로 이름 통일.", pc:() => connectPC("arrived"), m:() => connectM("arrived")}]},
+    {id:"overview", name:"앱 개요", path:"/apps/moim", states:[
+      {n:"기본", task:"문제가 있으면 문제 열기", btn:"문제 줄(모임 신청에서 실패가 늘었어요)", pc:() => overviewPC("base"), m:() => overviewM("base")},
+      {n:"앱 바꾸기 열림", task:"다른 앱 고르기", btn:"앱 이름 줄", fix:"9번. PC는 메뉴의 앱 이름에 올린 모습과 열린 목록 판, 휴대폰은 아래 시트.", pc:() => overviewPC("switch"), m:() => overviewM("switch")}]},
+    {id:"issue", name:"문제 상세", path:"/apps/moim/issues/42", states:[
+      {n:"AI 조사 중", task:"요청문 복사하기", btn:"AI에 보낼 요청문 복사", fix:"1번, 3번, 4번, 5번. 4번의 지금 상태는 마지막 실패가 5분 넘게 없으면 '5분째 실패 없음'(괜찮음 색)으로 바뀜.", pc:() => issuePC("inv"), m:() => issueM("inv")},
+      {n:"복사한 뒤", task:"코딩 AI에 붙여 넣고 고친 버전 배포하기(쉽앤핑 밖)", btn:"없음. 안내 닫기만", fix:"2번. 단계는 배포로 넘어감.", pc:() => issuePC("copied"), m:() => issueM("copied")},
+      {n:"원인 나옴", task:"원인을 읽고 요청문 복사하기", btn:"AI에 보낼 요청문 복사", fix:"원인 단계가 이때 끝남으로 바뀜.", pc:() => issuePC("found"), m:() => issueM("found")},
+      {n:"해결됨", task:"해결을 확인하고 돌아가기", btn:"앱 개요 보기", fix:"해결 표정, 해결 시각과 확인 방식, 해결 알림 보낸 곳.", pc:() => issuePC("done"), m:() => issueM("done")}]},
+    {id:"features", name:"기능", path:"/apps/moim/features", states:[{n:"기본", task:"문제 있는 기능 찾기", btn:"없음. 문제 있는 기능 줄이 누를 곳", pc:featuresPC, m:featuresM}]},
+    {id:"server", name:"서버 상태", path:"/apps/moim/server", states:[{n:"기본", task:"서버가 버거운지 보기", btn:"없음", pc:serverPC, m:serverM}]},
+    {id:"probes", name:"외부 확인", path:"/apps/moim/probes", states:[{n:"기본", task:"바깥에서 확인할 주소 추가하기", btn:"주소 추가", pc:probesPC, m:probesM}]},
+    {id:"noti", name:"알림 설정", path:"/apps/notifications", states:[
+      {n:"받을 곳 없음", task:"알림 받을 곳 하나 켜기", btn:"이메일 알림 켜기", fix:"슬랙 연결은 보조 단추.", pc:() => notiPC("none"), m:() => notiM("none")},
+      {n:"연결됨", task:"알림이 오는지 시험하기", btn:"시험 알림 보내기", pc:() => notiPC("on"), m:() => notiM("on")}]},
+    {id:"appset", name:"앱 설정", path:"/apps/moim/settings", states:[{n:"기본", task:"앱 이름·주소 고치기", btn:"저장", fix:"키 교체·삭제는 글자 단추와 테두리 단추로 낮춤.", pc:appsetPC, m:appsetM}]},
+    {id:"account", name:"내 계정", path:"/account", states:[{n:"기본", task:"계정 정보와 알림 받을 곳 확인하기", btn:"없음. 비밀번호 바꾸기는 보조", pc:accountPC, m:accountM}]},
+  ];
+
+  /* ================= 그리기 ================= */
+  const picker = document.getElementById("picker"), stage = document.getElementById("stage");
+  let cur = "issue", curState = 0, dev = "both";
+  picker.innerHTML = S.map(s => `<button type="button" data-scr="${s.id}" aria-pressed="false">${s.name}${s.states.length > 1 ? `<small>${s.states.length}</small>` : ""}</button>`).join("");
+  function render(){
+    const s = S.find(x => x.id === cur), t = s.states[curState];
+    picker.querySelectorAll("button").forEach(b => b.setAttribute("aria-pressed", b.dataset.scr === cur));
+    stage.innerHTML = `<div class="stage-h"><h2>${s.name}${s.states.length > 1 ? " · " + t.n : ""}</h2><span class="t13" style="color:#4A4952">${t.path || s.path}</span></div>
+      ${s.states.length > 1 ? `<div class="states" role="group" aria-label="상태">${s.states.map((x, i) => `<button type="button" data-st="${i}" aria-pressed="${i === curState}">${x.n}</button>`).join("")}</div>` : ""}
+      <dl class="task"><dt>할 일</dt><dd>${t.task}</dd><dt>그 단추</dt><dd>${t.btn}</dd>${t.fix ? `<dt>고친 것</dt><dd class="fix">${t.fix}</dd>` : ""}</dl>
+      <div class="views"><div class="fit${dev === "m" ? " hide" : ""}">${browser(t.path || s.path, t.pc())}</div>
+      <div class="phones${dev === "pc" ? " hide" : ""}"><figure><div class="phone">${t.m()}</div><figcaption>휴대폰 390px · 안드로이드 앱(TWA) 화면 · 한 화면보다 긴 내용은 아래로 이어 한 번에 펼침</figcaption></figure></div></div>`;
+    stage.querySelectorAll("[data-st]").forEach(b => b.addEventListener("click", () => { curState = +b.dataset.st; render(); }));
+    fit();
+  }
+  picker.addEventListener("click", e => {
+    const b = e.target.closest("[data-scr]"); if (!b) return;
+    cur = b.dataset.scr; curState = 0; render();
+    stage.scrollIntoView({behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "start"});
+  });
+  document.querySelectorAll("[data-dev]").forEach(b => b.addEventListener("click", () => {
+    document.querySelectorAll("[data-dev]").forEach(x => x.setAttribute("aria-pressed", x === b));
+    dev = b.dataset.dev; render();
+  }));
+  function fit(){
+    document.querySelectorAll(".fit").forEach(box => {
+      const b = box.firstElementChild; if (!b || box.classList.contains("hide")) return;
+      const s = Math.min(1, box.clientWidth / 1440);
+      b.style.transform = `scale(${s})`;
+      box.style.height = Math.ceil(b.offsetHeight * s) + "px";
+    });
+  }
+  window.addEventListener("resize", fit);
+  const doc = document.getElementById("doc");
+  document.querySelectorAll("[data-mode-btn]").forEach(btn => btn.addEventListener("click", () => {
+    document.querySelectorAll("[data-mode-btn]").forEach(x => x.setAttribute("aria-pressed", x === btn));
+    doc.dataset.mode = btn.dataset.modeBtn;
+  }));
+  render();
+})();
+</script>
+</body>
+</html>
