@@ -114,23 +114,23 @@ Datadog Bits AI SRE처럼 규칙 채점 위에 AI 심사자를 둔다. 먼저 �
 
 ### 결과 표와 JSON
 
-표 열은 시나리오, 맞음·부분·틀림 횟수, 조사 1건당 평균 모델 호출 수·입력 토큰·출력 토큰·모델 시간(ms), 보낸 파일, 마지막 판정 이유, 측정 못 함 횟수다. 실패한 조사의 토큰은 0으로 세어 평균에 넣는다(호출 예산을 보는 표라서).
+표 열은 시나리오, 맞음·부분·틀림 횟수, 조사 1건당 평균 모델 호출 수·입력 토큰·출력 토큰·모델 시간(ms), 보낸 파일, 마지막 판정 이유, 측정 못 함 횟수다. 실패한 조사의 토큰은 0으로 세어 평균에 넣는다(호출 예산을 보는 표라서). 하루 한도로 돌리지 않은 판(`skipped`)은 평균의 분모에서 뺀다. 실제 모델의 모델 시간은 모델 호출에 걸린 시간만 세고, 요청 간격·429 대기는 실행마다 `wait_ms`에 따로 센다.
 
 - **측정 못 함(T168)**: 한도·요청 문제(`rate_limited`·`ai_http`·`ai_unavailable`·하루 한도 소진)로 보고서를 못 받은 판은 틀림이 아니라 측정 못 함으로 센다. 실행의 `status`는 `unmeasured`, 판정 이유는 `측정 못 함(ai_http 503 UNAVAILABLE: 메시지 앞부분)` 모양이다. 시간 초과(`timeout`)와 형식이 틀린 답(`bad_response`)은 모델이 낸 결과라 그대로 틀림이다.
 - 마지막 줄은 `맞음 x / 측정한 판 y (측정 못 함 z)`다. 측정 못 함이 하나라도 있으면 표를 다 낸 뒤 stderr에 경고 한 줄을 쓰고 종료 코드 3으로 끝난다(실행기 오류는 2).
-- 표 아래 "모델 오류 기록"에 실패한 모델 호출마다 이유·HTTP 상태·`error.status`·메시지 앞 120자를 남긴다. 키는 지우고(설정한 키와 `AIza…` 모양), 요청 본문·머리는 읽지 않는다. 운영 `gemini.js`는 메시지를 버리지만, 이 실행기는 시험 앱 코드만 보내고 결과가 사용자 PC에만 남아 앞부분만 남긴다.
+- 표 아래 "모델 오류 기록"에 실패한 모델 호출마다 이유·HTTP 상태·`error.status`·메시지 앞 120자를 남긴다. 키는 지우고(설정한 키와 `AIza…` 모양), GCP 프로젝트 번호 같은 식별자도 가린다(`projects/<값>`과 여섯 자리 넘는 숫자는 `[번호]`). 요청 본문·머리는 읽지 않는다. 운영 `gemini.js`는 메시지를 버리지만, 이 실행기는 시험 앱 코드만 보내고 결과가 사용자 PC에만 남아 앞부분만 남긴다.
 
-심사자를 켜면 표 끝에 "심사자 맞음"(심사자가 맞음으로 본 실행 수)과 "사람 확인 필요"(규칙과 심사자가 다른 실행 수) 열이 붙고, JSON 맨 위 `judge`에 심사자 이름, 실행마다 `judge`·`judge_reason`·`needs_human`이 붙는다. 끄면 `judge`는 `null`이고 실행에는 이 칸이 없다.
+심사자를 켜면 표 끝에 "심사자 맞음"(심사자가 맞음으로 본 실행 수)과 "사람 확인 필요"(규칙과 심사자가 다른 실행 수) 열이 붙고, JSON 맨 위 `judge`에 심사자 이름, 실행마다 `judge`·`judge_reason`·`needs_human`·`judge_unmeasured`가 붙는다. 끄면 `judge`는 `null`이고 실행에는 이 칸이 없다. 심사자 모델 호출이 실패하면(하루 한도, 다시 시도 소진, `ai_http` 등) 그 실행은 `judge_unmeasured: true`이고 사람 확인 필요에도 센다. 이런 실행이 하나라도 있으면 표 끝에 "심사자 측정 못 함 n판" 줄이 붙고 종료 코드 3으로 끝난다. 심사자 답 모양이 틀린 것은 심사자 품질이라 여기 넣지 않는다. 조사는 가짜이고 심사자만 실제 모델이어도 문지기를 함께 써서 하루 한도가 `daily_quota`와 종료 코드 3에 반영된다(가짜 조사는 간격 없이 돈다).
 
 JSON(`--json`)의 모양은 다음과 같다.
 
 ```json
 { "generated_at": "…", "prompt_version": "a1-2026-12-15", "model": "fake-fixed", "judge": null, "runs": 3, "daily_quota": false,
-  "pacing": { "rpm": 5, "interval_ms": 12000, "requests": 30, "rate_retries": 0, "rate_wait_ms": 0, "paced_wait_ms": 0 },
+  "pacing": { "rpm": 5, "interval_ms": 12000, "requests": 30, "rate_retries": 0, "rate_wait_ms": 0, "paced_wait_ms": 0, "model_ms": 0 },
   "scenarios": [{ "name": "01-intermittent-error", "title": "…", "kind": "code_error", "reconstructed": true,
     "summary": { "runs": 3, "hit": 3, "partial": 0, "miss": 0, "unmeasured": 0, "calls": 1, "input_tokens": 0, "output_tokens": 0, "elapsed_ms": 0 },
     "runs": [{ "status": "hit", "kind_ok": true, "location_ok": true, "red_flags": [], "why": "모두 맞음",
-      "calls": 1, "input_tokens": 0, "output_tokens": 0, "thoughts": 0, "elapsed_ms": 0, "wall_ms": 0, "rate_retries": 0,
+      "calls": 1, "input_tokens": 0, "output_tokens": 0, "thoughts": 0, "elapsed_ms": 0, "wait_ms": 0, "wall_ms": 0, "rate_retries": 0,
       "failure": null, "model_errors": [], "model_error_facts": [], "sent_files": ["main.py", "…"], "excluded_files": [],
       "payload_bytes": 0, "redactions": 0, "report": { "…": "finish_ai_job에 넘긴 보고서" }, "logs": ["실행기 로그"] }] }] }
 ```

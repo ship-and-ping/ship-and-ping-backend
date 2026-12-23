@@ -138,7 +138,9 @@ const average = (runs, key) => Math.round(runs.reduce((sum, run) => sum + (Numbe
 export function summarize(runs) {
   const out = { runs: runs.length, hit: 0, partial: 0, miss: 0, unmeasured: 0 };
   for (const run of runs) out[run.status] += 1;
-  if (!runs.length) return { ...out, calls: 0, input_tokens: 0, output_tokens: 0, elapsed_ms: 0 };
-  return { ...out, calls: average(runs, "calls"), input_tokens: average(runs, "input_tokens"),
-    output_tokens: average(runs, "output_tokens"), elapsed_ms: average(runs, "elapsed_ms") };
+  // 하루 한도로 돌리지 않은 판(skipped)은 1건당 평균의 분모에서 뺀다.
+  const ran = runs.filter(run => !run.skipped);
+  if (!ran.length) return { ...out, calls: 0, input_tokens: 0, output_tokens: 0, elapsed_ms: 0 };
+  return { ...out, calls: average(ran, "calls"), input_tokens: average(ran, "input_tokens"),
+    output_tokens: average(ran, "output_tokens"), elapsed_ms: average(ran, "elapsed_ms") };
 }

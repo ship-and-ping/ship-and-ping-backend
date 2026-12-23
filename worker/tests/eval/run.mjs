@@ -126,15 +126,24 @@ export function fakeModel(responses, start = 0) {
   };
 }
 
-/** 호출 수·걸린 시간·토큰을 세는 껍데기. 운영 실행기는 이 껍데기를 제공자로 본다. */
-function counted(model, tally) {
+/**
+ * 호출 수·걸린 시간·토큰을 세는 껍데기. 운영 실행기는 이 껍데기를 제공자로 본다.
+ * 문지기가 있으면 걸린 시간은 문지기가 잰 모델 시간만 센다(요청 간격·429 대기는 wait_ms로 따로 센다).
+ */
+function counted(model, tally, gate) {
   return {
     name: model.name, model: model.model, thinking: model.thinking,
     async investigate(args) {
       tally.calls += 1;
       const started = Date.now();
+      const before = gate ? { model: gate.stats.model_ms, wait: gate.stats.paced_wait_ms + gate.stats.rate_wait_ms } : null;
       const result = await model.investigate(args);
-      tally.elapsed_ms += Date.now() - started;
+      if (gate) {
+        tally.elapsed_ms += gate.stats.model_ms - before.model;
+        tally.wait_ms += gate.stats.paced_wait_ms + gate.stats.rate_wait_ms - before.wait;
+      } else {
+        tally.elapsed_ms += Date.now() - started;
+      }
       if (result.ok) {
         if (Number.isSafeInteger(result.usage?.input_tokens)) tally.input_tokens += result.usage.input_tokens;
         if (Number.isSafeInteger(result.usage?.output_tokens)) tally.output_tokens += result.usage.output_tokens;
@@ -176,10 +185,12 @@ export function dailyExhausted(result) {
   return Number.isSafeInteger(result.retry_after_s) && result.retry_after_s > 3600;
 }
 
+// 키와 함께 GCP 프로젝트 번호 같은 식별자도 지운다(결과를 PR에 붙이므로). projects/<값>과 여섯 자리 넘는 숫자를 가린다.
 const scrubbed = (text, key) => {
   let out = String(text ?? "");
   if (key) out = out.split(key).join("[키]");
-  return out.replace(/AIza[0-9A-Za-z_-]{10,}/g, "[키]").replace(/\s+/g, " ").trim().slice(0, 120);
+  return out.replace(/AIza[0-9A-Za-z_-]{10,}/g, "[키]").replace(/projects\/[^\s/]+/gi, "projects/[번호]")
+    .replace(/\d{6,}/g, "[번호]").replace(/\s+/g, " ").trim().slice(0, 120);
 };
 
 /**
@@ -218,7 +229,8 @@ export function createGate({ rpm = DEFAULT_RPM, now = Date.now, sleep: wait = sl
   let next = -Infinity;
   const gate = {
     rpm, interval_ms: interval, retries, now, sleep: wait, exhausted: false, lastError: null,
-    stats: { requests: 0, rate_retries: 0, rate_wait_ms: 0, paced_wait_ms: 0 },
+    // model_ms: 모델 호출에 걸린 시간만(간격·429 대기 제외).
+    stats: { requests: 0, rate_retries: 0, rate_wait_ms: 0, paced_wait_ms: 0, model_ms: 0 },
     async pace() {
       const start = Math.max(now(), next);
       const gap = start - now();
@@ -261,7 +273,8 @@ export function paced(model, gate, { patchFetch = false } = {}) {
         if (gate.exhausted) return { ok: false, reason: "rate_limited", daily: true };
         await gate.pace();
         gate.lastError = null;
-        const raw = await once(args);
+        const started = gate.now();
+        const raw = await once(args).finally(() => { gate.stats.model_ms += Math.max(0, gate.now() - started); });
         const result = raw.ok || !gate.lastError ? raw : { ...gate.lastError, ...raw,
           quota_ids: raw.quota_ids ?? gate.lastError.quota_ids, message: raw.message ?? gate.lastError.message };
         if (result.ok || result.reason !== "rate_limited") return result;
@@ -397,7 +410,7 @@ function failureDetail(failure, facts) {
  * @param options.key 실제 모델 키(gemini). 주면 generativelanguage.googleapis.com만 실제로 나간다.
  * @param options.waitRetry 다시 시도 전에 실제로 기다릴지(실제 모델용, 최대 60초).
  */
-export async function runScenario(scenario, { model, run = 0, key, aiModel, waitRetry = false, gate } = {}) {
+export async function runScenario(scenario, { model, run = 0, key, aiModel, waitRetry = false, gate, paceModel = true } = {}) {
   const env = {
     GITHUB_APP_ID: "1", GITHUB_APP_SLUG: "eval", GITHUB_APP_PRIVATE_KEY: await throwawayPem(),
     AI_REPO_ALLOWLIST: String(REPO_ID), GEMINI_API_KEY: key ?? "eval-no-key",
@@ -405,7 +418,9 @@ export async function runScenario(scenario, { model, run = 0, key, aiModel, wait
     ...(aiModel ? { AI_MODEL: aiModel } : {}),
   };
   const provider = model ?? fakeModel(scenario.fake.responses, run);
-  const tally = { calls: 0, elapsed_ms: 0, input_tokens: 0, output_tokens: 0, thoughts: 0, errors: [], error_facts: [] };
+  const tally = { calls: 0, elapsed_ms: 0, wait_ms: 0, input_tokens: 0, output_tokens: 0, thoughts: 0, errors: [], error_facts: [] };
+  // paceModel이 거짓이면(조사는 가짜, 심사자만 실제) 조사는 문지기를 지나지 않고 하루 한도 표시만 본다.
+  const paceGate = paceModel ? gate : undefined;
   const retriesBefore = gate?.stats.rate_retries ?? 0;
   const state = { claims: { collect: [{ id: JOB_ID, stage: "collect", installation_id: INSTALLATION_ID, repo_id: REPO_ID,
     full_name: "eval/stored", attempts: 1 }], call: [] }, rpc: [], read: [], notes: [], deferred: [], saved: null, report: null, failure: null };
@@ -416,12 +431,12 @@ export async function runScenario(scenario, { model, run = 0, key, aiModel, wait
     isStrong: () => false,
     // T168: 문지기가 있으면(실제 모델, 또는 시험) 간격·429 다시 시도를 운영 호출 1번 안에서 처리한다. 호출 수(calls)는
     // 운영이 센 호출이고, 429 다시 시도는 rate_retries로 따로 센다.
-    model: counted(gate ? paced(provider, gate) : provider, tally),
+    model: counted(paceGate ? paced(provider, paceGate) : provider, tally, paceGate),
   };
   const logs = [];
   const realFetch = globalThis.fetch;
   const saved = { log: console.log, error: console.error, warn: console.warn };
-  const outbound = gate ? (input, init) => gate.fetch(realFetch, input, init) : realFetch;
+  const outbound = paceGate ? (input, init) => paceGate.fetch(realFetch, input, init) : realFetch;
   globalThis.fetch = fakeFetch(scenario, state, outbound, passThrough);
   console.log = console.error = console.warn = (...args) => logs.push(args.join(" "));
   const wallStarted = Date.now();
@@ -450,7 +465,7 @@ export async function runScenario(scenario, { model, run = 0, key, aiModel, wait
   return {
     scenario: scenario.name, run, ...result,
     calls: tally.calls, input_tokens: tally.input_tokens, output_tokens: tally.output_tokens, thoughts: tally.thoughts,
-    elapsed_ms: tally.elapsed_ms, wall_ms: Date.now() - wallStarted,
+    elapsed_ms: tally.elapsed_ms, wait_ms: tally.wait_ms, wall_ms: Date.now() - wallStarted,
     rate_retries: (gate?.stats.rate_retries ?? 0) - retriesBefore,
     failure: state.report ? null : failure, model_errors: tally.errors, model_error_facts: tally.error_facts,
     sent_files: files.filter(file => !file.excluded && !file.note).map(file => file.path),
@@ -463,8 +478,11 @@ export async function runScenario(scenario, { model, run = 0, key, aiModel, wait
 /**
  * 시나리오마다 runs번. 결과 JSON 모양은 docs/ai-eval.md 3절.
  * @param options.judge 심사자({ label, judge }). 주면 보고서가 있는 실행마다 심사자 판정을 붙이고, 규칙과 다르면 needs_human.
+ * @param options.gate 문지기. 심사자만 실제 모델이어도 넘겨 하루 한도를 결과(daily_quota)와 종료 코드에 반영한다.
+ * @param options.paceModel 조사 모델도 문지기를 지나는지(실제 조사 모델일 때 참). 거짓이면 조사는 간격 없이 돈다.
  */
-export async function runAll(scenarios, { runs = 3, makeModel, key, aiModel, waitRetry = false, modelLabel, judge, gate } = {}) {
+export async function runAll(scenarios, { runs = 3, makeModel, key, aiModel, waitRetry = false, modelLabel, judge, gate,
+  paceModel = true } = {}) {
   const out = [];
   for (const scenario of scenarios) {
     const results = [];
@@ -474,12 +492,15 @@ export async function runAll(scenarios, { runs = 3, makeModel, key, aiModel, wai
         results.push(skippedRun(scenario, run));
         continue;
       }
-      const result = await runScenario(scenario, { model: makeModel?.(), run, key, aiModel, waitRetry, gate });
+      const result = await runScenario(scenario, { model: makeModel?.(), run, key, aiModel, waitRetry, gate, paceModel });
       if (judge) {
         // 보고서가 없는 실행(조사 실패)은 틀림이 분명해 심사하지 않는다.
         const said = result.report ? await judge.judge({ answer: scenario.answer, report: result.report }) : { verdict: null, reason: null };
+        // T168: 심사자 모델 호출이 실패하면(model_rate_limited·model_ai_http 등) 심사자 판정은 측정 못 함이다.
+        // 답 모양이 틀린 것(parseVerdict 오류)은 심사자 품질이라 여기 넣지 않는다.
+        const judgeUnmeasured = Boolean(result.report) && typeof said.error === "string" && said.error.startsWith("model_");
         Object.assign(result, { judge: said.verdict ?? null, judge_reason: said.reason ?? said.error ?? null,
-          needs_human: Boolean(result.report) && said.verdict !== result.status });
+          needs_human: Boolean(result.report) && said.verdict !== result.status, judge_unmeasured: judgeUnmeasured });
       }
       results.push(result);
     }
@@ -487,6 +508,7 @@ export async function runAll(scenarios, { runs = 3, makeModel, key, aiModel, wai
     if (judge) {
       summary.judge_hit = results.filter(item => item.judge === "hit").length;
       summary.needs_human = results.filter(item => item.needs_human).length;
+      summary.judge_unmeasured = results.filter(item => item.judge_unmeasured).length;
     }
     out.push({ name: scenario.name, title: scenario.title, kind: scenario.answer.kind,
       reconstructed: scenario.reconstructed.length > 0, summary, runs: results });
@@ -499,16 +521,16 @@ export async function runAll(scenarios, { runs = 3, makeModel, key, aiModel, wai
 function skippedRun(scenario, run) {
   return { scenario: scenario.name, run, status: "unmeasured", kind_ok: false, location_ok: false, red_flags: [],
     why: "측정 못 함(" + DAILY_QUOTA_LINE + ", 돌리지 않음)", skipped: true,
-    calls: 0, input_tokens: 0, output_tokens: 0, thoughts: 0, elapsed_ms: 0, wall_ms: 0, rate_retries: 0,
+    calls: 0, input_tokens: 0, output_tokens: 0, thoughts: 0, elapsed_ms: 0, wait_ms: 0, wall_ms: 0, rate_retries: 0,
     failure: "daily_quota", model_errors: [], model_error_facts: [], sent_files: [], excluded_files: [],
     payload_bytes: 0, redactions: 0, report: null, logs: [] };
 }
 
-/** 전체 집계: 맞음, 측정한 판(측정 못 함을 뺀 판), 측정 못 함. */
+/** 전체 집계: 맞음, 측정한 판(측정 못 함을 뺀 판), 측정 못 함, 심사자 호출이 실패한 판(judge_unmeasured). */
 export function totals(result) {
   const sum = key => result.scenarios.reduce((total, item) => total + (item.summary[key] ?? 0), 0);
   const all = sum("runs"), unmeasured = sum("unmeasured");
-  return { hit: sum("hit"), measured: all - unmeasured, unmeasured, runs: all };
+  return { hit: sum("hit"), measured: all - unmeasured, unmeasured, runs: all, judge_unmeasured: sum("judge_unmeasured") };
 }
 
 const cell = value => String(value ?? "").replace(/\|/g, "\\|").replace(/\s+/g, " ").trim();
@@ -539,6 +561,7 @@ export function renderMarkdown(result) {
   if (notes.length) lines.push("", "## 모델 오류 기록", "", ...notes);
   const sum = totals(result);
   if (result.daily_quota) lines.push("", DAILY_QUOTA_LINE);
+  if (sum.judge_unmeasured) lines.push("", `심사자 측정 못 함 ${sum.judge_unmeasured}판(심사자 모델 호출 실패, 사람 확인 필요에도 센다)`);
   lines.push("", `맞음 ${sum.hit} / 측정한 판 ${sum.measured} (측정 못 함 ${sum.unmeasured})`);
   return lines.join("\n") + "\n";
 }
@@ -593,21 +616,23 @@ export function realModelSetup(env = process.env, keyFile = KEY_FILE) {
   return { key: vars.GEMINI_API_KEY, aiModel: vars.AI_MODEL, label: model.name + "/" + model.model };
 }
 
-export async function main(argv = process.argv.slice(2)) {
+/** 명령줄 실행. 두 번째 인자는 시험용이다: env·keyFile(실제 모델 준비), clock({ now, sleep }, 문지기 시계), out(표 출력). */
+export async function main(argv = process.argv.slice(2), { env = process.env, keyFile = KEY_FILE, clock = {},
+  out = text => process.stdout.write(text) } = {}) {
   const options = parseArgs(argv);
   const scenarios = loadScenarios({ only: options.only });
   const usesReal = options.model === "gemini" || options.judge === "gemini";
-  const real = usesReal ? realModelSetup() : null;
+  const real = usesReal ? realModelSetup(env, keyFile) : null;
   // T168: 실제 모델을 하나라도 쓰면 문지기 하나를 조사·심사자가 함께 쓴다. 가짜만이면 간격 없이 바로 돈다(CI 그대로).
-  const gate = real ? createGate({ rpm: options.rpm, key: real.key }) : undefined;
-  const judge = makeJudge(options.judge, process.env, KEY_FILE, gate);
+  const gate = real ? createGate({ rpm: options.rpm, key: real.key, ...clock }) : undefined;
+  const judge = makeJudge(options.judge, env, keyFile, gate);
   if (options.calibrate) {
     const result = await calibrate(scenarios, judge);
     if (gate?.exhausted) result.daily_quota = true;
     const markdown = renderCalibration(result) + (gate?.exhausted ? "\n" + DAILY_QUOTA_LINE + "\n" : "");
     if (options.md) writeFileSync(options.md, markdown);
     if (options.json) writeFileSync(options.json, JSON.stringify(result, null, 2) + "\n");
-    process.stdout.write(markdown);
+    out(markdown);
     return result;
   }
   const investigator = options.model === "gemini" ? real : null;
@@ -617,12 +642,13 @@ export async function main(argv = process.argv.slice(2)) {
     makeModel: investigator
       ? () => chooseModel({ GEMINI_API_KEY: investigator.key, ...(investigator.aiModel ? { AI_MODEL: investigator.aiModel } : {}) })
       : undefined,
-    modelLabel: investigator?.label, judge, gate: investigator ? gate : undefined,
+    // T168: 심사자만 실제 모델이어도 문지기를 넘겨 하루 한도를 결과와 종료 코드에 반영한다. 가짜 조사는 간격 없이 돈다.
+    modelLabel: investigator?.label, judge, gate, paceModel: Boolean(investigator),
   });
   const markdown = renderMarkdown(result);
   if (options.md) writeFileSync(options.md, markdown);
   if (options.json) writeFileSync(options.json, JSON.stringify(result, null, 2) + "\n");
-  process.stdout.write(markdown);
+  out(markdown);
   return result;
 }
 
@@ -631,14 +657,16 @@ export function exitCodeFor(result) {
   if (result?.daily_quota) return 3;
   // 심사자 맞춤 결과(--calibrate)는 시나리오에 summary가 없다.
   if (!Array.isArray(result?.scenarios) || !result.scenarios.every(item => item.summary)) return 0;
-  return totals(result).unmeasured > 0 ? 3 : 0;
+  const sum = totals(result);
+  return sum.unmeasured > 0 || sum.judge_unmeasured > 0 ? 3 : 0;
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   main().then(result => {
     const code = exitCodeFor(result);
     if (code) {
-      const count = result.scenarios.every(item => item.summary) ? totals(result).unmeasured + "판" : "일부";
+      const sum = result.scenarios.every(item => item.summary) ? totals(result) : null;
+      const count = sum ? sum.unmeasured + "판" + (sum.judge_unmeasured ? `, 심사자 측정 못 함 ${sum.judge_unmeasured}판` : "") : "일부";
       process.stderr.write(`eval: 경고: 측정 못 함 ${count}(한도·요청 문제). 맞음 수를 품질로 읽지 마세요.` +
         (result.daily_quota ? " " + DAILY_QUOTA_LINE : "") + "\n");
       process.exitCode = code;
