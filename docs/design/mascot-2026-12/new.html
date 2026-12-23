@@ -1,0 +1,534 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>쉽앤핑 캐릭터 5차 시안, 새 캐릭터 4개를 클레이·젤리로 (T161)</title>
+<meta name="claude:search" content="쉽앤핑 마스코트 5차 시안 비교 페이지다. 3·4차의 둥근 몸과 털 방울을 버리고 캐릭터를 새로 디자인해, N1 토토(2등신 꼬마 양), N2 후디(양털 후드 비서), N3 둥실(뿔 안테나로 핑 하는 떠다니는 구름 양), N4 통통(말랑 공 양) 네 캐릭터를 클레이와 젤리 두 표현으로 SVG로 그렸다. 4×2 표를 밝은·#261B40 바탕으로 바꿔 보고, 캐릭터마다 이름·성격·양으로 읽히는 근거·58px 카드·36·24px를 담았다. 1순위 N3의 표정 4가지와 앱 아이콘, 추천 순위가 있다.">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  :root {
+    --bg: #FAF9FC; --surface: #FFFFFF; --ink: #1E1535; --ink-2: #5D5673; --line: #E6E1EF;
+    --hero: #261B40; --hero-ink: #FFFFFF; --hero-ink-2: #CFC5E8; --hero-btn: #C3A6FF; --on-hero-btn: #261B40; --bad: #FF8A65;
+    --font: "Noto Sans KR", system-ui, -apple-system, "Apple SD Gothic Neo", sans-serif;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font: 16px/1.6 var(--font); word-break: keep-all; }
+  .doc { max-width: 1240px; margin: 0 auto; padding: 40px 24px 96px; }
+  h1 { font-size: 30px; line-height: 1.25; font-weight: 900; letter-spacing: -.03em; margin: 0 0 12px; }
+  h2 { font-size: 22px; line-height: 1.3; margin: 56px 0 8px; letter-spacing: -.02em; }
+  h3 { font-size: 16px; line-height: 1.3; margin: 24px 0 8px; color: var(--ink-2); }
+  p { max-width: 72ch; margin: 0 0 12px; }
+  .lede { color: var(--ink-2); }
+  code { font-family: ui-monospace, "SF Mono", Menlo, monospace; font-size: .9em; }
+  table { border-collapse: collapse; width: 100%; margin: 12px 0; font-size: 15px; }
+  th, td { text-align: left; vertical-align: top; padding: 10px 12px; border-bottom: 1px solid var(--line); }
+  th { font-weight: 700; color: var(--ink-2); font-size: 14px; white-space: nowrap; }
+  .rank td:first-child { font-weight: 800; white-space: nowrap; }
+  ul { max-width: 80ch; padding-left: 20px; }
+  li { margin-bottom: 8px; }
+
+  /* 맨 위 4×2 표와 바탕 토글 */
+  .toggle { display: inline-flex; gap: 4px; padding: 4px; border-radius: 999px; background: #EEE9F6; margin: 16px 0 12px; }
+  .doc > input[name="bg"] { position: absolute; opacity: 0; pointer-events: none; }
+  .toggle label { padding: 6px 16px; border-radius: 999px; font-size: 14px; font-weight: 700; color: var(--ink-2); cursor: pointer; }
+  #bg-light:checked ~ .toggle label[for="bg-light"], #bg-dark:checked ~ .toggle label[for="bg-dark"] { background: var(--surface); color: var(--ink); box-shadow: 0 1px 3px rgba(38,27,64,.15); }
+  #bg-light:focus-visible ~ .toggle label[for="bg-light"], #bg-dark:focus-visible ~ .toggle label[for="bg-dark"] { outline: 2px solid #7E5BE6; outline-offset: 2px; }
+  .grid { display: grid; grid-template-columns: 72px repeat(4, minmax(0, 1fr)); gap: 16px; align-items: center; }
+  .grid .colhead { font-weight: 800; font-size: 16px; line-height: 1.3; }
+  .grid .colhead small { display: block; font-weight: 500; color: var(--ink-2); font-size: 13px; }
+  .grid .rowhead { font-weight: 800; color: var(--ink-2); font-size: 15px; }
+  .tile { aspect-ratio: 1; border-radius: 20px; display: grid; place-items: center; background: var(--surface); border: 1px solid var(--line); transition: background-color .2s; }
+  #bg-dark:checked ~ .grid .tile { background: var(--hero); border-color: var(--hero); }
+  .tile svg { width: 86%; height: 86%; overflow: visible; }
+  @media (prefers-reduced-motion: reduce) { .tile { transition: none; } }
+
+  section.cand { border-top: 2px solid var(--hero); margin-top: 64px; padding-top: 8px; }
+  .cand > h2 { margin-top: 20px; font-size: 24px; }
+  .cand > h2 small { font-size: 15px; color: var(--ink-2); font-weight: 500; }
+  .cand table th { width: 150px; }
+  .row { display: grid; grid-template-columns: 300px 300px minmax(0, 1fr); gap: 24px; align-items: start; margin-top: 16px; }
+  .cap { font-size: 13px; color: var(--ink-2); margin: 0 0 8px; }
+
+  /* 58px 카드 (밝은 모드 화면 위 큰 문장 카드) */
+  .screen { background: #FAF9FC; border: 1px solid var(--line); border-radius: 20px; padding: 16px 12px 16px; }
+  .say { display: flex; flex-direction: column; }
+  .av { position: relative; z-index: 1; width: 58px; height: 58px; margin: 0 0 -22px 14px; flex: none; }
+  .av svg { width: 100%; height: 100%; display: block; overflow: visible; }
+  .hero { background: var(--hero); color: var(--hero-ink); border-radius: 6px 24px 24px 24px; padding: 30px 18px 18px; display: flex; flex-direction: column; gap: 10px; }
+  .meta { display: flex; gap: 10px; align-items: center; font-size: 13px; color: var(--hero-ink-2); }
+  .pill { display: inline-flex; align-items: center; padding: 2px 10px; border-radius: 999px; border: 1.5px solid currentColor; font-weight: 700; color: var(--bad); }
+  .headline { font-size: 21px; line-height: 1.3; font-weight: 900; letter-spacing: -.03em; margin: 0; }
+  .hbtn { display: flex; align-items: center; justify-content: center; min-height: 44px; border-radius: 14px; background: var(--hero-btn); color: var(--on-hero-btn); font-weight: 700; font-size: 15px; }
+
+  .chips { display: flex; flex-direction: column; gap: 8px; }
+  .chip { display: flex; align-items: center; gap: 14px; padding: 10px 14px; border-radius: 12px; }
+  .chip.light { background: var(--surface); border: 1px solid var(--line); }
+  .chip.dark { background: var(--hero); color: var(--hero-ink-2); }
+  .chip svg { overflow: visible; display: block; flex: none; }
+  .chip small { font-size: 12px; }
+  .note { font-size: 15px; }
+
+  .states { display: grid; grid-template-columns: 72px repeat(4, minmax(0, 1fr)); gap: 12px; align-items: center; }
+  .states .tile { border-radius: 16px; }
+  .states .tile.dk { background: var(--hero); border-color: var(--hero); }
+  .states .pair { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+  .states .colhead { font-size: 14px; font-weight: 800; line-height: 1.35; }
+  .states .colhead small { display: block; font-weight: 500; color: var(--ink-2); font-size: 12px; }
+  .icons { display: flex; gap: 20px; align-items: flex-end; flex-wrap: wrap; }
+  .icons figure { margin: 0; text-align: center; font-size: 12px; color: var(--ink-2); }
+  .icons svg { display: block; }
+
+  @media (max-width: 980px) { .row { grid-template-columns: 1fr 1fr; } .row .note { grid-column: 1 / -1; } }
+  @media (max-width: 700px) {
+    .grid, .states { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .grid .corner, .states .corner { display: none; }
+    .grid .rowhead, .states .rowhead { grid-column: 1 / -1; }
+    .grid .colhead, .states .colhead { display: none; }
+    .row { grid-template-columns: 1fr; }
+  }
+</style>
+</head>
+<body>
+
+<!-- 그림 모음. 같은 폴더 n1-clay.svg ~ n4-jelly.svg, n3-*-alert/look/happy.svg, n3-icon.svg 원본과 같은 그림이다. -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+<defs>
+  <filter id="f-soft" x="-30%" y="-60%" width="160%" height="220%"><feGaussianBlur stdDeviation="4"/></filter>
+  <filter id="f-halo" x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur stdDeviation="2.5"/></filter>
+  <filter id="f-glow" x="-50%" y="-80%" width="200%" height="260%"><feGaussianBlur stdDeviation="11"/></filter>
+
+  <!-- 클레이 -->
+  <radialGradient id="c-body" cx="0.38" cy="0.3" r="0.82"><stop offset="0" stop-color="#FFFFFF"/><stop offset="0.42" stop-color="#F1EAFB"/><stop offset="0.8" stop-color="#C8B6EA"/><stop offset="1" stop-color="#A28DD3"/></radialGradient>
+  <radialGradient id="c-purp" cx="0.35" cy="0.3" r="0.85"><stop offset="0" stop-color="#E6D8FF"/><stop offset="0.5" stop-color="#B596F0"/><stop offset="1" stop-color="#7E5BE6"/></radialGradient>
+  <radialGradient id="c-purpd" cx="0.35" cy="0.3" r="0.85"><stop offset="0" stop-color="#C9B0FA"/><stop offset="0.55" stop-color="#9070E6"/><stop offset="1" stop-color="#5F3FC2"/></radialGradient>
+  <radialGradient id="c-mint" cx="0.35" cy="0.3" r="0.85"><stop offset="0" stop-color="#E4FFF5"/><stop offset="0.5" stop-color="#76E7C4"/><stop offset="1" stop-color="#36B48E"/></radialGradient>
+  <radialGradient id="c-face" cx="0.4" cy="0.35" r="0.8"><stop offset="0" stop-color="#FFFFFF"/><stop offset="0.6" stop-color="#FBF6FF"/><stop offset="1" stop-color="#E3D6F7"/></radialGradient>
+  <linearGradient id="c-leg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#C9B0FA"/><stop offset="0.7" stop-color="#8E6CE6"/><stop offset="0.71" stop-color="#9AF0D3"/><stop offset="1" stop-color="#3FBF98"/></linearGradient>
+  <linearGradient id="c-legd" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#9F84E8"/><stop offset="0.7" stop-color="#6A4AC8"/><stop offset="0.71" stop-color="#6FD9B6"/><stop offset="1" stop-color="#2C9A78"/></linearGradient>
+
+  <!-- 젤리 (불투명도 96~98%) -->
+  <linearGradient id="j-body" x1="0" y1="0" x2="0.3" y2="1"><stop offset="0" stop-color="#DCC8FF" stop-opacity="0.96"/><stop offset="1" stop-color="#9673F2" stop-opacity="0.98"/></linearGradient>
+  <linearGradient id="j-deep" x1="0" y1="0" x2="0.3" y2="1"><stop offset="0" stop-color="#BFA3FB" stop-opacity="0.96"/><stop offset="1" stop-color="#7552E0" stop-opacity="0.98"/></linearGradient>
+  <linearGradient id="j-mint" x1="0" y1="0" x2="0.3" y2="1"><stop offset="0" stop-color="#DDFFF2" stop-opacity="0.96"/><stop offset="1" stop-color="#4FD3AA" stop-opacity="0.98"/></linearGradient>
+  <linearGradient id="j-leg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#CDB6FF" stop-opacity="0.96"/><stop offset="0.7" stop-color="#8A66EC" stop-opacity="0.98"/><stop offset="0.71" stop-color="#A6F5DA" stop-opacity="0.96"/><stop offset="1" stop-color="#4FD3AA" stop-opacity="0.98"/></linearGradient>
+  <linearGradient id="j-legd" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#A88AF2" stop-opacity="0.96"/><stop offset="0.7" stop-color="#6644D2" stop-opacity="0.98"/><stop offset="0.71" stop-color="#7FE3C2" stop-opacity="0.96"/><stop offset="1" stop-color="#36B48E" stop-opacity="0.98"/></linearGradient>
+  <linearGradient id="j-visor" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#3D2B72"/><stop offset="1" stop-color="#241944"/></linearGradient>
+  <linearGradient id="ibg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#33265A"/><stop offset="1" stop-color="#1E1535"/></linearGradient>
+
+  <!-- 모양 -->
+  <ellipse id="n1-body" cx="86" cy="124" rx="48" ry="30"/>
+  <circle id="n1-head" cx="130" cy="86" r="42"/>
+  <path id="n2-hood" d="M46 108 C42 62 68 32 100 32 C132 32 158 62 154 108 C152 136 130 148 100 148 C70 148 48 136 46 108 Z"/>
+  <ellipse id="n2-face" cx="100" cy="104" rx="34" ry="28"/>
+  <path id="n3-shape" d="M46 98 C46 70 70 54 100 54 C130 54 154 70 154 98 L154 124 C154 138 144 144 136 138 C130 150 112 152 100 144 C88 152 70 150 64 138 C56 144 46 138 46 124 Z"/>
+  <circle id="n4-ball" cx="100" cy="114" r="60"/>
+  <clipPath id="n1j-clip-body"><use href="#n1-body"/></clipPath>
+  <clipPath id="n1j-clip-head"><use href="#n1-head"/></clipPath>
+  <clipPath id="n2j-clip-hood"><use href="#n2-hood"/></clipPath>
+  <clipPath id="n2j-clip-face"><use href="#n2-face"/></clipPath>
+  <clipPath id="n3j-clip"><use href="#n3-shape"/></clipPath>
+  <clipPath id="n4j-clip"><use href="#n4-ball"/></clipPath>
+
+  <!-- N1 토토 -->
+  <g id="n1c">
+    <ellipse cx="98" cy="178" rx="64" ry="7" fill="#261B40" opacity="0.24" filter="url(#f-soft)"/>
+    <g fill="url(#c-legd)"><rect x="54" y="136" width="14" height="38" rx="7"/><rect x="106" y="136" width="14" height="38" rx="7"/></g>
+    <circle cx="38" cy="114" r="10" fill="url(#c-body)"/>
+    <ellipse cx="86" cy="124" rx="49" ry="31" fill="#261B40" opacity="0.14" filter="url(#f-halo)"/>
+    <use href="#n1-body" fill="url(#c-body)"/>
+    <ellipse cx="64" cy="110" rx="14" ry="6" fill="#FFFFFF" opacity="0.8" filter="url(#f-soft)"/>
+    <g fill="url(#c-leg)"><rect x="68" y="142" width="15" height="34" rx="7.5"/><rect x="118" y="142" width="15" height="34" rx="7.5"/></g>
+    <ellipse cx="94" cy="80" rx="19" ry="8.5" transform="rotate(-35 94 80)" fill="url(#c-purpd)"/>
+    <circle cx="130" cy="86" r="43" fill="#261B40" opacity="0.16" filter="url(#f-halo)"/>
+    <use href="#n1-head" fill="url(#c-body)"/>
+    <ellipse cx="112" cy="62" rx="13" ry="7" fill="#FFFFFF" opacity="0.85" filter="url(#f-soft)"/>
+    <ellipse cx="168" cy="82" rx="19" ry="8.5" transform="rotate(35 168 82)" fill="url(#c-purp)"/>
+    <g fill="#2E2347"><ellipse cx="130" cy="90" rx="5" ry="6.5"/><ellipse cx="154" cy="88" rx="5" ry="6.5"/></g>
+    <path d="M138 104 Q143 108 148 104" fill="none" stroke="#2E2347" stroke-width="2.5" stroke-linecap="round"/>
+  </g>
+  <g id="n1j">
+    <ellipse cx="98" cy="179" rx="66" ry="7" fill="#76E7C4" opacity="0.35" filter="url(#f-soft)"/>
+    <ellipse cx="98" cy="178" rx="50" ry="5" fill="#261B40" opacity="0.18" filter="url(#f-soft)"/>
+    <g fill="url(#j-legd)" stroke="#FFFFFF" stroke-opacity="0.5" stroke-width="1.2"><rect x="54" y="136" width="14" height="38" rx="7"/><rect x="106" y="136" width="14" height="38" rx="7"/></g>
+    <circle cx="38" cy="114" r="10" fill="url(#j-body)" stroke="#FFFFFF" stroke-opacity="0.6" stroke-width="1.4"/>
+    <use href="#n1-body" fill="url(#j-body)"/>
+    <g clip-path="url(#n1j-clip-body)">
+      <ellipse cx="70" cy="102" rx="40" ry="16" fill="#FFFFFF" opacity="0.35" filter="url(#f-glow)"/>
+      <ellipse cx="90" cy="152" rx="50" ry="20" fill="#76E7C4" opacity="0.9" filter="url(#f-glow)"/>
+    </g>
+    <use href="#n1-body" fill="none" stroke="#FFFFFF" stroke-opacity="0.7" stroke-width="1.8"/>
+    <g fill="url(#j-leg)" stroke="#FFFFFF" stroke-opacity="0.6" stroke-width="1.2"><rect x="68" y="142" width="15" height="34" rx="7.5"/><rect x="118" y="142" width="15" height="34" rx="7.5"/></g>
+    <ellipse cx="94" cy="80" rx="19" ry="8.5" transform="rotate(-35 94 80)" fill="url(#j-deep)" stroke="#FFFFFF" stroke-opacity="0.6" stroke-width="1.4"/>
+    <use href="#n1-head" fill="url(#j-body)"/>
+    <g clip-path="url(#n1j-clip-head)">
+      <ellipse cx="124" cy="58" rx="40" ry="20" fill="#FFFFFF" opacity="0.38" filter="url(#f-glow)"/>
+      <ellipse cx="134" cy="128" rx="46" ry="22" fill="#76E7C4" opacity="0.9" filter="url(#f-glow)"/>
+    </g>
+    <use href="#n1-head" fill="none" stroke="#FFFFFF" stroke-opacity="0.7" stroke-width="1.8"/>
+    <path d="M98 100 Q97 76 113 62" fill="none" stroke="#FFFFFF" stroke-opacity="0.9" stroke-width="5.5" stroke-linecap="round"/>
+    <ellipse cx="168" cy="82" rx="19" ry="8.5" transform="rotate(35 168 82)" fill="url(#j-deep)" stroke="#FFFFFF" stroke-opacity="0.6" stroke-width="1.4"/>
+    <g fill="#FFFFFF"><rect x="126" y="81" width="8.5" height="17" rx="4.25"/><rect x="150" y="79" width="8.5" height="17" rx="4.25"/></g>
+    <path d="M138 106 Q143 110 148 106" fill="none" stroke="#FFFFFF" stroke-width="2.5" stroke-linecap="round"/>
+  </g>
+
+  <!-- N2 후디 -->
+  <g id="n2c">
+    <ellipse cx="100" cy="180" rx="42" ry="6" fill="#261B40" opacity="0.24" filter="url(#f-soft)"/>
+    <g fill="url(#c-purpd)"><ellipse cx="84" cy="172" rx="13" ry="7"/><ellipse cx="116" cy="172" rx="13" ry="7"/></g>
+    <ellipse cx="64" cy="150" rx="8" ry="12" transform="rotate(20 64 150)" fill="url(#c-purp)"/>
+    <ellipse cx="136" cy="150" rx="8" ry="12" transform="rotate(-20 136 150)" fill="url(#c-purp)"/>
+    <rect x="66" y="116" width="68" height="56" rx="28" fill="url(#c-purp)"/>
+    <use href="#n2-hood" fill="#261B40" opacity="0.14" filter="url(#f-halo)"/>
+    <use href="#n2-hood" fill="url(#c-body)"/>
+    <ellipse cx="80" cy="48" rx="13" ry="6" fill="#FFFFFF" opacity="0.85" filter="url(#f-soft)"/>
+    <circle cx="60" cy="56" r="15" fill="url(#c-mint)"/>
+    <circle cx="140" cy="56" r="15" fill="url(#c-mint)"/>
+    <g fill="none" stroke="#2FA882" stroke-width="3" stroke-linecap="round"><path d="M60 56 m-7 0 a7 7 0 1 1 7 7"/><path d="M140 56 m7 0 a7 7 0 1 0 -7 7"/></g>
+    <ellipse cx="100" cy="102" rx="37" ry="31" fill="#7E5BE6" opacity="0.35" filter="url(#f-halo)"/>
+    <use href="#n2-face" fill="url(#c-face)"/>
+    <g fill="#2E2347"><rect x="84" y="94" width="8" height="16" rx="4"/><rect x="108" y="94" width="8" height="16" rx="4"/></g>
+    <path d="M96 118 Q100 121 104 118" fill="none" stroke="#2E2347" stroke-width="2.5" stroke-linecap="round"/>
+  </g>
+  <g id="n2j">
+    <ellipse cx="100" cy="181" rx="44" ry="6" fill="#76E7C4" opacity="0.35" filter="url(#f-soft)"/>
+    <ellipse cx="100" cy="180" rx="32" ry="4" fill="#261B40" opacity="0.18" filter="url(#f-soft)"/>
+    <g fill="url(#j-deep)" stroke="#FFFFFF" stroke-opacity="0.5" stroke-width="1.2"><ellipse cx="84" cy="172" rx="13" ry="7"/><ellipse cx="116" cy="172" rx="13" ry="7"/></g>
+    <g fill="url(#j-deep)" stroke="#FFFFFF" stroke-opacity="0.6" stroke-width="1.4">
+      <ellipse cx="64" cy="150" rx="8" ry="12" transform="rotate(20 64 150)"/>
+      <ellipse cx="136" cy="150" rx="8" ry="12" transform="rotate(-20 136 150)"/>
+      <rect x="66" y="116" width="68" height="56" rx="28"/>
+    </g>
+    <use href="#n2-hood" fill="url(#j-body)"/>
+    <g clip-path="url(#n2j-clip-hood)">
+      <ellipse cx="90" cy="52" rx="50" ry="22" fill="#FFFFFF" opacity="0.38" filter="url(#f-glow)"/>
+      <ellipse cx="100" cy="148" rx="62" ry="22" fill="#76E7C4" opacity="0.9" filter="url(#f-glow)"/>
+    </g>
+    <use href="#n2-hood" fill="none" stroke="#FFFFFF" stroke-opacity="0.7" stroke-width="1.8"/>
+    <path d="M52 104 Q50 74 70 54" fill="none" stroke="#FFFFFF" stroke-opacity="0.9" stroke-width="5.5" stroke-linecap="round"/>
+    <g fill="url(#j-mint)" stroke="#FFFFFF" stroke-opacity="0.7" stroke-width="1.4"><circle cx="60" cy="56" r="15"/><circle cx="140" cy="56" r="15"/></g>
+    <g fill="none" stroke="#2FA882" stroke-width="3" stroke-linecap="round"><path d="M60 56 m-7 0 a7 7 0 1 1 7 7"/><path d="M140 56 m7 0 a7 7 0 1 0 -7 7"/></g>
+    <use href="#n2-face" fill="url(#j-visor)"/>
+    <g clip-path="url(#n2j-clip-face)"><ellipse cx="100" cy="136" rx="34" ry="12" fill="#76E7C4" opacity="0.55" filter="url(#f-soft)"/></g>
+    <use href="#n2-face" fill="none" stroke="#FFFFFF" stroke-opacity="0.35" stroke-width="1.4"/>
+    <g fill="#FFFFFF"><rect x="83.5" y="93" width="9" height="18" rx="4.5"/><rect x="107.5" y="93" width="9" height="18" rx="4.5"/></g>
+    <path d="M96 119 Q100 122 104 119" fill="none" stroke="#FFFFFF" stroke-width="2.5" stroke-linecap="round"/>
+  </g>
+
+  <!-- N3 둥실: 몸(fig), 그림자, 표정을 나눠 상태 4가지를 조합한다 -->
+  <g id="n3c-fig">
+    <ellipse cx="40" cy="102" rx="19" ry="9" transform="rotate(-16 40 102)" fill="url(#c-purp)"/>
+    <ellipse cx="160" cy="102" rx="19" ry="9" transform="rotate(16 160 102)" fill="url(#c-purp)"/>
+    <path d="M100 62 C100 50 103 42 110 36" fill="none" stroke="#8A68DE" stroke-width="6" stroke-linecap="round"/>
+    <circle cx="111" cy="34" r="12" fill="#76E7C4" opacity="0.4" filter="url(#f-halo)"/>
+    <circle cx="111" cy="34" r="7" fill="url(#c-mint)"/>
+    <use href="#n3-shape" fill="#261B40" opacity="0.14" filter="url(#f-halo)"/>
+    <use href="#n3-shape" fill="url(#c-body)"/>
+    <ellipse cx="74" cy="76" rx="15" ry="8" fill="#FFFFFF" opacity="0.85" filter="url(#f-soft)"/>
+  </g>
+  <ellipse id="n3c-sh" cx="100" cy="184" rx="30" ry="5" fill="#261B40" opacity="0.22" filter="url(#f-soft)"/>
+  <ellipse id="n3c-sh-h" cx="100" cy="184" rx="24" ry="4" fill="#261B40" opacity="0.16" filter="url(#f-soft)"/>
+  <g id="n3c-n">
+    <g fill="#2E2347"><ellipse cx="84" cy="102" rx="5.5" ry="7"/><ellipse cx="116" cy="102" rx="5.5" ry="7"/></g>
+    <path d="M95 118 Q100 122 105 118" fill="none" stroke="#2E2347" stroke-width="2.5" stroke-linecap="round"/>
+  </g>
+  <g id="n3-ping" fill="none" stroke="#3FCFA3" stroke-width="3" stroke-linecap="round"><path d="M121 26 A12 12 0 0 1 121 42"/><path d="M127 20 A20 20 0 0 1 127 48"/><path d="M101 26 A12 12 0 0 0 101 42"/><path d="M95 20 A20 20 0 0 0 95 48"/></g>
+  <circle id="n3-scan" cx="111" cy="34" r="13" fill="none" stroke="#3FCFA3" stroke-width="2.5" stroke-dasharray="4 4" stroke-linecap="round"/>
+  <g id="n3c-a">
+    <use href="#n3-ping"/>
+    <g fill="#2E2347"><ellipse cx="84" cy="101" rx="7" ry="8.5"/><ellipse cx="116" cy="101" rx="7" ry="8.5"/></g>
+    <ellipse cx="100" cy="121" rx="3.5" ry="4.5" fill="#2E2347"/>
+  </g>
+  <g id="n3c-l">
+    <use href="#n3-scan"/>
+    <g fill="#2E2347"><ellipse cx="92" cy="97" rx="5" ry="7"/><ellipse cx="124" cy="97" rx="5" ry="7"/></g>
+    <path d="M97 119 L105 119" fill="none" stroke="#2E2347" stroke-width="2.5" stroke-linecap="round"/>
+  </g>
+  <g id="n3c-h" fill="none" stroke="#2E2347" stroke-linecap="round">
+    <path d="M78 104 Q84 95 90 104" stroke-width="3.5"/><path d="M110 104 Q116 95 122 104" stroke-width="3.5"/>
+    <path d="M93 116 Q100 124 107 116" stroke-width="2.5"/>
+  </g>
+  <g id="n3c"><use href="#n3c-sh"/><use href="#n3c-fig"/><use href="#n3c-n"/></g>
+
+  <g id="n3j-fig">
+    <g fill="url(#j-deep)" stroke="#FFFFFF" stroke-opacity="0.6" stroke-width="1.4">
+      <ellipse cx="40" cy="102" rx="19" ry="9" transform="rotate(-16 40 102)"/>
+      <ellipse cx="160" cy="102" rx="19" ry="9" transform="rotate(16 160 102)"/>
+    </g>
+    <path d="M100 62 C100 50 103 42 110 36" fill="none" stroke="#B99BFA" stroke-width="6" stroke-linecap="round"/>
+    <circle cx="111" cy="34" r="12" fill="#76E7C4" opacity="0.5" filter="url(#f-halo)"/>
+    <circle cx="111" cy="34" r="7" fill="url(#j-mint)" stroke="#FFFFFF" stroke-opacity="0.7" stroke-width="1.2"/>
+    <circle cx="108.5" cy="31.5" r="2" fill="#FFFFFF"/>
+    <use href="#n3-shape" fill="url(#j-body)"/>
+    <g clip-path="url(#n3j-clip)">
+      <ellipse cx="92" cy="72" rx="52" ry="24" fill="#FFFFFF" opacity="0.38" filter="url(#f-glow)"/>
+      <ellipse cx="104" cy="150" rx="60" ry="26" fill="#76E7C4" opacity="0.9" filter="url(#f-glow)"/>
+    </g>
+    <use href="#n3-shape" fill="none" stroke="#FFFFFF" stroke-opacity="0.7" stroke-width="1.8"/>
+    <path d="M58 116 Q56 90 76 74" fill="none" stroke="#FFFFFF" stroke-opacity="0.9" stroke-width="6" stroke-linecap="round"/>
+  </g>
+  <g id="n3j-sh">
+    <ellipse cx="100" cy="185" rx="32" ry="6" fill="#76E7C4" opacity="0.35" filter="url(#f-soft)"/>
+    <ellipse cx="100" cy="184" rx="22" ry="4" fill="#261B40" opacity="0.18" filter="url(#f-soft)"/>
+  </g>
+  <g id="n3j-sh-h">
+    <ellipse cx="100" cy="185" rx="26" ry="5" fill="#76E7C4" opacity="0.25" filter="url(#f-soft)"/>
+    <ellipse cx="100" cy="184" rx="18" ry="3" fill="#261B40" opacity="0.12" filter="url(#f-soft)"/>
+  </g>
+  <g id="n3j-n">
+    <g fill="#FFFFFF"><rect x="79.5" y="93" width="9" height="19" rx="4.5"/><rect x="111.5" y="93" width="9" height="19" rx="4.5"/></g>
+    <path d="M95 120 Q100 124 105 120" fill="none" stroke="#FFFFFF" stroke-width="2.5" stroke-linecap="round"/>
+  </g>
+  <g id="n3j-a">
+    <use href="#n3-ping"/>
+    <g fill="#FFFFFF"><ellipse cx="84" cy="101" rx="7" ry="9.5"/><ellipse cx="116" cy="101" rx="7" ry="9.5"/><ellipse cx="100" cy="122" rx="3.5" ry="4.5"/></g>
+  </g>
+  <g id="n3j-l">
+    <use href="#n3-scan"/>
+    <g fill="#FFFFFF"><rect x="87.5" y="88" width="9" height="17" rx="4.5"/><rect x="119.5" y="88" width="9" height="17" rx="4.5"/></g>
+    <path d="M97 121 L105 121" fill="none" stroke="#FFFFFF" stroke-width="2.5" stroke-linecap="round"/>
+  </g>
+  <g id="n3j-h" fill="none" stroke="#FFFFFF" stroke-linecap="round">
+    <path d="M78 104 Q84 95 90 104" stroke-width="4"/><path d="M110 104 Q116 95 122 104" stroke-width="4"/>
+    <path d="M93 117 Q100 125 107 117" stroke-width="2.5"/>
+  </g>
+  <g id="n3j"><use href="#n3j-sh"/><use href="#n3j-fig"/><use href="#n3j-n"/></g>
+
+  <!-- N4 통통 -->
+  <g id="n4c">
+    <ellipse cx="100" cy="178" rx="52" ry="7" fill="#261B40" opacity="0.26" filter="url(#f-soft)"/>
+    <g fill="url(#c-mint)"><path d="M74 70 C62 58 62 42 72 34 C74 46 80 56 92 60 Z"/><path d="M126 70 C138 58 138 42 128 34 C126 46 120 56 108 60 Z"/></g>
+    <g fill="url(#c-purp)"><ellipse cx="42" cy="98" rx="15" ry="8" transform="rotate(25 42 98)"/><ellipse cx="158" cy="98" rx="15" ry="8" transform="rotate(-25 158 98)"/></g>
+    <circle cx="100" cy="114" r="61" fill="#261B40" opacity="0.14" filter="url(#f-halo)"/>
+    <use href="#n4-ball" fill="url(#c-body)"/>
+    <ellipse cx="74" cy="80" rx="18" ry="10" fill="#FFFFFF" opacity="0.85" filter="url(#f-soft)"/>
+    <g fill="#2E2347"><ellipse cx="80" cy="112" rx="9" ry="12"/><ellipse cx="120" cy="112" rx="9" ry="12"/></g>
+    <g fill="#FFFFFF"><circle cx="83" cy="107" r="3"/><circle cx="123" cy="107" r="3"/></g>
+    <path d="M90 132 Q100 146 110 132 Z" fill="#2E2347" stroke="#2E2347" stroke-width="2" stroke-linejoin="round"/>
+  </g>
+  <g id="n4j">
+    <ellipse cx="100" cy="179" rx="54" ry="7" fill="#76E7C4" opacity="0.35" filter="url(#f-soft)"/>
+    <ellipse cx="100" cy="178" rx="40" ry="5" fill="#261B40" opacity="0.18" filter="url(#f-soft)"/>
+    <g fill="url(#j-mint)" stroke="#FFFFFF" stroke-opacity="0.7" stroke-width="1.4" stroke-linejoin="round"><path d="M74 70 C62 58 62 42 72 34 C74 46 80 56 92 60 Z"/><path d="M126 70 C138 58 138 42 128 34 C126 46 120 56 108 60 Z"/></g>
+    <g fill="url(#j-deep)" stroke="#FFFFFF" stroke-opacity="0.6" stroke-width="1.4"><ellipse cx="42" cy="98" rx="15" ry="8" transform="rotate(25 42 98)"/><ellipse cx="158" cy="98" rx="15" ry="8" transform="rotate(-25 158 98)"/></g>
+    <use href="#n4-ball" fill="url(#j-body)"/>
+    <g clip-path="url(#n4j-clip)">
+      <ellipse cx="92" cy="72" rx="56" ry="24" fill="#FFFFFF" opacity="0.38" filter="url(#f-glow)"/>
+      <ellipse cx="104" cy="170" rx="64" ry="28" fill="#76E7C4" opacity="0.9" filter="url(#f-glow)"/>
+    </g>
+    <use href="#n4-ball" fill="none" stroke="#FFFFFF" stroke-opacity="0.7" stroke-width="1.8"/>
+    <path d="M56 130 Q52 98 74 76" fill="none" stroke="#FFFFFF" stroke-opacity="0.9" stroke-width="6" stroke-linecap="round"/>
+    <g fill="#FFFFFF"><ellipse cx="80" cy="112" rx="9" ry="12"/><ellipse cx="120" cy="112" rx="9" ry="12"/></g>
+    <path d="M90 132 Q100 146 110 132 Z" fill="#3D2B72" stroke="#3D2B72" stroke-width="2" stroke-linejoin="round"/>
+  </g>
+</defs>
+</svg>
+
+<div class="doc">
+  <h1>쉽앤핑 캐릭터 5차 시안: 새 캐릭터 4개, 클레이와 젤리로</h1>
+  <p class="lede">4차를 보고 받은 말은 "난 디자인을 다시 해달라는 건데, 클레이랑 젤리 느낌으로"였다. 그래서 3·4차의 "둥근 몸 + 머리 위 털 방울" 모양은 다시 쓰지 않고 캐릭터 자체를 새로 잡았다. 클레이와 젤리는 그림 표현으로만 쓴다.</p>
+  <p class="lede">네 캐릭터는 실루엣부터 다르다. N1은 옆으로 선 전신, N2는 후드를 쓴 세로형, N3는 가로로 넓게 떠 있는 모양, N4는 완전한 공이다. 모든 캐릭터는 점 또는 알약 눈과 작은 입만 쓰고 볼·눈썹·배지·말풍선은 넣지 않았다. 색은 브랜드 보라(#C3A6FF, #261B40)와 민트(#76E7C4)만 쓴다.</p>
+
+  <input type="radio" name="bg" id="bg-light" checked>
+  <input type="radio" name="bg" id="bg-dark">
+  <div class="toggle" role="group" aria-label="바탕 색"><label for="bg-light">밝은 바탕 #FFFFFF</label><label for="bg-dark">어두운 바탕 #261B40</label></div>
+  <div class="grid">
+    <div class="corner"></div>
+    <div class="colhead">N1 토토<small>꼬마 양, 전신</small></div>
+    <div class="colhead">N2 후디<small>털 후드 비서</small></div>
+    <div class="colhead">N3 둥실<small>떠다니는 구름 양</small></div>
+    <div class="colhead">N4 통통<small>말랑 공 양</small></div>
+    <div class="rowhead">클레이</div>
+    <div class="tile"><svg viewBox="0 0 200 200" role="img" aria-label="N1 토토 클레이"><use href="#n1c"/></svg></div>
+    <div class="tile"><svg viewBox="0 0 200 200" role="img" aria-label="N2 후디 클레이"><use href="#n2c"/></svg></div>
+    <div class="tile"><svg viewBox="0 0 200 200" role="img" aria-label="N3 둥실 클레이"><use href="#n3c"/></svg></div>
+    <div class="tile"><svg viewBox="0 0 200 200" role="img" aria-label="N4 통통 클레이"><use href="#n4c"/></svg></div>
+    <div class="rowhead">젤리</div>
+    <div class="tile"><svg viewBox="0 0 200 200" role="img" aria-label="N1 토토 젤리"><use href="#n1j"/></svg></div>
+    <div class="tile"><svg viewBox="0 0 200 200" role="img" aria-label="N2 후디 젤리"><use href="#n2j"/></svg></div>
+    <div class="tile"><svg viewBox="0 0 200 200" role="img" aria-label="N3 둥실 젤리"><use href="#n3j"/></svg></div>
+    <div class="tile"><svg viewBox="0 0 200 200" role="img" aria-label="N4 통통 젤리"><use href="#n4j"/></svg></div>
+  </div>
+  <p class="cap" style="margin-top:12px">클레이: 불투명, radial 그라데이션, 흐린 빛 한 점, 바닥 그림자, 테두리 없음. 젤리: 보라 몸 불투명도 96~98%, 안쪽 위 흰 속빛과 아래 민트 빛, 반사 줄 하나, 흰 테두리, 흰 눈, 젤리를 지난 빛 같은 민트 그림자.</p>
+
+  <!-- N1 -->
+  <section class="cand" id="n1">
+    <h2>N1. 토토 <small>꼬마 양 · 전신 2등신</small></h2>
+    <table>
+      <tr><th>성격</th><td>궁금한 게 생기면 짧은 다리로 토도독 먼저 달려가 살펴보는 호기심 많은 막내.</td></tr>
+      <tr><th>모양</th><td>머리(지름 84)가 몸(96×60)보다 크게 보이는 2등신. 오른쪽을 보는 3/4 자세로 짧은 다리 넷으로 선다. 먼 쪽 다리·귀는 한 단계 진한 보라라 앞뒤가 나뉜다.</td></tr>
+      <tr><th>양으로 읽히는 근거</th><td>네 다리로 선 짐승 실루엣, 아래로 처진 귀, 흰 몸통과 동그란 꼬리. 털을 그리지 않아도 "흰 몸 + 진한 다리·귀"라는 양의 기본 배색이 남는다.</td></tr>
+      <tr><th>출발점에서 바꾼 점</th><td>다리 끝에 민트 발굽을 넣어 브랜드 민트를 한 곳에 모았다. 뿔은 넣지 않았다(부품을 줄이려고).</td></tr>
+    </table>
+    <div class="row">
+      <div>
+        <p class="cap">58px 카드, 밝은 모드 · 클레이</p>
+        <div class="screen"><div class="say">
+          <div class="av"><svg viewBox="0 0 200 200" role="img" aria-label="N1 클레이 58px"><use href="#n1c"/></svg></div>
+          <div class="hero"><div class="meta"><span class="pill">문제</span><span>방금 전</span></div><p class="headline">결제 화면이 평소보다 3배 느려요</p><div class="hbtn">무슨 일인지 보기</div></div>
+        </div></div>
+      </div>
+      <div>
+        <p class="cap">58px 카드, 밝은 모드 · 젤리</p>
+        <div class="screen"><div class="say">
+          <div class="av"><svg viewBox="0 0 200 200" role="img" aria-label="N1 젤리 58px"><use href="#n1j"/></svg></div>
+          <div class="hero"><div class="meta"><span class="pill">문제</span><span>방금 전</span></div><p class="headline">결제 화면이 평소보다 3배 느려요</p><div class="hbtn">무슨 일인지 보기</div></div>
+        </div></div>
+      </div>
+      <div class="chips">
+        <p class="cap">36px · 24px (클레이, 젤리)</p>
+        <div class="chip light"><svg viewBox="0 0 200 200" width="36" height="36"><use href="#n1c"/></svg><svg viewBox="0 0 200 200" width="24" height="24"><use href="#n1c"/></svg><svg viewBox="0 0 200 200" width="36" height="36"><use href="#n1j"/></svg><svg viewBox="0 0 200 200" width="24" height="24"><use href="#n1j"/></svg><small>밝은 바탕</small></div>
+        <div class="chip dark"><svg viewBox="0 0 200 200" width="36" height="36"><use href="#n1c"/></svg><svg viewBox="0 0 200 200" width="24" height="24"><use href="#n1c"/></svg><svg viewBox="0 0 200 200" width="36" height="36"><use href="#n1j"/></svg><svg viewBox="0 0 200 200" width="24" height="24"><use href="#n1j"/></svg><small>#261B40</small></div>
+        <p class="note">36px에서는 머리·몸·다리가 나뉘어 보인다. 24px에서는 다리 넷이 한 줄 보라 띠로 뭉치고, 가로로 긴 모양이라 정사각 칸 안에서 가장 작아진다. 아바타보다 넓은 자리(빈 화면 그림, 소개 글)에 맞다.</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- N2 -->
+  <section class="cand" id="n2">
+    <h2>N2. 후디 <small>털 후드 비서</small></h2>
+    <table>
+      <tr><th>성격</th><td>후드를 푹 눌러쓰고 조용히 기록을 정리하다가, 필요한 것만 차분하게 알려 주는 꼼꼼한 비서.</td></tr>
+      <tr><th>모양</th><td>세로로 긴 실루엣. 흰 양털 후드가 위 3분의 2를 차지하고, 그 안에 둥근 얼굴, 아래에 보라 몸·짧은 팔·발이 보인다. 젤리판은 얼굴 자리를 짙은 보라 화면처럼 비워 흰 알약 눈만 띄웠다.</td></tr>
+      <tr><th>양으로 읽히는 근거</th><td>후드 위쪽 양옆에 말린 숫양 뿔 두 개와 흰 털 후드. 사람 같은 비서가 "양 옷"을 입은 것으로 읽혀 양다움은 후드가 모두 맡는다.</td></tr>
+      <tr><th>출발점에서 바꾼 점</th><td>뿔을 얼굴 옆이 아니라 후드 위쪽 어깨에 올렸다. 옆에 두면 헤드폰처럼 보여 OpenAI Dots의 헤드폰 캐릭터와 겹치기 때문이다.</td></tr>
+    </table>
+    <div class="row">
+      <div>
+        <p class="cap">58px 카드, 밝은 모드 · 클레이</p>
+        <div class="screen"><div class="say">
+          <div class="av"><svg viewBox="0 0 200 200" role="img" aria-label="N2 클레이 58px"><use href="#n2c"/></svg></div>
+          <div class="hero"><div class="meta"><span class="pill">문제</span><span>방금 전</span></div><p class="headline">결제 화면이 평소보다 3배 느려요</p><div class="hbtn">무슨 일인지 보기</div></div>
+        </div></div>
+      </div>
+      <div>
+        <p class="cap">58px 카드, 밝은 모드 · 젤리</p>
+        <div class="screen"><div class="say">
+          <div class="av"><svg viewBox="0 0 200 200" role="img" aria-label="N2 젤리 58px"><use href="#n2j"/></svg></div>
+          <div class="hero"><div class="meta"><span class="pill">문제</span><span>방금 전</span></div><p class="headline">결제 화면이 평소보다 3배 느려요</p><div class="hbtn">무슨 일인지 보기</div></div>
+        </div></div>
+      </div>
+      <div class="chips">
+        <p class="cap">36px · 24px (클레이, 젤리)</p>
+        <div class="chip light"><svg viewBox="0 0 200 200" width="36" height="36"><use href="#n2c"/></svg><svg viewBox="0 0 200 200" width="24" height="24"><use href="#n2c"/></svg><svg viewBox="0 0 200 200" width="36" height="36"><use href="#n2j"/></svg><svg viewBox="0 0 200 200" width="24" height="24"><use href="#n2j"/></svg><small>밝은 바탕</small></div>
+        <div class="chip dark"><svg viewBox="0 0 200 200" width="36" height="36"><use href="#n2c"/></svg><svg viewBox="0 0 200 200" width="24" height="24"><use href="#n2c"/></svg><svg viewBox="0 0 200 200" width="36" height="36"><use href="#n2j"/></svg><svg viewBox="0 0 200 200" width="24" height="24"><use href="#n2j"/></svg><small>#261B40</small></div>
+        <p class="note">36px에서는 후드·민트 뿔 둘·얼굴이 보인다. 24px에서는 뿔의 말린 선이 사라져 민트 점 둘로 남는다. 젤리판의 짙은 화면 얼굴과 흰 눈은 24px에서도 가장 또렷한 편이다. 부품 수가 넷 중 가장 많다.</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- N3 -->
+  <section class="cand" id="n3">
+    <h2>N3. 둥실 <small>떠다니는 구름 양 · 1순위</small></h2>
+    <table>
+      <tr><th>성격</th><td>위에서 둥실 떠 앱을 둘러보다가 뭔가 생기면 이마의 뿔로 제일 먼저 "핑" 알려 주는 느긋한 파수꾼.</td></tr>
+      <tr><th>모양</th><td>가로로 넓은 몸, 아래 가장자리가 구름처럼 네 번 물결친다. 양옆 귀는 날개처럼 펴지고, 이마 가운데에서 짧은 뿔 하나가 안테나처럼 솟아 끝에 민트 구슬이 달렸다. 다리가 없고 그림자는 몸에서 30 넘게 떨어져 있다.</td></tr>
+      <tr><th>양으로 읽히는 근거</th><td>몸 아래 물결 가장자리가 양털 뭉치 실루엣을 대신하고, 옆으로 펴진 양 귀와 이마 뿔이 더해진다. 물결은 털 방울처럼 위에 얹지 않고 몸의 테두리 자체로 만들어 3·4차와 다르다.</td></tr>
+      <tr><th>출발점에서 바꾼 점</th><td>출발점에는 없던 양 귀를 날개처럼 옆으로 펴 붙였다. 귀가 없으면 구름 + 안테나만 남아 양보다 유령이나 구름 로봇으로 읽힌다. 귀가 떠 있는 자세에도 맞는다.</td></tr>
+    </table>
+    <div class="row">
+      <div>
+        <p class="cap">58px 카드, 밝은 모드 · 클레이</p>
+        <div class="screen"><div class="say">
+          <div class="av"><svg viewBox="0 0 200 200" role="img" aria-label="N3 클레이 58px, 문제 표정"><use href="#n3c-sh"/><use href="#n3c-fig"/><use href="#n3c-a"/></svg></div>
+          <div class="hero"><div class="meta"><span class="pill">문제</span><span>방금 전</span></div><p class="headline">결제 화면이 평소보다 3배 느려요</p><div class="hbtn">무슨 일인지 보기</div></div>
+        </div></div>
+      </div>
+      <div>
+        <p class="cap">58px 카드, 밝은 모드 · 젤리</p>
+        <div class="screen"><div class="say">
+          <div class="av"><svg viewBox="0 0 200 200" role="img" aria-label="N3 젤리 58px, 문제 표정"><use href="#n3j-sh"/><use href="#n3j-fig"/><use href="#n3j-a"/></svg></div>
+          <div class="hero"><div class="meta"><span class="pill">문제</span><span>방금 전</span></div><p class="headline">결제 화면이 평소보다 3배 느려요</p><div class="hbtn">무슨 일인지 보기</div></div>
+        </div></div>
+      </div>
+      <div class="chips">
+        <p class="cap">36px · 24px (클레이, 젤리)</p>
+        <div class="chip light"><svg viewBox="0 0 200 200" width="36" height="36"><use href="#n3c"/></svg><svg viewBox="0 0 200 200" width="24" height="24"><use href="#n3c"/></svg><svg viewBox="0 0 200 200" width="36" height="36"><use href="#n3j"/></svg><svg viewBox="0 0 200 200" width="24" height="24"><use href="#n3j"/></svg><small>밝은 바탕</small></div>
+        <div class="chip dark"><svg viewBox="0 0 200 200" width="36" height="36"><use href="#n3c"/></svg><svg viewBox="0 0 200 200" width="24" height="24"><use href="#n3c"/></svg><svg viewBox="0 0 200 200" width="36" height="36"><use href="#n3j"/></svg><svg viewBox="0 0 200 200" width="24" height="24"><use href="#n3j"/></svg><small>#261B40</small></div>
+        <p class="note">36px에서는 물결 아랫단, 날개 귀, 뿔 끝 민트 점이 모두 보인다. 24px에서는 물결이 흐려지지만 가로로 넓은 몸에 양옆 귀, 위로 튀어나온 민트 점이라는 윤곽이 남아 다른 셋과 헷갈리지 않을 것으로 본다.</p>
+      </div>
+    </div>
+
+    <h3>표정 4가지 (눈·입·뿔 신호·높이로 구분하고 색만으로 나누지 않음)</h3>
+    <div class="states">
+      <div class="corner"></div>
+      <div class="colhead">평소<small>점 눈, 작은 미소</small></div>
+      <div class="colhead">문제<small>뿔 양옆 핑 물결, 큰 눈, 동그란 입</small></div>
+      <div class="colhead">조사 중<small>오른쪽 위를 보는 눈, 뿔 끝 점선 고리</small></div>
+      <div class="colhead">해결<small>6 높이 떠오름, 웃는 눈, 작아진 그림자</small></div>
+      <div class="rowhead">클레이</div>
+      <div class="pair"><div class="tile"><svg viewBox="0 0 200 200" role="img" aria-label="클레이 평소"><use href="#n3c"/></svg></div><div class="tile dk"><svg viewBox="0 0 200 200" aria-hidden="true"><use href="#n3c"/></svg></div></div>
+      <div class="pair"><div class="tile"><svg viewBox="0 0 200 200" role="img" aria-label="클레이 문제"><use href="#n3c-sh"/><use href="#n3c-fig"/><use href="#n3c-a"/></svg></div><div class="tile dk"><svg viewBox="0 0 200 200" aria-hidden="true"><use href="#n3c-sh"/><use href="#n3c-fig"/><use href="#n3c-a"/></svg></div></div>
+      <div class="pair"><div class="tile"><svg viewBox="0 0 200 200" role="img" aria-label="클레이 조사 중"><use href="#n3c-sh"/><use href="#n3c-fig"/><use href="#n3c-l"/></svg></div><div class="tile dk"><svg viewBox="0 0 200 200" aria-hidden="true"><use href="#n3c-sh"/><use href="#n3c-fig"/><use href="#n3c-l"/></svg></div></div>
+      <div class="pair"><div class="tile"><svg viewBox="0 0 200 200" role="img" aria-label="클레이 해결"><use href="#n3c-sh-h"/><g transform="translate(0 -6)"><use href="#n3c-fig"/><use href="#n3c-h"/></g></svg></div><div class="tile dk"><svg viewBox="0 0 200 200" aria-hidden="true"><use href="#n3c-sh-h"/><g transform="translate(0 -6)"><use href="#n3c-fig"/><use href="#n3c-h"/></g></svg></div></div>
+      <div class="rowhead">젤리</div>
+      <div class="pair"><div class="tile"><svg viewBox="0 0 200 200" role="img" aria-label="젤리 평소"><use href="#n3j"/></svg></div><div class="tile dk"><svg viewBox="0 0 200 200" aria-hidden="true"><use href="#n3j"/></svg></div></div>
+      <div class="pair"><div class="tile"><svg viewBox="0 0 200 200" role="img" aria-label="젤리 문제"><use href="#n3j-sh"/><use href="#n3j-fig"/><use href="#n3j-a"/></svg></div><div class="tile dk"><svg viewBox="0 0 200 200" aria-hidden="true"><use href="#n3j-sh"/><use href="#n3j-fig"/><use href="#n3j-a"/></svg></div></div>
+      <div class="pair"><div class="tile"><svg viewBox="0 0 200 200" role="img" aria-label="젤리 조사 중"><use href="#n3j-sh"/><use href="#n3j-fig"/><use href="#n3j-l"/></svg></div><div class="tile dk"><svg viewBox="0 0 200 200" aria-hidden="true"><use href="#n3j-sh"/><use href="#n3j-fig"/><use href="#n3j-l"/></svg></div></div>
+      <div class="pair"><div class="tile"><svg viewBox="0 0 200 200" role="img" aria-label="젤리 해결"><use href="#n3j-sh-h"/><g transform="translate(0 -6)"><use href="#n3j-fig"/><use href="#n3j-h"/></g></svg></div><div class="tile dk"><svg viewBox="0 0 200 200" aria-hidden="true"><use href="#n3j-sh-h"/><g transform="translate(0 -6)"><use href="#n3j-fig"/><use href="#n3j-h"/></g></svg></div></div>
+    </div>
+    <p class="note" style="margin-top:12px">움직임 제안: 평소에는 위아래로 2~3만큼 느리게 떠 있다(4초 주기). 첫 기록·문제 때 뿔 끝에서 핑 물결이 한 번 퍼지고, 해결 때 6만큼 떠올랐다 돌아온다. 동작 줄이기 설정에서는 떠 있는 흔들림과 물결 퍼짐을 끄고 표정과 정지된 물결·고리만 보여 준다.</p>
+
+    <h3>앱 아이콘 512 (젤리, <code>n3-icon.svg</code>)</h3>
+    <div class="icons">
+      <figure><svg viewBox="0 0 200 200" width="180" height="180" role="img" aria-label="N3 앱 아이콘 180px"><rect width="200" height="200" rx="44" fill="url(#ibg)"/><g transform="translate(100 100) scale(0.64) translate(-100 -106)"><use href="#n3j"/></g></svg>180px</figure>
+      <figure><svg viewBox="0 0 200 200" width="96" height="96" aria-hidden="true"><rect width="200" height="200" rx="44" fill="url(#ibg)"/><g transform="translate(100 100) scale(0.64) translate(-100 -106)"><use href="#n3j"/></g></svg>96px</figure>
+      <figure><svg viewBox="0 0 200 200" width="48" height="48" aria-hidden="true"><rect width="200" height="200" rx="44" fill="url(#ibg)"/><g transform="translate(100 100) scale(0.64) translate(-100 -106)"><use href="#n3j"/></g></svg>48px</figure>
+    </div>
+    <p class="note">캐릭터를 0.64배로 줄여 귀 끝·뿔 끝이 512px 중심에서 약 135px 안에 들게 했다(안드로이드 적응형 아이콘 안전 원 반지름 약 156px). 파일 안에서 <code>rect#background</code>는 배경층, <code>g#character</code>는 전경층이다.</p>
+  </section>
+
+  <!-- N4 -->
+  <section class="cand" id="n4">
+    <h2>N4. 통통 <small>말랑 공 양</small></h2>
+    <table>
+      <tr><th>성격</th><td>좋은 소식엔 통통 튀어 오르고 문제가 생기면 얼굴에 바로 티가 나는 솔직한 친구.</td></tr>
+      <tr><th>모양</th><td>완전한 공 하나. 위로 솟은 민트 초승달 뿔 둘과 위로 들린 작은 보라 귀 둘만 붙였다. 얼굴이 몸 가운데를 크게 차지하고, 눈에 흰 반짝이 하나, 입은 벌린 반달.</td></tr>
+      <tr><th>양으로 읽히는 근거</th><td>뿔과 귀 실루엣뿐이다. 털 표시가 없어 넷 중 양다움이 가장 약하고, 뿔 모양을 보고 양으로 읽게 된다.</td></tr>
+      <tr><th>출발점에서 바꾼 점</th><td>귀를 위로 들어 N1(아래로 처짐)·N3(옆으로 펴짐)과 귀 방향을 모두 다르게 했다.</td></tr>
+    </table>
+    <div class="row">
+      <div>
+        <p class="cap">58px 카드, 밝은 모드 · 클레이</p>
+        <div class="screen"><div class="say">
+          <div class="av"><svg viewBox="0 0 200 200" role="img" aria-label="N4 클레이 58px"><use href="#n4c"/></svg></div>
+          <div class="hero"><div class="meta"><span class="pill">문제</span><span>방금 전</span></div><p class="headline">결제 화면이 평소보다 3배 느려요</p><div class="hbtn">무슨 일인지 보기</div></div>
+        </div></div>
+      </div>
+      <div>
+        <p class="cap">58px 카드, 밝은 모드 · 젤리</p>
+        <div class="screen"><div class="say">
+          <div class="av"><svg viewBox="0 0 200 200" role="img" aria-label="N4 젤리 58px"><use href="#n4j"/></svg></div>
+          <div class="hero"><div class="meta"><span class="pill">문제</span><span>방금 전</span></div><p class="headline">결제 화면이 평소보다 3배 느려요</p><div class="hbtn">무슨 일인지 보기</div></div>
+        </div></div>
+      </div>
+      <div class="chips">
+        <p class="cap">36px · 24px (클레이, 젤리)</p>
+        <div class="chip light"><svg viewBox="0 0 200 200" width="36" height="36"><use href="#n4c"/></svg><svg viewBox="0 0 200 200" width="24" height="24"><use href="#n4c"/></svg><svg viewBox="0 0 200 200" width="36" height="36"><use href="#n4j"/></svg><svg viewBox="0 0 200 200" width="24" height="24"><use href="#n4j"/></svg><small>밝은 바탕</small></div>
+        <div class="chip dark"><svg viewBox="0 0 200 200" width="36" height="36"><use href="#n4c"/></svg><svg viewBox="0 0 200 200" width="24" height="24"><use href="#n4c"/></svg><svg viewBox="0 0 200 200" width="36" height="36"><use href="#n4j"/></svg><svg viewBox="0 0 200 200" width="24" height="24"><use href="#n4j"/></svg><small>#261B40</small></div>
+        <p class="note">부품이 가장 적고 얼굴이 커서 24px에서도 눈 두 개와 입이 남는다. 다만 작게 보면 둥근 몸이 3·4차와 비슷해 보이고, 뿔이 흐려지면 양보다 동그란 얼굴 아이콘으로 읽힌다.</p>
+      </div>
+    </div>
+  </section>
+
+  <h2>추천 순위</h2>
+  <table class="rank">
+    <thead><tr><th>순위</th><th>캐릭터</th><th>이유</th></tr></thead>
+    <tbody>
+      <tr><td>1위</td><td>N3 둥실</td><td>쉽앤핑의 "지켜보다 핑 알려 줌"이 이마 뿔 안테나에 그대로 담겨, 문제(핑 물결)·조사 중(점선 고리)·해결(떠오름) 상태를 얼굴 밖 모양으로도 보여 줄 수 있다. 다리가 없어 카드 모서리에 걸쳐 앉아도 자연스럽고, 가로로 넓은 물결 몸 + 날개 귀 실루엣이 3·4차의 동그라미와 가장 확실히 다르다. 부품은 몸·귀 둘·뿔로 간단하다.</td></tr>
+      <tr><td>2위</td><td>N4 통통</td><td>가장 단순하고 작은 크기·앱 아이콘에 가장 강하며 표정이 크다. 하지만 공 몸이 3·4차의 둥근 몸과 가까워 "다시 디자인"한 느낌이 가장 약하고, 양다움을 뿔·귀에만 기댄다.</td></tr>
+      <tr><td>3위</td><td>N2 후디</td><td>AI 비서 느낌과 성격이 가장 분명하고, 젤리판의 짙은 화면 얼굴은 AI 에이전트 마스코트 분위기에 가장 가깝다. 다만 후드·뿔 둘·얼굴·몸·팔·발로 부품이 가장 많아 "간단해 보일 것"에 가장 걸리고, 사람 비서에 양 옷을 입힌 것이라 양 자체로는 덜 읽힌다.</td></tr>
+      <tr><td>4위</td><td>N1 토토</td><td>네 다리·처진 귀·꼬리로 넷 중 가장 양답다. 하지만 가로로 긴 전신이라 58px 정사각 아바타와 24px에서 가장 작아지고, 앱 아이콘에서도 여백이 많이 남는다. 소개 글·빈 화면 그림용 보조 자세로 쓰기 좋다.</td></tr>
+    </tbody>
+  </table>
+  <p class="note">고르기 쉬운 조합: N3을 주인공으로 하고, 클레이와 젤리 중 하나를 고른다. 밝은 화면이 많으면 클레이(먹색 눈 대비가 큼), 어두운 카드·앱 아이콘이 중심이면 젤리(어두운 바탕에서 밝게 뜸)를 권한다.</p>
+
+  <h2>파일과 확인 범위</h2>
+  <ul>
+    <li>평소 8장: <code>n1-clay.svg</code>, <code>n1-jelly.svg</code>, <code>n2-clay.svg</code>, <code>n2-jelly.svg</code>, <code>n3-clay.svg</code>, <code>n3-jelly.svg</code>, <code>n4-clay.svg</code>, <code>n4-jelly.svg</code>.</li>
+    <li>1순위 N3 표정: <code>n3-clay-alert.svg</code>, <code>n3-clay-look.svg</code>, <code>n3-clay-happy.svg</code>, 젤리도 같은 이름 규칙(<code>n3-jelly-*.svg</code>). 평소는 위 <code>n3-clay.svg</code>, <code>n3-jelly.svg</code>. 앱 아이콘 <code>n3-icon.svg</code>.</li>
+    <li>3·4차와 같은 그라데이션·흐림 값(흐림 2.5, 4, 11)을 그대로 써서 실제 앱에 옮길 때의 주의점(필터 비용, 안드로이드 벡터 미지원, 단색 테마 아이콘)은 <a href="3d.html">3d.html</a>의 "실제 앱에 넣을 때 주의점"과 같다.</li>
+    <li>지시대로 브라우저 캡처·자동화는 돌리지 않았다. 작은 크기 설명은 좌표와 색으로 예상한 내용이라, 이 파일을 열어 사람이 확인해야 한다.</li>
+  </ul>
+</div>
+</body>
+</html>
