@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200" width="512" height="512">
+  <title>쉽앤핑 6차 실루엣 M7 쿠션, 젤리</title>
+  <!-- T161 6차. 부품: 몸(둥근 사각 쿠션, 양옆 선이 몽글몽글)·눈(흰 알약 둘). 양 표시는 몸 윤곽 자체. 3D는 몸에만: radial 그라데이션, 흐린 하이라이트, 바닥 그림자, 안쪽 민트 빛. 입 없음. -->
+  <defs>
+    <radialGradient id="m7j-g" cx="0.4" cy="0.3" r="0.85"><stop offset="0" stop-color="#E6D9FF" stop-opacity="0.96"/><stop offset="0.55" stop-color="#A98AF7" stop-opacity="0.97"/><stop offset="1" stop-color="#7552E0" stop-opacity="0.98"/></radialGradient>
+    <clipPath id="m7j-c"><path d="M78 60 H122 C142 60 150 68 150 80 C160 86 160 104 152 110 C160 118 160 136 150 142 C150 158 140 164 122 164 H78 C60 164 50 158 50 142 C40 136 40 118 48 110 C40 104 40 86 50 80 C50 68 58 60 78 60 Z"/></clipPath>
+    <filter id="m7j-b" x="-50%" y="-80%" width="200%" height="260%"><feGaussianBlur stdDeviation="4"/></filter>
+    <filter id="m7j-w" x="-50%" y="-80%" width="200%" height="260%"><feGaussianBlur stdDeviation="11"/></filter>
+  </defs>
+  <ellipse cx="100" cy="176" rx="52" ry="7" fill="#261B40" opacity="0.22" filter="url(#m7j-b)"/>
+  <path d="M78 60 H122 C142 60 150 68 150 80 C160 86 160 104 152 110 C160 118 160 136 150 142 C150 158 140 164 122 164 H78 C60 164 50 158 50 142 C40 136 40 118 48 110 C40 104 40 86 50 80 C50 68 58 60 78 60 Z" fill="url(#m7j-g)"/>
+  <ellipse cx="100" cy="170" rx="60" ry="24" fill="#76E7C4" opacity="0.85" filter="url(#m7j-w)" clip-path="url(#m7j-c)"/>
+  <ellipse cx="80" cy="78" rx="16" ry="8" fill="#FFFFFF" opacity="0.7" filter="url(#m7j-b)"/>
+  <g fill="#FFFFFF"><ellipse cx="86" cy="112" rx="5.5" ry="8.5"/><ellipse cx="114" cy="112" rx="5.5" ry="8.5"/></g>
+</svg>
