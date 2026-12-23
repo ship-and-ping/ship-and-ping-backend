@@ -6,7 +6,7 @@ import {
   type ReactNode,
 } from "react";
 import { Link, useLocation, useMatch } from "react-router-dom";
-import { Sheep } from "./Sheep";
+import { Sheep, type MascotFace } from "./Sheep";
 import { LogoutButton } from "./LogoutButton";
 export { Landing } from "./Landing";
 import { displayText } from "./normalize";
@@ -26,6 +26,10 @@ export function LoadingRows({ children }: { children: ReactNode }) {
   </section>;
 }
 
+type HeroMood = "neutral" | "waiting" | "worried" | "relieved" | "investigating";
+/** 카드 기분 → 캐릭터 눈. 기다림(첫 기록 전)은 문제가 아니라 평소 눈이다. */
+const moodFace: Record<HeroMood, MascotFace> = { neutral: "normal", waiting: "normal", worried: "alert", investigating: "look", relieved: "happy" };
+
 export function Hero({
   title,
   detail,
@@ -39,7 +43,7 @@ export function Hero({
   arrived?: boolean;
   showSheep?: boolean;
   badge?: ReactNode;
-  mood?: "neutral" | "waiting" | "worried" | "relieved";
+  mood?: HeroMood;
 }) {
   const [transition, setTransition] = useState({ arrived, animate: false });
   if (transition.arrived !== arrived) {
@@ -47,7 +51,7 @@ export function Hero({
   }
   return (
     <section className={"hero-card" + (transition.animate ? " arrived" : "")} data-mood={mood}>
-      {showSheep && <Sheep />}
+      {showSheep && <Sheep face={moodFace[mood]} />}
       {badge}
       <h2>{title}</h2>
       <p role="status">{detail}</p>

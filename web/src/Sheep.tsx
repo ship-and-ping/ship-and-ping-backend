@@ -1,163 +1,83 @@
-export function Sheep({ large = false }: { large?: boolean }) {
-  return (
-    <span aria-hidden="true" className={large ? "sheep large" : "sheep"}>
-      <svg
-        xmlns="http://www.w3.org/2000/svg"
-        viewBox="150 130 940 1000"
-        width="940"
-        height="1000"
-      >
-        <title>쉽앤핑 양 (배경 없음)</title>
+import { useId, type CSSProperties } from "react";
+import { workingStatuses, type AiJobStatus } from "./ai-report-api";
 
-        <g className="sheep-pings" fill="none" stroke="#76E7C4" strokeWidth="18" opacity="0">
-          <circle cx="415" cy="590" r="300" />
-        </g>
+/**
+ * 쉽앤핑 캐릭터 M3 B 보슬보슬 마시멜로, 클레이(T161 확정, T163 적용).
+ * 원본: docs/design/mascot-2026-12/m3b-clay*.svg. 몸·색·3D 값은 원본 그대로이고 상태는 눈 모양으로만 바꾼다.
+ * 크게 한 번 나오는 곳은 인라인 <Sheep>, 58px 이하나 여러 번 나오는 곳은 흐림 필터 비용이 없는 PNG <SheepImage>를 쓴다.
+ */
+export type MascotFace = "normal" | "alert" | "look" | "happy";
+
+/** 상태를 전할 때 읽어 줄 글. 색·표정만으로 상태를 전하지 않는다. */
+export const faceLabel: Record<MascotFace, string> = {
+  normal: "괜찮아요",
+  alert: "문제 있어요",
+  look: "AI가 원인을 조사하는 중이에요",
+  happy: "해결됐어요",
+};
+
+/** 문제 열림 = 문제 눈, AI 조사 진행 중 = 조사 중 눈, 해결 = 웃는 눈, 그 밖 = 평소. */
+export function mascotFace({ incident, ai }: { incident?: string; ai?: AiJobStatus | null }): MascotFace {
+  if (incident === "resolved") return "happy";
+  if (incident !== "open") return "normal";
+  return ai && workingStatuses.includes(ai) ? "look" : "alert";
+}
+
+const body =
+  "M68 67 A9.5 9.5 0 0 1 84 63 A9.5 9.5 0 0 1 100 62 A9.5 9.5 0 0 1 116 63 A9.5 9.5 0 0 1 132 67 A9.5 9.5 0 0 1 139 80 A9.5 9.5 0 0 1 140 96 A9.5 9.5 0 0 1 140 112 A9.5 9.5 0 0 1 140 128 A9.5 9.5 0 0 1 139 144 A9.5 9.5 0 0 1 132 157 C122 165 78 165 68 157 A9.5 9.5 0 0 1 61 144 A9.5 9.5 0 0 1 60 128 A9.5 9.5 0 0 1 60 112 A9.5 9.5 0 0 1 60 96 A9.5 9.5 0 0 1 61 80 A9.5 9.5 0 0 1 68 67 Z";
+
+/** 원본 200×200 판에서 캐릭터와 바닥 그림자 흐림, 핑 고리가 드는 부분만 자른 창. PNG도 같은 창으로 내보낸다. */
+export const mascotViewBox = "40 50 120 140";
+
+function Eyes({ face }: { face: MascotFace }) {
+  if (face === "alert") return <g className="sheep-eye">
+    <g fill="#2E2347"><circle cx="88" cy="109" r="9" /><circle cx="112" cy="109" r="9" /></g>
+    <g fill="#FFFFFF"><circle cx="85" cy="106" r="2.8" /><circle cx="109" cy="106" r="2.8" /></g>
+  </g>;
+  if (face === "look") return <g className="sheep-eye" fill="#2E2347">
+    <ellipse cx="93" cy="102" rx="5.5" ry="8" /><ellipse cx="117" cy="102" rx="5.5" ry="8" />
+  </g>;
+  if (face === "happy") return <g className="sheep-eye" fill="none" stroke="#2E2347" strokeWidth="5" strokeLinecap="round" strokeLinejoin="round">
+    <path d="M81 114 Q88 101 95 114" /><path d="M105 114 Q112 101 119 114" />
+  </g>;
+  return <g className="sheep-eye" fill="#2E2347">
+    <ellipse cx="88" cy="110" rx="5.5" ry="8.5" /><ellipse cx="112" cy="110" rx="5.5" ry="8.5" />
+  </g>;
+}
+
+export function Sheep({ face = "normal" }: { face?: MascotFace }) {
+  // 한 화면에 여럿 그려도 그라데이션·흐림 ID가 겹치지 않게 한다.
+  const id = "m3b" + useId().replace(/[^A-Za-z0-9_-]/g, "");
+  return (
+    <span aria-hidden="true" className="sheep" data-face={face}>
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox={mascotViewBox} width="120" height="140">
+        <defs>
+          <radialGradient id={id + "-g"} cx="0.38" cy="0.3" r="0.82">
+            <stop offset="0" stopColor="#FFFFFF" /><stop offset="0.42" stopColor="#F1EAFB" />
+            <stop offset="0.8" stopColor="#C8B6EA" /><stop offset="1" stopColor="#A28DD3" />
+          </radialGradient>
+          <filter id={id + "-b"} x="-50%" y="-80%" width="200%" height="260%"><feGaussianBlur stdDeviation="4" /></filter>
+        </defs>
+        <circle className="sheep-pings" cx="100" cy="112" r="56" fill="none" stroke="#76E7C4" strokeWidth="4" opacity="0" />
         <g className="sheep-sheep">
-          <g
-            className="sheep-leg-3"
-            fill="#F8F4FC"
-            stroke="#261B40"
-            strokeWidth="24"
-            strokeLinejoin="round"
-            paintOrder="stroke"
-          >
-            <path d="M384 992 C410 1000 440 1008 468 1016 L486 1044 L404 1044 Z" />
-            <path d="M402 1056 L484 1056 Q490 1056 492 1062 L498 1100 Q499 1110 489 1110 L404 1110 Q394 1110 395 1100 L397 1062 Q398 1056 402 1056 Z" />
-          </g>
-          <g
-            className="sheep-leg-4"
-            fill="#F8F4FC"
-            stroke="#261B40"
-            strokeWidth="24"
-            strokeLinejoin="round"
-            paintOrder="stroke"
-          >
-            <path d="M748 1006 C770 992 792 980 814 968 L858 1044 L778 1044 Z" />
-            <path d="M782 1056 L852 1056 Q858 1056 860 1062 L866 1100 Q867 1110 857 1110 L792 1110 Q782 1110 783 1100 L776 1062 Q776 1056 782 1056 Z" />
-          </g>
-          <g className="sheep-body">
-            <path
-              d="M300 780 C390 810 500 800 575 752 C660 812 760 835 858 838 C858 900 830 950 760 980 C640 1010 500 1000 420 970 C360 950 300 950 275 920 C255 870 262 815 300 780 Z"
-              fill="#F8F4FC"
-              stroke="#261B40"
-              strokeWidth="24"
-              strokeLinejoin="round"
-              paintOrder="stroke"
-            />
-          </g>
-          <g className="sheep-leg-1">
-            <path
-              d="M288 934 A68 68 0 0 1 424 934 C423 948 416 960 406 972 L350 1038 L262 1038 L289 950 Z"
-              fill="#F8F4FC"
-              stroke="#261B40"
-              strokeWidth="24"
-              strokeLinejoin="round"
-              paintOrder="stroke"
-            />
-            <circle cx="356" cy="932" r="22" fill="#261B40" />
-            <path
-              d="M262 1056 L336 1056 Q342 1056 341 1062 L334 1100 Q332 1110 322 1110 L256 1110 Q246 1110 248 1100 L256 1062 Q257 1056 262 1056 Z"
-              fill="#F8F4FC"
-              stroke="#261B40"
-              strokeWidth="24"
-              strokeLinejoin="round"
-              paintOrder="stroke"
-            />
-          </g>
-          <g className="sheep-leg-2">
-            <path
-              d="M612 934 A68 68 0 0 1 748 934 C747 946 744 956 740 966 L716 1038 L634 1038 L613 950 Z"
-              fill="#F8F4FC"
-              stroke="#261B40"
-              strokeWidth="24"
-              strokeLinejoin="round"
-              paintOrder="stroke"
-            />
-            <circle cx="680" cy="932" r="22" fill="#261B40" />
-            <path
-              d="M642 1056 L712 1056 Q718 1056 719 1062 L724 1100 Q725 1110 715 1110 L644 1110 Q634 1110 635 1100 L637 1062 Q637 1056 642 1056 Z"
-              fill="#F8F4FC"
-              stroke="#261B40"
-              strokeWidth="24"
-              strokeLinejoin="round"
-              paintOrder="stroke"
-            />
-          </g>
-          <g className="sheep-wool">
-            <g
-              fill="#C3A6FF"
-              stroke="#261B40"
-              strokeWidth="24"
-              paintOrder="stroke"
-            >
-              <circle cx="565" cy="255" r="100" />
-              <circle cx="765" cy="282" r="95" />
-              <circle cx="922" cy="360" r="80" />
-              <circle cx="690" cy="350" r="80" />
-              <circle cx="850" cy="405" r="70" />
-            </g>
-            <g fill="#C3A6FF">
-              <circle cx="565" cy="255" r="100" />
-              <circle cx="765" cy="282" r="95" />
-              <circle cx="922" cy="360" r="80" />
-              <circle cx="690" cy="350" r="80" />
-              <circle cx="850" cy="405" r="70" />
-            </g>
-          </g>
-          <g className="sheep-horn">
-            <path
-              d="M655 438 C600 330 430 292 318 342 C198 396 168 545 232 645 C292 742 444 760 512 690 C580 620 562 502 470 472 C390 446 318 502 330 572 C335 600 348 610 360 614"
-              fill="none"
-              stroke="#261B40"
-              strokeWidth="98"
-              strokeLinecap="round"
-            />
-            <path
-              d="M655 438 C600 330 430 292 318 342 C198 396 168 545 232 645 C292 742 444 760 512 690 C580 620 562 502 470 472 C390 446 318 502 330 572 C335 600 348 610 360 614"
-              fill="none"
-              stroke="#76E7C4"
-              strokeWidth="72"
-              strokeLinecap="round"
-            />
-            <circle cx="415" cy="600" r="40" fill="#C3A6FF" />
-          </g>
-          <g className="sheep-head">
-            <path
-              d="M535 435 C600 425 680 440 715 445 L800 425 C860 470 930 470 945 478 L970 530 C1010 545 1060 560 1065 600 C1068 640 1058 665 1050 690 C1020 760 900 805 820 805 C730 805 650 775 598 715 C630 650 645 600 640 590 C580 560 535 500 535 435 Z"
-              fill="#F8F4FC"
-              stroke="#261B40"
-              strokeWidth="24"
-              strokeLinejoin="round"
-              paintOrder="stroke"
-            />
-            <path
-              className="sheep-ear"
-              d="M574 466 C618 478 654 510 670 548 C638 558 606 550 589 530 C576 512 572 490 574 466 Z"
-              fill="#261B40"
-            />
-            <path
-              className="sheep-mouth"
-              d="M968 670 C990 690 1030 690 1050 665"
-              fill="none"
-              stroke="#261B40"
-              strokeWidth="14"
-              strokeLinecap="round"
-            />
-            <path className="sheep-brow" d="M775 490 Q811 470 868 500" fill="none" stroke="var(--sp-hero)" strokeWidth="22" strokeLinecap="round" />
-            <g className="sheep-eye">
-              <ellipse cx="835" cy="577" rx="58" ry="62" fill="#261B40" />
-              <ellipse
-                cx="849"
-                cy="549"
-                rx="20"
-                ry="16"
-                fill="#F8F4FC"
-                transform="rotate(35 849 549)"
-              />
-            </g>
-          </g>
+          <ellipse cx="100" cy="176" rx="44" ry="7" fill="#261B40" opacity="0.26" filter={`url(#${id}-b)`} />
+          <path d={body} fill={`url(#${id}-g)`} />
+          <ellipse cx="78" cy="84" rx="10" ry="16" fill="#FFFFFF" opacity="0.85" filter={`url(#${id}-b)`} />
+          <g fill="#FFFFFF" opacity="0.3"><circle cx="120" cy="88" r="9" /><circle cx="124" cy="138" r="10" /><circle cx="78" cy="144" r="9" /></g>
+          <Eyes face={face} />
         </g>
       </svg>
     </span>
   );
+}
+
+/**
+ * 같은 그림을 미리 내보낸 PNG(48px 기준 1·2·3배, web/public/mascot/). 흐림 필터를 다시 그리지 않는다.
+ * label을 주면 상태를 읽어 주고, 없으면 장식으로 숨긴다.
+ */
+export function SheepImage({ face = "normal", size = 48, label }: { face?: MascotFace; size?: number; label?: boolean | string }) {
+  const file = (scale: number) => `/mascot/m3b-${face}-${48 * scale}.png`;
+  const alt = label === true ? faceLabel[face] : label || "";
+  return <img className="sheep sheep-img" data-face={face} src={file(1)} srcSet={`${file(2)} 2x, ${file(3)} 3x`}
+    width={size} height={Math.round(size * 140 / 120)} style={{ "--sheep-size": size + "px" } as CSSProperties} alt={alt} aria-hidden={alt ? undefined : true} decoding="async" />;
 }

@@ -1,6 +1,7 @@
 import { useContext, useEffect, useState } from "react";
 import { Link, Navigate } from "react-router-dom";
 import { QRCodeSVG } from "qrcode.react";
+import { SheepImage } from "./Sheep";
 import { type Gateway } from "./data";
 import { InAppFrame } from "./ui";
 import { canInstall, install } from "./push";
@@ -93,7 +94,7 @@ export function InstallGuide() {
   }, []);
   if (device === "installed") return <Navigate replace to="/phone-setup"/>;
   return <main className="install-page"><div className="install-wrap">
-    <Link to="/" className="install-brand"><img src="/sheep-192.png" width="38" height="38" alt=""/>쉽앤핑</Link>
+    <Link to="/" className="install-brand"><SheepImage size={38}/>쉽앤핑</Link>
     <header className="install-intro"><h1 tabIndex={-1}>{device === "open-safari" ? "Safari로 열어 주세요" : "휴대폰으로 알림 받기"}</h1>
       <p>{device==="desktop" ? "휴대폰에서 이 안내를 열어 주세요." : "홈 화면에 쉽앤핑을 추가하면 내 앱의 문제를 휴대폰 알림으로 받을 수 있어요."}</p></header>
     {device === "safari" ? <ol className="install-steps">{steps.map(([title,detail],i)=>

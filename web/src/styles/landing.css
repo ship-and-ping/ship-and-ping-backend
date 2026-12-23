@@ -170,7 +170,7 @@
 .lp-message { background: var(--sp-surface); border-radius: 12px; border: 1px solid var(--sp-line); padding: clamp(20px, 3vw, 32px); }
 .lp-envelope { font-size: .9rem; font-weight: 700; padding-bottom: 1rem; border-bottom: 1px solid var(--sp-line); }
 .lp-sender { display: flex; gap: .65rem; align-items: center; margin: 1rem 0; }
-.lp-sender .sheep { width: 2.25rem; margin: 0; }
+.lp-sender .sheep { width: 2.25rem; height: auto; margin: 0; }
 .lp-sender small { display: block; }
 .lp-excerpt { border-left: 3px solid var(--sp-bad); padding-left: 1rem; }
 .lp-excerpt h3 { margin-bottom: .5rem; }

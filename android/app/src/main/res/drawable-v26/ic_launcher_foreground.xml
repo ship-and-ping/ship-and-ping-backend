@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- 웹 maskable 아이콘을 조금 줄여 원형 마스크에서도 글자가 잘리지 않게 한다. 바깥 배경은 마스크 밖이라 보이지 않는다. -->
-<inset xmlns:android="http://schemas.android.com/apk/res/android"
-    android:drawable="@drawable/ic_launcher_foreground_image"
-    android:inset="8%" />
+<!-- 적응형 아이콘 전경층: 108dp 판(432px) 그대로의 캐릭터 PNG. 흐림 필터는 VectorDrawable로 옮겨지지 않아 PNG로 내보냈다(web/qa/t163-mascot-assets.mjs).
+     몸에서 가장 먼 점이 중심에서 약 29dp라 안전 원(지름 66dp) 안에 들고, 흐린 바닥 그림자 끝만 살짝 걸친다. -->
+<bitmap xmlns:android="http://schemas.android.com/apk/res/android"
+    android:src="@drawable/ic_launcher_foreground_image"
+    android:gravity="fill" />

@@ -15,7 +15,7 @@ import { aiCategory, aiConfidence, AiPending, AiReportDetails, useAiReport } fro
 import { stripBidi, type AiReportApi } from "./ai-report-api";
 import { CurrentAppName } from "./Layout";
 import { LogoutButton } from "./LogoutButton";
-import { Sheep } from "./Sheep";
+import { mascotFace, Sheep, SheepImage } from "./Sheep";
 import { status as statusName } from "./IncidentSummary";
 import { buildIssuePrompt, displayVersion, externalRecoveryRule, heartbeatResolution, saturationRecoveryRule, volumeUnverifiedMessage } from "./issue-prompt";
 import { closedAt, details, dismissAsk, dismissWarn, heartbeat, issueContext, recoveryKind, recoveryText, title } from "./incident-view";
@@ -728,8 +728,8 @@ function VerdictHead({ verdict }: { verdict: Verdict }) {
   </>;
 }
 /** AI 보고서가 있으면 AI 원인이 제목이고 쉽앤핑 판정은 맨 아래 보조 줄. 없으면(조사 중·없음·실패) 판정이 제목이고 AI 조사 상태를 그 아래에. */
-function AiCause({ api, app, incident, verdict, open }: { api: AiReportApi; app: string; incident: string; verdict: Verdict; open: boolean }) {
-  const { state, failed, finished } = useAiReport(api, incident);
+function AiCause({ api, app, incident, verdict, open, report: read }: { api: AiReportApi; app: string; incident: string; verdict: Verdict; open: boolean; report: AiRead }) {
+  const { state, failed, finished } = read;
   // 요청문 복사 단추는 열린 문제의 아래 막대에만 있다. 끝난 문제는 요청문을 말하지 않는다(T132).
   if (!finished) return <section className="ax-card" aria-labelledby="ax-why">
     <VerdictHead verdict={verdict} />
@@ -745,10 +745,11 @@ function AiCause({ api, app, incident, verdict, open }: { api: AiReportApi; app:
     <p className="ax-verdict">쉽앤핑 판정: {verdict.title} · {verdict.sure} · 근거 {verdict.reasons.length}개</p>
   </section>;
 }
-function CauseCard({ ai, app, incident, verdict }: { ai?: AiReportApi; app: string; incident: Incident; verdict: Verdict }) {
+type AiRead = ReturnType<typeof useAiReport>;
+function CauseCard({ ai, app, incident, verdict, report }: { ai?: AiReportApi; app: string; incident: Incident; verdict: Verdict; report: AiRead }) {
   // 앱 전체 기록 끊김(silent)은 코드 조사를 하지 않는다(ADR 2.3).
   if (ai && incident.kind !== "silent")
-    return <AiCause api={ai} app={app} incident={incident.id} verdict={verdict} open={incident.status === "open"} />;
+    return <AiCause api={ai} app={app} incident={incident.id} verdict={verdict} open={incident.status === "open"} report={report} />;
   return <section className="ax-card" aria-labelledby="ax-why"><VerdictHead verdict={verdict} /></section>;
 }
 
@@ -808,6 +809,8 @@ export function AppIssue({ api }: { api: Gateway }) {
   const feature = data && incident ? featureOf(data, incident) : undefined;
   const ctx = useMemo(() => data && incident && feature ? issueContext(data, feature, incident) : undefined, [data, incident, feature]);
   const prompt = useMemo(() => ctx ? buildIssuePrompt(ctx.input) : undefined, [ctx]);
+  // 원인 카드와 머리의 캐릭터 표정이 같은 AI 조사 상태를 쓴다. 신호 끊김(silent)은 조사하지 않는다(ADR 2.3).
+  const aiRead = useAiReport(incident && incident.kind !== "silent" ? api.aiReport : undefined, issue);
   async function dismiss() {
     if (!incident) return;
     try {
@@ -833,7 +836,8 @@ export function AppIssue({ api }: { api: Gateway }) {
     const open = incident.status === "open";
     const tone = open ? "" : incident.status === "resolved" ? " ok" : " wait";
     const copyTitle = prompt.strongCount ? "그 줄 빼고 요청문 복사" : ctx.again ? "다시 보낼 요청문 복사" : "AI에 보낼 요청문 복사";
-    const cause = <CauseCard ai={api.aiReport} app={id} incident={incident} verdict={appVerdict(prompt.diagnosis)} />;
+    const cause = <CauseCard ai={api.aiReport} app={id} incident={incident} verdict={appVerdict(prompt.diagnosis)} report={aiRead} />;
+    const face = mascotFace({ incident: incident.status, ai: aiRead.state?.status });
     // 할 일 안내는 '해결까지' 카드 한 곳에만(T127 H2 안 A). 해결·닫힘이면 복사 관련 글을 모두 걷는다.
     const steps = <section className="ax-card" aria-labelledby="ax-steps-title">
       <h3 id="ax-steps-title">해결까지</h3>
@@ -856,6 +860,8 @@ export function AppIssue({ api }: { api: Gateway }) {
     </section>;
     body = <>
       <section className="ax-dhead" aria-labelledby="ax-issue-title">
+        {/* 표정이 '조사 중'처럼 상태 표시에 없는 사실도 전하므로 장식이 아니라 대체 문구를 단다(T163). */}
+        <SheepImage face={face} size={48} label />
         <div className="ax-meta">
           <span className={"ax-live" + tone}><Icon name={open ? "alert" : incident.status === "resolved" ? "ok" : "minus"} size={16} />{statusName[incident.status]}</span>
           <span className="ax-num">{open ? elapsed(incident.opened_at) + "째 · " : ""}{clock(incident.opened_at)}부터</span>

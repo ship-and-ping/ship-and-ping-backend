@@ -160,6 +160,8 @@ html[data-app-mode] .toast { background: var(--app-raise); }
 
 /* 문제 상세 머리 */
 [data-app-mode] .ax-dhead { background: var(--app-band); color: var(--app-top-ink); padding: 4px var(--app-edge) 16px; }
+/* 문제 상세 머리의 캐릭터(48px PNG): 상태 줄 오른쪽에 두고 제목이 그 옆으로 흐른다(T163). */
+[data-app-mode] .ax-dhead > .sheep-img { float: right; width: 48px; height: auto; margin: 2px 0 4px 12px; }
 [data-app-mode] .ax-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: var(--app-t6); line-height: var(--app-t6-lh); color: var(--app-top-ink-2); }
 /* T148: 높이를 고정하면 200% 글자에서 글자가 알약 밖으로 넘친다 → 최소 높이 */
 [data-app-mode] .ax-live { display: inline-flex; align-items: center; gap: 6px; min-height: 26px; padding: 0 10px; border-radius: 999px; background: var(--app-top-bad-soft); color: var(--app-top-bad); font-size: var(--app-t7); font-weight: 700; }
