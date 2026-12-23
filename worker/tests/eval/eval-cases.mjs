@@ -472,7 +472,7 @@ test("T162 replay: N runs per scenario, a varying fake gives mixed counts, and t
   const mixed = { ...scenario, fake: { ...scenario.fake, responses: [scenario.fake.responses[0], scenario.answer.wrong_examples.find(example => !example.expect).report] } };
   const result = await runAll([mixed], { runs: 3 });
   assert.deepEqual({ ...result.scenarios[0].summary, calls: undefined, input_tokens: undefined, output_tokens: undefined, elapsed_ms: undefined },
-    { runs: 3, hit: 2, partial: 0, miss: 1, calls: undefined, input_tokens: undefined, output_tokens: undefined, elapsed_ms: undefined });
+    { runs: 3, hit: 2, partial: 0, miss: 1, unmeasured: 0, calls: undefined, input_tokens: undefined, output_tokens: undefined, elapsed_ms: undefined });
   const table = renderMarkdown(result);
   assert.match(table, /\| ① 가끔만 실패\(예외\) \(재구성 포함\) \| 2 \| 0 \| 1 \| 1 \|/);
   assert.match(table, /맞음 2 \/ 측정한 판 3 \(측정 못 함 0\)\n$/);
