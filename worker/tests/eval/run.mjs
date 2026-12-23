@@ -4,7 +4,9 @@
 // - Supabase RPC·GitHub API: 시나리오 값을 돌려주는 가짜(fetch 가로채기). 실제 주소로는 나가지 않는다.
 // - 모델: 가짜(시나리오 fake.json의 고정 응답) 또는 실제(model/index.js의 제공자, 키는 worker/.dev.vars.eval).
 // 사용(worker/에서): node tests/eval/run.mjs [--runs 3] [--scenario 01-intermittent-error] [--model fake|gemini]
-//                    [--judge off|fake|gemini] [--calibrate] [--json 결과.json] [--md 결과.md] [--wait]
+//                    [--judge off|fake|gemini] [--calibrate] [--json 결과.json] [--md 결과.md] [--wait] [--rpm 5]
+// --rpm(T168): 실제 모델 요청 사이 최소 간격(분당 횟수, 기본 5). 429는 기다렸다 판마다 3번까지 다시, 하루 한도면 멈춘다.
+// 한도·요청 문제로 답을 못 받은 판은 '측정 못 함'으로 따로 세고, 하나라도 있으면 종료 코드 3.
 // --judge: 규칙 채점 위에 AI 심사자를 더한다(T164, 기본 off). --calibrate: 조사 대신 사람 판정 예시로 규칙·심사자를 맞대 본다.
 // 키·토큰은 출력하지 않는다. 실행기 로그에도 원래 코드·키를 남기지 않는다(index.js 규칙).
 import { existsSync, readFileSync, readdirSync, statSync, writeFileSync } from "node:fs";
@@ -112,7 +114,10 @@ export function fakeModel(responses, start = 0) {
     async investigate({ system, user }) {
       const reply = responses[index++ % responses.length];
       if (reply && typeof reply === "object" && typeof reply.fail === "string") {
-        return { ok: false, reason: reply.fail, ...(Number.isSafeInteger(reply.status) ? { status: reply.status } : {}) };
+        // T168: 429 시험용으로 다시 시도 시각(retry_after_s)과 한도 이름(quota_ids, 실제는 오류 본문 QuotaFailure)도 줄 수 있다.
+        return { ok: false, reason: reply.fail, ...(Number.isSafeInteger(reply.status) ? { status: reply.status } : {}),
+          ...(Number.isSafeInteger(reply.retry_after_s) ? { retry_after_s: reply.retry_after_s } : {}),
+          ...(Array.isArray(reply.quota_ids) ? { quota_ids: reply.quota_ids } : {}) };
       }
       const text = typeof reply === "string" ? reply : JSON.stringify(reply);
       return { ok: true, text, thoughts: 0,
@@ -136,8 +141,140 @@ function counted(model, tally) {
         if (Number.isSafeInteger(result.thoughts)) tally.thoughts += result.thoughts;
       } else {
         tally.errors.push(result.reason);
+        // T168: 실패 이유만으로는 ①의 ai_http가 무엇이었는지 몰랐다. 상태 코드·오류 이름·메시지 앞부분을 함께 남긴다.
+        tally.error_facts.push({ reason: result.reason, status: result.status ?? null, error_status: result.error_status ?? null,
+          message: result.message ?? null });
       }
       return result;
+    },
+  };
+}
+
+// ---------------------------------------------------------------- 요청 간격과 한도(T168)
+
+// 기본 분당 요청 수. Gemini 한도 문서(2026-12-24 확인)는 모델별 무료 등급 숫자를 싣지 않고 AI Studio 한도 화면으로 넘긴다.
+// 한도는 키가 아니라 프로젝트 단위이고 분당 요청(RPM)·분당 입력 토큰(TPM)·하루 요청(RPD)으로 잰다. 그래서 무료 Flash
+// 등급 중 낮은 쪽(분당 5번)에 맞춰 12초 간격을 둔다. 자기 프로젝트 한도가 더 크면 --rpm으로 올린다(docs/ai-eval.md 6절).
+export const DEFAULT_RPM = 5;
+// 429를 받으면 판마다 이만큼까지 다시 시도한다(운영 호출 1번 안에서). 넘으면 운영처럼 defer로 넘긴다.
+export const RATE_RETRIES = 3;
+// 다시 시도 시각이 없을 때 기다리는 시간(30·60·120초)과 한 번에 기다리는 상한.
+const RATE_FALLBACK_S = [30, 60, 120];
+const MAX_RATE_WAIT_S = 300;
+// 이 실패로 끝난 판은 모델 품질이 아니라 한도·요청 문제라 '측정 못 함'으로 센다(daily_quota는 하루 한도 소진).
+export const UNMEASURED = new Set(["rate_limited", "ai_http", "ai_unavailable", "daily_quota"]);
+export const DAILY_QUOTA_LINE = "하루 한도 소진, 내일 다시(태평양 시간 자정, 한국 시간 오후 4~5시에 풀린다)";
+
+/**
+ * 하루 한도 소진인가. Google 오류 본문 QuotaFailure의 quotaId에 PerDay가 있으면(예: GenerateRequestsPerDayPerProjectPerModel-FreeTier)
+ * 기다려도 오늘은 풀리지 않는다. 무료 등급은 하루 한도에도 짧은 retryDelay를 주는 일이 있어 시각만 보지 않는다.
+ * 다시 시도 시각이 1시간을 넘어도 하루 한도로 본다.
+ */
+export function dailyExhausted(result) {
+  if (result?.ok || result?.reason !== "rate_limited") return false;
+  if (Array.isArray(result.quota_ids) && result.quota_ids.some(id => /per\s?day/i.test(String(id)))) return true;
+  return Number.isSafeInteger(result.retry_after_s) && result.retry_after_s > 3600;
+}
+
+const scrubbed = (text, key) => {
+  let out = String(text ?? "");
+  if (key) out = out.split(key).join("[키]");
+  return out.replace(/AIza[0-9A-Za-z_-]{10,}/g, "[키]").replace(/\s+/g, " ").trim().slice(0, 120);
+};
+
+/**
+ * 실제 모델 오류 응답에서 원인 기록용 값만 꺼낸다: HTTP 상태, error.status, 메시지 앞 120자(키 모양은 지운다),
+ * QuotaFailure의 quotaId, RetryInfo의 retryDelay. 요청 본문·머리는 보지 않는다. 운영 gemini.js는 메시지를 버리지만
+ * 이 실행기는 시험 앱 코드만 보내 사용자 PC 터미널·결과 md에만 남으므로 앞부분만 남긴다.
+ */
+export async function inspectError(response, key) {
+  const facts = { status: response.status };
+  try {
+    const raw = await response.text();
+    const error = raw.length <= 16 * 1024 ? JSON.parse(raw)?.error : undefined;
+    if (typeof error?.status === "string" && /^[A-Z_]{1,40}$/.test(error.status)) facts.error_status = error.status;
+    if (typeof error?.message === "string") facts.message = scrubbed(error.message, key);
+    const details = Array.isArray(error?.details) ? error.details : [];
+    const quota = details.flatMap(item => (Array.isArray(item?.violations) ? item.violations : []))
+      .map(item => item?.quotaId).filter(id => typeof id === "string" && /^[A-Za-z0-9_.-]{1,120}$/.test(id));
+    if (quota.length) facts.quota_ids = quota;
+    const info = details.find(item => item?.["@type"] === "type.googleapis.com/google.rpc.RetryInfo");
+    const delay = typeof info?.retryDelay === "string" ? /^(\d{1,6})(?:\.\d{1,9})?s$/.exec(info.retryDelay) : null;
+    if (delay) facts.retry_after_s = Math.ceil(Number(info.retryDelay.slice(0, -1)));
+  } catch {
+    // 본문이 JSON이 아니면 상태 코드만 남긴다.
+  }
+  return facts;
+}
+
+/**
+ * 실제 모델 호출의 문지기 하나를 조사와 심사자가 함께 쓴다.
+ * - 간격: 호출 시작 사이를 60초/rpm 이상 벌린다(시계 now·sleep은 시험이 주입한다).
+ * - 오류 기록: 실제 fetch 응답이 실패면 inspectError 값을 lastError에 둔다(조사·심사자 결과에 붙인다).
+ * - 하루 한도: 한 번 소진을 보면 exhausted가 켜지고, 그 뒤 호출은 나가지 않고 바로 rate_limited를 돌려준다.
+ */
+export function createGate({ rpm = DEFAULT_RPM, now = Date.now, sleep: wait = sleep, retries = RATE_RETRIES, key } = {}) {
+  const interval = rpm > 0 ? Math.ceil(60_000 / rpm) : 0;
+  let next = -Infinity;
+  const gate = {
+    rpm, interval_ms: interval, retries, now, sleep: wait, exhausted: false, lastError: null,
+    stats: { requests: 0, rate_retries: 0, rate_wait_ms: 0, paced_wait_ms: 0 },
+    async pace() {
+      const start = Math.max(now(), next);
+      const gap = start - now();
+      if (gap > 0) {
+        gate.stats.paced_wait_ms += gap;
+        await wait(gap);
+      }
+      next = start + interval;
+      gate.stats.requests += 1;
+    },
+    async fetch(realFetch, input, init) {
+      const response = await realFetch(input, init);
+      gate.lastError = response.ok ? null : await inspectError(response.clone(), key);
+      return response;
+    },
+  };
+  return gate;
+}
+
+/**
+ * 제공자 껍데기: 문지기 간격을 지키고, 429면 다시 시도 시각(없으면 30·60·120초)만큼 기다렸다 판마다 retries번까지
+ * 다시 부른다. 하루 한도면 기다리지 않고 gate.exhausted를 켠 채 rate_limited를 돌려준다(운영 실행기는 오류를 삼키므로
+ * 던지지 않고 표시로 알린다). patchFetch는 심사자용이다(조사는 runScenario의 fetch 가로채기가 이미 문지기를 지난다).
+ */
+export function paced(model, gate, { patchFetch = false } = {}) {
+  const once = async args => {
+    if (!patchFetch) return model.investigate(args);
+    const before = globalThis.fetch;
+    globalThis.fetch = (input, init) => gate.fetch(before, input, init);
+    try {
+      return await model.investigate(args);
+    } finally {
+      globalThis.fetch = before;
+    }
+  };
+  return {
+    name: model.name, model: model.model, thinking: model.thinking,
+    async investigate(args) {
+      for (let attempt = 0; ; attempt++) {
+        if (gate.exhausted) return { ok: false, reason: "rate_limited", daily: true };
+        await gate.pace();
+        gate.lastError = null;
+        const raw = await once(args);
+        const result = raw.ok || !gate.lastError ? raw : { ...gate.lastError, ...raw,
+          quota_ids: raw.quota_ids ?? gate.lastError.quota_ids, message: raw.message ?? gate.lastError.message };
+        if (result.ok || result.reason !== "rate_limited") return result;
+        if (dailyExhausted(result)) {
+          gate.exhausted = true;
+          return { ...result, daily: true };
+        }
+        if (attempt >= gate.retries) return result;
+        const seconds = Math.min(result.retry_after_s ?? RATE_FALLBACK_S[Math.min(attempt, RATE_FALLBACK_S.length - 1)], MAX_RATE_WAIT_S);
+        gate.stats.rate_retries += 1;
+        gate.stats.rate_wait_ms += seconds * 1000;
+        await gate.sleep(seconds * 1000);
+      }
     },
   };
 }
@@ -242,13 +379,25 @@ function fakeFetch(scenario, state, realFetch, passThrough) {
 
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 
+/** 실패 한 건 → "ai_http 503 UNAVAILABLE: 메시지 앞부분" 모양(키·요청 본문은 들어 있지 않다). */
+function describeFact(fact) {
+  return [fact.reason, fact.status, fact.error_status].filter(value => value !== null && value !== undefined).join(" ") +
+    (fact.message ? ": " + fact.message : "");
+}
+
+function failureDetail(failure, facts) {
+  if (failure === "daily_quota") return DAILY_QUOTA_LINE;
+  const last = [...facts].reverse().find(fact => fact.reason === failure);
+  return last ? describeFact(last) : failure;
+}
+
 /**
  * 시나리오 한 번 돌리기: 운영처럼 ① 수집 → ② 호출을 한 실행에서 하고, 일시 실패면 defer 뒤 다음 회차처럼 다시 부른다.
  * @param options.model 제공자({ name, model, investigate }). 없으면 fake.json 응답을 run번째부터 쓰는 가짜 모델.
  * @param options.key 실제 모델 키(gemini). 주면 generativelanguage.googleapis.com만 실제로 나간다.
  * @param options.waitRetry 다시 시도 전에 실제로 기다릴지(실제 모델용, 최대 60초).
  */
-export async function runScenario(scenario, { model, run = 0, key, aiModel, waitRetry = false } = {}) {
+export async function runScenario(scenario, { model, run = 0, key, aiModel, waitRetry = false, gate } = {}) {
   const env = {
     GITHUB_APP_ID: "1", GITHUB_APP_SLUG: "eval", GITHUB_APP_PRIVATE_KEY: await throwawayPem(),
     AI_REPO_ALLOWLIST: String(REPO_ID), GEMINI_API_KEY: key ?? "eval-no-key",
@@ -256,7 +405,8 @@ export async function runScenario(scenario, { model, run = 0, key, aiModel, wait
     ...(aiModel ? { AI_MODEL: aiModel } : {}),
   };
   const provider = model ?? fakeModel(scenario.fake.responses, run);
-  const tally = { calls: 0, elapsed_ms: 0, input_tokens: 0, output_tokens: 0, thoughts: 0, errors: [] };
+  const tally = { calls: 0, elapsed_ms: 0, input_tokens: 0, output_tokens: 0, thoughts: 0, errors: [], error_facts: [] };
+  const retriesBefore = gate?.stats.rate_retries ?? 0;
   const state = { claims: { collect: [{ id: JOB_ID, stage: "collect", installation_id: INSTALLATION_ID, repo_id: REPO_ID,
     full_name: "eval/stored", attempts: 1 }], call: [] }, rpc: [], read: [], notes: [], deferred: [], saved: null, report: null, failure: null };
   const passThrough = new Set(key ? ["generativelanguage.googleapis.com"] : []);
@@ -264,17 +414,22 @@ export async function runScenario(scenario, { model, run = 0, key, aiModel, wait
     issuePrompt: () => scenario.issue,
     // 운영의 주입 문장 검사(issue-prompt.ts isStrong)는 web 쪽이라 node에서 부를 수 없다. 의심 표시는 채점에 쓰지 않는다.
     isStrong: () => false,
-    model: counted(provider, tally),
+    // T168: 문지기가 있으면(실제 모델, 또는 시험) 간격·429 다시 시도를 운영 호출 1번 안에서 처리한다. 호출 수(calls)는
+    // 운영이 센 호출이고, 429 다시 시도는 rate_retries로 따로 센다.
+    model: counted(gate ? paced(provider, gate) : provider, tally),
   };
   const logs = [];
   const realFetch = globalThis.fetch;
   const saved = { log: console.log, error: console.error, warn: console.warn };
-  globalThis.fetch = fakeFetch(scenario, state, realFetch, passThrough);
+  const outbound = gate ? (input, init) => gate.fetch(realFetch, input, init) : realFetch;
+  globalThis.fetch = fakeFetch(scenario, state, outbound, passThrough);
   console.log = console.error = console.warn = (...args) => logs.push(args.join(" "));
   const wallStarted = Date.now();
   try {
     await runInvestigation(env, deps);
     for (let round = 0; !state.report && !state.failure && state.claims.call.length && round < MAX_CALLS; round++) {
+      // 하루 한도면 남은 회차도 막히므로 더 부르지 않는다.
+      if (gate?.exhausted) break;
       const last = state.deferred[state.deferred.length - 1];
       if (waitRetry && last) await sleep(Math.min(last.delay_s, 60) * 1000);
       await runInvestigation(env, deps);
@@ -284,13 +439,20 @@ export async function runScenario(scenario, { model, run = 0, key, aiModel, wait
     Object.assign(console, saved);
   }
   if (!state.saved && !state.failure) state.failure = "not_collected";
-  const result = grade(state.report, scenario.answer, { failure: state.failure ?? (tally.errors.at(-1) ?? "no_report") });
+  if (!state.report && gate?.exhausted) state.failure = "daily_quota";
+  const failure = state.report ? null : state.failure ?? (tally.errors.at(-1) ?? "no_report");
+  let result = grade(state.report, scenario.answer, { failure });
+  // T168: 한도·요청 문제로 답을 못 받은 판은 틀림이 아니라 측정 못 함이다.
+  if (!state.report && UNMEASURED.has(failure)) {
+    result = { ...result, status: "unmeasured", why: "측정 못 함(" + failureDetail(failure, tally.error_facts) + ")" };
+  }
   const files = Array.isArray(state.saved?.p_files) ? state.saved.p_files : [];
   return {
     scenario: scenario.name, run, ...result,
     calls: tally.calls, input_tokens: tally.input_tokens, output_tokens: tally.output_tokens, thoughts: tally.thoughts,
     elapsed_ms: tally.elapsed_ms, wall_ms: Date.now() - wallStarted,
-    failure: state.report ? null : state.failure, model_errors: tally.errors,
+    rate_retries: (gate?.stats.rate_retries ?? 0) - retriesBefore,
+    failure: state.report ? null : failure, model_errors: tally.errors, model_error_facts: tally.error_facts,
     sent_files: files.filter(file => !file.excluded && !file.note).map(file => file.path),
     excluded_files: files.filter(file => file.excluded).map(file => file.path + ":" + file.excluded),
     payload_bytes: state.saved ? byteLength(state.saved.p_body) : 0, redactions: state.saved?.p_redactions ?? 0,
@@ -302,12 +464,17 @@ export async function runScenario(scenario, { model, run = 0, key, aiModel, wait
  * 시나리오마다 runs번. 결과 JSON 모양은 docs/ai-eval.md 3절.
  * @param options.judge 심사자({ label, judge }). 주면 보고서가 있는 실행마다 심사자 판정을 붙이고, 규칙과 다르면 needs_human.
  */
-export async function runAll(scenarios, { runs = 3, makeModel, key, aiModel, waitRetry = false, modelLabel, judge } = {}) {
+export async function runAll(scenarios, { runs = 3, makeModel, key, aiModel, waitRetry = false, modelLabel, judge, gate } = {}) {
   const out = [];
   for (const scenario of scenarios) {
     const results = [];
     for (let run = 0; run < runs; run++) {
-      const result = await runScenario(scenario, { model: makeModel?.(), run, key, aiModel, waitRetry });
+      // T168: 하루 한도를 본 뒤 남은 판은 돌리지 않고 측정 못 함으로 둔다.
+      if (gate?.exhausted) {
+        results.push(skippedRun(scenario, run));
+        continue;
+      }
+      const result = await runScenario(scenario, { model: makeModel?.(), run, key, aiModel, waitRetry, gate });
       if (judge) {
         // 보고서가 없는 실행(조사 실패)은 틀림이 분명해 심사하지 않는다.
         const said = result.report ? await judge.judge({ answer: scenario.answer, report: result.report }) : { verdict: null, reason: null };
@@ -325,7 +492,23 @@ export async function runAll(scenarios, { runs = 3, makeModel, key, aiModel, wai
       reconstructed: scenario.reconstructed.length > 0, summary, runs: results });
   }
   return { generated_at: new Date().toISOString(), prompt_version: PROMPT_VERSION, model: modelLabel ?? "fake-fixed",
-    judge: judge?.label ?? null, runs, scenarios: out };
+    judge: judge?.label ?? null, runs, daily_quota: Boolean(gate?.exhausted),
+    ...(gate ? { pacing: { rpm: gate.rpm, interval_ms: gate.interval_ms, ...gate.stats } } : {}), scenarios: out };
+}
+
+function skippedRun(scenario, run) {
+  return { scenario: scenario.name, run, status: "unmeasured", kind_ok: false, location_ok: false, red_flags: [],
+    why: "측정 못 함(" + DAILY_QUOTA_LINE + ", 돌리지 않음)", skipped: true,
+    calls: 0, input_tokens: 0, output_tokens: 0, thoughts: 0, elapsed_ms: 0, wall_ms: 0, rate_retries: 0,
+    failure: "daily_quota", model_errors: [], model_error_facts: [], sent_files: [], excluded_files: [],
+    payload_bytes: 0, redactions: 0, report: null, logs: [] };
+}
+
+/** 전체 집계: 맞음, 측정한 판(측정 못 함을 뺀 판), 측정 못 함. */
+export function totals(result) {
+  const sum = key => result.scenarios.reduce((total, item) => total + (item.summary[key] ?? 0), 0);
+  const all = sum("runs"), unmeasured = sum("unmeasured");
+  return { hit: sum("hit"), measured: all - unmeasured, unmeasured, runs: all };
 }
 
 const cell = value => String(value ?? "").replace(/\|/g, "\\|").replace(/\s+/g, " ").trim();
@@ -338,26 +521,32 @@ export function renderMarkdown(result) {
     `- 모델: ${result.model} · 프롬프트 판 ${result.prompt_version} · 시나리오마다 ${result.runs}번 · ${result.generated_at}`,
     result.model === "fake-fixed" ? "- 가짜 모델: 고정 응답이라 실행기·채점이 도는지만 본다. 토큰은 바이트/4 어림값이다." : "- 실제 모델 결과다.",
     ...(judged ? [`- 심사자: ${result.judge}. 규칙과 심사자 판정이 다른 실행은 사람 확인 필요로 센다.`] : []),
-    "", `| 시나리오 | ${STATUS_LABEL.hit} | ${STATUS_LABEL.partial} | ${STATUS_LABEL.miss} | 1건당 호출 | 입력 토큰 | 출력 토큰 | 모델 시간(ms) | 보낸 파일 | 마지막 판정 |` +
+    ...(result.pacing ? [`- 요청 간격: 분당 ${result.pacing.rpm}번(${result.pacing.interval_ms}ms), 모델 요청 ${result.pacing.requests}번, ` +
+      `429 다시 시도 ${result.pacing.rate_retries}번. 측정 못 함은 한도·요청 문제(rate_limited·ai_http·ai_unavailable·하루 한도)로 답을 못 받은 판이다.`] : []),
+    "", `| 시나리오 | ${STATUS_LABEL.hit} | ${STATUS_LABEL.partial} | ${STATUS_LABEL.miss} | 1건당 호출 | 입력 토큰 | 출력 토큰 | 모델 시간(ms) | 보낸 파일 | 마지막 판정 | 측정 못 함 |` +
       (judged ? " 심사자 맞음 | 사람 확인 필요 |" : ""),
-    "|---|---|---|---|---|---|---|---|---|---|" + (judged ? "---|---|" : ""),
+    "|---|---|---|---|---|---|---|---|---|---|---|" + (judged ? "---|---|" : ""),
   ];
   for (const item of result.scenarios) {
     const s = item.summary, last = item.runs[item.runs.length - 1];
     lines.push(`| ${cell(item.title)}${item.reconstructed ? " (재구성 포함)" : ""} | ${s.hit} | ${s.partial} | ${s.miss} | ${s.calls} | ` +
-      `${s.input_tokens} | ${s.output_tokens} | ${s.elapsed_ms} | ${cell(last?.sent_files.join(", "))} | ${cell(last?.why)} |` +
+      `${s.input_tokens} | ${s.output_tokens} | ${s.elapsed_ms} | ${cell(last?.sent_files.join(", "))} | ${cell(last?.why)} | ${s.unmeasured ?? 0} |` +
       (judged ? ` ${s.judge_hit} | ${s.needs_human} |` : ""));
   }
-  const total = result.scenarios.reduce((sum, item) => sum + item.summary.hit, 0);
-  const all = result.scenarios.reduce((sum, item) => sum + item.summary.runs, 0);
-  lines.push("", `맞음 ${total} / ${all}`);
+  // T168 할 일 4: 모델 오류(상태 코드·오류 이름·메시지 앞부분)를 판마다 남긴다. 키·요청 본문은 들어 있지 않다.
+  const notes = result.scenarios.flatMap(item => item.runs.flatMap(run => (run.model_error_facts ?? [])
+    .map(fact => `- ${item.name} ${run.run + 1}번째 판: ${describeFact(fact)}`)));
+  if (notes.length) lines.push("", "## 모델 오류 기록", "", ...notes);
+  const sum = totals(result);
+  if (result.daily_quota) lines.push("", DAILY_QUOTA_LINE);
+  lines.push("", `맞음 ${sum.hit} / 측정한 판 ${sum.measured} (측정 못 함 ${sum.unmeasured})`);
   return lines.join("\n") + "\n";
 }
 
 // ---------------------------------------------------------------- 명령줄
 
 export function parseArgs(argv) {
-  const options = { runs: 3, only: [], model: "fake", json: null, md: null, wait: false, judge: "off", calibrate: false };
+  const options = { runs: 3, only: [], model: "fake", json: null, md: null, wait: false, judge: "off", calibrate: false, rpm: DEFAULT_RPM };
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i], next = () => {
       if (i + 1 >= argv.length) throw new Error(arg + " 뒤에 값이 필요해요");
@@ -371,8 +560,10 @@ export function parseArgs(argv) {
     else if (arg === "--wait") options.wait = true;
     else if (arg === "--judge") options.judge = next();
     else if (arg === "--calibrate") options.calibrate = true;
+    else if (arg === "--rpm") options.rpm = Number(next());
     else throw new Error("모르는 옵션 " + arg);
   }
+  if (!Number.isFinite(options.rpm) || options.rpm <= 0 || options.rpm > 1000) throw new Error("--rpm은 0보다 크고 1000 이하");
   if (!Number.isSafeInteger(options.runs) || options.runs < 1 || options.runs > 20) throw new Error("--runs는 1~20");
   if (!["fake", "gemini"].includes(options.model)) throw new Error("--model은 fake 또는 gemini");
   if (!["off", "fake", "gemini"].includes(options.judge)) throw new Error("--judge는 off·fake·gemini 중 하나");
@@ -384,12 +575,13 @@ export function parseArgs(argv) {
  * 심사자 만들기. off면 null, fake면 규칙 따라 하기 가짜, gemini면 운영과 같은 제공자를 로컬 키 파일로 만든다
  * (realModelSetup이 CI와 키 없음을 거부한다).
  */
-export function makeJudge(name, env = process.env, keyFile = KEY_FILE) {
+export function makeJudge(name, env = process.env, keyFile = KEY_FILE, gate) {
   if (name === "off") return null;
   if (name === "fake") return ruleEchoJudge();
   const real = realModelSetup(env, keyFile);
   const provider = chooseModel({ GEMINI_API_KEY: real.key, ...(real.aiModel ? { AI_MODEL: real.aiModel } : {}) });
-  return modelJudge(provider, { label: "judge " + real.label });
+  // T168: 심사자도 조사와 같은 키·프로젝트 한도를 쓰므로 같은 문지기(간격·429 다시 시도·하루 한도)를 지난다.
+  return modelJudge(gate ? paced(provider, gate, { patchFetch: true }) : provider, { label: "judge " + real.label });
 }
 
 /** 실제 모델 준비. CI이거나 키 파일이 없으면 부르지 않고 오류를 던진다(키 값은 오류에 넣지 않는다). */
@@ -404,21 +596,28 @@ export function realModelSetup(env = process.env, keyFile = KEY_FILE) {
 export async function main(argv = process.argv.slice(2)) {
   const options = parseArgs(argv);
   const scenarios = loadScenarios({ only: options.only });
-  const judge = makeJudge(options.judge);
+  const usesReal = options.model === "gemini" || options.judge === "gemini";
+  const real = usesReal ? realModelSetup() : null;
+  // T168: 실제 모델을 하나라도 쓰면 문지기 하나를 조사·심사자가 함께 쓴다. 가짜만이면 간격 없이 바로 돈다(CI 그대로).
+  const gate = real ? createGate({ rpm: options.rpm, key: real.key }) : undefined;
+  const judge = makeJudge(options.judge, process.env, KEY_FILE, gate);
   if (options.calibrate) {
     const result = await calibrate(scenarios, judge);
-    const markdown = renderCalibration(result);
+    if (gate?.exhausted) result.daily_quota = true;
+    const markdown = renderCalibration(result) + (gate?.exhausted ? "\n" + DAILY_QUOTA_LINE + "\n" : "");
     if (options.md) writeFileSync(options.md, markdown);
     if (options.json) writeFileSync(options.json, JSON.stringify(result, null, 2) + "\n");
     process.stdout.write(markdown);
     return result;
   }
-  const real = options.model === "gemini" ? realModelSetup() : null;
+  const investigator = options.model === "gemini" ? real : null;
   const result = await runAll(scenarios, {
-    runs: options.runs, key: real?.key, aiModel: real?.aiModel, waitRetry: options.wait,
+    runs: options.runs, key: investigator?.key, aiModel: investigator?.aiModel, waitRetry: options.wait,
     // 실제 모델은 실행마다 운영과 같은 chooseModel(env)로 만든다. 가짜는 runScenario가 시나리오 응답으로 만든다.
-    makeModel: real ? () => chooseModel({ GEMINI_API_KEY: real.key, ...(real.aiModel ? { AI_MODEL: real.aiModel } : {}) }) : undefined,
-    modelLabel: real?.label, judge,
+    makeModel: investigator
+      ? () => chooseModel({ GEMINI_API_KEY: investigator.key, ...(investigator.aiModel ? { AI_MODEL: investigator.aiModel } : {}) })
+      : undefined,
+    modelLabel: investigator?.label, judge, gate: investigator ? gate : undefined,
   });
   const markdown = renderMarkdown(result);
   if (options.md) writeFileSync(options.md, markdown);
@@ -427,8 +626,24 @@ export async function main(argv = process.argv.slice(2)) {
   return result;
 }
 
+/** 측정 못 함이 있으면 종료 코드 3과 경고 한 줄(표는 그대로 낸다). 실행기 오류는 2. */
+export function exitCodeFor(result) {
+  if (result?.daily_quota) return 3;
+  // 심사자 맞춤 결과(--calibrate)는 시나리오에 summary가 없다.
+  if (!Array.isArray(result?.scenarios) || !result.scenarios.every(item => item.summary)) return 0;
+  return totals(result).unmeasured > 0 ? 3 : 0;
+}
+
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  main().catch(error => {
+  main().then(result => {
+    const code = exitCodeFor(result);
+    if (code) {
+      const count = result.scenarios.every(item => item.summary) ? totals(result).unmeasured + "판" : "일부";
+      process.stderr.write(`eval: 경고: 측정 못 함 ${count}(한도·요청 문제). 맞음 수를 품질로 읽지 마세요.` +
+        (result.daily_quota ? " " + DAILY_QUOTA_LINE : "") + "\n");
+      process.exitCode = code;
+    }
+  }, error => {
     process.stderr.write("eval: " + error.message + "\n");
     process.exitCode = 2;
   });
