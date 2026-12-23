@@ -1,0 +1,35 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 250" width="880" height="250" font-family="Noto Sans KR, system-ui, sans-serif" font-size="15" fill="#1E1535">
+  <title>쉽앤핑 2차 시안 S3 짧은다리 양, 눈 상태 4가지</title>
+  <!-- 왼쪽부터 평소(점 눈), 문제(동그란 눈), 조사(위를 보는 눈), 해결(웃는 눈). 칸마다 200×200.
+       몸·털 모자·다리는 그대로 두고 눈 두 개만 바꾼다. -->
+  <defs>
+    <g id="body">
+      <g fill="#F8F4FC" stroke="#261B40" stroke-width="5">
+        <rect x="66" y="156" width="22" height="30" rx="11"/>
+        <rect x="112" y="156" width="22" height="30" rx="11"/>
+      </g>
+      <rect x="36" y="58" width="128" height="116" rx="44" fill="#C3A6FF" stroke="#261B40" stroke-width="5"/>
+      <path d="M38 98 C38 70 60 54 100 54 C140 54 162 70 162 98 A12.5 12.5 0 0 1 137.2 98 A12.5 12.5 0 0 1 112.4 98 A12.5 12.5 0 0 1 87.6 98 A12.5 12.5 0 0 1 62.8 98 A12.5 12.5 0 0 1 38 98 Z" fill="#F8F4FC" stroke="#261B40" stroke-width="5" stroke-linejoin="round"/>
+    </g>
+  </defs>
+  <g id="state-watch" transform="translate(10 0)">
+    <use href="#body"/>
+    <g fill="#261B40"><circle cx="82" cy="130" r="7.5"/><circle cx="118" cy="130" r="7.5"/></g>
+    <text x="100" y="232" text-anchor="middle">평소 · 점 눈</text>
+  </g>
+  <g id="state-ping" transform="translate(230 0)">
+    <use href="#body"/>
+    <g fill="none" stroke="#261B40" stroke-width="4.5"><circle cx="82" cy="130" r="9"/><circle cx="118" cy="130" r="9"/></g>
+    <text x="100" y="232" text-anchor="middle">문제 · 동그란 눈</text>
+  </g>
+  <g id="state-think" transform="translate(450 0)">
+    <use href="#body"/>
+    <g fill="#261B40"><circle cx="85" cy="123" r="6.5"/><circle cx="121" cy="123" r="6.5"/></g>
+    <text x="100" y="232" text-anchor="middle">조사 · 위를 보는 눈</text>
+  </g>
+  <g id="state-joy" transform="translate(670 0)">
+    <use href="#body"/>
+    <g fill="none" stroke="#261B40" stroke-width="4.5" stroke-linecap="round"><path d="M74 133 Q82 121 90 133"/><path d="M110 133 Q118 121 126 133"/></g>
+    <text x="100" y="232" text-anchor="middle">해결 · 웃는 눈</text>
+  </g>
+</svg>

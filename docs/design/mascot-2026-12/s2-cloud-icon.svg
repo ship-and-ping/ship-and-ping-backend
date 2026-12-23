@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <title>쉽앤핑 2차 시안 S2 구름 양, 앱 아이콘 512</title>
+  <!-- 바탕 #261B40 둥근 사각(모서리 114). 캐릭터 1.5배, 중심(100,116)을 (256,256)에 둔다.
+       가장 먼 점(뿔 위 끝)이 중심에서 약 148px로 지름 312px 안전 원 안. 적응형 아이콘은 rect#background가 배경층, g#character가 전경층. -->
+  <rect id="background" width="512" height="512" rx="114" fill="#261B40"/>
+  <g id="character" transform="translate(106 82) scale(1.5)">
+    <path d="M126 66 C124 40 152 28 164 44 C172 56 160 68 150 60" fill="none" stroke="#76E7C4" stroke-width="12" stroke-linecap="round"/>
+    <path d="M100 60 A22 22 0 0 1 140 70.7 A21 21 0 0 1 164.7 98.7 A20 20 0 0 1 164.7 133.3 A21 21 0 0 1 140 161.3 A22 22 0 0 1 100 172 A22 22 0 0 1 60 161.3 A21 21 0 0 1 35.3 133.3 A20 20 0 0 1 35.3 98.7 A21 21 0 0 1 60 70.7 A22 22 0 0 1 100 60 Z" fill="#C3A6FF"/>
+    <g fill="#261B40"><circle cx="82" cy="116" r="7.5"/><circle cx="118" cy="116" r="7.5"/></g>
+  </g>
+</svg>
