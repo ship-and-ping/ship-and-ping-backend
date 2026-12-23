@@ -1,0 +1,493 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>쉽앤핑 캐릭터 새 시안 3개 (T161)</title>
+<style>
+  :root {
+    --bg: #FAF9FC; --surface: #FFFFFF; --surface-2: #F1EEF6; --ink: #1E1535; --ink-2: #5D5673; --line: #E6E1EF;
+    --hero: #261B40; --hero-ink: #FFFFFF; --hero-ink-2: #CFC5E8; --hero-btn: #C3A6FF; --on-hero-btn: #261B40;
+    --ok: #76E7C4; --ok-ink: #0B6B50; --bad: #FF8A65; --bad-ink: #B3261E; --wait: #CFC5E8;
+    --font: "Noto Sans KR", system-ui, -apple-system, "Apple SD Gothic Neo", sans-serif;
+    --ease-out: cubic-bezier(.23, 1, .32, 1);
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font: 16px/1.6 var(--font); word-break: keep-all; }
+  .doc { max-width: 1240px; margin: 0 auto; padding: 40px 24px 96px; }
+  h1 { font-size: 30px; line-height: 1.25; font-weight: 900; letter-spacing: -.03em; margin: 0 0 12px; }
+  h2 { font-size: 22px; line-height: 1.3; margin: 56px 0 8px; letter-spacing: -.02em; }
+  h3 { font-size: 18px; line-height: 1.3; margin: 32px 0 8px; }
+  p { max-width: 70ch; margin: 0 0 12px; }
+  .lede { color: var(--ink-2); }
+  code { font-family: ui-monospace, "SF Mono", Menlo, monospace; font-size: .9em; }
+  table { border-collapse: collapse; width: 100%; margin: 12px 0; font-size: 15px; }
+  th, td { text-align: left; vertical-align: top; padding: 10px 12px; border-bottom: 1px solid var(--line); }
+  th { font-weight: 700; color: var(--ink-2); font-size: 14px; }
+  nav.jump { display: flex; gap: 8px; flex-wrap: wrap; margin: 20px 0 0; }
+  nav.jump a { padding: 8px 14px; border-radius: 999px; background: var(--surface-2); color: var(--ink); text-decoration: none; font-size: 14px; font-weight: 500; }
+
+  /* 나란히 보기 */
+  .line-up { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; margin-top: 16px; }
+  .who { margin: 0; }
+  .who figcaption { margin-top: 8px; font-size: 14px; color: var(--ink-2); }
+  .who figcaption b { display: block; color: var(--ink); font-size: 16px; }
+  .tile { aspect-ratio: 1; border-radius: 16px; display: grid; place-items: center; }
+  .tile.light { background: var(--surface); border: 1px solid var(--line); }
+  .tile.dark { background: var(--hero); margin-top: 8px; }
+  .tile svg { width: 78%; height: 78%; overflow: visible; }
+
+  /* 시안 구역 */
+  section.cand { border-top: 2px solid var(--hero); margin-top: 72px; padding-top: 8px; }
+  .cand > h2 { margin-top: 24px; font-size: 26px; }
+  .facts { display: grid; grid-template-columns: 160px minmax(0, 1fr); gap: 0; margin: 16px 0 0; max-width: 980px; }
+  .facts dt, .facts dd { margin: 0; padding: 10px 0; border-bottom: 1px solid var(--line); }
+  .facts dt { font-weight: 700; color: var(--ink-2); font-size: 14px; padding-top: 12px; }
+  .big-pair { display: flex; gap: 24px; flex-wrap: wrap; align-items: flex-start; }
+  .big-pair figure { margin: 0; }
+  .big-pair figcaption { font-size: 14px; color: var(--ink-2); margin-top: 6px; }
+  .art512 { width: 512px; max-width: 100%; aspect-ratio: 1; display: block; border-radius: 16px; background: var(--surface); border: 1px solid var(--line); }
+  .icon-wrap { position: relative; width: 512px; max-width: 100%; aspect-ratio: 1; }
+  .icon-wrap svg { width: 100%; height: 100%; display: block; }
+  .icon-wrap .safe { position: absolute; inset: 0; pointer-events: none; }
+  .masks { display: flex; gap: 16px; margin-top: 12px; align-items: center; }
+  .masks svg { width: 72px; height: 72px; }
+  .masks span { font-size: 13px; color: var(--ink-2); }
+
+  .states { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
+  .states figure { margin: 0; }
+  .states .tile svg { width: 86%; height: 86%; }
+  .states figcaption { font-size: 14px; margin-top: 6px; }
+  .states figcaption b { display: block; }
+  .states figcaption span { color: var(--ink-2); }
+
+  .small { display: flex; gap: 24px; flex-wrap: wrap; align-items: center; }
+  .small .chip { display: flex; align-items: center; gap: 14px; padding: 12px 16px; border-radius: 12px; }
+  .small .chip.light { background: var(--surface); border: 1px solid var(--line); }
+  .small .chip.dark { background: var(--hero); color: var(--hero-ink-2); }
+  .small .chip svg { overflow: visible; display: block; }
+  .small .chip small { font-size: 12px; }
+
+  /* 휴대폰 화면 */
+  .screens { display: flex; gap: 28px; flex-wrap: wrap; align-items: flex-start; margin-top: 12px; }
+  .screens figure { margin: 0; }
+  .screens figcaption { font-size: 14px; color: var(--ink-2); margin-top: 8px; max-width: 360px; }
+  .phone { width: 360px; height: 760px; border-radius: 40px; border: 10px solid #1E1535; overflow: hidden; display: flex; flex-direction: column; background: var(--p-bg); color: var(--p-ink); font-size: 15px; }
+  .phone[data-theme="light"] { --p-bg: #FAF9FC; --p-surface: #FFFFFF; --p-ink: #1E1535; --p-ink-2: #5D5673; --p-line: #E6E1EF; --p-top: #261B40; --p-card-line: #261B40; --p-bad: #B3261E; --p-ok: #0B6B50; --p-nav: #FFFFFF; --p-pill: #EDE6FA; }
+  .phone[data-theme="dark"] { --p-bg: #0F0A1C; --p-surface: #1A1330; --p-ink: #F1EDF9; --p-ink-2: #B8AED0; --p-line: #2C2346; --p-top: #1A1330; --p-card-line: #3B2C63; --p-bad: #FF8A65; --p-ok: #76E7C4; --p-nav: #1A1330; --p-pill: #33285A; }
+  .sb { flex: none; height: 32px; background: var(--p-top); color: #fff; display: flex; align-items: center; justify-content: space-between; padding: 0 20px; font-size: 13px; font-weight: 700; }
+  .sb i { display: inline-block; width: 15px; height: 9px; border-radius: 2px; background: #fff; margin-left: 5px; opacity: .9; }
+  .sb i.sig { width: 13px; border-radius: 2px 2px 0 0; clip-path: polygon(0 100%, 100% 0, 100% 100%); }
+  .ph-top { flex: none; height: 60px; background: var(--p-top); color: #fff; display: flex; align-items: center; gap: 10px; padding: 0 16px; }
+  .ph-top b { font-size: 20px; font-weight: 800; letter-spacing: -.02em; }
+  .ph-top span { font-size: 13px; color: #CFC5E8; margin-left: auto; }
+  .ph-body { flex: 1; overflow: hidden; padding-top: 18px; }
+  .say { margin: 0 12px; display: flex; flex-direction: column; }
+  .av { position: relative; z-index: 1; width: 58px; height: 58px; margin: 0 0 -22px 14px; flex: none; }
+  .av svg { width: 100%; height: 100%; display: block; overflow: visible; }
+  .hero { background: var(--hero); color: var(--hero-ink); border: 1px solid var(--p-card-line, #261B40); border-radius: 6px 24px 24px 24px; padding: 30px 20px 20px; display: flex; flex-direction: column; gap: 12px; }
+  .meta { display: flex; gap: 10px; align-items: center; font-size: 13px; color: var(--hero-ink-2); }
+  .pill { display: inline-flex; align-items: center; gap: 5px; padding: 3px 10px 3px 8px; border-radius: 999px; border: 1.5px solid currentColor; font-weight: 700; }
+  .pill svg { width: 14px; height: 14px; }
+  .pill.bad { color: var(--bad); } .pill.ok { color: var(--ok); }
+  .headline { font-size: 26px; line-height: 1.25; font-weight: 900; letter-spacing: -.03em; margin: 0; }
+  .cmp { display: flex; align-items: flex-end; gap: 14px; }
+  .cmp small { display: block; font-size: 13px; color: var(--hero-ink-2); }
+  .cmp .n { font-size: 40px; line-height: 1; font-weight: 800; letter-spacing: -.03em; }
+  .cmp .old .n { color: var(--hero-ink-2); font-weight: 500; }
+  .cmp .arr { color: var(--hero-ink-2); font-size: 22px; padding-bottom: 4px; }
+  .hsub { color: var(--hero-ink-2); font-size: 14px; margin: 0; }
+  .hbtn { display: flex; align-items: center; justify-content: center; min-height: 50px; border-radius: 14px; background: var(--hero-btn); color: var(--on-hero-btn); font-weight: 700; font-size: 16px; }
+  .ph-sec { display: flex; justify-content: space-between; margin: 24px 16px 8px; font-size: 15px; font-weight: 700; }
+  .ph-sec a { font-weight: 500; color: var(--p-ink-2); font-size: 14px; text-decoration: none; }
+  .ph-list { margin: 0 12px; background: var(--p-surface); border: 1px solid var(--p-line); border-radius: 14px; }
+  .ph-row { display: flex; gap: 12px; align-items: center; padding: 12px 14px; min-height: 64px; }
+  .ph-row + .ph-row { border-top: 1px solid var(--p-line); }
+  .ph-row .lead { width: 32px; height: 32px; border-radius: 50%; display: grid; place-items: center; flex: none; }
+  .ph-row .lead.bad { background: color-mix(in srgb, var(--p-bad) 14%, transparent); color: var(--p-bad); }
+  .ph-row .lead.ok { background: color-mix(in srgb, var(--p-ok) 14%, transparent); color: var(--p-ok); }
+  .ph-row .lead svg { width: 18px; height: 18px; }
+  .ph-row b { display: block; font-size: 15px; font-weight: 700; }
+  .ph-row span { font-size: 13px; color: var(--p-ink-2); }
+  .ph-nav { flex: none; height: 72px; background: var(--p-nav); border-top: 1px solid var(--p-line); display: flex; justify-content: space-around; align-items: center; font-size: 12px; color: var(--p-ink-2); }
+  .ph-nav span { display: flex; flex-direction: column; align-items: center; gap: 4px; }
+  .ph-nav span i { width: 56px; height: 28px; border-radius: 999px; display: grid; place-items: center; }
+  .ph-nav span[aria-current] { color: var(--p-ink); font-weight: 700; }
+  .ph-nav span[aria-current] i { background: var(--p-pill); }
+  .ph-nav svg { width: 20px; height: 20px; }
+  .gb { flex: none; height: 20px; background: var(--p-nav); display: grid; place-items: center; }
+  .gb::after { content: ""; width: 110px; height: 4px; border-radius: 2px; background: var(--p-ink-2); opacity: .6; }
+
+  /* PC 1440 카드 */
+  .pc-scale { width: 864px; max-width: 100%; height: 252px; overflow: hidden; border-radius: 12px; border: 1px solid var(--line); }
+  .pc { width: 1440px; height: 420px; transform: scale(.6); transform-origin: 0 0; display: flex; background: #FAF9FC; color: #1E1535; }
+  .pc .side { width: 232px; flex: none; background: #261B40; color: #CFC5E8; padding: 28px 20px; font-size: 15px; display: flex; flex-direction: column; gap: 14px; }
+  .pc .side b { color: #fff; font-size: 18px; }
+  .pc .side span[aria-current] { color: #fff; font-weight: 700; background: rgba(195, 166, 255, .18); border-radius: 10px; padding: 8px 10px; margin: 0 -10px; }
+  .pc main { flex: 1; padding: 32px 48px; max-width: 1248px; }
+  .pc .crumb { font-size: 13px; color: #5D5673; }
+  .pc h4 { margin: 4px 0 26px; font-size: 22px; }
+  .pc .say .av { width: 66px; height: 66px; margin: 0 0 -24px 16px; }
+  .pc .hero { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 14px 40px; align-items: center; padding: 34px 36px 32px; }
+  .pc .hero .headline { font-size: 34px; }
+  .pc .hero .cmp .n { font-size: 64px; }
+  .pc .hero .left { display: flex; flex-direction: column; gap: 12px; }
+  .pc .hbtn { width: fit-content; padding: 0 24px; }
+
+  /* 움직임 시연 (상태가 바뀔 때 한 번) */
+  .demo-btn { margin-top: 12px; font: inherit; font-size: 14px; font-weight: 700; padding: 10px 16px; border-radius: 12px; border: 0; background: var(--hero); color: #fff; cursor: pointer; transition: transform 160ms var(--ease-out); }
+  .demo-btn:active { transform: scale(.97); }
+  .demo-btn:focus-visible { outline: 3px solid #5B3FA8; outline-offset: 2px; }
+  .av::after { content: ""; position: absolute; left: var(--px, 80%); top: var(--py, 18%); width: 40px; height: 40px; margin: -20px 0 0 -20px; border-radius: 50%; border: 3px solid var(--ring, var(--bad)); opacity: 0; pointer-events: none; }
+  .play .av.ping::after { animation: ping 700ms var(--ease-out) both; }
+  .play .av.ping svg { animation: nudge 280ms var(--ease-out) both; }
+  .play .av.hop svg { animation: hop 280ms var(--ease-out) both; }
+  .play .av.hop::after { --ring: var(--ok); animation: ping 700ms var(--ease-out) 120ms both; }
+  @keyframes ping { 0% { opacity: .9; transform: scale(.5); } 100% { opacity: 0; transform: scale(1.8); } }
+  @keyframes hop { 0%, 100% { transform: translateY(0); } 45% { transform: translateY(-6px); } }
+  @keyframes nudge { 0%, 100% { transform: rotate(0); } 40% { transform: rotate(-4deg); } }
+  @media (prefers-reduced-motion: reduce) {
+    .play .av::after, .play .av svg { animation: none !important; }
+    .demo-btn { transition: none; }
+    .demo-btn:active { transform: none; }
+  }
+  .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+
+  @media (max-width: 900px) {
+    .line-up, .states { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .facts { grid-template-columns: 1fr; }
+    .facts dt { border-bottom: 0; padding-bottom: 0; }
+  }
+</style>
+</head>
+<body>
+
+<!-- ============ 캐릭터 그림 모음 (한 번 정의, 페이지 전체가 <use>로 씀) ============ -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+<defs>
+  <!-- 지금 양: docs/design/brand/sheep.svg 그대로 (핑 고리만 뺌) -->
+  <symbol id="now" viewBox="150 130 940 1000">
+    <g fill="#F8F4FC" stroke="#261B40" stroke-width="24" stroke-linejoin="round" paint-order="stroke">
+      <path d="M384 992 C410 1000 440 1008 468 1016 L486 1044 L404 1044 Z"/>
+      <path d="M402 1056 L484 1056 Q490 1056 492 1062 L498 1100 Q499 1110 489 1110 L404 1110 Q394 1110 395 1100 L397 1062 Q398 1056 402 1056 Z"/>
+      <path d="M748 1006 C770 992 792 980 814 968 L858 1044 L778 1044 Z"/>
+      <path d="M782 1056 L852 1056 Q858 1056 860 1062 L866 1100 Q867 1110 857 1110 L792 1110 Q782 1110 783 1100 L776 1062 Q776 1056 782 1056 Z"/>
+      <path d="M300 780 C390 810 500 800 575 752 C660 812 760 835 858 838 C858 900 830 950 760 980 C640 1010 500 1000 420 970 C360 950 300 950 275 920 C255 870 262 815 300 780 Z"/>
+      <path d="M288 934 A68 68 0 0 1 424 934 C423 948 416 960 406 972 L350 1038 L262 1038 L289 950 Z"/>
+      <path d="M262 1056 L336 1056 Q342 1056 341 1062 L334 1100 Q332 1110 322 1110 L256 1110 Q246 1110 248 1100 L256 1062 Q257 1056 262 1056 Z"/>
+      <path d="M612 934 A68 68 0 0 1 748 934 C747 946 744 956 740 966 L716 1038 L634 1038 L613 950 Z"/>
+      <path d="M642 1056 L712 1056 Q718 1056 719 1062 L724 1100 Q725 1110 715 1110 L644 1110 Q634 1110 635 1100 L637 1062 Q637 1056 642 1056 Z"/>
+    </g>
+    <circle cx="356" cy="932" r="22" fill="#261B40"/><circle cx="680" cy="932" r="22" fill="#261B40"/>
+    <g fill="#C3A6FF" stroke="#261B40" stroke-width="24" paint-order="stroke"><circle cx="565" cy="255" r="100"/><circle cx="765" cy="282" r="95"/><circle cx="922" cy="360" r="80"/><circle cx="690" cy="350" r="80"/><circle cx="850" cy="405" r="70"/></g>
+    <g fill="#C3A6FF"><circle cx="565" cy="255" r="100"/><circle cx="765" cy="282" r="95"/><circle cx="922" cy="360" r="80"/><circle cx="690" cy="350" r="80"/><circle cx="850" cy="405" r="70"/></g>
+    <path d="M655 438 C600 330 430 292 318 342 C198 396 168 545 232 645 C292 742 444 760 512 690 C580 620 562 502 470 472 C390 446 318 502 330 572 C335 600 348 610 360 614" fill="none" stroke="#261B40" stroke-width="98" stroke-linecap="round"/>
+    <path d="M655 438 C600 330 430 292 318 342 C198 396 168 545 232 645 C292 742 444 760 512 690 C580 620 562 502 470 472 C390 446 318 502 330 572 C335 600 348 610 360 614" fill="none" stroke="#76E7C4" stroke-width="72" stroke-linecap="round"/>
+    <circle cx="415" cy="600" r="40" fill="#C3A6FF"/>
+    <path d="M535 435 C600 425 680 440 715 445 L800 425 C860 470 930 470 945 478 L970 530 C1010 545 1060 560 1065 600 C1068 640 1058 665 1050 690 C1020 760 900 805 820 805 C730 805 650 775 598 715 C630 650 645 600 640 590 C580 560 535 500 535 435 Z" fill="#F8F4FC" stroke="#261B40" stroke-width="24" stroke-linejoin="round" paint-order="stroke"/>
+    <path d="M574 466 C618 478 654 510 670 548 C638 558 606 550 589 530 C576 512 572 490 574 466 Z" fill="#261B40"/>
+    <path d="M968 670 C990 690 1030 690 1050 665" fill="none" stroke="#261B40" stroke-width="14" stroke-linecap="round"/>
+    <ellipse cx="835" cy="577" rx="58" ry="62" fill="#261B40"/>
+    <ellipse cx="849" cy="549" rx="20" ry="16" fill="#F8F4FC" transform="rotate(35 849 549)"/>
+  </symbol>
+
+  <!-- 상태 표시 (모든 시안 공통 자리: 오른쪽 위) — 색 + 모양 + 위치로 구분 -->
+  <g id="badge-bad"><circle cx="170" cy="74" r="13" fill="#FF8A65" stroke="#261B40" stroke-width="4"/><rect x="167.6" y="65" width="4.8" height="11" rx="2.4" fill="#261B40"/><circle cx="170" cy="81" r="2.6" fill="#261B40"/></g>
+  <g id="badge-ok"><circle cx="170" cy="74" r="13" fill="#76E7C4" stroke="#261B40" stroke-width="4"/><path d="M163.5 74.5 L168 79 L176.5 69.5" fill="none" stroke="#261B40" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/></g>
+  <g id="hop-shadow"><ellipse cx="100" cy="195" rx="38" ry="4.5" fill="#261B40" opacity=".18"/></g>
+
+  <!-- ===== A. 몽실 양 ===== -->
+  <g id="a-base">
+    <g fill="#F8F4FC" stroke="#261B40" stroke-width="5"><ellipse cx="80" cy="183" rx="15" ry="10"/><ellipse cx="120" cy="183" rx="15" ry="10"/></g>
+    <path d="M130 48 C128 22 156 10 170 24 C182 36 172 54 158 50 C150 48 150 38 158 38" fill="none" stroke="#261B40" stroke-width="17" stroke-linecap="round"/>
+    <path d="M130 48 C128 22 156 10 170 24 C182 36 172 54 158 50 C150 48 150 38 158 38" fill="none" stroke="#76E7C4" stroke-width="10" stroke-linecap="round"/>
+    <circle cx="158" cy="38" r="4.2" fill="#C3A6FF"/>
+    <g fill="#C3A6FF" stroke="#261B40" stroke-width="12"><circle cx="100" cy="106" r="58"/><circle cx="58" cy="92" r="28"/><circle cx="76" cy="62" r="28"/><circle cx="108" cy="52" r="28"/><circle cx="138" cy="66" r="28"/><circle cx="152" cy="100" r="26"/><circle cx="148" cy="136" r="26"/><circle cx="52" cy="132" r="26"/><circle cx="100" cy="158" r="28"/><circle cx="72" cy="156" r="26"/><circle cx="128" cy="156" r="26"/></g>
+    <g fill="#C3A6FF"><circle cx="100" cy="106" r="58"/><circle cx="58" cy="92" r="28"/><circle cx="76" cy="62" r="28"/><circle cx="108" cy="52" r="28"/><circle cx="138" cy="66" r="28"/><circle cx="152" cy="100" r="26"/><circle cx="148" cy="136" r="26"/><circle cx="52" cy="132" r="26"/><circle cx="100" cy="158" r="28"/><circle cx="72" cy="156" r="26"/><circle cx="128" cy="156" r="26"/></g>
+    <ellipse cx="100" cy="116" rx="42" ry="36" fill="#F8F4FC" stroke="#261B40" stroke-width="5"/>
+    <g fill="#C3A6FF"><ellipse cx="72" cy="129" rx="7" ry="4"/><ellipse cx="128" cy="129" rx="7" ry="4"/></g>
+  </g>
+  <symbol id="a-watch" viewBox="0 0 200 200">
+    <use href="#a-base"/>
+    <g fill="#261B40"><ellipse cx="84" cy="114" rx="7" ry="9.5"/><ellipse cx="116" cy="114" rx="7" ry="9.5"/></g>
+    <g fill="#F8F4FC"><circle cx="86.5" cy="110" r="2.6"/><circle cx="118.5" cy="110" r="2.6"/></g>
+    <path d="M95 128 Q100 132 105 128" fill="none" stroke="#261B40" stroke-width="3.5" stroke-linecap="round"/>
+  </symbol>
+  <symbol id="a-ping" viewBox="0 0 200 200">
+    <use href="#a-base"/>
+    <g fill="#261B40"><circle cx="84" cy="113" r="9.5"/><circle cx="116" cy="113" r="9.5"/></g>
+    <g fill="#F8F4FC"><circle cx="87" cy="109" r="3"/><circle cx="119" cy="109" r="3"/></g>
+    <ellipse cx="100" cy="132" rx="4" ry="5" fill="#261B40"/>
+    <g fill="none" stroke="#FF8A65" stroke-width="5" stroke-linecap="round"><path d="M169 19 A22 22 0 0 1 180 42"/><path d="M175 9 A34 34 0 0 1 191 44"/></g>
+    <use href="#badge-bad"/>
+  </symbol>
+  <symbol id="a-think" viewBox="0 0 200 200">
+    <use href="#a-base"/>
+    <g fill="#261B40"><ellipse cx="81" cy="110" rx="6.5" ry="8.5"/><ellipse cx="113" cy="110" rx="6.5" ry="8.5"/></g>
+    <g fill="#F8F4FC"><circle cx="80" cy="106.5" r="2.4"/><circle cx="112" cy="106.5" r="2.4"/></g>
+    <path d="M96 129 L104 129" stroke="#261B40" stroke-width="3.5" stroke-linecap="round"/>
+    <rect x="6" y="18" width="46" height="26" rx="13" fill="#F8F4FC" stroke="#261B40" stroke-width="4"/>
+    <g fill="#261B40"><circle cx="19" cy="31" r="3.2"/><circle cx="29" cy="31" r="3.2"/><circle cx="39" cy="31" r="3.2"/></g>
+    <path d="M182 6 Q184 15 193 17 Q184 19 182 28 Q180 19 171 17 Q180 15 182 6Z" fill="#F8F4FC" stroke="#261B40" stroke-width="3" stroke-linejoin="round"/>
+  </symbol>
+  <symbol id="a-joy" viewBox="0 0 200 200">
+    <use href="#hop-shadow"/>
+    <g transform="translate(0 -6)">
+      <use href="#a-base"/>
+      <g fill="none" stroke="#261B40" stroke-width="4.5" stroke-linecap="round"><path d="M77 116 Q84 107 91 116"/><path d="M109 116 Q116 107 123 116"/></g>
+      <path d="M92 126 Q100 138 108 126 Z" fill="#261B40" stroke="#261B40" stroke-width="2" stroke-linejoin="round"/>
+      <use href="#badge-ok"/>
+    </g>
+  </symbol>
+
+  <!-- ===== B. 콩양 ===== -->
+  <g id="b-base">
+    <g fill="#F8F4FC" stroke="#261B40" stroke-width="5"><ellipse cx="42" cy="132" rx="10" ry="15" transform="rotate(20 42 132)"/><ellipse cx="158" cy="132" rx="10" ry="15" transform="rotate(-20 158 132)"/></g>
+    <path d="M100 30 C140 30 160 66 160 112 C160 158 136 184 100 184 C64 184 40 158 40 112 C40 66 60 30 100 30Z" fill="#F8F4FC" stroke="#261B40" stroke-width="6"/>
+    <path d="M120 34 C126 16 148 14 150 30 C151 40 138 42 137 34" fill="none" stroke="#261B40" stroke-width="13" stroke-linecap="round"/>
+    <path d="M120 34 C126 16 148 14 150 30 C151 40 138 42 137 34" fill="none" stroke="#76E7C4" stroke-width="7" stroke-linecap="round"/>
+    <g fill="#C3A6FF" stroke="#261B40" stroke-width="10"><circle cx="84" cy="37" r="14"/><circle cx="100" cy="28" r="16"/><circle cx="116" cy="37" r="14"/></g>
+    <g fill="#C3A6FF"><circle cx="84" cy="37" r="14"/><circle cx="100" cy="28" r="16"/><circle cx="116" cy="37" r="14"/></g>
+    <g fill="#C3A6FF"><ellipse cx="70" cy="124" rx="8" ry="4.5"/><ellipse cx="130" cy="124" rx="8" ry="4.5"/></g>
+  </g>
+  <symbol id="b-watch" viewBox="0 0 200 200">
+    <use href="#b-base"/>
+    <g fill="#261B40"><ellipse cx="86" cy="106" rx="8" ry="11"/><ellipse cx="114" cy="106" rx="8" ry="11"/></g>
+    <g fill="#F8F4FC"><circle cx="89" cy="101.5" r="3"/><circle cx="117" cy="101.5" r="3"/></g>
+    <path d="M95 122 Q100 127 105 122" fill="none" stroke="#261B40" stroke-width="3.5" stroke-linecap="round"/>
+  </symbol>
+  <symbol id="b-ping" viewBox="0 0 200 200">
+    <use href="#b-base"/>
+    <g fill="#261B40"><circle cx="86" cy="105" r="10.5"/><circle cx="114" cy="105" r="10.5"/></g>
+    <g fill="#F8F4FC"><circle cx="89.5" cy="100.5" r="3.4"/><circle cx="117.5" cy="100.5" r="3.4"/></g>
+    <ellipse cx="100" cy="126" rx="4" ry="5" fill="#261B40"/>
+    <g fill="none" stroke="#FF8A65" stroke-width="5" stroke-linecap="round"><path d="M163 8 A22 22 0 0 1 167 30"/><path d="M172 1 A34 34 0 0 1 178 34"/></g>
+    <use href="#badge-bad"/>
+  </symbol>
+  <symbol id="b-think" viewBox="0 0 200 200">
+    <use href="#b-base"/>
+    <g fill="#261B40"><ellipse cx="83" cy="102" rx="7.5" ry="10"/><ellipse cx="111" cy="102" rx="7.5" ry="10"/></g>
+    <g fill="#F8F4FC"><circle cx="82" cy="98" r="2.8"/><circle cx="110" cy="98" r="2.8"/></g>
+    <path d="M96 123 L104 123" stroke="#261B40" stroke-width="3.5" stroke-linecap="round"/>
+    <rect x="2" y="44" width="46" height="26" rx="13" fill="#F8F4FC" stroke="#261B40" stroke-width="4"/>
+    <g fill="#261B40"><circle cx="15" cy="57" r="3.2"/><circle cx="25" cy="57" r="3.2"/><circle cx="35" cy="57" r="3.2"/></g>
+    <path d="M170 2 Q172 11 181 13 Q172 15 170 24 Q168 15 159 13 Q168 11 170 2Z" fill="#F8F4FC" stroke="#261B40" stroke-width="3" stroke-linejoin="round"/>
+  </symbol>
+  <symbol id="b-joy" viewBox="0 0 200 200">
+    <use href="#hop-shadow"/>
+    <g transform="translate(0 -6)">
+      <use href="#b-base"/>
+      <g fill="none" stroke="#261B40" stroke-width="4.5" stroke-linecap="round"><path d="M78 108 Q86 98 94 108"/><path d="M106 108 Q114 98 122 108"/></g>
+      <path d="M92 119 Q100 132 108 119 Z" fill="#261B40" stroke="#261B40" stroke-width="2" stroke-linejoin="round"/>
+      <use href="#badge-ok"/>
+    </g>
+  </symbol>
+
+  <!-- ===== C. 부이 (부표) ===== -->
+  <clipPath id="c-clip"><path d="M40 120 C40 84 66 62 100 62 C134 62 160 84 160 120 C160 158 134 180 100 180 C66 180 40 158 40 120Z"/></clipPath>
+  <g id="c-base">
+    <g fill="#F8F4FC" stroke="#261B40" stroke-width="5"><ellipse cx="42" cy="128" rx="9" ry="12"/><ellipse cx="158" cy="128" rx="9" ry="12"/><rect x="93" y="40" width="14" height="26" rx="3"/></g>
+    <path d="M40 120 C40 84 66 62 100 62 C134 62 160 84 160 120 C160 158 134 180 100 180 C66 180 40 158 40 120Z" fill="#C3A6FF"/>
+    <rect x="30" y="144" width="140" height="15" fill="#76E7C4" clip-path="url(#c-clip)"/>
+    <path d="M40 120 C40 84 66 62 100 62 C134 62 160 84 160 120 C160 158 134 180 100 180 C66 180 40 158 40 120Z" fill="none" stroke="#261B40" stroke-width="6"/>
+    <circle cx="100" cy="34" r="16" fill="#F8F4FC" stroke="#261B40" stroke-width="5"/>
+    <g fill="#F8F4FC" opacity=".6"><ellipse cx="70" cy="126" rx="8" ry="4.5"/><ellipse cx="130" cy="126" rx="8" ry="4.5"/></g>
+  </g>
+  <g id="c-wave"><path d="M14 178 Q32 168 50 178 T86 178 T122 178 T158 178 T194 178" fill="none" stroke="#76E7C4" stroke-width="6" stroke-linecap="round"/></g>
+  <symbol id="c-watch" viewBox="0 0 200 200">
+    <use href="#c-base"/>
+    <circle cx="100" cy="34" r="6.5" fill="#76E7C4" stroke="#261B40" stroke-width="2.5"/>
+    <g fill="#261B40"><ellipse cx="86" cy="110" rx="7.5" ry="10"/><ellipse cx="114" cy="110" rx="7.5" ry="10"/></g>
+    <g fill="#F8F4FC"><circle cx="88.5" cy="106" r="2.8"/><circle cx="116.5" cy="106" r="2.8"/></g>
+    <path d="M95 126 Q100 131 105 126" fill="none" stroke="#261B40" stroke-width="3.5" stroke-linecap="round"/>
+  </symbol>
+  <symbol id="c-ping" viewBox="0 0 200 200">
+    <use href="#c-base"/>
+    <circle cx="100" cy="34" r="10" fill="#FF8A65" stroke="#261B40" stroke-width="2.5"/>
+    <g stroke="#FF8A65" stroke-width="5" stroke-linecap="round"><path d="M76 30 L64 27"/><path d="M124 30 L136 27"/><path d="M82 15 L74 6"/><path d="M118 15 L126 6"/></g>
+    <g fill="#261B40"><circle cx="86" cy="109" r="10"/><circle cx="114" cy="109" r="10"/></g>
+    <g fill="#F8F4FC"><circle cx="89.5" cy="105" r="3.2"/><circle cx="117.5" cy="105" r="3.2"/></g>
+    <ellipse cx="100" cy="130" rx="4" ry="5" fill="#261B40"/>
+    <use href="#badge-bad"/>
+  </symbol>
+  <symbol id="c-think" viewBox="0 0 200 200">
+    <path d="M100 34 L156 4 A64 64 0 0 1 164 26 Z" fill="#76E7C4" opacity=".55"/>
+    <use href="#c-base"/>
+    <circle cx="100" cy="34" r="8" fill="#76E7C4" stroke="#261B40" stroke-width="2.5"/>
+    <g fill="#261B40"><ellipse cx="89" cy="106" rx="7" ry="9"/><ellipse cx="117" cy="106" rx="7" ry="9"/></g>
+    <g fill="#F8F4FC"><circle cx="92" cy="102.5" r="2.6"/><circle cx="120" cy="102.5" r="2.6"/></g>
+    <path d="M96 127 L104 127" stroke="#261B40" stroke-width="3.5" stroke-linecap="round"/>
+    <rect x="4" y="44" width="46" height="26" rx="13" fill="#F8F4FC" stroke="#261B40" stroke-width="4"/>
+    <g fill="#261B40"><circle cx="17" cy="57" r="3.2"/><circle cx="27" cy="57" r="3.2"/><circle cx="37" cy="57" r="3.2"/></g>
+  </symbol>
+  <symbol id="c-joy" viewBox="0 0 200 200">
+    <use href="#hop-shadow"/>
+    <g transform="translate(0 -6)">
+      <use href="#c-base"/>
+      <circle cx="100" cy="34" r="10" fill="#76E7C4" stroke="#261B40" stroke-width="2.5"/>
+      <g fill="none" stroke="#261B40" stroke-width="4.5" stroke-linecap="round"><path d="M78 112 Q86 102 94 112"/><path d="M106 112 Q114 102 122 112"/></g>
+      <path d="M92 123 Q100 136 108 123 Z" fill="#261B40" stroke="#261B40" stroke-width="2" stroke-linejoin="round"/>
+      <use href="#badge-ok"/>
+    </g>
+  </symbol>
+
+  <!-- 작은 아이콘 -->
+  <symbol id="i-tri" viewBox="0 0 24 24"><path d="M12 3.5 L22 20.5 H2 Z" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round"/><path d="M12 10v4.5" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/><circle cx="12" cy="17.3" r="1.3" fill="currentColor"/></symbol>
+  <symbol id="i-ok" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.5" fill="none" stroke="currentColor" stroke-width="2.2"/><path d="M7.5 12.3 L10.6 15.3 L16.5 9" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-bell" viewBox="0 0 24 24"><path d="M6 17V11a6 6 0 0 1 12 0v6l1.5 2h-15z M10 21h4" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/></symbol>
+  <symbol id="i-grid" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2"><rect x="4" y="4" width="7" height="7" rx="2"/><rect x="13" y="4" width="7" height="7" rx="2"/><rect x="4" y="13" width="7" height="7" rx="2"/><rect x="13" y="13" width="7" height="7" rx="2"/></g></symbol>
+  <symbol id="i-gear" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3.2"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M5.6 18.4l2.1-2.1M16.3 7.7l2.1-2.1" stroke-linecap="round"/></g></symbol>
+</defs>
+</svg>
+
+<div class="doc">
+<header>
+  <h1>쉽앤핑 캐릭터 새 시안 3개</h1>
+  <p class="lede">T161, 2026-12-23. 요청: "캐릭터 다시 만들려는데 피클이랑 다른 AI 에이전트 느낌으로". 2026년 AI 에이전트 마스코트들(OpenAI Dots, Meta Jolly)에서 분위기만 가져왔다. 단순한 덩어리 몸, 큰 눈과 작은 표정, 말랑한 윤곽, 소품 하나로 성격 주기. 모양·이름·소품 조합은 가져오지 않았고 모든 그림은 SVG로 직접 그렸다. 색은 지금 토큰(보라 #261B40·#C3A6FF, 민트 #76E7C4, 상태 산호 #FF8A65)만 쓴다.</p>
+  <p class="lede">이 페이지는 시안이다. 실제 앱 코드(<code>web/src</code>, 아이콘)는 고르기 전이라 바꾸지 않았다. 브라우저 확인 전에 손으로 쓴 좌표라 선이 조금 어긋날 수 있다.</p>
+  <nav class="jump" aria-label="이 페이지 안 이동"><a href="#lineup">나란히 보기</a><a href="#rank">추천 순위</a><a href="#cand-a">A 몽실 양</a><a href="#cand-b">B 콩양</a><a href="#cand-c">C 부이</a><a href="#motion">움직임 공통 규칙</a></nav>
+</header>
+
+<h2 id="lineup">지금 양과 세 시안 나란히</h2>
+<p class="lede">같은 크기 칸, 위는 밝은 바탕(흰 카드), 아래는 큰 문장 카드 바탕(#261B40). 모두 평소 지켜봄 표정이다.</p>
+<div class="line-up">
+  <figure class="who"><div class="tile light"><svg><use href="#now"/></svg></div><div class="tile dark"><svg><use href="#now"/></svg></div><figcaption><b>지금 양</b>보라 털·민트 레이더 뿔의 흰 로봇 양. 옆모습, 다리 4개</figcaption></figure>
+  <figure class="who"><div class="tile light"><svg><use href="#a-watch"/></svg></div><div class="tile dark"><svg><use href="#a-watch"/></svg></div><figcaption><b>A 몽실 양</b>털 구름 한 덩이에 흰 얼굴, 민트 뿔 하나</figcaption></figure>
+  <figure class="who"><div class="tile light"><svg><use href="#b-watch"/></svg></div><div class="tile dark"><svg><use href="#b-watch"/></svg></div><figcaption><b>B 콩양</b>흰 콩 한 알 몸에 털 한 줌·작은 뿔</figcaption></figure>
+  <figure class="who"><div class="tile light"><svg><use href="#c-watch"/></svg></div><div class="tile dark"><svg><use href="#c-watch"/></svg></div><figcaption><b>C 부이</b>배를 지켜보다 불빛으로 알려 주는 부표</figcaption></figure>
+</div>
+
+<h2 id="rank">추천 순위</h2>
+<table>
+  <tr><th>순위</th><th>시안</th><th>이유</th><th>다시 만들 범위</th></tr>
+  <tr><td><b>1</b></td><td>A 몽실 양</td><td>이름의 '쉽(양)'과 민트 뿔의 '핑'이 그대로 남아 알아보던 캐릭터를 잃지 않으면서, 요청한 말랑한 에이전트 느낌(정면 얼굴, 큰 눈, 한 덩어리)을 준다. 24px에서도 보라 구름 속 흰 얼굴로 양이 읽힌다.</td><td>중간. 캐릭터 그림, 앱 아이콘, 파비콘, Play 그래픽, 소개 큰 양. 색과 워드마크·소개 글은 그대로</td></tr>
+  <tr><td>2</td><td>B 콩양</td><td>레퍼런스 분위기(한 덩어리 몸, 소품 하나)에 가장 가깝고 표정이 가장 잘 보인다. 다만 36px 아래에서 털·뿔이 점이 되어 흰 콩만 남아 이름과 이어지는 힘이 약하다.</td><td>중간~큼. A 범위에 더해 앱 아이콘 인상이 크게 바뀌어 설치한 사람이 홈 화면에서 다시 찾아야 한다</td></tr>
+  <tr><td>3</td><td>C 부이</td><td>'지켜보고 불빛으로 알린다'는 역할과 가장 잘 맞고 등불 하나로 상태가 보인다. 하지만 양을 버려 '쉽'을 배(ship)로 다시 풀어야 하고 바꿀 범위가 가장 크다.</td><td>큼. A 범위 전부에 더해 소개 글·Play 설명의 양 표현, 디자인 시스템 8장, 이름 이야기</td></tr>
+</table>
+
+<div id="cands"></div>
+
+<h2 id="motion">움직임 공통 규칙 (emil-design-eng 기준)</h2>
+<p>지금 규칙(디자인 시스템 5장·8.3절)을 그대로 옮긴다. 앱 화면에서는 상태가 바뀌는 순간 한 번만 움직이고, 반복 움직임은 소개(S0) 큰 그림에만 둔다. 움직이는 것은 <code>transform</code>과 <code>opacity</code>뿐이고 곡선은 <code>cubic-bezier(.23, 1, .32, 1)</code>.</p>
+<table>
+  <tr><th>상태가 바뀔 때</th><th>평소</th><th>동작 줄이기</th></tr>
+  <tr><td>대기 → 첫 기록, 정상 → 문제 발견(핑)</td><td>신호 자리(A·B 뿔 끝, C 등불)에서 고리 한 번 퍼짐 700ms + 몸 4도 갸웃 280ms</td><td>정지 그림. 느낌표 배지와 문장 글자는 똑같이 보임</td></tr>
+  <tr><td>조사 중(AI)</td><td>움직이지 않는다. 말줄임 말풍선 그림 자체가 진행을 말하고, 진행 중 회전 표시는 카드 글자 쪽이 맡는다(조사가 몇 분 걸려 반복하면 산만함)</td><td>같음</td></tr>
+  <tr><td>문제 → 해결(기쁨)</td><td>6px 폴짝 280ms, 그 뒤 민트 고리 한 번 700ms</td><td>정지 그림. 체크 배지와 감은 눈으로 바뀐 것을 알림</td></tr>
+</table>
+<p>시연 단추는 각 시안의 휴대폰 화면 아래에 있다. 움직임이 끝나면 화면 읽기 프로그램에는 따로 알리지 않는다(캐릭터는 장식, 바뀐 내용은 카드 글자가 말함).</p>
+</div>
+
+<div class="sr" aria-live="polite" id="live"></div>
+
+<script>
+(function () {
+  var C = [
+    {
+      k: 'a', name: 'A 몽실 양', file: 'a-mongsil',
+      concept: '보라 털 구름 한 덩어리에 흰 얼굴, 민트 레이더 뿔 하나. 지금 양을 정면으로 돌려 말랑하게 줄였다.',
+      change: '로봇 다리 4개, 관절 구멍, 옆모습 머리, 큰 소용돌이 뿔을 뺐다. 털이 몸 전체가 되고 다리는 짧은 발 둘만 남는다. 정면을 보는 큰 세로 눈, 라벤더 볼, 작은 입으로 표정을 바꾼다. 색 네 가지와 "뿔 끝 라벤더 점"은 그대로.',
+      small: '36px: 보라 구름, 흰 얼굴, 민트 뿔이 모두 보인다. 24px: 뿔이 민트 갈고리 하나로 줄지만 보라 동그라미 속 흰 얼굴로 양을 알아본다.',
+      motion: '핑은 뿔 끝(그림의 오른쪽 위)에서 고리 한 번, 해결은 몸 전체 6px 폴짝. 털이 말랑해 보여도 늘이고 누르는 변형은 넣지 않는다(매일 보는 화면). 동작 줄이기면 정지 그림.',
+      risk: '낮음~중간. 다시 그릴 것: <code>sheep.svg</code>, <code>web/src/Sheep.tsx</code>, <code>kit.js</code>의 양, 앱 아이콘(512·적응형 전경), 파비콘(16·32px은 얼굴만 남긴 단순판), Play 그래픽 이미지와 스크린샷 속 양, 소개 큰 양. 색·뿔이 같아 워드마크와 소개 글 문구는 그대로 둔다.',
+      rank: '1위. 브랜드 연결(양·뿔·색)을 잃지 않고 바꾸는 폭이 가장 작으면서, 요청한 느낌은 충분히 바뀐다.',
+      px: '79%', py: '19%'
+    },
+    {
+      k: 'b', name: 'B 콩양', file: 'b-kongyang',
+      concept: '흰 콩 한 알 같은 몸에 보라 털 한 줌과 작은 민트 뿔을 모자처럼 얹었다. 양은 장식으로만 남는다.',
+      change: '몸이 위아래로 긴 한 덩어리로 바뀌고 다리 대신 짧은 팔 두 개. 털은 머리 위 세 송이, 뿔은 작은 갈고리 하나. 눈이 커지고 서로 가까워져 A보다 표정이 더 잘 읽힌다.',
+      small: '36px: 털 송이·뿔·눈이 보인다. 24px: 털과 뿔이 점 몇 개가 되어 흰 콩에 눈만 남는다. 파비콘은 털 송이를 크게 키운 별도 그림이 필요하다.',
+      motion: '핑은 뿔 끝 고리 한 번, 해결은 6px 폴짝. 콩 몸이라 착지 때 눌림을 넣고 싶어지지만 넣지 않는다. 동작 줄이기면 정지 그림.',
+      risk: '중간~큼. A 범위 전부에 더해 앱 아이콘 인상이 크게 바뀌어 홈 화면에서 다시 찾아야 하고, 작은 크기용 그림을 따로 그려야 한다.',
+      rank: '2위. 레퍼런스 분위기에 가장 가깝지만 작게 쓰면 양이 사라져 "쉽앤핑"과 이어지는 힘이 약하다.',
+      px: '74%', py: '12%'
+    },
+    {
+      k: 'c', name: 'C 부이', file: 'c-buoy',
+      concept: '바다에 떠서 배(ship)를 지켜보다 머리 위 등불로 알려(ping) 주는 작은 부표. 이름 후보: 부이, 깜빡이, 띵이.',
+      change: '양을 모두 뺐다. 라벤더 둥근 몸에 민트 띠, 머리 위 등불이 상태를 말한다. 평소엔 작은 민트 불, 문제 땐 산호색 불과 빛줄기, 조사 중엔 빛이 한쪽을 훑고, 해결 땐 민트 불. 큰 그림에서만 물결을 깐다.',
+      small: '36px: 등불과 둥근 몸, 민트 띠가 또렷하다. 24px: 등불 달린 동그라미로 읽힌다. 등불 색만으로 상태를 구분하지 않도록 작은 크기에서도 배지를 같이 둔다.',
+      motion: '핑은 등불에서 고리 한 번(빛이 켜지는 느낌), 해결은 물 위로 6px 떠올랐다 내려옴. 조사 중 빛 훑기는 정지 그림으로 두고 반복하지 않는다. 동작 줄이기면 정지 그림.',
+      risk: '큼. A 범위 전부에 더해 "쉽(sheep)앤핑" 이름 이야기를 배(ship)로 다시 써야 하고, 소개 글·Play 설명의 양 표현, 디자인 시스템 8장 전체를 고친다.',
+      rank: '3위. 역할과 가장 잘 맞고 새롭지만 버리는 것이 가장 많다.',
+      px: '50%', py: '17%'
+    }
+  ];
+  var ST = [
+    ['watch', '평소 지켜봄', '눈 뜨고 작은 웃음. 배지 없음'],
+    ['ping', '문제 발견(핑)', '동그래진 눈, 놀란 입, 신호 고리, 느낌표 배지'],
+    ['think', '조사 중(AI)', '눈이 위로, 일자 입, 말줄임 말풍선, 반짝임'],
+    ['joy', '해결(기쁨)', '감은 웃는 눈, 벌린 입, 6px 뜬 몸, 체크 배지']
+  ];
+  function u(id, w, h) { return '<svg viewBox="0 0 200 200"' + (w ? ' width="' + w + '" height="' + (h || w) + '"' : '') + ' aria-hidden="true"><use href="#' + id + '"/></svg>'; }
+  function ic(id) { return '<svg aria-hidden="true"><use href="#' + id + '"/></svg>'; }
+  function icon(k) {
+    return '<svg viewBox="0 0 512 512" role="img" aria-label="' + k.toUpperCase() + ' 앱 아이콘 512px"><rect width="512" height="512" rx="114" fill="#261B40"/><g transform="translate(114 116) scale(1.35)"><use href="#' + k + '-watch"/></g></svg>';
+  }
+  function bigArt(c) {
+    return '<svg class="art512" viewBox="0 0 200 200" role="img" aria-label="' + c.name + ' 기본 자세"><rect width="200" height="200" fill="#FFFFFF"/>' + (c.k === 'c' ? '<use href="#c-watch"/><use href="#c-wave"/>' : '<use href="#' + c.k + '-watch"/>') + '</svg>';
+  }
+  function phone(c, theme) {
+    return '<div class="phone" data-theme="' + theme + '" role="img" aria-label="' + c.name + ' 휴대폰 화면, ' + (theme === 'dark' ? '어두운' : '밝은') + ' 모드">' +
+      '<div class="sb"><span>9:41</span><span><i class="sig"></i><i></i></span></div>' +
+      '<div class="ph-top"><b>쉽앤핑</b><span>트루바</span></div>' +
+      '<div class="ph-body"><section class="say"><div class="av ping" style="--px:' + c.px + ';--py:' + c.py + '">' + u(c.k + '-ping') + '</div>' +
+      '<div class="hero"><div class="meta"><span class="pill bad">' + ic('i-tri') + '문제 있어요</span><span>12분째</span></div>' +
+      '<p class="headline">장소 목록 보기가 평소보다 3배 느려졌어요</p>' +
+      '<div class="cmp"><div class="old"><small>평소</small><span class="n">1.1초</span></div><span class="arr">→</span><div class="now"><small>최근 30분</small><span class="n">3.4초</span></div></div>' +
+      '<p class="hsub">새 버전 a35be3f를 올린 뒤부터예요.</p><span class="hbtn">원인 보기</span></div></section>' +
+      '<div class="ph-sec"><span>열린 문제</span><a>모두 보기</a></div>' +
+      '<div class="ph-list"><div class="ph-row"><span class="lead bad">' + ic('i-tri') + '</span><span><b>로그인 실패가 늘었어요</b><span>40건 중 9건 실패 · 34분째</span></span></div>' +
+      '<div class="ph-row"><span class="lead ok">' + ic('i-ok') + '</span><span><b>독서노트</b><span>괜찮아요</span></span></div></div></div>' +
+      '<nav class="ph-nav"><span aria-current="page"><i>' + ic('i-bell') + '</i>알림</span><span><i>' + ic('i-grid') + '</i>내 앱</span><span><i>' + ic('i-gear') + '</i>설정</span></nav><div class="gb"></div></div>';
+  }
+  function pc(c) {
+    return '<div class="pc-scale" role="img" aria-label="' + c.name + ' PC 1440px 큰 문장 카드, 해결 상태"><div class="pc"><div class="side"><b>쉽앤핑</b><span>트루바</span><span aria-current="page">개요</span><span>문제</span><span>기능</span><span>서버 상태</span></div>' +
+      '<main><div class="crumb">내 앱 › 트루바 › 개요</div><h4>개요</h4><section class="say"><div class="av hop" style="--px:' + c.px + ';--py:' + c.py + '">' + u(c.k + '-joy') + '</div>' +
+      '<div class="hero"><div class="left"><div class="meta"><span class="pill ok">' + ic('i-ok') + '해결됐어요</span><span>오후 3:12</span></div><p class="headline">장소 목록 보기가 평소 빠르기로 돌아왔어요</p><p class="hsub">새 버전 b71c0d2에서 15건 연속 정상이에요.</p><span class="hbtn">무엇이 바뀌었는지 보기</span></div>' +
+      '<div class="cmp"><div class="old"><small>문제 때</small><span class="n">3.4초</span></div><span class="arr">→</span><div class="now"><small>지금</small><span class="n">1.0초</span></div></div></div></section></main></div></div>';
+  }
+  function safeOverlay() {
+    return '<svg class="safe" viewBox="0 0 512 512" aria-hidden="true"><circle cx="256" cy="256" r="156" fill="none" stroke="#76E7C4" stroke-width="3" stroke-dasharray="10 8"/></svg>';
+  }
+  function masks(k) {
+    var m = [['circle', '<clipPath id="m-c-' + k + '"><circle cx="256" cy="256" r="236"/></clipPath>', '원형'], ['squircle', '<clipPath id="m-s-' + k + '"><rect x="20" y="20" width="472" height="472" rx="150"/></clipPath>', '둥근 사각'], ['drop', '<clipPath id="m-d-' + k + '"><path d="M256 20 H452 Q492 20 492 60 V256 A236 236 0 0 1 256 492 A236 236 0 0 1 20 256 A236 236 0 0 1 256 20Z"/></clipPath>', '물방울']];
+    return '<div class="masks">' + m.map(function (x) {
+      var id = 'm-' + x[0].charAt(0) + '-' + k;
+      return '<svg viewBox="0 0 512 512" aria-hidden="true"><defs>' + x[1] + '</defs><g clip-path="url(#' + id + ')"><rect width="512" height="512" fill="#261B40"/><g transform="translate(114 116) scale(1.35)"><use href="#' + k + '-watch"/></g></g></svg>';
+    }).join('') + '<span>기기마다 다른 마스크(원형·둥근 사각·물방울)로 잘라도 캐릭터는 지름 312px(108 중 66) 안전 원 안에 든다.</span></div>';
+  }
+  var html = C.map(function (c) {
+    return '<section class="cand" id="cand-' + c.k + '"><h2>' + c.name + '</h2><p>' + c.concept + '</p>' +
+      '<p class="lede">원본: <code>' + c.file + '.svg</code>(기본 자세 512), <code>' + c.file + '-icon.svg</code>(앱 아이콘 512), <code>' + c.file + '-states.svg</code>(표정 4가지)</p>' +
+      '<h3>기본 자세와 앱 아이콘 (512px)</h3><div class="big-pair"><figure>' + bigArt(c) + '<figcaption>기본 자세 512px</figcaption></figure>' +
+      '<figure><div class="icon-wrap">' + icon(c.k) + safeOverlay() + '</div><figcaption>앱 아이콘 512px, 모서리 114px. 민트 점선은 안전 영역(설명용, 원본 파일에는 없음)</figcaption>' + masks(c.k) + '</figure></div>' +
+      '<h3>표정·상태 4가지</h3><p class="lede">색만으로 나누지 않는다. 눈·입 모양, 말풍선·신호 고리, 오른쪽 위 배지 모양(없음·느낌표·없음·체크)이 함께 바뀐다.</p><div class="states">' +
+      ST.map(function (s) {
+        return '<figure><div class="tile light">' + u(c.k + '-' + s[0]) + '</div><div class="tile dark">' + u(c.k + '-' + s[0]) + '</div><figcaption><b>' + s[1] + '</b><span>' + s[2] + '</span></figcaption></figure>';
+      }).join('') + '</div>' +
+      '<h3>실제 화면에 넣은 모습</h3><p class="lede">지금 큰 문장 카드(디자인 시스템 4.1절) 왼쪽 위에 휴대폰 58px, PC 66px로 걸쳐 앉힌다. 휴대폰은 문제 발견, PC는 해결 상태다.</p>' +
+      '<div class="screens" data-demo="' + c.k + '"><figure>' + phone(c, 'light') + '<figcaption>밝은 모드</figcaption></figure><figure>' + phone(c, 'dark') + '<figcaption>어두운 모드</figcaption></figure></div>' +
+      '<h3>PC 1440px 카드</h3><div data-demo="' + c.k + '">' + pc(c) + '</div>' +
+      '<button class="demo-btn" type="button" data-play="' + c.k + '">움직임 보기 (핑·폴짝 한 번)</button>' +
+      '<h3>작게 썼을 때</h3><div class="small">' +
+      '<span class="chip light">' + u(c.k + '-watch', 36) + u(c.k + '-watch', 24) + '<small>36 · 24px</small></span>' +
+      '<span class="chip dark">' + u(c.k + '-watch', 36) + u(c.k + '-watch', 24) + '<small>36 · 24px</small></span>' +
+      '<span class="chip dark">' + '<svg viewBox="0 0 940 1000" width="36" height="36" aria-hidden="true" style="overflow:visible"><use href="#now"/></svg><svg viewBox="0 0 940 1000" width="24" height="24" aria-hidden="true" style="overflow:visible"><use href="#now"/></svg><small>비교: 지금 양</small></span></div>' +
+      '<p>' + c.small + '</p>' +
+      '<dl class="facts"><dt>콘셉트</dt><dd>' + c.concept + '</dd><dt>지금 양과 바뀌는 점</dt><dd>' + c.change + '</dd><dt>움직임</dt><dd>' + c.motion + '</dd><dt>난이도·위험</dt><dd>' + c.risk + '</dd><dt>추천</dt><dd>' + c.rank + '</dd></dl></section>';
+  }).join('');
+  document.getElementById('cands').outerHTML = html;
+  var live = document.getElementById('live');
+  document.querySelectorAll('[data-play]').forEach(function (b) {
+    b.addEventListener('click', function () {
+      document.querySelectorAll('[data-demo="' + b.dataset.play + '"]').forEach(function (el) { el.classList.remove('play'); void el.offsetWidth; el.classList.add('play'); });
+      live.textContent = '';
+      setTimeout(function () { live.textContent = '움직임을 한 번 보여 줘요'; }, 30);
+    });
+  });
+})();
+</script>
+</body>
+</html>

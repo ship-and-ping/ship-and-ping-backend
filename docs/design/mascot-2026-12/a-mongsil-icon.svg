@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <title>쉽앤핑 시안 A 몽실 양, 앱 아이콘 512</title>
+  <!-- 바탕 #261B40 둥근 사각(모서리 114). 캐릭터는 지름 312px(적응형 아이콘 108 중 66) 안전 원 안.
+       적응형 아이콘으로 나눌 때는 rect#background가 배경층, g#character가 전경층. 그림은 a-mongsil.svg와 같다. -->
+  <rect id="background" width="512" height="512" rx="114" fill="#261B40"/>
+  <g id="character" transform="translate(114 116) scale(1.35)">
+    <g fill="#F8F4FC" stroke="#261B40" stroke-width="5"><ellipse cx="80" cy="183" rx="15" ry="10"/><ellipse cx="120" cy="183" rx="15" ry="10"/></g>
+    <path d="M130 48 C128 22 156 10 170 24 C182 36 172 54 158 50 C150 48 150 38 158 38" fill="none" stroke="#261B40" stroke-width="17" stroke-linecap="round"/>
+    <path d="M130 48 C128 22 156 10 170 24 C182 36 172 54 158 50 C150 48 150 38 158 38" fill="none" stroke="#76E7C4" stroke-width="10" stroke-linecap="round"/>
+    <circle cx="158" cy="38" r="4.2" fill="#C3A6FF"/>
+    <g fill="#C3A6FF" stroke="#261B40" stroke-width="12"><circle cx="100" cy="106" r="58"/><circle cx="58" cy="92" r="28"/><circle cx="76" cy="62" r="28"/><circle cx="108" cy="52" r="28"/><circle cx="138" cy="66" r="28"/><circle cx="152" cy="100" r="26"/><circle cx="148" cy="136" r="26"/><circle cx="52" cy="132" r="26"/><circle cx="100" cy="158" r="28"/><circle cx="72" cy="156" r="26"/><circle cx="128" cy="156" r="26"/></g>
+    <g fill="#C3A6FF"><circle cx="100" cy="106" r="58"/><circle cx="58" cy="92" r="28"/><circle cx="76" cy="62" r="28"/><circle cx="108" cy="52" r="28"/><circle cx="138" cy="66" r="28"/><circle cx="152" cy="100" r="26"/><circle cx="148" cy="136" r="26"/><circle cx="52" cy="132" r="26"/><circle cx="100" cy="158" r="28"/><circle cx="72" cy="156" r="26"/><circle cx="128" cy="156" r="26"/></g>
+    <ellipse cx="100" cy="116" rx="42" ry="36" fill="#F8F4FC" stroke="#261B40" stroke-width="5"/>
+    <g fill="#C3A6FF"><ellipse cx="72" cy="129" rx="7" ry="4"/><ellipse cx="128" cy="129" rx="7" ry="4"/></g>
+    <g fill="#261B40"><ellipse cx="84" cy="114" rx="7" ry="9.5"/><ellipse cx="116" cy="114" rx="7" ry="9.5"/></g>
+    <g fill="#F8F4FC"><circle cx="86.5" cy="110" r="2.6"/><circle cx="118.5" cy="110" r="2.6"/></g>
+    <path d="M95 128 Q100 132 105 128" fill="none" stroke="#261B40" stroke-width="3.5" stroke-linecap="round"/>
+  </g>
+</svg>
