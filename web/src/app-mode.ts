@@ -40,13 +40,10 @@ export function appMode() {
 export function markAppMode(on = appMode(), root: HTMLElement = document.documentElement) {
   if (on) root.setAttribute("data-app-mode", "");
   else root.removeAttribute("data-app-mode");
-  // 설치형 PWA의 상태 표시줄 색을 앱 제목 줄(밤하늘 맨 위)과 맞춘다. 브라우저 화면은 index.html 값 그대로(T127 M1).
+  // 상태 표시줄 색: T171부터 앱과 웹이 같은 바탕(B4 #EFEEEB, 어두운 모드 #121417)을 써서
+  // index.html의 밝은/어두운 theme-color 두 개를 그대로 둔다(T127 M1의 밤하늘 색 덮어쓰기는 걷음).
   // TWA의 상태 표시줄은 android/ colors.xml이 정해 다음 플레이 업로드에서 바꾼다.
-  const meta = root.ownerDocument.querySelector<HTMLMetaElement>('meta[name="theme-color"]');
-  if (on && meta) meta.content = appThemeColor;
 }
-/** 앱 모드 제목 줄 색(app-theme.css --app-top). */
-export const appThemeColor = "#070f22";
 
 /** 복사 성공 때만 10ms 진동(README 10절 7번). 진동을 못 쓰거나 동작 줄이기면 하지 않는다. */
 export function copyFeedback(win: Pick<Window, "matchMedia" | "navigator"> = window) {

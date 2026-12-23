@@ -6,13 +6,12 @@
    문서 스크롤러(html)와 body 둘 다 막는다. Chrome은 버전에 따라 둘 중 한쪽 값만 보기도 한다(T126). 웹 화면에는 걸리지 않는다. */
 html[data-app-mode], html[data-app-mode] body { overscroll-behavior-y: contain; }
 html[data-app-mode] body { background: var(--app-bg); }
-/* 밤하늘 한 장: 화면에 고정, 움직이지 않음. 내용은 그 위로 스크롤된다 */
+/* 색면 한 장(T171 B4): 화면에 고정, 움직이지 않음. 내용은 그 위로 스크롤된다 */
 html[data-app-mode] body::before {
   content: ""; position: fixed; inset: 0; z-index: -1; pointer-events: none;
-  background: var(--app-stars), var(--app-sky);
-  background-size: var(--app-stars-size), 100% 100%;
+  background: var(--sp-field-image), var(--app-bg);
 }
-/* 웹 토스트는 내용 위에 떠서, 옅은 면(--sp-surface) 대신 불투명한 면을 쓴다 */
+/* 웹 토스트는 내용 위에 떠서 불투명한 면을 쓴다 */
 html[data-app-mode] .toast { background: var(--app-raise); }
 
 [data-app-mode] .ax {
@@ -31,7 +30,7 @@ html[data-app-mode] .toast { background: var(--app-raise); }
 /* 조작 요소는 길게 눌러도 글자가 잡히지 않게. 원인 문장·주소·요청문은 그대로 고를 수 있다. */
 [data-app-mode] .ax :is(a, button, .ax-row, .ax-nav) { user-select: none; -webkit-user-select: none; }
 
-/* 제목 줄: 밤하늘 맨 위와 같은 단색이라 아래 머리 띠(투명)와 경계가 없다 */
+/* 제목 줄: 맨 위에서는 바탕이 그대로 비쳐 아래 머리 띠(투명)와 경계가 없다 */
 [data-app-mode] .ax-top {
   position: sticky; top: 0; z-index: 10; flex: none;
   min-height: var(--app-topbar); padding: env(safe-area-inset-top, 0px) 8px 0 var(--app-edge);
@@ -39,8 +38,12 @@ html[data-app-mode] .toast { background: var(--app-raise); }
   background: var(--app-top); color: var(--app-top-ink);
   transition: box-shadow 150ms linear;
 }
-/* 본문이 제목 줄 밑으로 스크롤되면 아래에 얇은 경계를 그어 내용과 나눈다(맨 위에서는 머리 띠와 이어지게 없음, T126) */
-[data-app-mode] .ax-top.is-scrolled { box-shadow: 0 1px 0 var(--app-top-edge); }
+/* 본문이 제목 줄 밑으로 스크롤되면 뜨는 유리가 되고 아래에 얇은 경계를 긋는다(T126 → T171).
+   흐림 값은 켜고 끌 뿐 움직이지 않는다(transition은 그림자만) */
+[data-app-mode] .ax-top.is-scrolled {
+  background: var(--app-top-scrolled); box-shadow: 0 1px 0 var(--app-top-edge);
+  -webkit-backdrop-filter: var(--sp-glass-filter); backdrop-filter: var(--sp-glass-filter);
+}
 [data-app-mode] .ax-top.has-back { padding-left: 4px; }
 [data-app-mode] .ax-top :is(h1, .ax-title) {
   flex: 1; min-width: 0; margin: 0; font-size: var(--app-t3); line-height: var(--app-t3-lh);
@@ -113,12 +116,14 @@ html[data-app-mode] .toast { background: var(--app-raise); }
 [data-app-mode] .ax-block .ax-note { margin: 8px 0 0; }
 [data-app-mode] .ax-num { font-feature-settings: "tnum"; }
 
-/* 아래 탭 3칸(Material 3 내비게이션 바) */
+/* 아래 탭 3칸: 화면 가장자리에서 12 띄운 뜨는 유리 판(T171 B4). 높이 66 + 아래 여백 = --app-navbar 80 안에 든다 */
 [data-app-mode] .ax-nav {
-  position: fixed; left: 0; right: 0; bottom: 0; z-index: 10;
-  height: calc(var(--app-navbar) + env(safe-area-inset-bottom, 0px)); padding: 12px 0 env(safe-area-inset-bottom, 0px);
+  position: fixed; left: var(--app-float-edge); right: var(--app-float-edge); bottom: calc(var(--app-float-edge) + env(safe-area-inset-bottom, 0px)); z-index: 10;
+  height: calc(var(--app-navbar) - 14px); padding: 8px 0 0;
   display: grid; grid-template-columns: repeat(3, 1fr);
-  background: var(--app-bar); box-shadow: 0 -1px 0 var(--app-line);
+  border-radius: var(--app-float-radius);
+  background: var(--app-bar); box-shadow: var(--app-shadow-float);
+  -webkit-backdrop-filter: var(--sp-glass-filter); backdrop-filter: var(--sp-glass-filter);
 }
 [data-app-mode] .ax-nav a {
   min-height: var(--app-touch); display: flex; flex-direction: column; align-items: center; gap: 4px;
@@ -135,10 +140,11 @@ html[data-app-mode] .toast { background: var(--app-raise); }
 
 /* 아래 조치 막대: 주 단추 하나 + 더 보기 */
 [data-app-mode] .ax-actbar {
-  position: fixed; left: 0; right: 0; bottom: 0; z-index: 10;
+  position: fixed; left: var(--app-float-edge); right: var(--app-float-edge); bottom: calc(var(--app-float-edge) + env(safe-area-inset-bottom, 0px)); z-index: 10;
   display: flex; gap: 8px; align-items: center;
-  padding: 12px var(--app-edge) calc(12px + env(safe-area-inset-bottom, 0px));
-  background: var(--app-bar); box-shadow: 0 -1px 0 var(--app-line);
+  padding: 8px; border-radius: var(--app-float-radius);
+  background: var(--app-bar); box-shadow: var(--app-shadow-float);
+  -webkit-backdrop-filter: var(--sp-glass-filter); backdrop-filter: var(--sp-glass-filter);
 }
 [data-app-mode] .ax-actbar .sp-copy { flex: 1; min-width: 0; margin: 0; }
 /* 복사 부품(.sp-copy, grid gap 12)의 빈 상태 칸이 간격만큼 높이를 늘려, 가운데 맞춘 더 보기 단추가 주 단추보다 아래로 어긋났다(T128).

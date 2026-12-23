@@ -34,7 +34,7 @@ const paths = {
 export type IconName = keyof typeof paths;
 export function Icon({ name, size = 20 }: { name: IconName; size?: number }) {
   return <svg className="sp-icon" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor"
-    strokeWidth={size <= 16 ? 2 : 1.8} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={paths[name]} /></svg>;
+    strokeWidth={size <= 16 ? 2 : 1.75} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={paths[name]} /></svg>;
 }
 
 /** 왼쪽 메뉴가 알고 있는 지금 앱. 페이지가 앱 이름을 아직 모를 때 현재 위치 줄이 이 값을 쓴다. */

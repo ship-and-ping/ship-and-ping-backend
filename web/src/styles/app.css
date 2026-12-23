@@ -61,7 +61,7 @@ nav a {
 button,
 .button {
   font: inherit;
-  font-weight: 700;
+  font-weight: var(--sp-weight-bold);
   border-radius: var(--sp-radius-md);
   border: 1px solid transparent;
   background: var(--sp-btn);
@@ -76,10 +76,11 @@ button:enabled:active:not(:focus-visible):not([aria-disabled="true"]):not([aria-
 .button:active:not(:focus-visible) {
   transform: scale(var(--press-scale, 0.97));
 }
+/* 보조 단추(B4): 바탕 없이 옅은 테두리. 글자가 단추 이름이라 테두리는 장식 선(--sp-line-2) */
 .secondary {
-  background: var(--sp-surface);
+  background: transparent;
   color: var(--sp-ink);
-  border-color: var(--sp-line-strong);
+  border-color: var(--sp-line-2);
 }
 button:disabled {
   cursor: default;
@@ -291,7 +292,7 @@ figure {
 }
 .mini b {
   background: var(--sp-hero);
-  color: white;
+  color: var(--sp-hero-ink);
   border-radius: 10px;
   padding: 12px;
 }
@@ -629,7 +630,7 @@ h1[tabindex="-1"]:focus { outline: none; }
 }
 .notification-switch[aria-checked="true"] span {
   justify-content: flex-end;
-  background: var(--sp-ok-ink);
+  background: var(--sp-btn);
 }
 .notification-switch[aria-checked="true"] span::after { background: var(--sp-knob-on); }
 
