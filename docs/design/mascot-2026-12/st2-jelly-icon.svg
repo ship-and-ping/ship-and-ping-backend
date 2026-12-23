@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <title>쉽앤핑 3차 시안 2. 젤리·유리, 앱 아이콘 512</title>
+  <!-- 둥근 사각(모서리 114), 바탕 #261B40. 캐릭터 2.2배, 중심(100,114)을 (256,256)에 둔다.
+       가장 먼 점(왼쪽 위 물결)이 중심에서 약 147px로 지름 312px 안전 원 안. rect#background가 배경층, g#character가 전경층. -->
+  <defs>
+    <linearGradient id="t2-body" x1="0" y1="0" x2="0.3" y2="1"><stop offset="0" stop-color="#CDB0FF" stop-opacity="0.82"/><stop offset="1" stop-color="#7553E0" stop-opacity="0.94"/></linearGradient>
+    <clipPath id="t2-clip"><path d="M38 104 A19 19 0 0 1 56 72 A20 20 0 0 1 84 56 A18 18 0 0 1 116 56 A20 20 0 0 1 144 72 A19 19 0 0 1 162 104 C170 150 146 172 100 172 C54 172 30 150 38 104 Z"/></clipPath>
+    <filter id="t2-glow" x="-50%" y="-80%" width="200%" height="260%"><feGaussianBlur stdDeviation="11"/></filter>
+  </defs>
+  <rect id="background" width="512" height="512" rx="114" fill="#261B40"/>
+  <g id="character" transform="translate(36 5.2) scale(2.2)">
+    <path d="M38 104 A19 19 0 0 1 56 72 A20 20 0 0 1 84 56 A18 18 0 0 1 116 56 A20 20 0 0 1 144 72 A19 19 0 0 1 162 104 C170 150 146 172 100 172 C54 172 30 150 38 104 Z" fill="url(#t2-body)"/>
+    <g clip-path="url(#t2-clip)"><ellipse cx="104" cy="164" rx="56" ry="26" fill="#76E7C4" opacity="0.75" filter="url(#t2-glow)"/></g>
+    <path d="M38 104 A19 19 0 0 1 56 72 A20 20 0 0 1 84 56 A18 18 0 0 1 116 56 A20 20 0 0 1 144 72 A19 19 0 0 1 162 104 C170 150 146 172 100 172 C54 172 30 150 38 104 Z" fill="none" stroke="#FFFFFF" stroke-opacity="0.55" stroke-width="1.5"/>
+    <path d="M54 112 Q55 90 74 80" fill="none" stroke="#FFFFFF" stroke-opacity="0.85" stroke-width="6" stroke-linecap="round"/>
+    <g fill="#FFFFFF"><rect x="79.5" y="106" width="9" height="20" rx="4.5"/><rect x="111.5" y="106" width="9" height="20" rx="4.5"/></g>
+  </g>
+</svg>

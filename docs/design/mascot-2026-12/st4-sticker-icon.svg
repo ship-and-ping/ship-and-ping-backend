@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <title>쉽앤핑 3차 시안 4. 스티커, 앱 아이콘 512</title>
+  <!-- 둥근 사각(모서리 114), 바탕 #261B40. 캐릭터 1.95배, 중심(100,116)을 (256,256)에 둔다.
+       가장 먼 점(흰 테두리 바깥, 구름 중심에서 76)이 아이콘 중심에서 약 148px로 지름 312px 안전 원 안. 그림자 번짐은 계산에서 뺐다.
+       rect#background가 배경층, g#character가 전경층. -->
+  <defs>
+    <path id="t4-shape" d="M100 62 A16.7 16.7 0 0 1 131.7 72.3 A16.7 16.7 0 0 1 151.4 99.3 A16.7 16.7 0 0 1 151.4 132.7 A16.7 16.7 0 0 1 131.7 159.7 A16.7 16.7 0 0 1 100 170 A16.7 16.7 0 0 1 68.3 159.7 A16.7 16.7 0 0 1 48.6 132.7 A16.7 16.7 0 0 1 48.6 99.3 A16.7 16.7 0 0 1 68.3 72.3 A16.7 16.7 0 0 1 100 62 Z"/>
+    <filter id="t4-shadow" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="3"/></filter>
+  </defs>
+  <rect id="background" width="512" height="512" rx="114" fill="#261B40"/>
+  <g id="character" transform="translate(61 29.8) scale(1.95)">
+    <g transform="rotate(-8 100 116)">
+      <use href="#t4-shape" transform="translate(3 6)" fill="#000000" opacity="0.3" stroke="#000000" stroke-width="16" stroke-linejoin="round" filter="url(#t4-shadow)"/>
+      <use href="#t4-shape" fill="#C3A6FF" stroke="#FFFFFF" stroke-width="16" stroke-linejoin="round" paint-order="stroke"/>
+      <ellipse cx="100" cy="124" rx="32" ry="27" fill="#76E7C4"/>
+      <g fill="#261B40"><circle cx="88" cy="122" r="5.5"/><circle cx="112" cy="122" r="5.5"/></g>
+    </g>
+  </g>
+</svg>

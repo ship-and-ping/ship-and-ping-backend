@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200" width="512" height="512">
+  <title>쉽앤핑 3차 시안 4. 스티커, 해결(웃는 눈)</title>
+  <!-- T161 3차 그림체 시안. st4-sticker.svg와 같은 스티커, 눈만 ^^ 아치. -->
+  <defs>
+    <path id="t4-shape" d="M100 62 A16.7 16.7 0 0 1 131.7 72.3 A16.7 16.7 0 0 1 151.4 99.3 A16.7 16.7 0 0 1 151.4 132.7 A16.7 16.7 0 0 1 131.7 159.7 A16.7 16.7 0 0 1 100 170 A16.7 16.7 0 0 1 68.3 159.7 A16.7 16.7 0 0 1 48.6 132.7 A16.7 16.7 0 0 1 48.6 99.3 A16.7 16.7 0 0 1 68.3 72.3 A16.7 16.7 0 0 1 100 62 Z"/>
+    <filter id="t4-shadow" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="3"/></filter>
+  </defs>
+  <g transform="rotate(-8 100 116)">
+    <use href="#t4-shape" transform="translate(3 6)" fill="#261B40" opacity="0.22" stroke="#261B40" stroke-width="16" stroke-linejoin="round" filter="url(#t4-shadow)"/>
+    <use href="#t4-shape" fill="#C3A6FF" stroke="#FFFFFF" stroke-width="16" stroke-linejoin="round" paint-order="stroke"/>
+    <ellipse cx="100" cy="124" rx="32" ry="27" fill="#76E7C4"/>
+    <g fill="none" stroke="#261B40" stroke-width="5" stroke-linecap="round"><path d="M81.5 125 Q88 115 94.5 125"/><path d="M105.5 125 Q112 115 118.5 125"/></g>
+  </g>
+</svg>

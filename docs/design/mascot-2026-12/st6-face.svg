@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200" width="512" height="512">
+  <title>쉽앤핑 3차 시안 6. 얼굴만(아이콘형), 평소</title>
+  <!-- T161 3차 그림체 시안. 몸 없이 얼굴 하나가 칸을 꽉 채운다. 물결 12개 털 고리(중심 100,100 반지름 76, 반원 물결)가 흰 얼굴을 감싼다.
+       테두리 없음. 보라 털 세로 그라데이션, 흰 얼굴, 먹색 점 눈과 작은 입. -->
+  <defs>
+    <linearGradient id="t6-wool" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#D9C6FF"/><stop offset="1" stop-color="#AE8CFA"/></linearGradient>
+  </defs>
+  <path d="M100 24 A19.7 19.7 0 0 1 138 34.2 A19.7 19.7 0 0 1 165.8 62 A19.7 19.7 0 0 1 176 100 A19.7 19.7 0 0 1 165.8 138 A19.7 19.7 0 0 1 138 165.8 A19.7 19.7 0 0 1 100 176 A19.7 19.7 0 0 1 62 165.8 A19.7 19.7 0 0 1 34.2 138 A19.7 19.7 0 0 1 24 100 A19.7 19.7 0 0 1 34.2 62 A19.7 19.7 0 0 1 62 34.2 A19.7 19.7 0 0 1 100 24 Z" fill="url(#t6-wool)"/>
+  <ellipse cx="100" cy="114" rx="54" ry="50" fill="#FFFFFF"/>
+  <g fill="#261B40"><circle cx="80" cy="108" r="8"/><circle cx="120" cy="108" r="8"/></g>
+  <path d="M91 130 Q100 137 109 130" fill="none" stroke="#261B40" stroke-width="4.5" stroke-linecap="round"/>
+</svg>

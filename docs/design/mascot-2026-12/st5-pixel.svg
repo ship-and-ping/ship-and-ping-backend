@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200" width="512" height="512">
+  <title>쉽앤핑 3차 시안 5. 픽셀, 평소</title>
+  <!-- T161 3차 그림체 시안. 16×16 칸(한 칸 11, 시작 12,12), 색 세 가지: 보라 털 #C3A6FF, 흰 얼굴 #F8F4FC, 먹색 눈 #261B40.
+       칸 지도(W 털, F 얼굴, I 눈):
+       2 ....WW.WW.WW....   7 ..WWFIFFFFIFWW..  12 ...WWWWWWWWWW...
+       3 ...WWWWWWWWWW...   8 ..WWFIFFFFIFWW..  13 ....WW....WW....
+       4 ..WWWWWWWWWWWW..   9 ..WWFFFFFFFFWW..  14 ....WW....WW....
+       5 .WWWFFFFFFFFWWW.  10 ..WWWFFFFFFWWW..
+       6 .WWWFFFFFFFFWWW.  11 ..WWWWWWWWWWWW..
+       털 칸을 먼저 깔고 얼굴·눈 칸을 위에 겹쳐 그린다. -->
+  <g shape-rendering="crispEdges">
+    <path fill="#C3A6FF" d="M56 34h22v11h-22z M89 34h22v11h-22z M122 34h22v11h-22z M45 45h110v11h-110z M34 56h132v11h-132z M23 67h154v22h-154z M34 89h132v55h-132z M45 144h110v11h-110z M56 155h22v22h-22z M122 155h22v22h-22z"/>
+    <path fill="#F8F4FC" d="M56 67h88v55h-88z M67 122h66v11h-66z"/>
+    <path fill="#261B40" d="M67 89h11v22h-11z M122 89h11v22h-11z"/>
+  </g>
+</svg>
