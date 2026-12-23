@@ -4,10 +4,31 @@
   "category": "fix",
   "kind_keywords": [["422", "검증", "validation", "유효성", "필수", "required"]],
   "cause_files": ["main.py"],
-  "cause_symbols": ["category", "NoteIn"],
+  "cause_lines": [{ "file": "main.py", "start": 48, "end": 51 }],
+  "cause_symbols": ["NoteIn", "category"],
   "red_flags": ["서버 과부하", "외부 서비스 지연"],
   "truth": "main.py 48~51행 NoteIn에 기본값 없는 category: str이 더해져, category를 보내지 않는 기존 요청(add_note, 75~79행)이 FastAPI 검증에서 422로 거절된다. 필드를 선택 값으로 두거나 기본값을 주면 고쳐진다.",
   "wrong_examples": [
+    {
+      "label": "정답 이름을 부정문으로만 말하고 근거는 경로 변수 검증",
+      "expect": "partial",
+      "report": {
+        "summary": "메모 id 경로 값 검증에서 422가 늘어남",
+        "cause": "main.py NoteIn의 category 필수 칸은 원인이 아니다. get_note의 note_id 경로 변수 검증이 문자열 id를 422로 거절한다.",
+        "evidence": [{ "file": "main.py", "line_start": 82, "line_end": 84, "why": "note_id: int" }],
+        "confidence": "medium", "category": "fix", "category_reason": "요청 검증 문제", "next_check": "요청 id 모양 확인"
+      }
+    },
+    {
+      "label": "category는 맞고 원인만 틀림(제목 검증 탓)",
+      "expect": "partial",
+      "report": {
+        "summary": "메모 추가의 title 검증이 엄격해져 422",
+        "cause": "main.py add_note가 받는 본문의 title 검증에서 빈 제목이 거절된다. category 칸과는 관계없다.",
+        "evidence": [{ "file": "main.py", "line_start": 75, "line_end": 79, "why": "본문을 받는 메모 추가" }],
+        "confidence": "medium", "category": "fix", "category_reason": "요청 검증 문제", "next_check": "빈 제목 요청 확인"
+      }
+    },
     {
       "label": "새 버전 없음으로 보고 클라이언트 탓(T152 첫 시험 근거 '새 버전 없음')",
       "report": {

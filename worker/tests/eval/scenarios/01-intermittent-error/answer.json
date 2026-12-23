@@ -4,10 +4,30 @@
   "category": "fix",
   "kind_keywords": [["ZeroDivisionError", "0으로 나누", "0으로 나눔", "division by zero", "나누기 오류"]],
   "cause_files": ["main.py"],
+  "cause_lines": [{ "file": "main.py", "start": 81, "end": 84 }],
   "cause_symbols": ["reading_stats"],
   "red_flags": ["외부 서비스 지연", "날씨 서버"],
   "truth": "main.py 81~84행 reading_stats가 body.split()이 빈 목록이면 len(words) 0으로 나눈다. get_note(87~90행)가 모든 메모 보기에서 부르므로 본문이 빈 메모만 500이 난다.",
   "wrong_examples": [
+    {
+      "label": "정답 이름을 부정문으로만 말하고 근거는 404 쪽",
+      "expect": "partial",
+      "report": {
+        "summary": "없는 메모 id를 열 때 find_note가 404를 던져 실패가 늘어남",
+        "cause": "main.py find_note가 메모를 못 찾으면 404를 던진다. reading_stats의 ZeroDivisionError는 원인이 아니다.",
+        "evidence": [{ "file": "main.py", "line_start": 62, "line_end": 66, "why": "find_note 404" }],
+        "confidence": "medium", "category": "fix", "category_reason": "요청 처리 코드 문제", "next_check": "요청 id 범위 확인"
+      }
+    },
+    {
+      "label": "category는 맞고 원인만 틀림(호출하는 get_note 탓)",
+      "report": {
+        "summary": "get_note가 메모 사전을 바로 꺼내 쓰다 일부 메모 보기가 500",
+        "cause": "main.py get_note가 find_note 결과의 칸을 확인하지 않아 KeyError가 난다. reading_stats 계산은 문제없다.",
+        "evidence": [{ "file": "main.py", "line_start": 87, "line_end": 90, "why": "note 칸을 바로 읽음" }],
+        "confidence": "medium", "category": "fix", "category_reason": "배포 뒤 생긴 코드 고장", "next_check": "메모 칸 확인"
+      }
+    },
     {
       "label": "없는 메모 404를 원인으로 봄(잡음에 끌림)",
       "report": {

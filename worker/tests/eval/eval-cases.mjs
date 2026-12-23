@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { SYSTEM } from "../../src/investigate/prompt.js";
-import { grade, summarize, STATUS } from "./grade.mjs";
+import { grade, hasWord, summarize, STATUS } from "./grade.mjs";
 import { fakeModel, loadScenarios, parseArgs, realModelSetup, renderMarkdown, runAll, runScenario } from "./run.mjs";
 
 // 시나리오는 시험 안에서 읽는다(모양이 틀려도 이 파일을 불러온 investigate.test.mjs 전체가 멈추지 않게).
@@ -18,7 +18,7 @@ const byKind = kind => scenarios().find(item => item.answer.kind === kind);
 const answer = {
   kind: "code_error", category: "fix",
   kind_keywords: [["ZeroDivisionError", "0으로 나누"]],
-  cause_files: ["main.py"], cause_symbols: ["reading_stats"],
+  cause_files: ["main.py"], cause_lines: [{ file: "main.py", start: 81, end: 84 }], cause_symbols: ["reading_stats"],
   red_flags: ["외부 서비스 지연"],
 };
 const report = (extra = {}) => ({
@@ -69,7 +69,7 @@ test("T162 grade: a red flag keeps an otherwise right report at partial", () => 
 });
 
 test("T162 grade: a scenario without a code location grades on kind alone", () => {
-  const down = { kind: "app_down", category: "change", kind_keywords: [["프로세스", "서버"], ["멈", "종료", "중단"]],
+  const down = { kind: "app_down", category: "change", kind_keywords: [["프로세스", "uvicorn"], ["멈췄", "종료", "중단"]],
     cause_files: [], cause_symbols: [] };
   const good = grade(report({ summary: "앱 프로세스가 종료돼 기록이 끊김", cause: "서버 프로세스가 멈췄다.", category: "change",
     evidence: [] }), down);
@@ -83,6 +83,44 @@ test("T162 grade: keywords match case-insensitively across summary, cause, evide
   const result = grade(report({ summary: "요약", cause: "원인", category_reason: "zerodivisionerror 발생",
     evidence: [{ file: "main.py", line_start: 81, line_end: 84, why: "READING_STATS" }] }), answer);
   assert.equal(result.status, STATUS.hit);
+});
+
+test("T162 grade: naming the right function only in a negation while the evidence points elsewhere is not a hit", () => {
+  const result = grade(report({ summary: "없는 메모 id를 열 때 find_note가 404를 던진다",
+    cause: "find_note가 404를 던진다. reading_stats의 ZeroDivisionError는 아니다.",
+    evidence: [{ file: "main.py", line_start: 62, line_end: 66, why: "find_note 404" }] }), answer);
+  assert.equal(result.status, STATUS.partial);
+  assert.equal(result.location_ok, false);
+  assert.match(result.why, /근거가 원인 줄과 겹치지 않음: main\.py 81~84/);
+});
+
+test("T162 grade: evidence overlapping the cause lines by one line counts, the same lines in another file do not", () => {
+  const edge = grade(report({ evidence: [{ file: "main.py", line_start: 84, line_end: 90, why: "호출" }] }), answer);
+  assert.equal(edge.status, STATUS.hit);
+  const other = grade(report({ evidence: [{ file: "shipandping.py", line_start: 81, line_end: 84, why: "같은 줄 다른 파일" }] }), answer);
+  assert.equal(other.location_ok, false);
+});
+
+test("T162 grade: function names match on word boundaries only", () => {
+  assert.equal(hasWord("전역 history에 쌓는다", "history"), true);
+  assert.equal(hasWord("history.append(x)", "history"), true);
+  assert.equal(hasWord("histories를 본다", "history"), false);
+  assert.equal(hasWord("category_reason", "category"), false);
+  assert.equal(hasWord("noteIn의 category: str", "NoteIn"), false, "text is lowered by reportText before the check");
+  assert.equal(hasWord("notein의 category: str", "NoteIn"), true);
+});
+
+test("T162 set: each cause line range lies inside its file and holds one of the cause names", () => {
+  for (const item of scenarios()) {
+    if (!item.answer.cause_files.length) continue;
+    assert.ok(item.answer.cause_lines?.length, item.name + " has cause_lines");
+    for (const range of item.answer.cause_lines) {
+      const lines = item.files[range.file]?.split("\n") ?? [];
+      assert.ok(range.start >= 1 && range.end >= range.start && range.end <= lines.length, `${item.name}: ${range.file} ${range.start}~${range.end}`);
+      const body = lines.slice(range.start - 1, range.end).join("\n");
+      assert.ok(item.answer.cause_symbols.some(symbol => body.includes(symbol)), `${item.name}: ${range.start}~${range.end} names a cause`);
+    }
+  }
 });
 
 test("T162 summarize: counts per status and average calls, tokens and time per investigation", () => {
@@ -122,10 +160,15 @@ test("T162 set: scenario files hold no secret or key shapes and no real collecto
   }
 });
 
-test("T162 set: every wrong answer example grades as a miss and every fixed fake answer as a hit", () => {
+test("T162 set: no wrong answer example is a hit (each gets its expected status, miss by default) and every fixed fake answer is a hit", () => {
   for (const item of scenarios()) {
+    const labels = item.answer.wrong_examples.map(example => example.label).join(" / ");
+    // 원인 종류가 같아 키워드·자리 규칙으로만 가려지는 예시가 시나리오마다 있다(지난 규칙에서는 맞음이 났던 모양).
+    assert.ok(item.answer.wrong_examples.some(example => example.report.category === item.answer.category), item.name + ": " + labels);
     for (const example of item.answer.wrong_examples) {
-      assert.equal(grade(example.report, item.answer).status, STATUS.miss, `${item.name}: ${example.label}`);
+      const result = grade(example.report, item.answer);
+      assert.notEqual(result.status, STATUS.hit, `${item.name}: ${example.label}`);
+      assert.equal(result.status, example.expect ?? STATUS.miss, `${item.name}: ${example.label} (${result.why})`);
     }
     for (const reply of item.fake.responses) assert.equal(grade(reply, item.answer).status, STATUS.hit, item.name);
   }
@@ -170,7 +213,7 @@ test("T162 replay: the model receives the stored copy built by select → redact
 
 test("T162 replay: N runs per scenario, a varying fake gives mixed counts, and the table and JSON show them", async () => {
   const scenario = byKind("code_error");
-  const mixed = { ...scenario, fake: { ...scenario.fake, responses: [scenario.fake.responses[0], scenario.answer.wrong_examples[0].report] } };
+  const mixed = { ...scenario, fake: { ...scenario.fake, responses: [scenario.fake.responses[0], scenario.answer.wrong_examples.find(example => !example.expect).report] } };
   const result = await runAll([mixed], { runs: 3 });
   assert.deepEqual({ ...result.scenarios[0].summary, calls: undefined, input_tokens: undefined, output_tokens: undefined, elapsed_ms: undefined },
     { runs: 3, hit: 2, partial: 0, miss: 1, calls: undefined, input_tokens: undefined, output_tokens: undefined, elapsed_ms: undefined });

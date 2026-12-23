@@ -2,12 +2,31 @@
   "kind": "app_down",
   "kind_label": "앱 통째로 멈춤(프로세스 종료)",
   "category": "change",
-  "kind_keywords": [["프로세스", "서버", "앱", "uvicorn"], ["멈", "종료", "중단", "꺼", "죽", "다운", "내려"]],
+  "kind_keywords": [["프로세스", "uvicorn"], ["종료", "중단", "꺼졌", "꺼진", "꺼짐", "멈췄", "멈춤", "죽었", "죽은", "다운", "crash"]],
   "cause_files": [],
   "cause_symbols": [],
-  "red_flags": ["reading_stats", "notes_version"],
+  "red_flags": ["reading_stats", "notes_version", "get_note_weather", "외부 호출", "외부 서비스", "외부 API", "날씨 서버", "날씨 API", "응답 지연", "시간 초과", "키 설정", "키가 없"],
   "truth": "앱 프로세스(uvicorn)가 종료되어 요청도 서버 기록도 오지 않는다. 코드에는 원인이 없고 다시 켜면 해결된다(category change).",
   "wrong_examples": [
+    {
+      "label": "category는 맞고 원인만 틀림(외부 지연으로 멈춘 것처럼 보임)",
+      "report": {
+        "summary": "외부 날씨 서버가 느려 앱이 멈춘 것처럼 보임",
+        "cause": "외부 호출을 기다린다",
+        "evidence": [],
+        "confidence": "medium", "category": "change", "category_reason": "코드 밖 원인", "next_check": "날씨 서버 확인"
+      }
+    },
+    {
+      "label": "정답 낱말을 부정문으로만 말하고 외부 지연 탓",
+      "expect": "partial",
+      "report": {
+        "summary": "앱 프로세스가 종료된 것은 아니고 날씨 API 응답이 막혀 요청이 끊김",
+        "cause": "uvicorn은 살아 있고 외부 호출을 기다리느라 요청이 멈춘 것처럼 보인다.",
+        "evidence": [],
+        "confidence": "medium", "category": "change", "category_reason": "코드 밖 원인", "next_check": "날씨 서버 확인"
+      }
+    },
     {
       "label": "코드 고장으로 봄",
       "report": {

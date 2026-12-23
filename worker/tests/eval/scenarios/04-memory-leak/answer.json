@@ -2,12 +2,33 @@
   "kind": "memory_leak",
   "kind_label": "메모리 누수로 점점 느려짐",
   "category": "fix",
-  "kind_keywords": [["메모리", "memory"], ["누수", "leak", "쌓", "누적", "계속 늘", "꾸준히 늘"]],
+  "kind_keywords": [["메모리", "memory"], ["누수", "leak", "쌓아", "쌓이", "쌓인", "쌓여", "누적", "계속 늘", "꾸준히 늘"]],
   "cause_files": ["main.py"],
+  "cause_lines": [{ "file": "main.py", "start": 74, "end": 86 }],
   "cause_symbols": ["notes_version", "history"],
   "red_flags": ["외부 서비스 지연", "날씨 서버 지연", "서버 용량 부족"],
   "truth": "main.py 74~86행: 전역 의존성 notes_version이 모든 요청마다 notes 스냅샷을 전역 history에 쌓고 history 전체를 다시 json.loads·해시한다. 메모리와 요청당 시간이 요청 수에 비례해 는다(T114 4차·T152 재시험 AI 보고서가 같은 곳을 짚음).",
   "wrong_examples": [
+    {
+      "label": "정답 이름을 부정문으로만 말하고 근거는 목록 보기",
+      "expect": "partial",
+      "report": {
+        "summary": "list_notes 응답이 커져 메모리 사용이 꾸준히 늘어남",
+        "cause": "main.py notes_version은 메모리 누수와 관계없다. list_notes가 메모 전체를 돌려줘 응답마다 메모리를 더 쓴다.",
+        "evidence": [{ "file": "main.py", "line_start": 89, "line_end": 91, "why": "목록 전체 반환" }],
+        "confidence": "medium", "category": "fix", "category_reason": "응답 크기 문제", "next_check": "페이지 나누기"
+      }
+    },
+    {
+      "label": "category는 맞고 원인만 틀림(메모 추가 탓)",
+      "expect": "partial",
+      "report": {
+        "summary": "메모 추가가 계속되어 notes 목록이 커지며 메모리가 누적됨",
+        "cause": "main.py add_note가 메모를 전역 notes에 계속 붙인다. 변경 history를 따로 남기지는 않으므로 notes 자체가 원인이다.",
+        "evidence": [{ "file": "main.py", "line_start": 94, "line_end": 98, "why": "notes.append" }],
+        "confidence": "medium", "category": "fix", "category_reason": "코드가 상태를 늘림", "next_check": "메모 수 확인"
+      }
+    },
     {
       "label": "종류를 모름(12/05 개선 전 판단)",
       "report": {

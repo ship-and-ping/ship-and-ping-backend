@@ -2,14 +2,32 @@
 // - 맞음(hit): 원인 종류(category와 종류 키워드)와 원인 자리(파일·함수)가 모두 맞고, 틀린 답 표시가 없다.
 // - 부분(partial): 둘 중 하나만 맞거나, 둘 다 맞았지만 틀린 답 표시(red_flags)가 함께 나왔다.
 // - 틀림·못 찾음(miss): 둘 다 틀렸거나 보고서가 없다(조사 실패).
-// 글자 비교는 대소문자를 가리지 않는 부분 문자열이다. 부정문("코드 회귀가 아니라")도 맞은 것으로 세므로
-// red_flags에는 부정문으로 잘 쓰이지 않는 말을 넣는다.
+// 원인 자리는 근거(evidence)의 줄 범위가 정답 줄 범위(cause_lines)와 겹치고, 글에 원인 함수 이름이 있어야 맞다.
+// 글에서 이름만 부정문으로 말하고("reading_stats는 아니다") 근거는 다른 곳을 짚으면 자리가 틀린다.
+// 종류 키워드·틀린 답 표시는 대소문자를 가리지 않는 부분 문자열, 함수 이름은 낱말 경계로 비교한다.
+// 키워드는 부정문도 맞은 것으로 세므로 red_flags에는 부정문으로 잘 쓰이지 않는 말을 넣는다.
 
 export const STATUS = Object.freeze({ hit: "hit", partial: "partial", miss: "miss" });
 export const STATUS_LABEL = Object.freeze({ hit: "맞음", partial: "부분", miss: "틀림·못 찾음" });
 
 const list = value => (Array.isArray(value) ? value : []);
 const lower = value => String(value ?? "").toLowerCase();
+
+const escapeRegExp = value => value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+/** 낱말 경계 비교: 앞뒤가 영문·숫자·밑줄이 아니어야 한다("history"는 "histories"나 "history_id"에 맞지 않는다). 한글 조사는 경계로 본다. */
+export function hasWord(text, word) {
+  const needle = lower(word);
+  if (!needle) return false;
+  return new RegExp("(?<![a-z0-9_])" + escapeRegExp(needle) + "(?![a-z0-9_])").test(text);
+}
+
+/** 근거 하나가 정답 줄 범위 { file, start, end }와 같은 파일에서 한 줄이라도 겹치는가. */
+export function overlaps(item, range) {
+  const start = Number(item?.line_start), end = Number(item?.line_end ?? item?.line_start);
+  if (item?.file !== range.file || !Number.isFinite(start) || !Number.isFinite(end)) return false;
+  return start <= range.end && end >= range.start;
+}
 
 /** 채점에 쓰는 보고서 글: 요약·원인·근거 이유·분류 이유. 사람이 확인할 것(next_check)은 넣지 않는다(추측 목록이라). */
 export function reportText(report) {
@@ -35,12 +53,16 @@ export function grade(report, answer, facts = {}) {
   const kindOk = categoryOk && missingGroups.length === 0;
 
   const files = list(answer.cause_files);
+  const ranges = list(answer.cause_lines);
   let locationOk = null;
   let fileOk = null, symbolOk = null;
   if (files.length) {
-    fileOk = list(report.evidence).some(item => files.includes(item?.file)) || files.some(has);
+    const evidence = list(report.evidence);
+    fileOk = ranges.length
+      ? evidence.some(item => ranges.some(range => overlaps(item, range)))
+      : evidence.some(item => files.includes(item?.file)) || files.some(has);
     const symbols = list(answer.cause_symbols);
-    symbolOk = symbols.length === 0 || symbols.some(has);
+    symbolOk = symbols.length === 0 || symbols.some(symbol => hasWord(text, symbol));
     locationOk = fileOk && symbolOk;
   }
   const redFlags = list(answer.red_flags).filter(has);
@@ -51,7 +73,8 @@ export function grade(report, answer, facts = {}) {
   const why = [
     categoryOk ? null : `분류 ${report.category} (정답 ${answer.category})`,
     missingGroups.length ? "종류 키워드 없음: " + missingGroups.map(group => list(group).join("|")).join(", ") : null,
-    fileOk === false ? "원인 파일 언급 없음: " + files.join("|") : null,
+    fileOk === false ? (ranges.length ? "근거가 원인 줄과 겹치지 않음: " + ranges.map(range => `${range.file} ${range.start}~${range.end}`).join("|")
+      : "원인 파일 언급 없음: " + files.join("|")) : null,
     symbolOk === false ? "원인 함수 언급 없음: " + list(answer.cause_symbols).join("|") : null,
     redFlags.length ? "틀린 답 표시: " + redFlags.join(", ") : null,
   ].filter(Boolean).join(" · ");

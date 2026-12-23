@@ -64,7 +64,18 @@ export function loadScenario(name, dir = SCENARIO_DIR) {
   if (!["fix", "change"].includes(answer.category)) fail("answer.json category는 fix 또는 change");
   if (!Array.isArray(answer.kind_keywords) || !answer.kind_keywords.length) fail("answer.json kind_keywords가 없어요");
   if (!Array.isArray(answer.cause_files) || !Array.isArray(answer.cause_symbols)) fail("answer.json cause_files·cause_symbols가 없어요");
+  if (answer.cause_files.length) {
+    if (!Array.isArray(answer.cause_lines) || !answer.cause_lines.length) fail("answer.json cause_lines(정답 줄 범위)가 없어요");
+    for (const range of answer.cause_lines) {
+      if (!answer.cause_files.includes(range?.file) || !Number.isInteger(range.start) || !Number.isInteger(range.end)) {
+        fail("answer.json cause_lines는 cause_files 안의 { file, start, end }");
+      }
+    }
+  }
   if (!Array.isArray(answer.wrong_examples) || !answer.wrong_examples.length) fail("answer.json wrong_examples(틀린 답 예시)가 없어요");
+  for (const example of answer.wrong_examples) {
+    if (example.expect !== undefined && !["partial", "miss"].includes(example.expect)) fail("answer.json wrong_examples expect는 partial 또는 miss");
+  }
   if (!Array.isArray(fake.responses) || !fake.responses.length) fail("fake.json responses가 없어요");
   if (!issue.trim()) fail("issue.md가 비었어요");
   return { name, ...scenario, answer, fake, issue, files };
