@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200" width="512" height="512">
+  <title>쉽앤핑 7차 M5 조약돌 B 보슬보슬, 젤리</title>
+  <!-- T161 7차. 부품: 몸(작은 몽글 물결 14개 윤곽, 바닥선 매끈)·눈(흰 알약 둘). 털 뭉치 3개는 #E6D9FF 20% 원으로 몸과 거의 같은 톤. 3D는 6차와 같은 값(안쪽 민트 빛 포함). 입 없음. -->
+  <defs>
+    <radialGradient id="m5bj-g" cx="0.4" cy="0.3" r="0.85"><stop offset="0" stop-color="#E6D9FF" stop-opacity="0.96"/><stop offset="0.55" stop-color="#A98AF7" stop-opacity="0.97"/><stop offset="1" stop-color="#7552E0" stop-opacity="0.98"/></radialGradient>
+    <clipPath id="m5bj-c"><path d="M42 152 A9.5 9.5 0 0 1 35 138 A9.5 9.5 0 0 1 37 123 A9.5 9.5 0 0 1 46 111 A9.5 9.5 0 0 1 58 102 A9.5 9.5 0 0 1 73 97 A9.5 9.5 0 0 1 88 93 A9.5 9.5 0 0 1 104 92 A9.5 9.5 0 0 1 120 93 A9.5 9.5 0 0 1 135 97 A9.5 9.5 0 0 1 149 103 A9.5 9.5 0 0 1 159 113 A9.5 9.5 0 0 1 165 127 A9.5 9.5 0 0 1 164 142 A9.5 9.5 0 0 1 156 153 C146 163 132 164 120 164 L80 164 C64 164 50 160 42 152 Z"/></clipPath>
+    <filter id="m5bj-b" x="-50%" y="-80%" width="200%" height="260%"><feGaussianBlur stdDeviation="4"/></filter>
+    <filter id="m5bj-w" x="-50%" y="-80%" width="200%" height="260%"><feGaussianBlur stdDeviation="11"/></filter>
+  </defs>
+  <ellipse cx="100" cy="176" rx="64" ry="7" fill="#261B40" opacity="0.22" filter="url(#m5bj-b)"/>
+  <path d="M42 152 A9.5 9.5 0 0 1 35 138 A9.5 9.5 0 0 1 37 123 A9.5 9.5 0 0 1 46 111 A9.5 9.5 0 0 1 58 102 A9.5 9.5 0 0 1 73 97 A9.5 9.5 0 0 1 88 93 A9.5 9.5 0 0 1 104 92 A9.5 9.5 0 0 1 120 93 A9.5 9.5 0 0 1 135 97 A9.5 9.5 0 0 1 149 103 A9.5 9.5 0 0 1 159 113 A9.5 9.5 0 0 1 165 127 A9.5 9.5 0 0 1 164 142 A9.5 9.5 0 0 1 156 153 C146 163 132 164 120 164 L80 164 C64 164 50 160 42 152 Z" fill="url(#m5bj-g)"/>
+  <ellipse cx="100" cy="172" rx="70" ry="22" fill="#76E7C4" opacity="0.85" filter="url(#m5bj-w)" clip-path="url(#m5bj-c)"/>
+  <ellipse cx="72" cy="112" rx="14" ry="7" fill="#FFFFFF" opacity="0.7" filter="url(#m5bj-b)"/>
+  <g fill="#E6D9FF" opacity="0.2"><circle cx="124" cy="112" r="10"/><circle cx="146" cy="136" r="9"/><circle cx="58" cy="138" r="9"/></g>
+  <g fill="#FFFFFF"><ellipse cx="86" cy="132" rx="5" ry="8"/><ellipse cx="112" cy="132" rx="5" ry="8"/></g>
+</svg>

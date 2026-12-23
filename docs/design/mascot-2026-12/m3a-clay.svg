@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200" width="512" height="512">
+  <title>쉽앤핑 7차 M3 마시멜로 A 양 머리, 클레이</title>
+  <!-- T161 7차. 부품: 몸(6차 세로 둥근 기둥 그대로)·눈(흰 알약 둘, 얼굴 판 안)·양 머리(진한 보라 둥근 얼굴 판과 처진 귀를 한 묶음). 6차 뭉툭 뿔은 뺐다: 위로 솟은 한 쌍이 고양이 귀로 읽혔고, 얼굴 판과 처진 귀가 양 표시를 대신한다. 3D는 몸에만, 6차와 같은 값. 얼굴 판은 매끈한 평면색. 입 없음. -->
+  <defs>
+    <radialGradient id="m3ac-g" cx="0.38" cy="0.3" r="0.82"><stop offset="0" stop-color="#FFFFFF"/><stop offset="0.42" stop-color="#F1EAFB"/><stop offset="0.8" stop-color="#C8B6EA"/><stop offset="1" stop-color="#A28DD3"/></radialGradient>
+    <filter id="m3ac-b" x="-50%" y="-80%" width="200%" height="260%"><feGaussianBlur stdDeviation="4"/></filter>
+  </defs>
+  <ellipse cx="100" cy="176" rx="44" ry="7" fill="#261B40" opacity="0.26" filter="url(#m3ac-b)"/>
+  <path d="M88 60 H112 C130 60 142 72 142 90 V140 C142 156 130 166 112 166 H88 C70 166 58 156 58 140 V90 C58 72 70 60 88 60 Z" fill="url(#m3ac-g)"/>
+  <ellipse cx="78" cy="84" rx="10" ry="16" fill="#FFFFFF" opacity="0.85" filter="url(#m3ac-b)"/>
+  <g fill="#4A3B72"><ellipse cx="70" cy="106" rx="14" ry="6.5" transform="rotate(-30 70 106)"/><ellipse cx="130" cy="106" rx="14" ry="6.5" transform="rotate(30 130 106)"/><ellipse cx="100" cy="106" rx="26" ry="23"/></g>
+  <g fill="#FFFFFF"><ellipse cx="90" cy="108" rx="4.5" ry="7"/><ellipse cx="110" cy="108" rx="4.5" ry="7"/></g>
+</svg>

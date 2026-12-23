@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200" width="512" height="512">
+  <title>쉽앤핑 7차 M5 조약돌 B 보슬보슬, 클레이</title>
+  <!-- T161 7차. 부품: 몸(6차의 큰 구름 혹 4개를 작은 몽글 물결 14개로 바꾼 가로 조약돌, 바닥선 매끈)·눈(알약 둘). 몸 안 털 뭉치 3개는 흰색 30% 원으로 몸과 거의 같은 톤. 큰 혹은 구름으로, 고른 작은 물결은 양털로 읽힌다. 3D는 6차와 같은 값. 입 없음. -->
+  <defs>
+    <radialGradient id="m5bc-g" cx="0.38" cy="0.3" r="0.82"><stop offset="0" stop-color="#FFFFFF"/><stop offset="0.42" stop-color="#F1EAFB"/><stop offset="0.8" stop-color="#C8B6EA"/><stop offset="1" stop-color="#A28DD3"/></radialGradient>
+    <filter id="m5bc-b" x="-50%" y="-80%" width="200%" height="260%"><feGaussianBlur stdDeviation="4"/></filter>
+  </defs>
+  <ellipse cx="100" cy="176" rx="64" ry="7" fill="#261B40" opacity="0.26" filter="url(#m5bc-b)"/>
+  <path d="M42 152 A9.5 9.5 0 0 1 35 138 A9.5 9.5 0 0 1 37 123 A9.5 9.5 0 0 1 46 111 A9.5 9.5 0 0 1 58 102 A9.5 9.5 0 0 1 73 97 A9.5 9.5 0 0 1 88 93 A9.5 9.5 0 0 1 104 92 A9.5 9.5 0 0 1 120 93 A9.5 9.5 0 0 1 135 97 A9.5 9.5 0 0 1 149 103 A9.5 9.5 0 0 1 159 113 A9.5 9.5 0 0 1 165 127 A9.5 9.5 0 0 1 164 142 A9.5 9.5 0 0 1 156 153 C146 163 132 164 120 164 L80 164 C64 164 50 160 42 152 Z" fill="url(#m5bc-g)"/>
+  <ellipse cx="72" cy="112" rx="14" ry="7" fill="#FFFFFF" opacity="0.85" filter="url(#m5bc-b)"/>
+  <g fill="#FFFFFF" opacity="0.3"><circle cx="124" cy="112" r="10"/><circle cx="146" cy="136" r="9"/><circle cx="58" cy="138" r="9"/></g>
+  <g fill="#2E2347"><ellipse cx="86" cy="132" rx="5" ry="8"/><ellipse cx="112" cy="132" rx="5" ry="8"/></g>
+</svg>

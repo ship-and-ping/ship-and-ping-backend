@@ -1,0 +1,160 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>쉽앤핑 캐릭터 7차 시안, M3 마시멜로·M5 조약돌에 양 머리와 보슬보슬 털 더하기 (T161)</title>
+<meta name="claude:search" content="쉽앤핑 마스코트 7차 비교표다. 6차에서 고양이처럼 보인 M3 마시멜로와 구름처럼 보인 M5 조약돌에, 단순함을 지킨 채 A안 양 머리(매끈한 얼굴 판과 처진 귀)와 B안 보슬보슬(작은 몽글 물결 윤곽과 옅은 털 뭉치)을 더해 클레이·젤리로 SVG로 그렸다. 6차 원본과 나란히 밝은·#261B40 바탕으로 바꿔 보고, 36·24px 줄과 추천(M5 A, M3 A, M5 B)과 이유를 담았다.">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  :root {
+    --bg: #FAF9FC; --surface: #FFFFFF; --ink: #1E1535; --ink-2: #5D5673; --line: #E6E1EF; --hero: #261B40; --hero-ink-2: #CFC5E8;
+    --font: "Noto Sans KR", system-ui, -apple-system, "Apple SD Gothic Neo", sans-serif;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font: 16px/1.6 var(--font); word-break: keep-all; }
+  .doc { max-width: 1320px; margin: 0 auto; padding: 40px 24px 96px; }
+  h1 { font-size: 30px; line-height: 1.25; font-weight: 900; letter-spacing: -.03em; margin: 0 0 12px; }
+  h2 { font-size: 22px; line-height: 1.3; margin: 56px 0 8px; letter-spacing: -.02em; }
+  p { max-width: 76ch; margin: 0 0 12px; }
+  .lede { color: var(--ink-2); }
+  code { font-family: ui-monospace, "SF Mono", Menlo, monospace; font-size: .9em; }
+  table { border-collapse: collapse; width: 100%; margin: 12px 0; font-size: 15px; }
+  th, td { text-align: left; vertical-align: top; padding: 10px 12px; border-bottom: 1px solid var(--line); }
+  th { font-weight: 700; color: var(--ink-2); font-size: 14px; white-space: nowrap; }
+  .rank td:first-child { font-weight: 800; white-space: nowrap; }
+  .defs { position: absolute; width: 0; height: 0; overflow: hidden; }
+
+  /* 바탕 전환 */
+  .toggle { display: inline-flex; gap: 4px; padding: 4px; border-radius: 999px; background: #EEE9F6; margin: 16px 0 12px; }
+  .doc > input[name="bg"] { position: absolute; opacity: 0; pointer-events: none; }
+  .toggle label { padding: 6px 16px; border-radius: 999px; font-size: 14px; font-weight: 700; color: var(--ink-2); cursor: pointer; }
+  #bg-light:checked ~ .toggle label[for="bg-light"], #bg-dark:checked ~ .toggle label[for="bg-dark"] { background: var(--surface); color: var(--ink); box-shadow: 0 1px 3px rgba(38,27,64,.15); }
+  #bg-light:focus-visible ~ .toggle label[for="bg-light"], #bg-dark:focus-visible ~ .toggle label[for="bg-dark"] { outline: 2px solid #7E5BE6; outline-offset: 2px; }
+
+  /* 2행 × 3열 표, 칸마다 클레이·젤리 */
+  .scroll { overflow-x: auto; padding-bottom: 8px; }
+  .grid { display: grid; grid-template-columns: 64px repeat(3, minmax(320px, 1fr)); gap: 16px 20px; align-items: start; min-width: 1060px; }
+  .grid .colhead { font-weight: 800; font-size: 15px; line-height: 1.3; }
+  .grid .colhead span { display: block; font-weight: 400; font-size: 13px; color: var(--ink-2); }
+  .grid .rowhead { font-weight: 800; color: var(--ink-2); font-size: 15px; align-self: center; }
+  .pair { margin: 0; }
+  .pair .tiles { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .tile { aspect-ratio: 1; border-radius: 20px; display: grid; place-items: center; background: var(--surface); border: 1px solid var(--line); transition: background-color .2s; }
+  .tile svg { width: 92%; height: 92%; overflow: visible; }
+  .pair figcaption { font-size: 12px; line-height: 1.45; color: var(--ink-2); margin-top: 6px; }
+  .pair figcaption b { color: var(--ink); }
+
+  /* 36·24px 줄 */
+  .tiny { display: flex; flex-wrap: wrap; gap: 14px 20px; align-items: flex-end; padding: 16px 20px; border-radius: 16px; background: var(--surface); border: 1px solid var(--line); transition: background-color .2s; }
+  .tiny figure { margin: 0; display: flex; flex-wrap: wrap; gap: 6px; align-items: flex-end; width: 66px; }
+  .tiny svg { display: block; overflow: visible; }
+  .tiny figcaption { width: 100%; font-size: 11px; color: var(--ink-2); }
+
+  #bg-dark:checked ~ .scroll .tile, #bg-dark:checked ~ .tiny { background: var(--hero); border-color: var(--hero); }
+  #bg-dark:checked ~ .tiny figcaption { color: var(--hero-ink-2); }
+  @media (prefers-reduced-motion: reduce) { .tile, .tiny { transition: none; } }
+</style>
+</head>
+<body>
+<!-- 12개 그림을 symbol로 한 번만 두고 아래에서 <use>로 다시 쓴다. 그라데이션·필터는 6차와 같은 값으로 하나씩, 젤리 민트 빛을 자를 clipPath만 몸 모양마다 둔다. -->
+<div class="defs" aria-hidden="true"><svg xmlns="http://www.w3.org/2000/svg" width="0" height="0">
+  <defs>
+    <radialGradient id="gC" cx="0.38" cy="0.3" r="0.82"><stop offset="0" stop-color="#FFFFFF"/><stop offset="0.42" stop-color="#F1EAFB"/><stop offset="0.8" stop-color="#C8B6EA"/><stop offset="1" stop-color="#A28DD3"/></radialGradient>
+    <radialGradient id="gJ" cx="0.4" cy="0.3" r="0.85"><stop offset="0" stop-color="#E6D9FF" stop-opacity="0.96"/><stop offset="0.55" stop-color="#A98AF7" stop-opacity="0.97"/><stop offset="1" stop-color="#7552E0" stop-opacity="0.98"/></radialGradient>
+    <filter id="fB" x="-50%" y="-80%" width="200%" height="260%"><feGaussianBlur stdDeviation="4"/></filter>
+    <filter id="fW" x="-50%" y="-80%" width="200%" height="260%"><feGaussianBlur stdDeviation="11"/></filter>
+    <path id="b3" d="M88 60 H112 C130 60 142 72 142 90 V140 C142 156 130 166 112 166 H88 C70 166 58 156 58 140 V90 C58 72 70 60 88 60 Z"/>
+    <path id="b5" d="M40 150 C30 140 30 122 42 114 C44 98 60 90 72 98 C80 86 98 84 104 96 C114 86 132 88 136 100 C150 94 166 106 160 120 C172 128 170 146 158 154 C150 162 138 164 120 164 L80 164 C62 164 48 160 40 150 Z"/>
+    <path id="b3b" d="M68 67 A9.5 9.5 0 0 1 84 63 A9.5 9.5 0 0 1 100 62 A9.5 9.5 0 0 1 116 63 A9.5 9.5 0 0 1 132 67 A9.5 9.5 0 0 1 139 80 A9.5 9.5 0 0 1 140 96 A9.5 9.5 0 0 1 140 112 A9.5 9.5 0 0 1 140 128 A9.5 9.5 0 0 1 139 144 A9.5 9.5 0 0 1 132 157 C122 165 78 165 68 157 A9.5 9.5 0 0 1 61 144 A9.5 9.5 0 0 1 60 128 A9.5 9.5 0 0 1 60 112 A9.5 9.5 0 0 1 60 96 A9.5 9.5 0 0 1 61 80 A9.5 9.5 0 0 1 68 67 Z"/>
+    <path id="b5b" d="M42 152 A9.5 9.5 0 0 1 35 138 A9.5 9.5 0 0 1 37 123 A9.5 9.5 0 0 1 46 111 A9.5 9.5 0 0 1 58 102 A9.5 9.5 0 0 1 73 97 A9.5 9.5 0 0 1 88 93 A9.5 9.5 0 0 1 104 92 A9.5 9.5 0 0 1 120 93 A9.5 9.5 0 0 1 135 97 A9.5 9.5 0 0 1 149 103 A9.5 9.5 0 0 1 159 113 A9.5 9.5 0 0 1 165 127 A9.5 9.5 0 0 1 164 142 A9.5 9.5 0 0 1 156 153 C146 163 132 164 120 164 L80 164 C64 164 50 160 42 152 Z"/>
+    <clipPath id="c3"><use href="#b3"/></clipPath><clipPath id="c5"><use href="#b5"/></clipPath><clipPath id="c3b"><use href="#b3b"/></clipPath><clipPath id="c5b"><use href="#b5b"/></clipPath>
+  </defs>
+
+  <!-- 6차 원본 M3·M5 -->
+  <symbol id="s3c" viewBox="0 0 200 200"><ellipse cx="100" cy="176" rx="44" ry="7" fill="#261B40" opacity="0.26" filter="url(#fB)"/><g fill="#A68AE6"><ellipse cx="76" cy="60" rx="9" ry="14" transform="rotate(-28 76 60)"/><ellipse cx="124" cy="60" rx="9" ry="14" transform="rotate(28 124 60)"/></g><use href="#b3" fill="url(#gC)"/><ellipse cx="78" cy="84" rx="10" ry="16" fill="#FFFFFF" opacity="0.85" filter="url(#fB)"/><g fill="#2E2347"><ellipse cx="88" cy="110" rx="5.5" ry="8.5"/><ellipse cx="112" cy="110" rx="5.5" ry="8.5"/></g></symbol>
+  <symbol id="s3j" viewBox="0 0 200 200"><ellipse cx="100" cy="176" rx="44" ry="7" fill="#261B40" opacity="0.22" filter="url(#fB)"/><g fill="#76E7C4"><ellipse cx="76" cy="60" rx="9" ry="14" transform="rotate(-28 76 60)"/><ellipse cx="124" cy="60" rx="9" ry="14" transform="rotate(28 124 60)"/></g><use href="#b3" fill="url(#gJ)"/><ellipse cx="100" cy="170" rx="50" ry="26" fill="#76E7C4" opacity="0.85" filter="url(#fW)" clip-path="url(#c3)"/><ellipse cx="78" cy="84" rx="10" ry="16" fill="#FFFFFF" opacity="0.7" filter="url(#fB)"/><g fill="#FFFFFF"><ellipse cx="88" cy="110" rx="5.5" ry="8.5"/><ellipse cx="112" cy="110" rx="5.5" ry="8.5"/></g></symbol>
+  <symbol id="s5c" viewBox="0 0 200 200"><ellipse cx="100" cy="176" rx="64" ry="7" fill="#261B40" opacity="0.26" filter="url(#fB)"/><use href="#b5" fill="url(#gC)"/><ellipse cx="72" cy="112" rx="14" ry="7" fill="#FFFFFF" opacity="0.85" filter="url(#fB)"/><g fill="#2E2347"><ellipse cx="86" cy="132" rx="5" ry="8"/><ellipse cx="112" cy="132" rx="5" ry="8"/></g></symbol>
+  <symbol id="s5j" viewBox="0 0 200 200"><ellipse cx="100" cy="176" rx="64" ry="7" fill="#261B40" opacity="0.22" filter="url(#fB)"/><use href="#b5" fill="url(#gJ)"/><ellipse cx="100" cy="172" rx="70" ry="22" fill="#76E7C4" opacity="0.85" filter="url(#fW)" clip-path="url(#c5)"/><ellipse cx="72" cy="112" rx="14" ry="7" fill="#FFFFFF" opacity="0.7" filter="url(#fB)"/><g fill="#FFFFFF"><ellipse cx="86" cy="132" rx="5" ry="8"/><ellipse cx="112" cy="132" rx="5" ry="8"/></g></symbol>
+
+  <!-- M3 A 양 머리: 뿔 빼고 얼굴 판 + 처진 귀 -->
+  <symbol id="s3ac" viewBox="0 0 200 200"><ellipse cx="100" cy="176" rx="44" ry="7" fill="#261B40" opacity="0.26" filter="url(#fB)"/><use href="#b3" fill="url(#gC)"/><ellipse cx="78" cy="84" rx="10" ry="16" fill="#FFFFFF" opacity="0.85" filter="url(#fB)"/><g fill="#4A3B72"><ellipse cx="70" cy="106" rx="14" ry="6.5" transform="rotate(-30 70 106)"/><ellipse cx="130" cy="106" rx="14" ry="6.5" transform="rotate(30 130 106)"/><ellipse cx="100" cy="106" rx="26" ry="23"/></g><g fill="#FFFFFF"><ellipse cx="90" cy="108" rx="4.5" ry="7"/><ellipse cx="110" cy="108" rx="4.5" ry="7"/></g></symbol>
+  <symbol id="s3aj" viewBox="0 0 200 200"><ellipse cx="100" cy="176" rx="44" ry="7" fill="#261B40" opacity="0.22" filter="url(#fB)"/><use href="#b3" fill="url(#gJ)"/><ellipse cx="100" cy="170" rx="50" ry="26" fill="#76E7C4" opacity="0.85" filter="url(#fW)" clip-path="url(#c3)"/><ellipse cx="78" cy="84" rx="10" ry="16" fill="#FFFFFF" opacity="0.7" filter="url(#fB)"/><g fill="#F4EFFF"><ellipse cx="70" cy="106" rx="14" ry="6.5" transform="rotate(-30 70 106)"/><ellipse cx="130" cy="106" rx="14" ry="6.5" transform="rotate(30 130 106)"/><ellipse cx="100" cy="106" rx="26" ry="23"/></g><g fill="#2E2347"><ellipse cx="90" cy="108" rx="4.5" ry="7"/><ellipse cx="110" cy="108" rx="4.5" ry="7"/></g></symbol>
+
+  <!-- M3 B 보슬보슬: 작은 몽글 물결 윤곽 + 옅은 털 뭉치 -->
+  <symbol id="s3bc" viewBox="0 0 200 200"><ellipse cx="100" cy="176" rx="44" ry="7" fill="#261B40" opacity="0.26" filter="url(#fB)"/><use href="#b3b" fill="url(#gC)"/><ellipse cx="78" cy="84" rx="10" ry="16" fill="#FFFFFF" opacity="0.85" filter="url(#fB)"/><g fill="#FFFFFF" opacity="0.3"><circle cx="120" cy="88" r="9"/><circle cx="124" cy="138" r="10"/><circle cx="78" cy="144" r="9"/></g><g fill="#2E2347"><ellipse cx="88" cy="110" rx="5.5" ry="8.5"/><ellipse cx="112" cy="110" rx="5.5" ry="8.5"/></g></symbol>
+  <symbol id="s3bj" viewBox="0 0 200 200"><ellipse cx="100" cy="176" rx="44" ry="7" fill="#261B40" opacity="0.22" filter="url(#fB)"/><use href="#b3b" fill="url(#gJ)"/><ellipse cx="100" cy="170" rx="50" ry="26" fill="#76E7C4" opacity="0.85" filter="url(#fW)" clip-path="url(#c3b)"/><ellipse cx="78" cy="84" rx="10" ry="16" fill="#FFFFFF" opacity="0.7" filter="url(#fB)"/><g fill="#E6D9FF" opacity="0.2"><circle cx="120" cy="88" r="9"/><circle cx="124" cy="138" r="10"/><circle cx="78" cy="144" r="9"/></g><g fill="#FFFFFF"><ellipse cx="88" cy="110" rx="5.5" ry="8.5"/><ellipse cx="112" cy="110" rx="5.5" ry="8.5"/></g></symbol>
+
+  <!-- M5 A 양 머리: 몸 앞 얼굴 판 + 처진 귀 -->
+  <symbol id="s5ac" viewBox="0 0 200 200"><ellipse cx="100" cy="176" rx="64" ry="7" fill="#261B40" opacity="0.26" filter="url(#fB)"/><use href="#b5" fill="url(#gC)"/><ellipse cx="72" cy="112" rx="14" ry="7" fill="#FFFFFF" opacity="0.85" filter="url(#fB)"/><g fill="#4A3B72"><ellipse cx="70" cy="128" rx="14" ry="6.5" transform="rotate(-30 70 128)"/><ellipse cx="128" cy="128" rx="14" ry="6.5" transform="rotate(30 128 128)"/><ellipse cx="99" cy="128" rx="25" ry="22"/></g><g fill="#FFFFFF"><ellipse cx="89" cy="130" rx="4.5" ry="7"/><ellipse cx="109" cy="130" rx="4.5" ry="7"/></g></symbol>
+  <symbol id="s5aj" viewBox="0 0 200 200"><ellipse cx="100" cy="176" rx="64" ry="7" fill="#261B40" opacity="0.22" filter="url(#fB)"/><use href="#b5" fill="url(#gJ)"/><ellipse cx="100" cy="172" rx="70" ry="22" fill="#76E7C4" opacity="0.85" filter="url(#fW)" clip-path="url(#c5)"/><ellipse cx="72" cy="112" rx="14" ry="7" fill="#FFFFFF" opacity="0.7" filter="url(#fB)"/><g fill="#F4EFFF"><ellipse cx="70" cy="128" rx="14" ry="6.5" transform="rotate(-30 70 128)"/><ellipse cx="128" cy="128" rx="14" ry="6.5" transform="rotate(30 128 128)"/><ellipse cx="99" cy="128" rx="25" ry="22"/></g><g fill="#2E2347"><ellipse cx="89" cy="130" rx="4.5" ry="7"/><ellipse cx="109" cy="130" rx="4.5" ry="7"/></g></symbol>
+
+  <!-- M5 B 보슬보슬: 큰 구름 혹 대신 작은 몽글 물결 + 옅은 털 뭉치 -->
+  <symbol id="s5bc" viewBox="0 0 200 200"><ellipse cx="100" cy="176" rx="64" ry="7" fill="#261B40" opacity="0.26" filter="url(#fB)"/><use href="#b5b" fill="url(#gC)"/><ellipse cx="72" cy="112" rx="14" ry="7" fill="#FFFFFF" opacity="0.85" filter="url(#fB)"/><g fill="#FFFFFF" opacity="0.3"><circle cx="124" cy="112" r="10"/><circle cx="146" cy="136" r="9"/><circle cx="58" cy="138" r="9"/></g><g fill="#2E2347"><ellipse cx="86" cy="132" rx="5" ry="8"/><ellipse cx="112" cy="132" rx="5" ry="8"/></g></symbol>
+  <symbol id="s5bj" viewBox="0 0 200 200"><ellipse cx="100" cy="176" rx="64" ry="7" fill="#261B40" opacity="0.22" filter="url(#fB)"/><use href="#b5b" fill="url(#gJ)"/><ellipse cx="100" cy="172" rx="70" ry="22" fill="#76E7C4" opacity="0.85" filter="url(#fW)" clip-path="url(#c5b)"/><ellipse cx="72" cy="112" rx="14" ry="7" fill="#FFFFFF" opacity="0.7" filter="url(#fB)"/><g fill="#E6D9FF" opacity="0.2"><circle cx="124" cy="112" r="10"/><circle cx="146" cy="136" r="9"/><circle cx="58" cy="138" r="9"/></g><g fill="#FFFFFF"><ellipse cx="86" cy="132" rx="5" ry="8"/><ellipse cx="112" cy="132" rx="5" ry="8"/></g></symbol>
+</svg></div>
+
+<main class="doc">
+  <h1>쉽앤핑 캐릭터 7차: M3 마시멜로·M5 조약돌을 양으로 읽히게</h1>
+  <p class="lede">6차에서 M3 마시멜로는 위로 솟은 뭉툭 뿔 때문에 고양이나 작은 괴물처럼, M5 조약돌은 큰 혹 네 개짜리 윤곽 때문에 구름처럼 보였다. 6차의 단순함은 그대로 두고 두 방향으로 양 표시를 바꿨다. A안은 털 몸 앞에 매끈한 얼굴 판과 처진 귀를 둔 양 머리이고, B안은 머리 없이 윤곽을 작은 몽글 물결로 바꾸고 몸과 거의 같은 톤의 털 뭉치를 세 개 넣은 보슬보슬이다. 부품은 몸 하나, 눈 두 개, 양 표시 하나(A안은 얼굴 판과 귀를 한 묶음으로 셈)다. 입·다리·소품은 없고, 3D 값은 6차와 같다.</p>
+
+  <h2>6차 원본 · A 양 머리 · B 보슬보슬</h2>
+  <input type="radio" name="bg" id="bg-light" checked>
+  <input type="radio" name="bg" id="bg-dark">
+  <div class="toggle" role="group" aria-label="바탕 색"><label for="bg-light">밝은 바탕 #FFFFFF</label><label for="bg-dark">어두운 바탕 #261B40</label></div>
+  <div class="scroll">
+    <div class="grid">
+      <div></div>
+      <div class="colhead">6차 원본<span>왼쪽 클레이, 오른쪽 젤리</span></div>
+      <div class="colhead">A 양 머리<span>매끈한 얼굴 판 + 처진 귀</span></div>
+      <div class="colhead">B 보슬보슬<span>작은 몽글 물결 윤곽 + 옅은 털 뭉치</span></div>
+
+      <div class="rowhead">M3</div>
+      <figure class="pair"><div class="tiles"><div class="tile"><svg viewBox="0 0 200 200" role="img" aria-label="M3 마시멜로 6차 원본 클레이"><use href="#s3c"/></svg></div><div class="tile"><svg viewBox="0 0 200 200" role="img" aria-label="M3 마시멜로 6차 원본 젤리"><use href="#s3j"/></svg></div></div><figcaption><b>마시멜로</b> 6차: 세로 둥근 기둥, 위에 뭉툭 뿔 한 쌍</figcaption></figure>
+      <figure class="pair"><div class="tiles"><div class="tile"><svg viewBox="0 0 200 200" role="img" aria-label="M3 마시멜로 A 양 머리 클레이"><use href="#s3ac"/></svg></div><div class="tile"><svg viewBox="0 0 200 200" role="img" aria-label="M3 마시멜로 A 양 머리 젤리"><use href="#s3aj"/></svg></div></div><figcaption><b>m3a</b> 몸은 그대로, 뭉툭 뿔은 뺐다(위로 솟은 한 쌍이 고양이 귀로 읽혔고, 얼굴 판과 귀가 양 표시를 맡는다). 클레이는 진한 얼굴 판에 흰 눈, 젤리는 연한 얼굴 판에 진한 눈.</figcaption></figure>
+      <figure class="pair"><div class="tiles"><div class="tile"><svg viewBox="0 0 200 200" role="img" aria-label="M3 마시멜로 B 보슬보슬 클레이"><use href="#s3bc"/></svg></div><div class="tile"><svg viewBox="0 0 200 200" role="img" aria-label="M3 마시멜로 B 보슬보슬 젤리"><use href="#s3bj"/></svg></div></div><figcaption><b>m3b</b> 윗선·옆선을 작은 몽글 물결 16개로 바꾸고 바닥선은 매끈하게 두었다. 털 뭉치 3개는 몸색에 가까운 옅은 원. 뿔은 같은 이유로 뺐다.</figcaption></figure>
+
+      <div class="rowhead">M5</div>
+      <figure class="pair"><div class="tiles"><div class="tile"><svg viewBox="0 0 200 200" role="img" aria-label="M5 조약돌 6차 원본 클레이"><use href="#s5c"/></svg></div><div class="tile"><svg viewBox="0 0 200 200" role="img" aria-label="M5 조약돌 6차 원본 젤리"><use href="#s5j"/></svg></div></div><figcaption><b>조약돌</b> 6차: 가로 몸, 윗선에 큰 혹 네 개</figcaption></figure>
+      <figure class="pair"><div class="tiles"><div class="tile"><svg viewBox="0 0 200 200" role="img" aria-label="M5 조약돌 A 양 머리 클레이"><use href="#s5ac"/></svg></div><div class="tile"><svg viewBox="0 0 200 200" role="img" aria-label="M5 조약돌 A 양 머리 젤리"><use href="#s5aj"/></svg></div></div><figcaption><b>m5a</b> 몸은 그대로, 눈 자리에 얼굴 판과 처진 귀를 얹어 엎드린 양이 앞을 보는 모양이 됐다.</figcaption></figure>
+      <figure class="pair"><div class="tiles"><div class="tile"><svg viewBox="0 0 200 200" role="img" aria-label="M5 조약돌 B 보슬보슬 클레이"><use href="#s5bc"/></svg></div><div class="tile"><svg viewBox="0 0 200 200" role="img" aria-label="M5 조약돌 B 보슬보슬 젤리"><use href="#s5bj"/></svg></div></div><figcaption><b>m5b</b> 큰 혹 네 개를 고른 작은 물결 14개로 바꾸고 바닥선은 매끈하게 두었다. 털 뭉치 3개는 몸색에 가까운 옅은 원. 큰 혹은 구름으로, 작은 물결은 양털로 읽힌다.</figcaption></figure>
+    </div>
+  </div>
+
+  <h2>36·24px</h2>
+  <p>칸마다 왼쪽이 36px, 오른쪽이 24px이다. 바탕은 위 전환을 따른다. 이름 뒤 c는 클레이, j는 젤리다.</p>
+  <div class="tiny">
+    <figure><svg viewBox="0 0 200 200" width="36" height="36" role="img" aria-label="M3 6차 클레이 36px"><use href="#s3c"/></svg><svg viewBox="0 0 200 200" width="24" height="24" role="img" aria-label="M3 6차 클레이 24px"><use href="#s3c"/></svg><figcaption>M3 6차 c</figcaption></figure>
+    <figure><svg viewBox="0 0 200 200" width="36" height="36" role="img" aria-label="M3 6차 젤리 36px"><use href="#s3j"/></svg><svg viewBox="0 0 200 200" width="24" height="24" role="img" aria-label="M3 6차 젤리 24px"><use href="#s3j"/></svg><figcaption>M3 6차 j</figcaption></figure>
+    <figure><svg viewBox="0 0 200 200" width="36" height="36" role="img" aria-label="M3 A 클레이 36px"><use href="#s3ac"/></svg><svg viewBox="0 0 200 200" width="24" height="24" role="img" aria-label="M3 A 클레이 24px"><use href="#s3ac"/></svg><figcaption>M3 A c</figcaption></figure>
+    <figure><svg viewBox="0 0 200 200" width="36" height="36" role="img" aria-label="M3 A 젤리 36px"><use href="#s3aj"/></svg><svg viewBox="0 0 200 200" width="24" height="24" role="img" aria-label="M3 A 젤리 24px"><use href="#s3aj"/></svg><figcaption>M3 A j</figcaption></figure>
+    <figure><svg viewBox="0 0 200 200" width="36" height="36" role="img" aria-label="M3 B 클레이 36px"><use href="#s3bc"/></svg><svg viewBox="0 0 200 200" width="24" height="24" role="img" aria-label="M3 B 클레이 24px"><use href="#s3bc"/></svg><figcaption>M3 B c</figcaption></figure>
+    <figure><svg viewBox="0 0 200 200" width="36" height="36" role="img" aria-label="M3 B 젤리 36px"><use href="#s3bj"/></svg><svg viewBox="0 0 200 200" width="24" height="24" role="img" aria-label="M3 B 젤리 24px"><use href="#s3bj"/></svg><figcaption>M3 B j</figcaption></figure>
+    <figure><svg viewBox="0 0 200 200" width="36" height="36" role="img" aria-label="M5 6차 클레이 36px"><use href="#s5c"/></svg><svg viewBox="0 0 200 200" width="24" height="24" role="img" aria-label="M5 6차 클레이 24px"><use href="#s5c"/></svg><figcaption>M5 6차 c</figcaption></figure>
+    <figure><svg viewBox="0 0 200 200" width="36" height="36" role="img" aria-label="M5 6차 젤리 36px"><use href="#s5j"/></svg><svg viewBox="0 0 200 200" width="24" height="24" role="img" aria-label="M5 6차 젤리 24px"><use href="#s5j"/></svg><figcaption>M5 6차 j</figcaption></figure>
+    <figure><svg viewBox="0 0 200 200" width="36" height="36" role="img" aria-label="M5 A 클레이 36px"><use href="#s5ac"/></svg><svg viewBox="0 0 200 200" width="24" height="24" role="img" aria-label="M5 A 클레이 24px"><use href="#s5ac"/></svg><figcaption>M5 A c</figcaption></figure>
+    <figure><svg viewBox="0 0 200 200" width="36" height="36" role="img" aria-label="M5 A 젤리 36px"><use href="#s5aj"/></svg><svg viewBox="0 0 200 200" width="24" height="24" role="img" aria-label="M5 A 젤리 24px"><use href="#s5aj"/></svg><figcaption>M5 A j</figcaption></figure>
+    <figure><svg viewBox="0 0 200 200" width="36" height="36" role="img" aria-label="M5 B 클레이 36px"><use href="#s5bc"/></svg><svg viewBox="0 0 200 200" width="24" height="24" role="img" aria-label="M5 B 클레이 24px"><use href="#s5bc"/></svg><figcaption>M5 B c</figcaption></figure>
+    <figure><svg viewBox="0 0 200 200" width="36" height="36" role="img" aria-label="M5 B 젤리 36px"><use href="#s5bj"/></svg><svg viewBox="0 0 200 200" width="24" height="24" role="img" aria-label="M5 B 젤리 24px"><use href="#s5bj"/></svg><figcaption>M5 B j</figcaption></figure>
+  </div>
+
+  <h2>색과 SVG 원본</h2>
+  <table>
+    <tr><th>안</th><th>양 표시 색</th><th>SVG 원본</th></tr>
+    <tr><td>M3 A 양 머리</td><td>클레이 얼굴 판·귀 #4A3B72, 눈 흰색 / 젤리 얼굴 판·귀 #F4EFFF, 눈 #2E2347</td><td><code>m3a-clay.svg</code>, <code>m3a-jelly.svg</code></td></tr>
+    <tr><td>M3 B 보슬보슬</td><td>클레이 털 뭉치 흰색 30% / 젤리 털 뭉치 #E6D9FF 20%</td><td><code>m3b-clay.svg</code>, <code>m3b-jelly.svg</code></td></tr>
+    <tr><td>M5 A 양 머리</td><td>M3 A와 같음</td><td><code>m5a-clay.svg</code>, <code>m5a-jelly.svg</code></td></tr>
+    <tr><td>M5 B 보슬보슬</td><td>M3 B와 같음</td><td><code>m5b-clay.svg</code>, <code>m5b-jelly.svg</code></td></tr>
+  </table>
+  <p class="lede">얼굴 판과 귀는 평면색이고, 3D 표현(그라데이션·하이라이트·바닥 그림자·젤리 안쪽 민트 빛)은 6차와 같은 값으로 몸에만 두었다.</p>
+
+  <h2>추천</h2>
+  <table class="rank">
+    <tr><th>순서</th><th>이유</th></tr>
+    <tr><td>1. M5 A 양 머리</td><td>털 몸 앞의 매끈한 얼굴 판과 처진 귀가 "엎드린 양"을 바로 말해 구름으로 보이던 문제가 가장 확실히 풀리고, 진한 얼굴 판은 24px에서도 점 하나로 남는다.</td></tr>
+    <tr><td>2. M3 A 양 머리</td><td>뿔을 빼고 얼굴 판을 넣자 고양이 귀가 사라지고 세로 몸이 서 있는 양으로 읽히며, 세로 비율이라 앱 아이콘 칸에 넣기 쉽다.</td></tr>
+    <tr><td>3. M5 B 보슬보슬</td><td>부품이 몸·눈 둘뿐인 가장 단순한 안으로, 고른 작은 물결이 큰 구름 혹보다 양털에 가깝지만 작은 크기에서는 여전히 구름과 헷갈릴 수 있다.</td></tr>
+  </table>
+  <p class="lede">브라우저 캡처는 지시대로 돌리지 않았다. 털 뭉치의 옅은 대비, 흐림 필터, 젤리 반투명이 두 바탕과 작은 크기에서 어떻게 보이는지는 사람이 눈으로 확인해야 한다.</p>
+</main>
+</body>
+</html>
