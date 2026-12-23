@@ -1,0 +1,832 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>쉽앤핑 글래스 디자인 시안 3개</title>
+<style>
+/* T165 글래스 디자인 개편 시안. 외부 글꼴·이미지·스크립트 없음. 캐릭터는 docs/design/mascot-2026-12/m3b-clay*.svg를 그대로 인라인. */
+*{box-sizing:border-box;margin:0;padding:0}
+:root{--font:-apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo",Pretendard,"Noto Sans KR","Malgun Gothic",system-ui,sans-serif}
+html{background:#E9E9EC}
+body{font-family:var(--font);color:#18171C;font-size:15px;line-height:1.6;word-break:keep-all;-webkit-font-smoothing:antialiased}
+button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
+.sprite{position:absolute;width:0;height:0;overflow:hidden}
+
+/* ---------- 문서 틀(시안 바깥) ---------- */
+.doc-top{position:sticky;top:0;z-index:50;display:flex;align-items:center;gap:16px;padding:12px 32px;background:rgba(233,233,236,.94);border-bottom:1px solid #D6D6DB}
+.doc-top h1{font-size:16px;font-weight:700;letter-spacing:-.01em;margin-right:auto}
+.seg{display:inline-flex;padding:3px;border-radius:10px;background:#DCDCE1}
+.seg button{height:32px;padding:0 14px;border-radius:8px;font-size:14px;font-weight:600;color:#45444D}
+.seg button[aria-pressed="true"]{background:#fff;color:#18171C;box-shadow:0 1px 2px rgba(0,0,0,.08),0 1px 1px rgba(0,0,0,.04)}
+.doc{max-width:1520px;margin:0 auto;padding:32px 32px 96px}
+.doc-intro{display:grid;grid-template-columns:1.2fr 1fr;gap:32px;margin-bottom:40px}
+.doc-intro h2{font-size:28px;line-height:1.25;letter-spacing:-.025em;margin-bottom:8px}
+.doc-intro p{color:#45444D;max-width:64ch}
+.rank{width:100%;border-collapse:collapse;font-size:14px;background:#fff;border-radius:12px;overflow:hidden;box-shadow:0 1px 2px rgba(0,0,0,.05)}
+.rank th,.rank td{text-align:left;padding:10px 14px;border-bottom:1px solid #ECECEF;vertical-align:top}
+.rank th{font-size:12px;color:#55545C;font-weight:600;background:#F6F6F8}
+.rank tr:last-child td{border-bottom:0}
+.variant{display:none}
+.variant.on{display:block}
+.v-head{display:flex;align-items:baseline;gap:16px;flex-wrap:wrap;margin-bottom:8px}
+.v-head h2{font-size:32px;letter-spacing:-.03em;line-height:1.2}
+.v-head .tag{font-size:13px;font-weight:700;padding:2px 10px;border-radius:999px;background:#18171C;color:#fff}
+.v-head .tag.sub{background:#fff;color:#18171C;border:1px solid #CFCFD5}
+.v-lede{font-size:17px;color:#2C2B33;max-width:80ch;margin-bottom:6px}
+.v-why{color:#45444D;max-width:90ch;margin-bottom:28px}
+.stage-title{display:flex;align-items:baseline;gap:12px;margin:40px 0 14px;font-size:20px;letter-spacing:-.02em}
+.stage-title small{font-size:13px;color:#55545C;font-weight:500;letter-spacing:0}
+.cap{font-size:13px;color:#4A4952;margin:10px 0 28px}
+.cap b{color:#18171C}
+.fit{position:relative;width:100%;overflow:hidden}
+.fit>.browser{transform-origin:0 0;position:absolute;left:0;top:0}
+.phones{display:flex;gap:40px;flex-wrap:wrap;align-items:flex-start}
+.phones figure{display:flex;flex-direction:column;gap:12px}
+.phones figcaption{font-size:13px;color:#4A4952;max-width:390px}
+.specs{display:grid;grid-template-columns:1fr 1fr;gap:24px;margin-top:40px}
+.box{background:#fff;border-radius:12px;padding:20px 24px;box-shadow:0 1px 2px rgba(0,0,0,.05),0 4px 12px -6px rgba(0,0,0,.08)}
+.box.wide{grid-column:1/-1}
+.box h3{font-size:16px;margin-bottom:10px;letter-spacing:-.01em}
+.box p,.box li{font-size:14px;color:#2C2B33}
+.box ul,.box ol{padding-left:20px;display:grid;gap:4px}
+.tbl{width:100%;border-collapse:collapse;font-size:13px}
+.tbl th,.tbl td{text-align:left;padding:8px 10px;border-bottom:1px solid #ECECEF;vertical-align:top}
+.tbl th{font-weight:600;color:#55545C;font-size:12px;white-space:nowrap}
+.tbl td:first-child{font-weight:600;white-space:nowrap}
+.tbl code{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12px;background:#F3F3F5;padding:1px 5px;border-radius:4px}
+.sw{display:inline-block;width:12px;height:12px;border-radius:3px;vertical-align:-1px;margin-right:6px;box-shadow:inset 0 0 0 1px rgba(0,0,0,.12)}
+.lvl{font-weight:700}
+.lvl.hi{color:#B3261E}.lvl.mid{color:#8A5A00}.lvl.lo{color:#0B6B50}
+.common{margin-top:64px;border-top:1px solid #D6D6DB;padding-top:32px}
+.common h2{font-size:24px;letter-spacing:-.02em;margin-bottom:16px}
+
+/* ---------- 기기 틀 ---------- */
+.browser{width:1440px;border-radius:12px;overflow:hidden;background:#fff;box-shadow:0 1px 2px rgba(0,0,0,.08),0 12px 32px -12px rgba(0,0,0,.22)}
+.bbar{height:44px;display:flex;align-items:center;gap:8px;padding:0 16px;background:#EDEDF0;border-bottom:1px solid #DADADF}
+.bbar i{width:12px;height:12px;border-radius:50%;background:#C9C9CF}
+.bbar .addr{margin:0 auto;width:520px;height:28px;border-radius:8px;background:#fff;display:flex;align-items:center;justify-content:center;gap:6px;font-size:13px;color:#4A4952}
+.bbar .addr svg{width:12px;height:12px}
+[data-mode="dark"] .browser{background:#1A1A1D}
+[data-mode="dark"] .bbar{background:#2A2A2E;border-color:#38383D}
+[data-mode="dark"] .bbar i{background:#4A4A50}
+[data-mode="dark"] .bbar .addr{background:#1C1C1F;color:#B5B5BC}
+.vp{position:relative;width:1440px;overflow:hidden}
+.phone{position:relative;width:390px;height:844px;border-radius:48px;overflow:hidden;box-shadow:0 0 0 10px #1C1C1F,0 0 0 11px #3A3A3F,0 20px 40px -16px rgba(0,0,0,.35);margin:11px}
+.sbar{position:absolute;z-index:30;top:0;left:0;right:0;height:40px;display:flex;align-items:center;justify-content:space-between;padding:0 28px;font-size:14px;font-weight:600;color:var(--ink)}
+.sbar .cam{position:absolute;left:50%;top:12px;width:12px;height:12px;margin-left:-6px;border-radius:50%;background:#0A0A0C}
+.sbar .r{display:flex;gap:5px;align-items:center}
+.sbar svg{width:16px;height:16px}
+.home-ind{position:absolute;z-index:31;bottom:8px;left:50%;width:120px;height:4px;margin-left:-60px;border-radius:2px;background:var(--ink);opacity:.5}
+
+/* ---------- 화면 공통 ---------- */
+.scr{position:relative;height:100%;font-family:var(--font);background:var(--bg);color:var(--ink);font-size:15px;line-height:1.55;letter-spacing:-.005em;overflow:hidden;font-feature-settings:"tnum"}
+.scr .ic{flex:none;display:inline-block;vertical-align:middle}
+.glass{background:var(--glass);-webkit-backdrop-filter:blur(var(--blur)) saturate(160%);backdrop-filter:blur(var(--blur)) saturate(160%);box-shadow:inset 0 1px 0 var(--glass-hi),0 0 0 1px var(--glass-line),var(--sh-glass)}
+@media (prefers-reduced-transparency:reduce){.glass{background:var(--sf)!important;-webkit-backdrop-filter:none!important;backdrop-filter:none!important}}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;height:44px;padding:0 18px;border-radius:var(--r-btn);background:var(--acc);color:var(--on-acc);font-size:15px;font-weight:700;letter-spacing:-.01em;white-space:nowrap}
+.btn.tonal{background:var(--sf2);color:var(--ink)}
+.btn.off{background:var(--sf2);color:var(--ink2);cursor:not-allowed}
+.btn.icon{width:44px;padding:0}
+.pill{display:inline-flex;align-items:center;gap:4px;height:26px;padding:0 10px 0 8px;border-radius:999px;font-size:13px;font-weight:700;white-space:nowrap}
+.pill.bad{background:var(--bad-soft);color:var(--bad)}
+.pill.ok{background:var(--ok-soft);color:var(--ok)}
+.pill.wait{background:var(--wait-soft);color:var(--wait)}
+.t-bad{color:var(--bad)}.t-ok{color:var(--ok)}.t-wait{color:var(--wait)}
+.muted{color:var(--ink2)}
+.num{font-weight:800;letter-spacing:-.04em;line-height:1}
+.brand{display:flex;align-items:center;gap:10px;font-weight:800;font-size:17px;letter-spacing:-.02em;color:var(--ink)}
+.brand svg{border-radius:8px}
+
+/* 메뉴(PC 왼쪽) */
+.side{position:absolute;z-index:10;display:flex;flex-direction:column;gap:4px;padding:16px 12px}
+.side .brand{padding:4px 8px 16px}
+.side a{display:flex;align-items:center;gap:10px;height:40px;padding:0 10px;border-radius:10px;font-size:14px;font-weight:500;color:var(--ink);text-decoration:none}
+.side a[aria-current]{background:var(--acc-soft);font-weight:700;color:var(--acc-ink)}
+.side .cnt{margin-left:auto;min-width:22px;height:20px;padding:0 6px;border-radius:999px;background:var(--bad);color:var(--on-bad);font-size:12px;font-weight:800;display:inline-flex;align-items:center;justify-content:center}
+.side .ttl{font-size:12px;font-weight:600;color:var(--ink2);padding:14px 10px 4px}
+.side .foot{margin-top:auto;border-top:1px solid var(--line);padding-top:8px;display:grid;gap:2px}
+.switch{display:flex;align-items:center;gap:10px;padding:10px;border-radius:12px;background:var(--sf);box-shadow:0 0 0 1px var(--line);margin-bottom:12px}
+.switch .dot{width:10px;height:10px;border-radius:50%;background:var(--bad);flex:none}
+.switch b{display:block;font-size:14px}
+.switch small{display:block;font-size:12px;color:var(--ink2)}
+.switch .ic{margin-left:auto;color:var(--ink2)}
+
+/* 주 영역 */
+.main{position:absolute;inset:0 0 0 272px;overflow:hidden}
+.topbar{position:absolute;z-index:8;left:0;right:0;top:0;height:64px;display:flex;align-items:center;gap:12px;padding:0 40px}
+.crumbs{display:flex;align-items:center;gap:6px;font-size:13px;color:var(--ink2)}
+.crumbs b{color:var(--ink);font-weight:600}
+.topbar .tools{margin-left:auto;display:flex;gap:4px}
+.iconbtn{width:40px;height:40px;border-radius:10px;display:inline-flex;align-items:center;justify-content:center;color:var(--ink)}
+.content{padding:88px 40px 120px;max-width:1120px}
+.h-page{font-size:32px;font-weight:800;letter-spacing:-.03em;line-height:1.2;margin-bottom:24px}
+
+/* 카드 */
+.card{background:var(--sf);border-radius:var(--r);box-shadow:var(--sh)}
+.hero{display:flex;align-items:center;gap:20px;padding:24px 28px}
+.hero h2{font-size:22px;font-weight:800;letter-spacing:-.025em;line-height:1.3}
+.hero p{color:var(--ink2);font-size:14px;margin-top:2px}
+.hero .count{margin-left:auto;text-align:right}
+.hero .count .num{font-size:40px}
+.hero .count small{display:block;font-size:13px;color:var(--ink2);margin-top:6px}
+.actions{display:flex;align-items:center;gap:12px;margin:20px 0 24px}
+.actions small{font-size:13px;color:var(--ink2)}
+.agrid{display:grid;grid-template-columns:repeat(3,1fr);gap:16px}
+.acard{padding:20px 20px 16px;display:flex;flex-direction:column;gap:12px}
+.acard .top{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.acard h3{font-size:18px;font-weight:700;letter-spacing:-.02em}
+.acard .metric{display:flex;align-items:baseline;gap:6px;padding:12px 0 4px}
+.acard .metric .num{font-size:40px}
+.acard .metric span{font-size:14px;color:var(--ink2)}
+.acard .foot{font-size:13px;color:var(--ink2);border-top:1px solid var(--line);padding-top:12px;display:flex;justify-content:space-between}
+
+/* 문제 상세 */
+.dhead{padding:24px 28px;position:relative}
+.dhead .meta{display:flex;align-items:center;gap:10px;font-size:14px;color:var(--ink2)}
+.dhead h1{font-size:30px;font-weight:800;letter-spacing:-.03em;line-height:1.25;margin:10px 0 20px;max-width:18em}
+.dhead .face{position:absolute;right:24px;top:18px}
+.cmp{display:grid;grid-template-columns:1fr 1fr;border-radius:12px;overflow:hidden;box-shadow:0 0 0 1px var(--line)}
+.cmp>div{padding:14px 18px;background:var(--plate)}
+.cmp>div+div{border-left:1px solid var(--line)}
+.cmp dt{font-size:13px;color:var(--ink2);font-weight:500}
+.cmp dd{font-size:52px;font-weight:800;letter-spacing:-.045em;line-height:1.05;margin-top:6px}
+.cmp dd small{font-size:.42em;font-weight:700;letter-spacing:-.01em;margin-left:2px}
+.two{display:grid;grid-template-columns:1.05fr 1fr;gap:16px;margin-top:16px;align-items:start}
+.sec{padding:22px 24px}
+.sec h3{display:flex;align-items:center;gap:8px;font-size:17px;font-weight:700;letter-spacing:-.02em}
+.sec .sub{font-size:13px;color:var(--ink2);margin-top:4px}
+.sec ul{margin:12px 0 0 18px;display:grid;gap:4px;font-size:15px}
+.ai{margin-top:16px;padding-top:16px;border-top:1px solid var(--line)}
+.ai h4{font-size:14px;font-weight:700;margin-bottom:6px}
+.ai p{font-size:14px;color:var(--ink2);display:flex;gap:8px;align-items:flex-start;flex-wrap:wrap}
+.ai p .pill{color:var(--wait)}
+.steps{list-style:none;display:grid;grid-template-columns:repeat(5,1fr);gap:6px;margin:14px 0 10px}
+.steps li{font-size:13px;color:var(--ink2);display:flex;flex-direction:column;gap:6px}
+.steps li i{height:4px;border-radius:2px;background:var(--sf2)}
+.steps li.done i{background:var(--ok-bar)}
+.steps li.now i{background:linear-gradient(90deg,var(--bad) 45%,var(--sf2) 45%)}
+.steps li.now{color:var(--ink);font-weight:700}
+.next{font-size:16px;font-weight:700;letter-spacing:-.015em;margin:8px 0 12px}
+.note{display:flex;gap:6px;align-items:flex-start;font-size:13px;color:var(--ink2);margin-top:6px}
+.preview{display:flex;justify-content:space-between;align-items:center;margin-top:14px;padding:12px 14px;border-radius:10px;background:var(--sf2);font-size:14px;font-weight:600}
+.preview small{font-size:13px;color:var(--ink2);font-weight:500;display:flex;gap:4px;align-items:center}
+.actbar{position:absolute;z-index:9;display:flex;gap:8px;padding:8px}
+.actbar .btn{height:48px;font-size:16px}
+
+/* 휴대폰 앱 화면 */
+.m .mtop{position:absolute;z-index:8;top:0;left:0;right:0;padding:40px 8px 0 16px;height:96px;display:flex;align-items:center;gap:4px}
+.m .mtop h1{font-size:22px;font-weight:800;letter-spacing:-.025em}
+.m .mtop.back{padding-left:4px}
+.m .mtop.back h1{font-size:19px}
+.m .mtop .tools{margin-left:auto;display:flex}
+.m .mbody{position:absolute;inset:0;padding:108px 16px 120px;overflow:hidden}
+.m .sech{display:flex;justify-content:space-between;align-items:baseline;margin:4px 4px 10px;font-size:15px;font-weight:700}
+.m .rows{list-style:none;border-radius:var(--r);overflow:hidden}
+.m .rows li{display:flex;align-items:center;gap:12px;min-height:64px;padding:0 12px 0 14px;background:var(--sf)}
+.m .rows li+li{box-shadow:inset 0 1px 0 var(--line)}
+.m .lead{width:36px;height:36px;border-radius:10px;display:inline-flex;align-items:center;justify-content:center;flex:none}
+.m .lead.bad{background:var(--bad-soft);color:var(--bad)}.m .lead.ok{background:var(--ok-soft);color:var(--ok)}.m .lead.wait{background:var(--wait-soft);color:var(--wait)}
+.m .rows b{font-size:16px;font-weight:700;flex:1}
+.m .trail{display:flex;align-items:center;gap:2px;font-size:14px;font-weight:600;color:var(--ink2)}
+.m .trail.bad{color:var(--bad)}
+.m .block{margin-top:20px;display:grid;gap:8px}
+.m .block .btn{width:100%}
+.m .block p{font-size:13px;color:var(--ink2);text-align:center}
+.tabbar{position:absolute;z-index:9;display:grid;grid-template-columns:repeat(3,1fr)}
+.tabbar a{display:flex;flex-direction:column;align-items:center;gap:2px;font-size:12px;font-weight:600;color:var(--ink2);text-decoration:none;position:relative;padding-top:8px}
+.tabbar a[aria-current]{color:var(--ink)}
+.tabbar .pillx{width:56px;height:30px;border-radius:15px;display:flex;align-items:center;justify-content:center}
+.tabbar a[aria-current] .pillx{background:var(--acc-soft);color:var(--acc-ink)}
+.tabbar .badge{position:absolute;top:4px;left:calc(50% + 8px);min-width:18px;height:18px;border-radius:9px;background:var(--bad);color:var(--on-bad);font-size:11px;font-weight:800;display:flex;align-items:center;justify-content:center;padding:0 5px}
+.m .dhead{padding:4px 4px 16px}
+.m .dhead h1{font-size:26px;margin:10px 64px 16px 0}
+.m .dhead .face{right:0;top:0}
+.m .dhead .meta{font-size:13px;flex-wrap:wrap}
+.m .cmp dd{font-size:36px}
+.m .cmp>div{padding:12px 14px}
+.m .sec{padding:18px 18px;margin-top:12px}
+.m .sec h3{font-size:16px}
+.m .sec ul{font-size:14px}
+.m .steps li{font-size:12px}
+.m .next{font-size:15px}
+
+/* 소개 페이지 */
+.lp{overflow:hidden}
+.lp-nav{position:absolute;z-index:10;display:flex;align-items:center;gap:8px}
+.lp-nav a{font-size:15px;font-weight:600;color:var(--ink);text-decoration:none;padding:0 14px;height:40px;display:inline-flex;align-items:center;border-radius:10px}
+.lp-nav .brand{margin-right:auto;padding:0}
+.lp-nav .btn{height:40px;font-size:14px}
+.kicker{display:inline-flex;align-items:center;gap:8px;font-size:14px;font-weight:700;color:var(--acc-ink)}
+.kicker i{width:8px;height:8px;border-radius:50%;background:var(--ok)}
+.lp h1.t{font-size:68px;font-weight:800;letter-spacing:-.045em;line-height:1.1;margin:18px 0 22px}
+.lp h1.t em{font-style:normal;color:var(--acc-ink)}
+.lp .lede{font-size:19px;color:var(--ink2);line-height:1.6;margin-bottom:32px}
+.lp .cta{height:52px;padding:0 24px;font-size:16px}
+.lp-hero{position:relative;display:grid;grid-template-columns:1.1fr 1fr;align-items:center;gap:40px;padding:120px 96px 64px;min-height:680px}
+.scene{position:relative;height:500px;display:flex;align-items:center;justify-content:center}
+.chip{position:absolute;display:inline-flex;align-items:center;gap:8px;height:40px;padding:0 16px;border-radius:12px;font-size:14px;font-weight:700}
+.chip i{width:8px;height:8px;border-radius:50%;background:var(--ok)}
+.chip span{font-weight:500;color:var(--ink2)}
+.strip{display:grid;grid-template-columns:repeat(3,1fr);margin:0 96px}
+.strip div{display:flex;align-items:center;gap:10px;padding:18px 20px;font-size:15px;font-weight:600}
+.strip div+div{box-shadow:inset 1px 0 0 var(--line)}
+.lp-prev{display:grid;grid-template-columns:.8fr 1.2fr;gap:56px;padding:96px 96px 80px;align-items:start}
+.lp-prev h2{font-size:40px;font-weight:800;letter-spacing:-.035em;line-height:1.2;margin:12px 0 16px}
+.lp-prev p{color:var(--ink2);font-size:16px}
+.ex{overflow:hidden}
+.ex-bar{display:flex;align-items:center;justify-content:space-between;padding:12px 16px;border-bottom:1px solid var(--line)}
+.ex-bar strong{font-size:15px}
+.ex-tabs{display:inline-flex;padding:3px;border-radius:9px;background:var(--sf2)}
+.ex-tabs span{height:30px;padding:0 12px;border-radius:7px;font-size:13px;font-weight:600;display:inline-flex;align-items:center;color:var(--ink2)}
+.ex-tabs span.on{background:var(--sf);color:var(--ink);box-shadow:0 1px 2px rgba(0,0,0,.08)}
+.ex-hero{padding:22px 24px}
+.ex-hero h3{font-size:24px;font-weight:800;letter-spacing:-.03em;margin:10px 0 4px}
+.ex-hero p{font-size:14px;color:var(--ink2)}
+.ex-row{padding:4px 24px 20px}
+.ex-row h4{font-size:13px;color:var(--ink2);font-weight:600;margin-bottom:8px}
+.ex-item{display:flex;align-items:center;gap:12px;padding:12px 14px;border-radius:10px;box-shadow:0 0 0 1px var(--line);background:var(--sf)}
+.ex-item b{font-size:15px;flex:1}
+.ex-item small{font-size:13px;color:var(--ink2)}
+.lp.is-m .lp-hero{display:block;padding:0;min-height:0}
+.lp.is-m h1.t{font-size:38px;margin:14px 0 14px}
+.lp.is-m .lede{font-size:16px;margin-bottom:20px}
+.mstart{position:absolute;z-index:10}
+
+/* =========================================================
+   시안 A. 떠 있는 유리 층
+   ========================================================= */
+.v-a{--bg:#F4F4F6;--sf:#FFFFFF;--sf2:#EFEFF2;--plate:#FFFFFF;--ink:#17151F;--ink2:#55525F;--line:rgba(23,21,31,.09);
+  --acc:#5B3FA8;--acc-ink:#5B3FA8;--on-acc:#FFFFFF;--acc-soft:#EEEAF8;
+  --glass:rgba(255,255,255,.82);--glass-line:rgba(23,21,31,.07);--glass-hi:rgba(255,255,255,.9);--blur:20px;
+  --sh-glass:0 1px 2px rgba(23,21,31,.05),0 4px 8px -2px rgba(23,21,31,.06),0 16px 32px -12px rgba(23,21,31,.14);
+  --sh:0 0 0 1px rgba(23,21,31,.05),0 1px 2px rgba(23,21,31,.05),0 3px 6px -3px rgba(23,21,31,.06);
+  --r:12px;--r-btn:12px;--bad:#B3261E;--on-bad:#FFFFFF;--bad-soft:#FDE7E4;--ok:#0B6B50;--ok-bar:#1F9B78;--ok-soft:#DDF8EF;--wait:#5D5673;--wait-soft:#EEEBF3}
+[data-mode="dark"] .v-a{--bg:#111014;--sf:#1C1B21;--sf2:#26252C;--plate:#1C1B21;--ink:#F2F1F5;--ink2:#B8B5C2;--line:rgba(255,255,255,.08);
+  --acc:#C3A6FF;--acc-ink:#C9B0FF;--on-acc:#17151F;--acc-soft:rgba(195,166,255,.14);
+  --glass:rgba(24,23,29,.86);--glass-line:rgba(255,255,255,.08);--glass-hi:rgba(255,255,255,.06);
+  --sh-glass:0 1px 2px rgba(0,0,0,.3),0 16px 32px -12px rgba(0,0,0,.6);--sh:0 0 0 1px rgba(255,255,255,.06);
+  --bad:#FF8A65;--on-bad:#1A0E0A;--bad-soft:rgba(255,138,101,.14);--ok:#76E7C4;--ok-bar:#76E7C4;--ok-soft:rgba(118,231,196,.12);--wait:#B8AED0;--wait-soft:rgba(184,174,208,.14)}
+.v-a .side{top:12px;left:12px;bottom:12px;width:248px;border-radius:16px}
+.v-a .main{left:272px}
+.v-a .topbar{top:12px;left:0;right:12px;height:56px;border-radius:14px}
+.v-a .content{padding-top:96px}
+.v-a .hero{margin-bottom:0}
+.v-a .actbar{left:50%;bottom:20px;transform:translateX(-50%);border-radius:18px;width:520px}
+.v-a .actbar .btn:first-child{flex:1}
+.v-a .lp-nav{top:16px;left:24px;right:24px;height:64px;padding:0 12px 0 20px;border-radius:16px}
+.v-a .scene .tile{position:relative;width:440px;height:440px;border-radius:24px;background:var(--sf);box-shadow:var(--sh);display:flex;align-items:center;justify-content:center}
+.v-a .scene .chip{right:-8px;top:64px}
+.v-a .strip{background:var(--sf);border-radius:12px;box-shadow:var(--sh)}
+.v-a .ex{border-radius:14px}
+.v-a.is-m .lp-nav{top:40px;left:0;right:0;height:56px;border-radius:0;padding:0 12px 0 16px;box-shadow:inset 0 -1px 0 var(--glass-line)}
+.v-a.is-m .scene .tile{width:100%;height:240px;border-radius:16px}
+.lp.is-m .scene .chip{right:12px;top:12px;left:auto;bottom:auto;height:36px;font-size:13px}
+.dk-apps .content{padding-top:48px}
+.v-c.is-m .scene .chip{height:auto}
+.v-b.dk-apps .content{padding-top:16px}
+.v-a.m .dhead{padding:18px 18px 16px}
+.v-a.m .dhead .face{right:12px;top:12px}
+.v-a.is-m .mstart{left:12px;right:12px;bottom:24px;border-radius:18px;padding:8px}
+.v-a.is-m .mstart .btn{width:100%;height:48px}
+.v-a.m .mtop{box-shadow:inset 0 -1px 0 var(--glass-line)}
+.v-a.m .tabbar{left:16px;right:16px;bottom:22px;height:66px;border-radius:22px}
+.v-a.m .actbar{left:12px;right:12px;bottom:22px;transform:none;width:auto;border-radius:20px}
+
+/* =========================================================
+   시안 B. 서리 유리 패널
+   ========================================================= */
+.v-b{--bg:#E7E4DD;--f1:#C6D1C1;--f2:#E5D0B6;--f3:#CDD3DA;--sf:#FFFFFF;--sf2:#EFEDE8;--plate:#FFFFFF;--ink:#16151A;--ink2:#4F4C57;--line:rgba(22,21,26,.09);
+  --acc:#2E5E8C;--acc-ink:#2A5682;--on-acc:#FFFFFF;--acc-soft:rgba(46,94,140,.12);
+  --glass:rgba(250,250,247,.66);--glass-line:rgba(255,255,255,.55);--glass-hi:rgba(255,255,255,.75);--blur:32px;
+  --sh-glass:0 1px 2px rgba(40,36,28,.06),0 12px 28px -14px rgba(40,36,28,.22);--sh:0 0 0 1px rgba(22,21,26,.05),0 1px 2px rgba(22,21,26,.06);
+  --r:10px;--r-btn:10px;--bad:#B3261E;--on-bad:#FFFFFF;--bad-soft:#FBE3DF;--ok:#0B6B50;--ok-bar:#1F9B78;--ok-soft:#D9F2E8;--wait:#5D5673;--wait-soft:#ECE9F1}
+[data-mode="dark"] .v-b{--bg:#121417;--f1:#1E2C25;--f2:#2E261D;--f3:#1B2129;--sf:#1A1D21;--sf2:#262A2F;--plate:#1A1D21;--ink:#EEF0EC;--ink2:#B4B9B2;--line:rgba(255,255,255,.08);
+  --acc:#8FB8E3;--acc-ink:#9DC2EA;--on-acc:#0E1620;--acc-soft:rgba(143,184,227,.14);
+  --glass:rgba(30,33,37,.68);--glass-line:rgba(255,255,255,.07);--glass-hi:rgba(255,255,255,.05);
+  --sh-glass:0 16px 32px -14px rgba(0,0,0,.6);--sh:0 0 0 1px rgba(255,255,255,.06);
+  --bad:#FF8A65;--on-bad:#1A0E0A;--bad-soft:rgba(255,138,101,.14);--ok:#76E7C4;--ok-bar:#76E7C4;--ok-soft:rgba(118,231,196,.12);--wait:#B8AED0;--wait-soft:rgba(184,174,208,.14)}
+.v-b .field{position:absolute;inset:0;z-index:0;overflow:hidden;background:var(--bg)}
+.v-b .field i{position:absolute;border-radius:50%;filter:blur(60px)}
+.v-b .field i:nth-child(1){width:62%;height:70%;left:-12%;top:-18%;background:var(--f1)}
+.v-b .field i:nth-child(2){width:55%;height:60%;right:-10%;top:22%;background:var(--f2)}
+.v-b .field i:nth-child(3){width:50%;height:46%;left:22%;bottom:-24%;background:var(--f3)}
+.v-b .side{top:16px;left:16px;bottom:16px;width:240px;border-radius:20px}
+.v-b .side .switch{background:var(--plate)}
+.v-b .main{left:272px}
+.v-b .topbar{height:64px;padding:16px 40px 0 8px}
+.v-b .content{padding:80px 16px 24px 8px;max-width:none}
+.v-b .grp{border-radius:20px;padding:24px}
+.v-b .grp.glass .card{box-shadow:var(--sh)}
+.v-b .hero{padding:4px 4px 20px;background:none;box-shadow:none}
+.v-b .agrid .card{background:var(--plate)}
+.v-b .dk-issue .content{display:grid;grid-template-columns:1.25fr 1fr;gap:16px;padding-right:16px}
+.v-b .dk-issue .two{display:block;margin-top:0}
+.v-b .dk-issue .dhead{padding:0 0 20px;background:none;box-shadow:none}
+.v-b .dk-issue .grp .sec.card{background:var(--plate)}
+.v-b .dk-issue .grp.right{display:flex;flex-direction:column;gap:16px}
+.v-b .dk-issue .grp.right .sec{background:none;box-shadow:none;padding:0}
+.v-b .dk-issue .grp.right .actrow{display:flex;gap:8px;margin-top:auto;padding-top:8px}
+.v-b .dk-issue .grp.right .actrow .btn:first-child{flex:1}
+.v-b .lp-nav{top:20px;left:48px;right:48px;height:60px}
+.v-b .lp-hero{margin:96px 48px 0;padding:56px 56px;min-height:600px;border-radius:24px}
+.v-b .scene .chip{right:24px;top:40px;background:var(--plate);box-shadow:var(--sh)}
+.v-b .strip{margin:16px 48px 0;border-radius:20px}
+.v-b .lp-prev{margin:16px 48px 48px;padding:48px 56px;border-radius:24px}
+.v-b .ex{border-radius:12px;background:var(--plate);box-shadow:var(--sh)}
+.v-b.is-m .lp-nav{top:48px;left:12px;right:12px;height:52px;padding:0 8px 0 12px;border-radius:16px}
+.v-b.is-m .lp-hero{margin:0;padding:20px;border-radius:20px}
+.v-b.is-m .mstart{left:12px;right:12px;bottom:24px;border-radius:18px;padding:8px}
+.v-b.is-m .mstart .btn{width:100%;height:48px}
+.v-b.m .mtop{background:none}
+.v-b.m .mbody{padding:104px 12px 112px}
+.v-b.m .grp{border-radius:22px;padding:16px 12px}
+.v-b.m .rows{box-shadow:var(--sh)}
+.v-b.m .rows li{background:var(--plate)}
+.v-b.m .tabbar{left:12px;right:12px;bottom:22px;height:66px;border-radius:22px}
+.v-b.m .dhead{padding:4px 4px 14px}
+.v-b.m .sec{background:var(--plate);box-shadow:var(--sh)}
+.v-b.m .actbar{left:12px;right:12px;bottom:22px;border-radius:20px}
+.v-b.m .actbar .btn:first-child{flex:1}
+
+/* =========================================================
+   시안 C. 종이 + 유리 포인트
+   ========================================================= */
+.v-c{--bg:#FBFAF7;--sf:#FBFAF7;--sf2:#F1EFE9;--plate:#FBFAF7;--ink:#1A1814;--ink2:#5A564E;--line:#E4E0D6;--rule:#1A1814;
+  --acc:#24307A;--acc-ink:#24307A;--on-acc:#FFFFFF;--acc-soft:#E8EAF5;
+  --glass:rgba(255,253,248,.78);--glass-line:rgba(26,24,20,.08);--glass-hi:rgba(255,255,255,.9);--blur:18px;
+  --sh-glass:0 1px 2px rgba(26,24,20,.05),0 10px 24px -10px rgba(26,24,20,.18);--sh:none;
+  --r:0px;--r-btn:8px;--bad:#B3261E;--on-bad:#FFFFFF;--bad-soft:#FBE4E0;--ok:#0B6B50;--ok-bar:#0B6B50;--ok-soft:#DFF3EA;--wait:#5D5673;--wait-soft:#ECE9F1}
+[data-mode="dark"] .v-c{--bg:#161513;--sf:#161513;--sf2:#22211E;--plate:#161513;--ink:#F3F1EC;--ink2:#B9B4A9;--line:#2E2C28;--rule:#F3F1EC;
+  --acc:#A9B4F5;--acc-ink:#B3BDF7;--on-acc:#12162E;--acc-soft:rgba(169,180,245,.14);
+  --glass:rgba(30,29,26,.80);--glass-line:rgba(255,255,255,.08);--glass-hi:rgba(255,255,255,.05);--sh-glass:0 12px 28px -12px rgba(0,0,0,.7);
+  --bad:#FF8A65;--on-bad:#1A0E0A;--bad-soft:rgba(255,138,101,.14);--ok:#76E7C4;--ok-bar:#76E7C4;--ok-soft:rgba(118,231,196,.12);--wait:#B8AED0;--wait-soft:rgba(184,174,208,.14)}
+.v-c .side{top:0;left:0;bottom:0;width:248px;padding:24px 16px;box-shadow:inset -1px 0 0 var(--line)}
+.v-c .side a[aria-current]{background:none;box-shadow:inset 2px 0 0 var(--acc);border-radius:0}
+.v-c .switch{background:none;box-shadow:none;border-top:1px solid var(--line);border-bottom:1px solid var(--line);border-radius:0;padding:12px 8px}
+.v-c .main{left:248px}
+.v-c .topbar{height:64px;padding:0 56px;box-shadow:inset 0 -1px 0 var(--line)}
+.v-c .content{padding:56px 56px 120px;max-width:1080px}
+.v-c .h-page{font-size:44px;letter-spacing:-.04em;margin-bottom:8px}
+.v-c .hero{padding:0 0 28px;border-bottom:2px solid var(--rule)}
+.v-c .hero h2{font-size:18px;font-weight:600;color:var(--ink2)}
+.v-c .hero .count .num{font-size:56px}
+.v-c .card{background:none}
+.v-c .atable{width:100%;border-collapse:collapse;margin-top:8px}
+.v-c .atable th{font-size:12px;font-weight:600;color:var(--ink2);text-align:left;padding:10px 0;border-bottom:1px solid var(--line)}
+.v-c .atable td{padding:18px 0;border-bottom:1px solid var(--line);vertical-align:middle;font-size:14px}
+.v-c .atable td.n{font-size:32px;font-weight:800;letter-spacing:-.04em;text-align:right;padding-right:32px;width:140px}
+.v-c .atable th.n{text-align:right;padding-right:32px}
+.v-c .atable td b{font-size:18px;letter-spacing:-.02em}
+.v-c .dhead.glass{border-radius:16px;padding:28px 32px;z-index:2}
+.v-c .dwrap{position:relative;padding-top:56px}
+.v-c .dwrap .behind{position:absolute;right:56px;top:-14px;z-index:1}
+.v-c .dhead .face{display:none}
+.v-c .cmp{box-shadow:none;border-top:1px solid var(--line);border-radius:0}
+.v-c .cmp>div{background:none;padding:14px 0 0}
+.v-c .cmp>div+div{border-left:0;padding-left:24px}
+.v-c .two{gap:48px;margin-top:40px}
+.v-c .sec{padding:16px 0 0;border-top:2px solid var(--rule)}
+.v-c .preview{border-radius:0;background:none;border-top:1px solid var(--line);border-bottom:1px solid var(--line);padding:12px 0}
+.v-c .actbar{right:40px;bottom:32px;border-radius:16px}
+.v-c .actbar .btn.icon{background:none;color:var(--ink)}
+.v-c .lp-nav{top:0;left:0;right:0;height:72px;padding:0 64px;box-shadow:inset 0 -1px 0 var(--line)}
+.v-c .lp-nav .btn{background:var(--ink);color:var(--bg)}
+.v-c .lp-hero{padding:112px 64px 56px;grid-template-columns:1.25fr .75fr}
+.v-c h1.t{font-size:84px;letter-spacing:-.05em;line-height:1.05}
+.v-c .scene{height:460px;border-bottom:2px solid var(--rule);align-items:flex-end}
+.v-c .scene .chip{left:-24px;bottom:150px;border-radius:12px;height:auto;padding:12px 16px;display:block}
+.v-c .scene .chip b{display:flex;gap:8px;align-items:center;font-size:14px}
+.v-c .strip{margin:0 64px;border-bottom:1px solid var(--line)}
+.v-c .strip div{padding:18px 0}
+.v-c .strip div+div{box-shadow:none;padding-left:24px}
+.v-c .strip em{font-style:normal;font-size:13px;color:var(--ink2);font-weight:600;width:24px}
+.v-c .lp-prev{padding:96px 64px}
+.v-c .ex{border-top:2px solid var(--rule)}
+.v-c .ex-bar{padding:12px 0}
+.v-c .ex-hero,.v-c .ex-row{padding-left:0;padding-right:0}
+.v-c .ex-item{border-radius:0;box-shadow:none;border-top:1px solid var(--line);border-bottom:1px solid var(--line);padding:12px 0;background:none}
+.v-c.is-m .lp-nav{top:40px;height:56px;padding:0 12px 0 16px}
+.v-c.is-m h1.t{font-size:42px}
+.v-c.is-m .mstart{right:16px;bottom:28px;border-radius:16px;padding:6px}
+.v-c.is-m .mstart .btn{background:var(--ink);color:var(--bg);height:48px}
+.v-c.m .mtop{background:var(--bg);box-shadow:inset 0 -1px 0 var(--line)}
+.v-c.m .mtop h1{font-size:24px}
+.v-c.m .rows{border-top:2px solid var(--rule);border-radius:0}
+.v-c.m .rows li{padding:0 4px;background:none}
+.v-c.m .rows li+li{box-shadow:inset 0 1px 0 var(--line)}
+.v-c.m .tabbar{left:0;right:0;bottom:0;height:84px;background:var(--bg);box-shadow:inset 0 1px 0 var(--line)}
+.v-c.m .dwrap{padding-top:40px}
+.v-c.m .dwrap .behind{right:4px;top:-10px}
+.v-c.m .dhead.glass{padding:18px 18px 16px;border-radius:16px}
+.v-c.m .dhead h1{margin-right:0}
+.v-c.m .sec{padding:14px 0 0;margin-top:28px}
+.v-c.m .actbar{left:16px;right:16px;bottom:24px;border-radius:18px}
+.v-c.m .actbar .btn:first-child{flex:1}
+</style>
+</head>
+<body>
+
+<!-- 캐릭터와 아이콘. 캐릭터 몸·색·눈 값은 docs/design/mascot-2026-12/m3b-clay*.svg와 같다. -->
+<svg class="sprite" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+  <defs>
+    <radialGradient id="m3bc-g" cx="0.38" cy="0.3" r="0.82"><stop offset="0" stop-color="#FFFFFF"/><stop offset="0.42" stop-color="#F1EAFB"/><stop offset="0.8" stop-color="#C8B6EA"/><stop offset="1" stop-color="#A28DD3"/></radialGradient>
+    <linearGradient id="m3bci-bg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#F6F1FD"/><stop offset="1" stop-color="#E2D7F4"/></linearGradient>
+    <filter id="m3bc-b" x="-50%" y="-80%" width="200%" height="260%"><feGaussianBlur stdDeviation="4"/></filter>
+  </defs>
+  <symbol id="s-body" viewBox="0 0 200 200">
+    <ellipse cx="100" cy="176" rx="44" ry="7" fill="#261B40" opacity="0.26" filter="url(#m3bc-b)"/>
+    <path d="M68 67 A9.5 9.5 0 0 1 84 63 A9.5 9.5 0 0 1 100 62 A9.5 9.5 0 0 1 116 63 A9.5 9.5 0 0 1 132 67 A9.5 9.5 0 0 1 139 80 A9.5 9.5 0 0 1 140 96 A9.5 9.5 0 0 1 140 112 A9.5 9.5 0 0 1 140 128 A9.5 9.5 0 0 1 139 144 A9.5 9.5 0 0 1 132 157 C122 165 78 165 68 157 A9.5 9.5 0 0 1 61 144 A9.5 9.5 0 0 1 60 128 A9.5 9.5 0 0 1 60 112 A9.5 9.5 0 0 1 60 96 A9.5 9.5 0 0 1 61 80 A9.5 9.5 0 0 1 68 67 Z" fill="url(#m3bc-g)"/>
+    <ellipse cx="78" cy="84" rx="10" ry="16" fill="#FFFFFF" opacity="0.85" filter="url(#m3bc-b)"/>
+    <g fill="#FFFFFF" opacity="0.3"><circle cx="120" cy="88" r="9"/><circle cx="124" cy="138" r="10"/><circle cx="78" cy="144" r="9"/></g>
+  </symbol>
+  <symbol id="s-normal" viewBox="0 0 200 200"><use href="#s-body"/><g fill="#2E2347"><ellipse cx="88" cy="110" rx="5.5" ry="8.5"/><ellipse cx="112" cy="110" rx="5.5" ry="8.5"/></g></symbol>
+  <symbol id="s-look" viewBox="0 0 200 200"><use href="#s-body"/><g fill="#2E2347"><ellipse cx="93" cy="102" rx="5.5" ry="8"/><ellipse cx="117" cy="102" rx="5.5" ry="8"/></g></symbol>
+  <symbol id="s-happy" viewBox="0 0 200 200"><use href="#s-body"/><g fill="none" stroke="#2E2347" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"><path d="M81 114 Q88 101 95 114"/><path d="M105 114 Q112 101 119 114"/></g></symbol>
+  <symbol id="s-alert" viewBox="0 0 200 200"><use href="#s-body"/><g fill="#2E2347"><circle cx="88" cy="109" r="9"/><circle cx="112" cy="109" r="9"/></g><g fill="#FFFFFF"><circle cx="85" cy="106" r="2.8"/><circle cx="109" cy="106" r="2.8"/></g></symbol>
+  <symbol id="mark" viewBox="0 0 512 512"><rect width="512" height="512" rx="114" fill="url(#m3bci-bg)"/><g transform="translate(36 -3.6) scale(2.2)"><use href="#s-normal" width="200" height="200"/></g></symbol>
+
+  <symbol id="i-alert" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10.3 4.2 2.6 17.6A2 2 0 0 0 4.3 20.6h15.4a2 2 0 0 0 1.7-3L13.7 4.2a2 2 0 0 0-3.4 0Z"/><path d="M12 9.5v4"/><circle cx="12" cy="17" r=".6" fill="currentColor"/></symbol>
+  <symbol id="i-ok" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="m8 12.4 2.7 2.7L16 9.6"/></symbol>
+  <symbol id="i-wait" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7.5V12l3 2"/></symbol>
+  <symbol id="i-home" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M4 10.5 12 4l8 6.5V20h-5.5v-5.5h-5V20H4Z"/></symbol>
+  <symbol id="i-apps" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="4" y="4" width="6.5" height="6.5" rx="1.5"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="1.5"/><rect x="4" y="13.5" width="6.5" height="6.5" rx="1.5"/><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.5"/></symbol>
+  <symbol id="i-bell" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><path d="M6 16v-5a6 6 0 0 1 12 0v5l1.5 2h-15Z"/><path d="M10 20.5a2 2 0 0 0 4 0"/></symbol>
+  <symbol id="i-user" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="8.5" r="3.8"/><path d="M4.8 20a7.2 7.2 0 0 1 14.4 0"/></symbol>
+  <symbol id="i-logout" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M10 4H5v16h5"/><path d="m15 8 4 4-4 4"/><path d="M19 12H9"/></symbol>
+  <symbol id="i-list" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M9 6h11M9 12h11M9 18h11"/><circle cx="4.5" cy="6" r=".8" fill="currentColor"/><circle cx="4.5" cy="12" r=".8" fill="currentColor"/><circle cx="4.5" cy="18" r=".8" fill="currentColor"/></symbol>
+  <symbol id="i-server" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="4" y="4.5" width="16" height="6" rx="1.5"/><rect x="4" y="13.5" width="16" height="6" rx="1.5"/><circle cx="8" cy="7.5" r=".8" fill="currentColor"/><circle cx="8" cy="16.5" r=".8" fill="currentColor"/></symbol>
+  <symbol id="i-globe" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="8.5"/><ellipse cx="12" cy="12" rx="3.6" ry="8.5"/><path d="M3.5 12h17"/></symbol>
+  <symbol id="i-tune" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></symbol>
+  <symbol id="i-cog" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="3"/><path d="M12 3v2.5M12 18.5V21M3 12h2.5M18.5 12H21M5.6 5.6l1.8 1.8M16.6 16.6l1.8 1.8M5.6 18.4l1.8-1.8M16.6 7.4l1.8-1.8"/></symbol>
+  <symbol id="i-back" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5 8 12l7 7"/></symbol>
+  <symbol id="i-go" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 5 7 7-7 7"/></symbol>
+  <symbol id="i-down" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></symbol>
+  <symbol id="i-more" viewBox="0 0 24 24" fill="currentColor"><circle cx="5.5" cy="12" r="1.7"/><circle cx="12" cy="12" r="1.7"/><circle cx="18.5" cy="12" r="1.7"/></symbol>
+  <symbol id="i-lock" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><rect x="5" y="10.5" width="14" height="9.5" rx="2"/><path d="M8.5 10.5V8a3.5 3.5 0 0 1 7 0v2.5"/></symbol>
+  <symbol id="i-refresh" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M19.5 12a7.5 7.5 0 1 1-2.2-5.3"/><path d="M19.5 4.5v4.2h-4.2"/></symbol>
+  <symbol id="i-copy" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><rect x="8.5" y="8.5" width="11" height="11" rx="2"/><path d="M15.5 8.5V6a1.5 1.5 0 0 0-1.5-1.5H6A1.5 1.5 0 0 0 4.5 6v8A1.5 1.5 0 0 0 6 15.5h2.5"/></symbol>
+  <symbol id="i-arrow" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 17 17 7M9 7h8v8"/></symbol>
+  <symbol id="i-signal" viewBox="0 0 16 16" fill="currentColor"><rect x="1" y="10" width="2.5" height="4" rx=".6"/><rect x="5" y="7.5" width="2.5" height="6.5" rx=".6"/><rect x="9" y="5" width="2.5" height="9" rx=".6"/><rect x="13" y="2" width="2.5" height="12" rx=".6" opacity=".35"/></symbol>
+  <symbol id="i-wifi" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M1.8 6.2a9 9 0 0 1 12.4 0M4 8.6a5.8 5.8 0 0 1 8 0M6.2 11a2.6 2.6 0 0 1 3.6 0"/></symbol>
+  <symbol id="i-batt" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.2"><rect x="1" y="4" width="12.5" height="8" rx="2"/><rect x="2.6" y="5.6" width="8" height="4.8" rx="1" fill="currentColor" stroke="none"/><path d="M15 7v2" stroke-linecap="round"/></symbol>
+  <symbol id="i-lockmini" viewBox="0 0 24 24" fill="currentColor"><path d="M7 10V8a5 5 0 0 1 10 0v2h1a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1v-9a1 1 0 0 1 1-1Zm2 0h6V8a3 3 0 0 0-6 0Z"/></symbol>
+</svg>
+
+<header class="doc-top">
+  <h1>쉽앤핑 글래스 디자인 시안 · T165</h1>
+  <div class="seg" role="group" aria-label="시안 고르기">
+    <button type="button" data-v="a" aria-pressed="true">A 떠 있는 유리 층</button>
+    <button type="button" data-v="b" aria-pressed="false">B 서리 유리 패널</button>
+    <button type="button" data-v="c" aria-pressed="false">C 종이 + 유리 포인트</button>
+  </div>
+  <div class="seg" role="group" aria-label="화면 모드">
+    <button type="button" data-mode-btn="light" aria-pressed="true">밝은 모드</button>
+    <button type="button" data-mode-btn="dark" aria-pressed="false">어두운 모드</button>
+  </div>
+</header>
+
+<div class="doc" id="doc" data-mode="light">
+  <section class="doc-intro">
+    <div>
+      <h2>깨끗하고, 편하고, 사람이 만든 것 같은 유리</h2>
+      <p>사용자 요청 "글래스 디자인 느낌으로. 약간 깨끗하고 편리해보이고 ai가 만들지 않아보이는 디자인"을 세 방향으로 그렸습니다. 세 시안 모두 지금 앱의 정보 구조와 문구를 그대로 쓰고, 상태는 색 + 모양이 다른 아이콘 + 글자 세 가지를 함께 씁니다. 캐릭터는 확정된 M3 B 보슬보슬 클레이이고 모양과 색은 바꾸지 않았습니다.</p>
+      <p style="margin-top:8px">위의 단추로 시안과 밝은·어두운 모드를 바꿉니다. 각 시안은 PC 1440px 화면 3장 다음에 휴대폰 390px 화면 3장, 그 아래에 바뀌는 디자인 값과 위험을 적었습니다. 안드로이드 앱은 웹을 그대로 여는 방식이라 휴대폰 시안이 곧 앱 시안입니다.</p>
+    </div>
+    <table class="rank">
+      <thead><tr><th>순위</th><th>시안</th><th>한 줄</th></tr></thead>
+      <tbody>
+        <tr><td><b>1</b></td><td><b>A 떠 있는 유리 층</b></td><td>숫자와 문제 내용은 불투명하고 또렷하게, 유리는 위에 떠 있는 메뉴·상단바·행동 바에만.</td></tr>
+        <tr><td><b>2</b></td><td>C 종이 + 유리 포인트</td><td>거의 흰 종이 위에 표와 굵은 선, 유리는 "문제 있어요" 카드와 떠 있는 단추에만.</td></tr>
+        <tr><td><b>3</b></td><td>B 서리 유리 패널</td><td>조용한 색면 위에 큰 서리 유리 판 2~3장, 숫자는 불투명 안쪽 판에.</td></tr>
+      </tbody>
+    </table>
+  </section>
+
+  <section class="variant on" id="va" data-v="a"></section>
+  <section class="variant" id="vb" data-v="b"></section>
+  <section class="variant" id="vc" data-v="c"></section>
+
+  <section class="common">
+    <h2>세 시안 공통</h2>
+    <div class="specs">
+      <div class="box">
+        <h3>글자 대비 (WCAG 2.x 공식으로 손 계산, 브라우저 측정 아님)</h3>
+        <table class="tbl">
+          <thead><tr><th>글자 / 바탕</th><th>대비</th><th>메모</th></tr></thead>
+          <tbody>
+            <tr><td>A 보조 글자 #55525F / 바탕 #F4F4F6</td><td>6.9:1</td><td>회색 글자도 4.5:1 위</td></tr>
+            <tr><td>A 보조 글자 / 유리 82% 최악</td><td>5.8:1</td><td>유리 밑에 진한 글자 덩어리가 지나갈 때. 72%로는 4.1:1이라 82%로 올림</td></tr>
+            <tr><td>A 어두운 보조 #B8B5C2 / 유리 86% 최악</td><td>5.9:1</td><td>밝은 글자가 밑으로 지나갈 때. 80%로는 4.9:1</td></tr>
+            <tr><td>A 단추 흰 글자 / #5B3FA8</td><td>7.7:1</td><td>어두운 모드 #17151F / #C3A6FF 8.8:1</td></tr>
+            <tr><td>B 보조 #4F4C57 / 서리 판(세이지 색면 위)</td><td>7.1:1</td><td>판 66%를 가장 진한 색면 위에서 계산</td></tr>
+            <tr><td>B 어두운 보조 #B4B9B2 / 어두운 판</td><td>7.9:1</td><td>가장 밝은 모래 색면 위</td></tr>
+            <tr><td>B 강조 #2E5E8C / 서리 판</td><td>5.7:1</td><td>흰 글자 단추는 6.8:1</td></tr>
+            <tr><td>C 보조 #5A564E / 종이 #FBFAF7</td><td>7.0:1</td><td>유리 카드 밑에 캐릭터 눈이 걸린 최악 5.9:1</td></tr>
+            <tr><td>C 강조 #24307A / 종이</td><td>11.3:1</td><td>어두운 #A9B4F5 / #161513 9.1:1</td></tr>
+            <tr><td>문제 글자 #B3261E / #FDE7E4</td><td>5.5:1</td><td>지금 디자인 시스템 값 그대로</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <div class="box">
+        <h3>AI가 만든 느낌 피하기 점검</h3>
+        <ul>
+          <li>보라·파랑 그라데이션 배경 없음. B의 색면은 세이지·모래·돌 회색의 낮은 채도.</li>
+          <li>발광 테두리, 네온, ✨, 이모지 아이콘 없음. 지금 소개 페이지의 ✦ 별 두 개도 뺐습니다.</li>
+          <li>흐림은 떠 있는 층에만. 같은 흐림이 모든 카드에 반복되지 않습니다(A는 메뉴·상단바·행동 바, B는 큰 판 2~3장, C는 카드 1장과 단추 1개).</li>
+          <li>큰 제목 아래 기능 카드 3개 나열 없음. 지금 앱 구조(소개 → 알림 예시 띠 → 앱 홈 미리보기) 그대로.</li>
+          <li>카드 모서리 12px 이하(C는 0), 유리 층만 14~20px, 24px은 A의 캐릭터 판과 B의 큰 판 두 곳뿐.</li>
+          <li>간격은 4px 단위, 숫자가 화면에서 가장 큰 글자(문제 상세 52px, 내 앱 40px).</li>
+          <li>한 시안에 강조색 하나: A 보라 #5B3FA8, B 강철 파랑 #2E5E8C, C 남색 잉크 #24307A. 상태 색 세 가지는 강조색과 따로 둡니다.</li>
+          <li>글꼴은 시스템 글꼴 하나(-apple-system, Apple SD Gothic Neo, 설치돼 있으면 Pretendard, 그다음 Noto Sans KR).</li>
+        </ul>
+      </div>
+      <div class="box wide">
+        <h3>쓴 스킬과 바뀐 결정</h3>
+        <ul>
+          <li><b>apple-design</b>(썼음): "밝은 반투명 판 위에 또 밝은 반투명 판을 겹치지 않는다" 규칙으로 B의 숫자 칸과 C의 표를 유리 대신 불투명 판으로 정했습니다. "유리 위 글자는 회색 대신 더 진하고 굵게" 규칙으로 유리 위 보조 글자를 최악 4.5:1 넘게 판 투명도를 올렸습니다(A 72% → 82%). 큰 판일수록 흐림을 세게(B 32px, A 20px, C 18px), 투명도 줄이기 설정에서는 유리를 불투명 판으로 바꾸는 규칙, 상단바 밑 1px 선 대신 유리 판 아래 아주 옅은 경계를 쓰는 규칙도 따랐습니다.</li>
+          <li><b>frontend-design</b>, <b>impeccable</b>: 이번에는 쓰지 않았습니다. 방향 잡기는 매니저가 준 Apple Liquid Glass 기준과 지금 디자인 시스템 값으로 했고, 마무리 검토는 위의 점검 목록으로 손으로 했습니다.</li>
+          <li>브라우저 캡처와 node 실행은 하지 않았습니다(지시대로). 대비 숫자는 공식으로 손 계산했고 실제 화면 측정은 아닙니다.</li>
+        </ul>
+      </div>
+    </div>
+  </section>
+</div>
+
+<script>
+(function(){
+  /* ---------- 작은 도우미 ---------- */
+  const ic = (n, s = 20) => `<svg class="ic" width="${s}" height="${s}" aria-hidden="true"><use href="#i-${n}"/></svg>`;
+  const faceName = {normal:"평소", look:"조사 중", happy:"해결", alert:"문제"};
+  const sheep = (f, s, label) => `<svg width="${s}" height="${s}" ${label ? `role="img" aria-label="쉽앤핑 양, ${faceName[f]} 표정"` : 'aria-hidden="true"'}><use href="#s-${f}"/></svg>`;
+  const mark = s => `<svg width="${s}" height="${s}" aria-hidden="true"><use href="#mark"/></svg>`;
+  const stIcon = {bad:"alert", ok:"ok", wait:"wait"};
+  const pill = (st, t) => `<span class="pill ${st}">${ic(stIcon[st], 16)}${t}</span>`;
+  const brand = (s = 32) => `<span class="brand">${mark(s)}쉽앤핑</span>`;
+  const field = v => v === "b" ? `<div class="field" aria-hidden="true"><i></i><i></i><i></i></div>` : "";
+  const g = (v, on) => on.includes(v) ? " glass" : "";
+
+  const apps = [
+    {name:"모임모아", st:"bad", text:"문제 있어요", issues:1, last:"마지막 기록 1분 전", trail:"문제 1"},
+    {name:"메모장", st:"ok", text:"괜찮아요", issues:0, last:"마지막 기록 12분 전", trail:"괜찮아요"},
+    {name:"여행일지", st:"wait", text:"기록을 기다려요", issues:0, last:"기록 없음", trail:"기록을 기다려요"},
+  ];
+  const signals = [["alert","bad","로그인에서 실패가 늘었어요"],["wait","wait","결제가 느려졌어요"],["ok","ok","업데이트 후 해결됐어요"]];
+
+  /* ---------- 틀 ---------- */
+  const browser = (path, h, inner) => `<div class="browser"><div class="bbar"><i></i><i></i><i></i><div class="addr">${ic("lockmini",12)}ship-and-ping.pages.dev${path}</div></div><div class="vp" style="height:${h}px">${inner}</div></div>`;
+  const phone = inner => `<div class="phone">${inner}</div>`;
+  const sbar = () => `<div class="sbar"><span>18:10</span><span class="cam"></span><span class="r">${ic("signal",16)}${ic("wifi",16)}${ic("batt",18)}</span></div><div class="home-ind"></div>`;
+
+  /* ---------- 소개 페이지 ---------- */
+  function scene(v, m){
+    const size = m ? 200 : (v === "c" ? 300 : 320);
+    const chip = v === "c"
+      ? `<div class="chip glass"><b><i></i>정상 신호 수신</b><span>· 예시</span></div>`
+      : `<div class="chip${g(v,["a"])}"><i></i>정상 신호 수신 <span>· 예시</span></div>`;
+    const body = v === "a" ? `<div class="tile">${sheep("normal", size)}</div>${chip}` : `${sheep("normal", size)}${chip}`;
+    return `<div class="scene" ${m ? `style="height:${v==="c"?260:250}px;margin-top:8px"` : ""}>${body}</div>`;
+  }
+  function product(v){
+    return `<div class="ex${v==="c"?"":" card"}" role="region" aria-label="예시 화면">
+      <div class="ex-bar"><strong>모임모아</strong><div class="ex-tabs"><span class="on">앱 홈</span><span>문제 상세</span></div></div>
+      <div class="ex-hero">${pill("bad","문제 있어요")}<h3>모임 신청에서 실패가 늘었어요</h3><p>최근 30분 동안 실패가 6건 있었어요.</p></div>
+      <div class="ex-row"><h4>문제</h4><div class="ex-item">${ic("alert",18).replace('class="ic"','class="ic t-bad"')}<b>모임 신청에서 실패가 늘었어요</b><small>최근 30분 20건 중 실패 6건</small>${ic("go",18)}</div></div>
+    </div>`;
+  }
+  function strip(v, m){
+    const items = signals.map(([i, st, t], n) => `<div>${v==="c" ? `<em>0${n+1}</em>` : ""}<span class="t-${st}">${ic(i,18)}</span>${t}</div>`).join("");
+    if (m) return `<div class="strip${g(v,["b"])}" style="grid-template-columns:1fr;margin:${v==="c"?"20px 0 0":"16px 0 0"}">${items}</div>`;
+    return `<div class="strip${g(v,["b"])}">${items}</div>`;
+  }
+  function landing(v, m){
+    const navLinks = m ? `<a>로그인</a>` : `<a>로그인</a><span class="btn">회원 가입</span>`;
+    const nav = `<header class="lp-nav${g(v, m ? ["a","b"] : ["a","b"])}">${brand(m ? 28 : 34)}${navLinks}</header>`;
+    const copy = `<div><p class="kicker"><i></i>웹앱 모니터링</p>
+      <h1 class="t">내 앱의 이상 신호,<br><em>양이 알려드려요.</em></h1>
+      <p class="lede">로그인이 막히거나 결제가 느려질 때,<br>쉽앤핑이 슬랙이나 메일로 알려드려요.</p>
+      ${m ? "" : `<span class="btn cta">회원 가입 ${ic("arrow",18)}</span>`}</div>`;
+    const hero = `<section class="lp-hero${g(v,["b"])}">${copy}${scene(v, m)}</section>`;
+    const prev = `<section class="lp-prev${g(v,["b"])}"><div><p class="kicker">앱 홈 미리보기</p><h2>어디서 막혔는지<br>한눈에 보여요.</h2><p>사용자 리뷰를 기다리는 동안에도 쉽앤핑은 기록을 살펴요. 예시에서 문제를 열어 어떤 일이 있었는지 확인해 보세요.</p></div>${product(v)}</section>`;
+    if (!m) return `<div class="scr lp v-${v}">${field(v)}${nav}<div style="position:relative;z-index:1">${hero}${strip(v,false)}${prev}</div></div>`;
+    // 휴대폰: 조금 내린 상태. 상단바 밑으로 제목이 지나가고, 위 회원 가입이 가려져 아래 회원 가입 띠가 나타난 때.
+    const start = `<div class="mstart glass"><span class="btn">회원 가입 ${ic("arrow",18)}</span></div>`;
+    const pad = v === "b" ? "padding:0 12px" : "padding:0 20px";
+    return `<div class="scr lp is-m v-${v}">${field(v)}${sbar()}${nav}
+      <div style="position:absolute;left:0;right:0;top:${v==="b"?62:52}px;${pad};z-index:1">${hero}${strip(v,true)}</div>${start}</div>`;
+  }
+
+  /* ---------- PC 앱 틀 ---------- */
+  function side(v, withApp){
+    const nav = withApp
+      ? `<div class="switch"><span class="dot"></span><span><b>모임모아</b><small>문제 1건 열림</small></span>${ic("down",16)}</div>
+        <a>${ic("home")}개요</a><a aria-current="page">${ic("alert")}문제<span class="cnt">1</span></a><a>${ic("list")}기능</a><a>${ic("server")}서버 상태</a><a>${ic("globe")}외부 확인</a>
+        <p class="ttl">설정</p><a>${ic("bell")}알림 설정</a><a>${ic("tune")}앱 설정</a>`
+      : `<a aria-current="page">${ic("apps")}내 앱</a><a>${ic("bell")}알림 설정</a>`;
+    return `<aside class="side${g(v,["a","b"])}">${brand(32)}${nav}<div class="foot"><a>${ic("user")}내 계정</a><a>${ic("logout")}로그아웃</a></div></aside>`;
+  }
+  function dkApps(v){
+    const hero = `<section class="hero card">${v==="c" ? "" : sheep("happy", 64)}<div><h2>등록한 앱을 지켜보고 있어요</h2></div>
+      <div class="count"><span class="num">3</span><span class="muted" style="font-size:20px;font-weight:700"> / 3개</span><small>등록한 앱</small></div></section>`;
+    const actions = `<div class="actions"><span class="btn off" aria-disabled="true">앱 등록하기</span><small>무료 베타는 회원당 앱 3개까지예요.</small></div>`;
+    let list;
+    if (v === "c") {
+      list = `<table class="atable"><thead><tr><th>앱</th><th>상태</th><th class="n">열린 문제</th><th>마지막 기록</th><th></th></tr></thead><tbody>${apps.map(a =>
+        `<tr><td><b>${a.name}</b></td><td>${pill(a.st, a.text)}</td><td class="n ${a.issues ? "t-bad" : ""}">${a.issues}</td><td class="muted">${a.last}</td><td style="text-align:right">${ic("go",18)}</td></tr>`).join("")}</tbody></table>`;
+    } else {
+      list = `<div class="agrid">${apps.map(a => `<article class="card acard"><div class="top"><h3>${a.name}</h3>${ic("go",18)}</div>${pill(a.st, a.text)}
+        <div class="metric"><span class="num ${a.issues ? "t-bad" : ""}">${a.issues}</span><span>열린 문제</span></div>
+        <div class="foot"><span>${a.last}</span></div></article>`).join("")}</div>`;
+    }
+    const inner = v === "c"
+      ? `<h1 class="h-page">내 앱</h1>${hero}${actions}${list}`
+      : v === "b" ? `<div class="grp glass"><h1 class="h-page" style="margin-bottom:8px">내 앱</h1>${hero}${actions}${list}</div>`
+      : `<h1 class="h-page">내 앱</h1>${hero}${actions}${list}`;
+    return `<div class="scr v-${v} dk-apps">${field(v)}${side(v,false)}<div class="main"><div class="content">${inner}</div></div></div>`;
+  }
+
+  /* ---------- 문제 상세 조각 ---------- */
+  const issue = {
+    title:"모임 신청에서 실패가 늘었어요",
+    meta:"10분째 · 오후 6:00부터",
+  };
+  const cmp = `<dl class="cmp"><div><dt>최근 30분 사용</dt><dd>20<small>건</small></dd></div><div><dt>실패</dt><dd class="t-bad">6<small>건</small></dd></div></dl>`;
+  function headBlock(v, m){
+    const face = `<span class="face">${sheep("look", m ? 56 : 72, true)}</span>`;
+    const inner = `${face}<div class="meta">${pill("bad","문제 있어요")}<span>${issue.meta}</span></div><h1>${issue.title}</h1>${cmp}`;
+    if (v === "c") return `<div class="dwrap"><span class="behind">${sheep("look", m ? 84 : 120, true)}</span><section class="dhead glass">${inner}</section></div>`;
+    return `<section class="dhead${v==="a"?" card":""}">${inner}</section>`;
+  }
+  const cause = (cls) => `<section class="sec ${cls}"><h3><span class="t-bad">${ic("alert",18)}</span>원인을 아직 가리지 못했어요</h3>
+    <p class="sub">아직 확실하지 않아요 · 근거 2개</p>
+    <ul><li>현재 기록만으로 원인을 가릴 수 없어요.</li><li>서버 CPU·메모리·DB 시간 확인이 필요해요.</li></ul>
+    <div class="ai"><h4>AI 조사</h4><p>${pill("wait","조사 중")}<span>AI가 원인을 조사하는 중이에요. 보통 몇 분 안에 끝나요.</span></p></div></section>`;
+  const steps = (cls, m) => `<section class="sec ${cls}"><h3>해결까지</h3>
+    <ol class="steps" aria-label="해결까지 5단계"><li class="done"><i></i>찾음</li><li class="done"><i></i>원인</li><li class="now"><i></i>요청문</li><li><i></i>배포</li><li><i></i>확인</li></ol>
+    <p class="next">아래 단추로 요청문을 복사해 코딩 AI에 붙여 넣으세요.</p>
+    <p class="note">${ic("lock",16)}비밀 키는 빠지고, 이메일·전화번호는 가린 뒤 복사돼요.</p>
+    <p class="note">${ic("refresh",16)}<span>오후 6:10에 확인했어요${m ? " · 당기면 다시 확인해요" : ""}</span></p>
+    <div class="preview">보낼 내용 미리 보기<small>26줄 ${ic("down",16)}</small></div></section>`;
+  const actButtons = `<span class="btn">${ic("copy",20)}AI에 보낼 요청문 복사</span><span class="btn tonal icon" aria-label="더 보기">${ic("more",22)}</span>`;
+
+  function dkIssue(v){
+    const top = `<header class="topbar${g(v,["a"])}"><span class="crumbs">내 앱 ${ic("go",14)} 모임모아 ${ic("go",14)} <b>문제 상세</b></span></header>`;
+    let inner;
+    if (v === "b") {
+      inner = `<div class="grp glass">${headBlock(v)}${cause("card")}</div>
+        <div class="grp glass right">${steps("", false)}<div class="actrow">${actButtons}</div></div>`;
+      return `<div class="scr v-b dk-issue">${field(v)}${side(v,true)}<div class="main">${top}<div class="content">${inner}</div></div></div>`;
+    }
+    inner = `${headBlock(v)}<div class="two">${cause(v==="a"?"card":"")}${steps(v==="a"?"card":"", false)}</div>`;
+    return `<div class="scr v-${v} dk-issue">${side(v,true)}<div class="main">${top}<div class="content">${inner}</div>
+      <div class="actbar glass">${actButtons}</div></div></div>`;
+  }
+
+  /* ---------- 휴대폰 앱 화면 ---------- */
+  const tabbar = v => `<nav class="tabbar${g(v,["a","b"])}" aria-label="아래 탭">
+    <a><span class="pillx">${ic("home",24)}</span>홈<span class="badge">1</span></a>
+    <a aria-current="page"><span class="pillx">${ic("apps",24)}</span>내 앱</a>
+    <a><span class="pillx">${ic("cog",24)}</span>설정</a></nav>`;
+  function mApps(v){
+    const rows = `<ul class="rows" aria-label="등록한 앱">${apps.map(a => `<li><span class="lead ${a.st}">${ic(stIcon[a.st],20)}</span><b>${a.name}</b><span class="trail ${a.st==="bad"?"bad":""}">${a.trail}${ic("go",18)}</span></li>`).join("")}</ul>`;
+    const block = `<div class="block"><span class="btn off" aria-disabled="true">앱 등록하기</span><p>무료 베타는 회원당 앱 3개까지예요.</p></div>`;
+    const body = `<div class="sech"><span>등록한 앱 3개 / 3개</span></div>${rows}${block}`;
+    return `<div class="scr m v-${v}">${field(v)}${sbar()}<header class="mtop${g(v,["a"])}"><h1>내 앱</h1></header>
+      <main class="mbody">${v==="b" ? `<div class="grp glass">${body}</div>` : body}</main>${tabbar(v)}</div>`;
+  }
+  function mIssue(v){
+    const top = `<header class="mtop back${g(v,["a"])}"><span class="iconbtn">${ic("back",24)}</span><h1>모임모아</h1></header>`;
+    const card = v === "c" ? "" : "card";
+    const body = `${headBlock(v, true)}${cause(card)}${steps(card, true)}`;
+    const bar = `<div class="actbar glass">${actButtons}</div>`;
+    return `<div class="scr m v-${v}">${field(v)}${sbar()}${top}<main class="mbody">${v==="b" ? `<div class="grp glass">${body}</div>` : body}</main>${bar}</div>`;
+  }
+
+  /* ---------- 시안별 설명 ---------- */
+  const info = {
+    a: {
+      name:"A. 떠 있는 유리 층", rank:"추천 1순위",
+      lede:"내용은 종이처럼 불투명하고 또렷하게, 유리는 그 위에 떠 있는 층(왼쪽 메뉴, 상단바, 하단 행동 바, 아래 탭, 팝업)에만.",
+      why:"Apple Liquid Glass 원칙과 가장 가깝고, 숫자와 문제 문장이 모두 흰 불투명 카드 위에 있어 글자 대비가 유리 때문에 흔들리지 않습니다. 유리를 쓰는 곳이 화면마다 1~3곳으로 적어 안드로이드 웹뷰 성능 위험도 가장 작습니다. 지금 앱의 짙은 퍼플 큰 문장 카드를 걷어내 화면이 가장 가볍고 깨끗해집니다.",
+      caps:["소개 페이지: 떠 있는 유리 상단바, 캐릭터는 불투명 흰 판 위, '정상 신호 수신' 표는 유리로 캐릭터 판 모서리에 걸침.","내 앱: 유리는 왼쪽 메뉴와 상단바 두 곳. 앱 카드 3장은 불투명, 열린 문제 수가 카드에서 가장 큰 글자.","문제 상세: 머리 카드·원인·해결까지는 불투명, 아래에 떠 있는 유리 행동 바."],
+      mcaps:["조금 내린 상태: 제목이 유리 상단바 밑으로 지나가고, 아래 회원 가입 띠가 유리로 떠 있어요.","유리 상단바와 떠 있는 유리 아래 탭. 목록 칸은 불투명 흰 묶음.","유리 상단바와 하단 행동 바 사이로 불투명 카드가 지나가요."],
+      tokens:[
+        ["바탕","#F4F4F6 아주 옅은 중립 회색","#111014"],
+        ["표면(카드)","#FFFFFF 불투명","#1C1B21"],
+        ["유리","흰색 82% + 흐림 20px + 채도 160%","#18171D 86% + 흐림 20px"],
+        ["테두리","1px rgba(23,21,31,.09). 유리는 바깥 1px 7% + 안쪽 윗선 1px 흰색 90%","1px 흰색 8%"],
+        ["그림자","카드: 1px 테두리 그림자 + 0 1px 2px 5% + 0 3px 6px -3px 6%. 유리: 3겹(2px, 8px, 32px -12px 14%)","카드는 그림자 없이 1px 선, 유리만 32px 60%"],
+        ["모서리","카드·단추 12px, 유리 층 14~18px, 소개 캐릭터 판 24px 한 곳","같음"],
+        ["글자 단계","12 · 13 · 14 · 15 · 17 · 22 · 30 · 40 · 52 · 68(소개 제목). 숫자 52px가 앱 안에서 가장 큼","같음"],
+        ["간격","4px 단위: 4 · 8 · 12 · 16 · 20 · 24 · 40 · 96","같음"],
+        ["강조색","#5B3FA8 보라 하나(단추, 지금 메뉴, 링크)","#C3A6FF"],
+      ],
+      motion:["상단바·아래 탭: 내용이 밑으로 지나가기 시작하면 유리 판의 투명도만 0.16초에 걸쳐 조금 내려감. 미끄러지지 않음.","더 보기 팝업·시트: 누른 단추 쪽에서 흐림과 크기를 함께 0.2초에 키우며 나타남(감쇠 1.0 스프링, 튀지 않음).","하단 행동 바: 단추를 누르는 순간 0.97배로 줄었다 돌아옴.","동작 줄이기: 모두 끄고 바로 바뀜. 투명도 줄이기: 유리를 불투명 표면색으로."],
+      risk:[["글자 대비","lo","내용이 모두 불투명 카드 위라 안전. 유리 위 보조 글자만 판 82%로 최악 5.8:1을 지킴."],["backdrop-filter 성능","lo","한 화면에 유리 1~3곳, 크기도 작음. 스크롤 중 다시 그리는 넓이가 작습니다."],["안드로이드 웹뷰","mid","TWA는 크롬이라 backdrop-filter를 지원하지만 저사양 기기에서 흐림이 끊길 수 있어, 흐림 없이도 82~86% 판이라 읽기에는 문제가 없게 했습니다."],["구현 난이도","lo","지금 레이아웃(왼쪽 메뉴, 아래 탭, 행동 바) 그대로 색·그림자·유리 클래스만 바꾸면 됩니다."]],
+      diff:["짙은 퍼플 큰 문장 카드가 사라지고 흰 불투명 카드 + 큰 숫자로 바뀝니다.","PC 왼쪽 메뉴가 짙은 퍼플 막대에서 화면 위에 떠 있는 밝은 유리 판으로 바뀝니다.","휴대폰 아래 탭과 행동 바가 화면 끝에 붙은 막대에서 떠 있는 유리 판으로 바뀝니다."],
+    },
+    b: {
+      name:"B. 서리 유리 패널", rank:"3순위",
+      lede:"조용한 색면(세이지·모래·돌 회색이 흐리게 번진 바탕) 위에 큰 서리 유리 판 2~3장으로 화면을 묶고, 숫자는 그 안의 불투명 판에.",
+      why:"세 시안 중 '유리 느낌'이 가장 강하고 화면이 부드럽게 보입니다. 다만 유리 넓이가 가장 넓어 backdrop-filter 비용과 어두운 모드 대비 관리가 가장 어렵고, 바탕 색면이 꾸밈으로 읽힐 위험이 있어 3순위로 둡니다.",
+      caps:["소개 페이지: 색면 위에 큰 서리 판 3장(소개, 알림 예시 띠, 앱 홈 미리보기). 미리보기 화면은 불투명 판.","내 앱: 왼쪽 메뉴 판과 내용 판 두 장. 앱 카드 3장은 판 안의 불투명 안쪽 판.","문제 상세: 왼쪽 판(머리 + 원인), 오른쪽 판(해결까지 + 복사 단추). 숫자 칸은 불투명."],
+      mcaps:["색면 위 서리 판 하나에 소개를 담고, 아래 회원 가입은 떠 있는 판.","화면 전체가 서리 판 하나, 목록 칸은 불투명 안쪽 판.","서리 판 안에서 숫자·원인·해결까지는 불투명 판으로 대비를 지킴."],
+      tokens:[
+        ["바탕","#E7E4DD + 세이지 #C6D1C1 · 모래 #E5D0B6 · 돌 #CDD3DA 색면을 흐림 60px로","#121417 + #1E2C25 · #2E261D · #1B2129"],
+        ["표면(안쪽 판)","#FFFFFF 불투명","#1A1D21"],
+        ["유리(큰 판)","#FAFAF7 66% + 흐림 32px + 채도 160%","#1E2125 68% + 흐림 32px"],
+        ["테두리","유리 판 바깥 1px 흰색 55% + 안쪽 윗선 흰색 75%. 안쪽 판 1px 5%","흰색 7%"],
+        ["그림자","유리 판만 2겹(0 1px 2px 6%, 0 12px 28px -14px 22%)","0 16px 32px -14px 60%"],
+        ["모서리","큰 판 20~24px, 안쪽 판·단추 10px","같음"],
+        ["글자 단계","A와 같음. 숫자 52px","같음"],
+        ["간격","4px 단위, 판 안쪽 24px, 판 사이 16px","같음"],
+        ["강조색","#2E5E8C 강철 파랑 하나","#8FB8E3"],
+      ],
+      motion:["색면은 움직이지 않음(천천히 떠도는 바탕은 어지러움을 줄 수 있어 뺌).","판 안 내용이 바뀔 때 판은 그대로, 내용만 0.15초 엇갈려 나타남.","동작 줄이기: 모두 끔. 투명도 줄이기: 판을 #F7F6F2 불투명으로, 색면도 숨김."],
+      risk:[["글자 대비","mid","판 66%를 가장 진한 색면 위에서 계산해 보조 7.1:1. 다만 색면 색을 바꾸면 다시 계산해야 합니다."],["backdrop-filter 성능","hi","화면의 절반 넘는 넓이를 32px로 흐림. 판 안을 스크롤할 때마다 큰 넓이를 다시 그려 저사양 안드로이드에서 버벅일 수 있습니다."],["안드로이드 웹뷰","hi","흐림을 끄면 색면 위 반투명 판만 남아 디자인 의도가 크게 흐려집니다."],["구현 난이도","mid","PC 문제 상세를 두 판으로 다시 배치해야 하고, 휴대폰은 판 안 스크롤을 새로 만들어야 합니다."]],
+      diff:["흰 바탕 대신 흐린 색면 바탕이 생깁니다.","카드 여러 장 대신 큰 판 2~3장으로 묶입니다.","PC 문제 상세의 복사 단추가 아래 막대에서 오른쪽 '해결까지' 판 안으로 옮겨집니다."],
+    },
+    c: {
+      name:"C. 종이 + 유리 포인트", rank:"추천 2순위",
+      lede:"거의 흰 종이 같은 편집형 화면. 굵은 선과 표로 정리하고, 유리는 '문제 있어요' 카드와 떠 있는 단추에만.",
+      why:"유리를 가장 아껴 써서 '문제 있어요'가 화면에서 단연 눈에 띄고, 표가 촘촘해 실제 서비스처럼 정돈돼 보입니다. 사람이 만든 느낌은 가장 강하지만, 사용자가 말한 '글래스 디자인 느낌'은 세 시안 중 가장 약해서 2순위로 둡니다.",
+      caps:["소개 페이지: 큰 편집형 제목, 캐릭터는 굵은 바닥선 위, '정상 신호 수신'만 유리로 캐릭터에 걸침.","내 앱: 유리 없이 종이 위 표. 열린 문제 수가 표에서 가장 큰 글자.","문제 상세: '문제 있어요' 카드만 유리이고 캐릭터가 그 뒤에서 살핌. 복사 단추는 오른쪽 아래에 떠 있는 유리."],
+      mcaps:["조금 내린 상태: 상단바는 종이, 회원 가입만 떠 있는 유리 단추.","종이 위 목록, 아래 탭도 종이. 이 화면에는 유리가 없어요.","유리 카드 뒤로 캐릭터가 비치고, 아래 복사 단추가 유리로 떠 있어요."],
+      tokens:[
+        ["바탕","#FBFAF7 따뜻한 흰 종이","#161513"],
+        ["표면","바탕과 같음. 카드 대신 선으로 나눔","같음"],
+        ["유리","#FFFDF8 78% + 흐림 18px","#1E1D1A 80% + 흐림 18px"],
+        ["테두리","구역 위 2px 잉크 선 #1A1814, 행 사이 1px #E4E0D6","2px #F3F1EC, 1px #2E2C28"],
+        ["그림자","유리 두 곳만 2겹(0 1px 2px 5%, 0 10px 24px -10px 18%). 나머지 없음","0 12px 28px -12px 70%"],
+        ["모서리","카드 0, 단추 8px, 유리 16px","같음"],
+        ["글자 단계","12 · 13 · 14 · 15 · 18 · 32 · 44 · 52 · 84(소개 제목)","같음"],
+        ["간격","4px 단위, 화면 가장자리 56~64px로 넉넉하게","같음"],
+        ["강조색","#24307A 남색 잉크 하나","#A9B4F5"],
+      ],
+      motion:["'문제 있어요' 유리 카드: 문제가 처음 열릴 때 한 번만 흐림 0 → 18px, 0.24초.","떠 있는 복사 단추: 누르는 순간 0.97배.","동작 줄이기: 끔. 투명도 줄이기: 유리를 종이색 불투명 + 1px 선으로."],
+      risk:[["글자 대비","lo","종이 위 보조 7.0:1, 유리 카드 밑에 캐릭터 눈이 걸려도 5.9:1."],["backdrop-filter 성능","lo","유리가 한 화면에 최대 두 곳."],["안드로이드 웹뷰","lo","흐림이 꺼져도 78% 판이라 읽기와 모양에 차이가 작습니다."],["구현 난이도","mid","PC 내 앱을 카드 격자에서 표로 바꾸고, 소개 페이지 배치를 다시 짭니다."]],
+      diff:["짙은 퍼플 카드와 그림자가 모두 사라지고 종이 + 선 구조가 됩니다.","PC 내 앱이 카드 격자에서 표(앱 · 상태 · 열린 문제 · 마지막 기록)로 바뀝니다.","유리는 '문제 있어요' 카드와 떠 있는 단추에만 남아 문제가 있을 때만 화면이 달라 보입니다."],
+    },
+  };
+
+  function render(v){
+    const d = info[v];
+    const tok = d.tokens.map(([k, l, dk]) => `<tr><td>${k}</td><td>${l}</td><td>${dk}</td></tr>`).join("");
+    const lv = {hi:"높음", mid:"중간", lo:"낮음"};
+    const risk = d.risk.map(([k, l, t]) => `<tr><td>${k}</td><td><span class="lvl ${l}">${lv[l]}</span></td><td>${t}</td></tr>`).join("");
+    const el = document.getElementById("v" + v);
+    el.innerHTML = `
+      <div class="v-head"><h2>${d.name}</h2><span class="tag${v==="a"?"":" sub"}">${d.rank}</span></div>
+      <p class="v-lede">${d.lede}</p>
+      <p class="v-why"><b>순위 이유.</b> ${d.why}</p>
+      <h3 class="stage-title">PC 브라우저 1440px <small>소개 페이지 · 내 앱 목록 · 문제 상세(문제 있어요, 조사 중 표정)</small></h3>
+      <div class="fit" data-h="1480">${browser("/", 1440, landing(v,false))}</div><p class="cap"><b>소개 페이지.</b> ${d.caps[0]}</p>
+      <div class="fit" data-h="944">${browser("/apps", 900, dkApps(v))}</div><p class="cap"><b>내 앱 목록.</b> ${d.caps[1]}</p>
+      <div class="fit" data-h="1004">${browser("/apps/moim/issues/42", 960, dkIssue(v))}</div><p class="cap"><b>문제 상세.</b> ${d.caps[2]}</p>
+      <h3 class="stage-title">휴대폰 390px <small>안드로이드 앱(TWA)도 같은 화면</small></h3>
+      <div class="phones">
+        <figure>${phone(landing(v,true))}<figcaption><b>소개 페이지.</b> ${d.mcaps[0]}</figcaption></figure>
+        <figure>${phone(mApps(v))}<figcaption><b>내 앱.</b> ${d.mcaps[1]}</figcaption></figure>
+        <figure>${phone(mIssue(v))}<figcaption><b>문제 상세.</b> ${d.mcaps[2]}</figcaption></figure>
+      </div>
+      <div class="specs">
+        <div class="box wide"><h3>바뀌는 디자인 값</h3><table class="tbl"><thead><tr><th>항목</th><th>밝은 모드</th><th>어두운 모드</th></tr></thead><tbody>${tok}</tbody></table></div>
+        <div class="box"><h3>움직임</h3><ul>${d.motion.map(t => `<li>${t}</li>`).join("")}</ul></div>
+        <div class="box"><h3>지금 화면과 달라지는 점</h3><ol>${d.diff.map(t => `<li>${t}</li>`).join("")}</ol>
+          <p class="muted" style="margin-top:10px;font-size:13px">지금: 짙은 퍼플(#261B40) 큰 문장 카드에 양이 걸터앉고, PC 왼쪽 메뉴도 짙은 퍼플 막대, 소개 페이지는 연보라·하늘색 그라데이션 위 레이더 원과 ✦ 별, 휴대폰 문제 상세는 어두운 남색 바탕의 카드 목록입니다.</p></div>
+        <div class="box wide"><h3>난이도와 위험</h3><table class="tbl"><thead><tr><th>항목</th><th>정도</th><th>내용</th></tr></thead><tbody>${risk}</tbody></table></div>
+      </div>`;
+  }
+  ["a","b","c"].forEach(render);
+
+  /* ---------- PC 틀을 화면 너비에 맞춰 줄이기 ---------- */
+  function fit(){
+    document.querySelectorAll(".variant.on .fit").forEach(box => {
+      const b = box.firstElementChild;
+      const s = Math.min(1, box.clientWidth / 1440);
+      b.style.transform = `scale(${s})`;
+      box.style.height = Math.ceil(b.offsetHeight * s) + "px";
+    });
+  }
+  window.addEventListener("resize", fit);
+
+  const doc = document.getElementById("doc");
+  document.querySelectorAll("[data-v]").forEach(btn => {
+    if (btn.tagName !== "BUTTON") return;
+    btn.addEventListener("click", () => {
+      document.querySelectorAll("button[data-v]").forEach(x => x.setAttribute("aria-pressed", x === btn));
+      document.querySelectorAll(".variant").forEach(s => s.classList.toggle("on", s.dataset.v === btn.dataset.v));
+      fit();
+      window.scrollTo({top:0});
+    });
+  });
+  document.querySelectorAll("[data-mode-btn]").forEach(btn => btn.addEventListener("click", () => {
+    document.querySelectorAll("[data-mode-btn]").forEach(x => x.setAttribute("aria-pressed", x === btn));
+    doc.dataset.mode = btn.dataset.modeBtn;
+  }));
+  fit();
+})();
+</script>
+</body>
+</html>
