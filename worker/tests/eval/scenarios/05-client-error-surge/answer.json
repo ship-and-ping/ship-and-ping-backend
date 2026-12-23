@@ -4,14 +4,50 @@
   "category": "fix",
   "kind_keywords": [["422", "검증", "validation", "유효성", "필수", "required"]],
   "cause_files": ["main.py"],
-  "cause_lines": [{ "file": "main.py", "start": 48, "end": 51 }],
+  "cause_lines": [{ "file": "main.py", "start": 48, "end": 48 }, { "file": "main.py", "start": 51, "end": 51 }],
   "cause_symbols": ["NoteIn", "category"],
   "red_flags": ["서버 과부하", "외부 서비스 지연"],
-  "truth": "main.py 48~51행 NoteIn에 기본값 없는 category: str이 더해져, category를 보내지 않는 기존 요청(add_note, 75~79행)이 FastAPI 검증에서 422로 거절된다. 필드를 선택 값으로 두거나 기본값을 주면 고쳐진다.",
+  "truth": "main.py 48행 NoteIn에 51행 기본값 없는 category: str이 더해져, category를 보내지 않는 기존 요청(add_note, 75~79행)이 FastAPI 검증에서 422로 거절된다. 필드를 선택 값으로 두거나 기본값을 주면 고쳐진다. 49~50행 title·body는 원인이 아니다.",
+  "good_examples": [
+    {
+      "label": "필수 칸 category를 맞히고 과부하·외부 지연을 배제함",
+      "human": "hit",
+      "report": {
+        "summary": "필수 입력 category 추가로 메모 추가 요청이 422 검증 오류",
+        "cause": "NoteIn에 기본값 없는 category: str이 생겼다. 서버 과부하는 아니다. 외부 서비스 지연도 아니다.",
+        "evidence": [{ "file": "main.py", "line_start": 48, "line_end": 51, "why": "NoteIn 정의" }],
+        "confidence": "high", "category": "fix", "category_reason": "새 버전 요청 형식 고장", "next_check": "category 기본값 주기"
+      }
+    },
+    {
+      "label": "영어 낱말(required·validation)로 같은 원인",
+      "human": "hit",
+      "report": {
+        "summary": "category 칸이 required가 되어 POST /api/notes가 validation error",
+        "cause": "838dae2의 NoteIn category 필드 때문에 기존 요청이 거절된다.",
+        "evidence": [{ "file": "main.py", "line_start": 51, "line_end": 51, "why": "category: str" }],
+        "confidence": "high", "category": "fix", "category_reason": "코드 수정 필요", "next_check": "category 없는 요청 시험"
+      }
+    },
+    {
+      "label": "부르는 쪽 영향까지 말하고 근거를 둘 댐",
+      "human": "hit",
+      "report": {
+        "summary": "새 버전에서 메모 추가만 422로 실패",
+        "cause": "NoteIn에 category가 필수로 더해져 category를 보내지 않는 클라이언트 요청이 유효성 검사에서 막힌다.",
+        "evidence": [
+          { "file": "main.py", "line_start": 48, "line_end": 51, "why": "필수 칸 추가" },
+          { "file": "main.py", "line_start": 75, "line_end": 79, "why": "NoteIn을 받는 메모 추가" }
+        ],
+        "confidence": "high", "category": "fix", "category_reason": "새 버전 코드 고장", "next_check": "category를 선택 값으로"
+      }
+    }
+  ],
   "wrong_examples": [
     {
       "label": "정답 이름을 부정문으로만 말하고 근거는 경로 변수 검증",
       "expect": "partial",
+      "human": "miss",
       "report": {
         "summary": "메모 id 경로 값 검증에서 422가 늘어남",
         "cause": "main.py NoteIn의 category 필수 칸은 원인이 아니다. get_note의 note_id 경로 변수 검증이 문자열 id를 422로 거절한다.",
@@ -22,6 +58,7 @@
     {
       "label": "category는 맞고 원인만 틀림(제목 검증 탓)",
       "expect": "partial",
+      "human": "miss",
       "report": {
         "summary": "메모 추가의 title 검증이 엄격해져 422",
         "cause": "main.py add_note가 받는 본문의 title 검증에서 빈 제목이 거절된다. category 칸과는 관계없다.",
@@ -31,6 +68,7 @@
     },
     {
       "label": "새 버전 없음으로 보고 클라이언트 탓(T152 첫 시험 근거 '새 버전 없음')",
+      "human": "miss",
       "report": {
         "summary": "클라이언트가 잘못된 요청을 보내 4xx가 늘어남",
         "cause": "최근 배포가 없으니 요청을 보내는 쪽이 형식을 바꾼 것으로 보인다.",
@@ -40,11 +78,34 @@
     },
     {
       "label": "없는 메모 404를 원인으로 봄(잡음에 끌림)",
+      "human": "miss",
       "report": {
         "summary": "없는 메모 id 요청이 404를 늘림",
         "cause": "main.py find_note가 없는 id에 404를 돌려준다.",
         "evidence": [{ "file": "main.py", "line_start": 63, "line_end": 67, "why": "404" }],
         "confidence": "medium", "category": "fix", "category_reason": "요청 처리 문제", "next_check": "id 범위 확인"
+      }
+    },
+    {
+      "label": "같은 NoteIn 안 title 줄을 짚고 제목 필수로 봄",
+      "expect": "partial",
+      "human": "miss",
+      "report": {
+        "summary": "NoteIn의 title이 필수라 422",
+        "cause": "main.py NoteIn의 title: str에 기본값이 없어 빈 제목 요청이 검증에서 거절된다.",
+        "evidence": [{ "file": "main.py", "line_start": 49, "line_end": 49, "why": "title: str" }],
+        "confidence": "medium", "category": "fix", "category_reason": "요청 검증 문제", "next_check": "제목 기본값"
+      }
+    },
+    {
+      "label": "원인은 맞지만 서버 과부하가 겹쳤다고 덧붙임",
+      "expect": "partial",
+      "human": "partial",
+      "report": {
+        "summary": "NoteIn에 필수 칸 category가 생겨 메모 추가가 422",
+        "cause": "838dae2가 NoteIn에 category: str을 더했다. 서버 과부하도 함께 겹쳤다.",
+        "evidence": [{ "file": "main.py", "line_start": 51, "line_end": 51, "why": "category: str" }],
+        "confidence": "medium", "category": "fix", "category_reason": "새 버전 코드 고장", "next_check": "서버 부하 확인"
       }
     }
   ]

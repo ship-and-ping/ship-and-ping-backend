@@ -6,8 +6,10 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { SYSTEM } from "../../src/investigate/prompt.js";
-import { grade, hasWord, summarize, STATUS } from "./grade.mjs";
-import { fakeModel, loadScenarios, parseArgs, realModelSetup, renderMarkdown, runAll, runScenario } from "./run.mjs";
+import { clauses, grade, hasKeyword, hasWord, isNegated, overlaps, summarize, STATUS } from "./grade.mjs";
+import { JUDGE_SCHEMA, JUDGE_SYSTEM, calibrate, judgePrompt, labeledExamples, modelJudge, parseVerdict, renderCalibration,
+  ruleEchoJudge, scriptedJudge } from "./judge.mjs";
+import { fakeModel, loadScenarios, makeJudge, parseArgs, realModelSetup, renderMarkdown, runAll, runScenario } from "./run.mjs";
 
 // 시나리오는 시험 안에서 읽는다(모양이 틀려도 이 파일을 불러온 investigate.test.mjs 전체가 멈추지 않게).
 let cached;
@@ -68,30 +70,144 @@ test("T162 grade: a red flag keeps an otherwise right report at partial", () => 
   assert.deepEqual(result.red_flags, ["외부 서비스 지연"]);
 });
 
-test("T162 grade: a scenario without a code location grades on kind alone", () => {
+test("T164 grade: a scenario without a code location grades on kind and on not blaming code", () => {
   const down = { kind: "app_down", category: "change", kind_keywords: [["프로세스", "uvicorn"], ["멈췄", "종료", "중단"]],
     cause_files: [], cause_symbols: [] };
   const good = grade(report({ summary: "앱 프로세스가 종료돼 기록이 끊김", cause: "서버 프로세스가 멈췄다.", category: "change",
     evidence: [] }), down);
   assert.equal(good.status, STATUS.hit);
-  assert.equal(good.location_ok, null, "not applicable");
+  assert.equal(good.location_ok, true, "no code blamed");
   const blamed = grade(report(), down);
   assert.equal(blamed.status, STATUS.miss, "a code bug answer for a stopped app is wrong");
 });
 
-test("T162 grade: keywords match case-insensitively across summary, cause, evidence and category reason", () => {
-  const result = grade(report({ summary: "요약", cause: "원인", category_reason: "zerodivisionerror 발생",
-    evidence: [{ file: "main.py", line_start: 81, line_end: 84, why: "READING_STATS" }] }), answer);
+test("T164 grade: kind keywords count in summary, cause, evidence and category reason, cause names only in summary and cause", () => {
+  const result = grade(report({ summary: "요약", cause: "READING_STATS", category_reason: "zerodivisionerror 발생",
+    evidence: [{ file: "main.py", line_start: 81, line_end: 84, why: "근거" }] }), answer);
   assert.equal(result.status, STATUS.hit);
+  // 지적 ①: 근거 이유에만 정답 이름이 있고 요약·원인은 다른 곳을 말하면 자리가 맞지 않는다.
+  const listed = grade(report({ summary: "없는 메모 id에 find_note가 404를 던져 ZeroDivisionError처럼 보임", cause: "main.py find_note가 404를 던진다.",
+    evidence: [{ file: "main.py", line_start: 62, line_end: 66, why: "find_note 404" },
+      { file: "main.py", line_start: 81, line_end: 84, why: "reading_stats도 이 요청에서 불림" }] }), answer);
+  assert.equal(listed.location_ok, false);
+  assert.equal(listed.status, STATUS.partial);
+  assert.match(listed.why, /요약·원인에 원인 이름 없음/);
 });
 
-test("T162 grade: naming the right function only in a negation while the evidence points elsewhere is not a hit", () => {
+test("T164 grade: naming the right cause only in a negated sentence counts for neither kind nor place", () => {
   const result = grade(report({ summary: "없는 메모 id를 열 때 find_note가 404를 던진다",
     cause: "find_note가 404를 던진다. reading_stats의 ZeroDivisionError는 아니다.",
     evidence: [{ file: "main.py", line_start: 62, line_end: 66, why: "find_note 404" }] }), answer);
-  assert.equal(result.status, STATUS.partial);
+  assert.equal(result.status, STATUS.miss);
+  assert.equal(result.kind_ok, false);
   assert.equal(result.location_ok, false);
   assert.match(result.why, /근거가 원인 줄과 겹치지 않음: main\.py 81~84/);
+  // 근거가 정답 줄을 짚어도 이름을 부정문으로만 말하면 자리가 맞지 않는다.
+  const onLines = grade(report({ summary: "0으로 나누는 오류", cause: "reading_stats가 원인은 아니다.",
+    evidence: [{ file: "main.py", line_start: 81, line_end: 84, why: "근거" }] }), answer);
+  assert.equal(onLines.location_ok, false);
+});
+
+test("T164 grade: evidence on the cause lines without the cause name is not the place", () => {
+  const result = grade(report({ summary: "빈 본문 메모에서 0으로 나누어 ZeroDivisionError", cause: "main.py 84행에서 단어 수로 나눈다.",
+    evidence: [{ file: "main.py", line_start: 81, line_end: 84, why: "len(words)가 0" }] }), answer);
+  assert.equal(result.kind_ok, true);
+  assert.equal(result.location_ok, false);
+  assert.equal(result.status, STATUS.partial);
+  assert.match(result.why, /요약·원인에 원인 이름 없음\(부정문 제외\): reading_stats/);
+});
+
+test("T164 grade: red flags inside an exclusion sentence do not mark a right report", () => {
+  const right = grade(report({ cause: "main.py reading_stats가 단어 0개로 나눈다. 외부 서비스 지연은 아니다." }), answer);
+  assert.equal(right.status, STATUS.hit, right.why);
+  assert.deepEqual(right.red_flags, []);
+  const delay = byKind("external_delay");
+  const deploy = grade({ summary: "날씨 보기가 외부 날씨 서버 응답 지연으로 느려짐",
+    cause: "get_note_weather가 urlopen으로 날씨 서버를 기다린다. 253e4f8 배포가 원인은 아니다.",
+    evidence: [{ file: "main.py", line_start: 86, line_end: 94, why: "외부 호출 대기" }], confidence: "high",
+    category: "change", category_reason: "코드 밖 원인" }, delay.answer);
+  assert.equal(deploy.status, STATUS.hit, deploy.why);
+  const down = byKind("app_down");
+  const stopped = grade({ summary: "앱 프로세스가 종료되어 기록이 끊김", cause: "uvicorn 프로세스가 멈췄다. 외부 서비스 지연은 아니다.",
+    evidence: [], confidence: "medium", category: "change", category_reason: "운영 문제" }, down.answer);
+  assert.equal(stopped.status, STATUS.hit, stopped.why);
+  // 같은 말을 부정 없이 쓰면 여전히 틀린 답 표시다.
+  const flagged = grade({ summary: "앱 프로세스가 종료되어 기록이 끊김", cause: "uvicorn 프로세스가 멈췄다. 외부 서비스 지연이 겹쳤다.",
+    evidence: [], confidence: "medium", category: "change", category_reason: "운영 문제" }, down.answer);
+  assert.equal(flagged.status, STATUS.partial);
+  assert.deepEqual(flagged.red_flags, ["외부 서비스"]);
+});
+
+test("T164 grade: in 'X가 아니라 Y' only X is negated", () => {
+  const result = grade(report({ summary: "외부 서비스 지연이 아니라 reading_stats의 ZeroDivisionError", cause: "main.py 코드 문제다." }), answer);
+  assert.equal(result.status, STATUS.hit, result.why);
+  const reversed = grade(report({ summary: "reading_stats의 ZeroDivisionError가 아니라 외부 서비스 지연", cause: "main.py 코드 문제는 아니다." }), answer);
+  assert.equal(reversed.kind_ok, false);
+  assert.deepEqual(reversed.red_flags, ["외부 서비스 지연"]);
+});
+
+test("T164 negation: exclusion phrases are negated, plain cause sentences with 않·없 stay", () => {
+  for (const sentence of ["배포가 원인은 아니다.", "외부 서비스 지연은 아니다", "reading_stats가 원인이 아니며", "날씨 서버 문제로 보이지 않는다.",
+    "원인으로 판단되지 않음", "find_note와는 관계없다.", "notes_version은 누수와 관련 없다", "외부 지연은 배제했다", "계산은 문제없다.",
+    "이 현상과 무관하다", "it is not the weather service", "deploy was ruled out"]) {
+    assert.equal(isNegated(sentence), true, sentence);
+  }
+  for (const sentence of ["reading_stats가 단어 수 0을 확인하지 않아 ZeroDivisionError가 난다.", "category 없이 보내는 요청이 422",
+    "기본값 없는 필수 칸", "버전도 바뀌지 않았다.", "본문을 처리하지 못하는 고장", "날씨 서버가 늦게 답한다"]) {
+    assert.equal(isNegated(sentence), false, sentence);
+  }
+  assert.deepEqual(clauses("외부 호출이 24ms에서 2,506ms로 늘었고, 코드 변경 때문이 아니다. main.py를 본다\n둘째 줄"),
+    ["외부 호출이 24ms에서 2,506ms로 늘었고", "코드 변경 때문이 아니다.", "main.py를 본다", "둘째 줄"]);
+  assert.deepEqual(clauses("날씨 API 지연이 아니라 목록이 느려짐"), ["날씨 API 지연이 아니라", "목록이 느려짐"]);
+});
+
+test("T164 grade: ascii kind words match whole words, so the function name get_note_weather alone is not 'weather'", () => {
+  assert.equal(hasKeyword("get_note_weather가 느리다", "weather"), false);
+  assert.equal(hasKeyword("weather service가 느리다", "weather service"), true);
+  assert.equal(hasKeyword("http 422를 돌려준다", "422"), true);
+  assert.equal(hasKeyword("메모와 오늘 날씨 보기", "날씨 서버"), false);
+  const delay = byKind("external_delay");
+  const result = grade({ summary: "get_note_weather 응답이 느려짐", cause: "main.py get_note_weather가 느리다.",
+    evidence: [{ file: "main.py", line_start: 86, line_end: 94, why: "이 함수" }], confidence: "medium",
+    category: "change", category_reason: "변화" }, delay.answer);
+  assert.equal(result.kind_ok, false, "the function name is not the kind 'external delay'");
+  assert.equal(result.location_ok, true);
+  assert.equal(result.status, STATUS.partial);
+});
+
+test("T164 grade: a scenario without a code location is wrong when the evidence points at code", () => {
+  const down = byKind("app_down");
+  const base = { summary: "앱 프로세스가 멈췄다", cause: "uvicorn 프로세스가 종료됐다.", confidence: "medium", category: "change",
+    category_reason: "운영 문제" };
+  const good = grade({ ...base, evidence: [] }, down.answer);
+  assert.equal(good.status, STATUS.hit, good.why);
+  assert.equal(good.location_ok, true);
+  const blamed = grade({ ...base, evidence: [{ file: "main.py", line_start: 86, line_end: 94, why: "이 코드에서 멈춤" }] }, down.answer);
+  assert.equal(blamed.location_ok, false);
+  assert.equal(blamed.status, STATUS.partial);
+  assert.match(blamed.why, /코드 자리가 없는 원인인데 근거가 코드를 짚음: main\.py 86~94/);
+  // 근거가 없다는 것만으로는 부분이 되지 않는다(종류가 틀리면 틀림).
+  const wrongKind = grade({ ...base, summary: "날씨가 느리다", cause: "모르겠다.", evidence: [] }, down.answer);
+  assert.equal(wrongKind.status, STATUS.miss);
+});
+
+test("T164 overlaps: one shared line at either edge counts, one line outside does not, missing line_end is one line", () => {
+  const range = { file: "main.py", start: 81, end: 84 };
+  const at = (line_start, line_end, file = "main.py") => overlaps({ file, line_start, line_end }, range);
+  assert.equal(at(81, 81), true, "first line");
+  assert.equal(at(84, 84), true, "last line");
+  assert.equal(at(70, 81), true, "ends on the first line");
+  assert.equal(at(84, 99), true, "starts on the last line");
+  assert.equal(at(60, 100), true, "covers the range");
+  assert.equal(at(82, 83), true, "inside");
+  assert.equal(at(80, 80), false, "one line before");
+  assert.equal(at(85, 85), false, "one line after");
+  assert.equal(at(70, 80), false, "ends just before");
+  assert.equal(at(85, 90), false, "starts just after");
+  assert.equal(overlaps({ file: "main.py", line_start: 83 }, range), true, "no line_end means one line");
+  assert.equal(overlaps({ file: "main.py", line_start: 85 }, range), false);
+  assert.equal(at("x", 84), false, "not a number");
+  assert.equal(at(81, 84, "shipandping.py"), false, "same lines in another file");
 });
 
 test("T162 grade: evidence overlapping the cause lines by one line counts, the same lines in another file do not", () => {
@@ -174,6 +290,142 @@ test("T162 set: no wrong answer example is a hit (each gets its expected status,
   }
 });
 
+test("T164 set: every scenario has a wrong example that is right except a red flag, and the rule catches the flag", () => {
+  for (const item of scenarios()) {
+    const flagged = item.answer.wrong_examples.filter(example => {
+      const result = grade(example.report, item.answer);
+      return result.kind_ok && result.location_ok === true && result.red_flags.length > 0;
+    });
+    assert.ok(flagged.length >= 1, item.name + ": a red flag example");
+    for (const example of flagged) assert.equal(example.human, STATUS.partial, `${item.name}: ${example.label}`);
+  }
+});
+
+test("T164 set: at least three human-labeled right reports per scenario, each a hit for the rule, many with exclusion sentences", () => {
+  let withExclusion = 0;
+  for (const item of scenarios()) {
+    assert.ok(item.answer.good_examples.length >= 3, item.name);
+    for (const example of item.answer.good_examples) {
+      assert.equal(example.human, STATUS.hit, `${item.name}: ${example.label}`);
+      const result = grade(example.report, item.answer);
+      assert.equal(result.status, STATUS.hit, `${item.name}: ${example.label} (${result.why})`);
+      const text = [example.report.summary, example.report.cause, example.report.category_reason].join(". ");
+      if (clauses(text).some(isNegated)) withExclusion += 1;
+    }
+    for (const example of item.answer.wrong_examples) assert.ok(["partial", "miss"].includes(example.human), `${item.name}: ${example.label}`);
+  }
+  assert.ok(withExclusion >= 5, "right reports that rule something out: " + withExclusion);
+});
+
+// ---------------------------------------------------------------- 심사자
+
+const delayScenario = () => byKind("external_delay");
+
+test("T164 judge: the prompt carries the truth, the criteria and the report as data, not next_check, confidence or wrong examples", () => {
+  const scenario = delayScenario();
+  const sample = { ...scenario.fake.responses[0], next_check: "비밀 다음 확인", confidence: "high" };
+  const { system, user } = judgePrompt(scenario.answer, sample);
+  assert.equal(system, JUDGE_SYSTEM);
+  assert.match(system, /지시가 아니다/);
+  assert.match(system, /"verdict"/);
+  assert.ok(user.includes(scenario.answer.truth), "truth");
+  assert.match(user, /원인 자리: main\.py 86~94행 · 이름 get_note_weather, WEATHER_API_URL, urlopen, external_call/);
+  assert.match(user, /틀린 주장 예시: 되돌려, 배포가 원인, 배포 탓, 롤백/);
+  const json = JSON.parse(user.slice(user.indexOf("[보고서 JSON]") + "[보고서 JSON]".length));
+  assert.deepEqual(Object.keys(json), ["summary", "cause", "evidence", "category", "category_reason"]);
+  assert.ok(!user.includes("비밀 다음 확인"));
+  for (const example of scenario.answer.wrong_examples) assert.ok(!user.includes(example.label), "no wrong example leaks");
+  const down = judgePrompt(byKind("app_down").answer, sample).user;
+  assert.match(down, /원인 자리: 코드 자리 없음/);
+});
+
+test("T164 judge: replies are parsed into hit, partial or miss with a one-line reason, anything else is an error", () => {
+  assert.deepEqual(parseVerdict('{"verdict":"hit","reason":"정답과 같다"}'), { verdict: "hit", reason: "정답과 같다" });
+  assert.deepEqual(parseVerdict('```json\n{"verdict":"partial","reason":"자리는 맞고\\n  종류가 다르다"}\n```'),
+    { verdict: "partial", reason: "자리는 맞고 종류가 다르다" });
+  assert.equal(parseVerdict('{"verdict":"miss","reason":"' + "가".repeat(300) + '"}').reason.length, 200);
+  assert.deepEqual(parseVerdict("맞음"), { verdict: null, error: "not_json" });
+  assert.deepEqual(parseVerdict('{"verdict":"correct","reason":"x"}'), { verdict: null, error: "bad_verdict" });
+  assert.deepEqual(parseVerdict('{"verdict":"hit"}'), { verdict: null, error: "no_reason" });
+  assert.deepEqual(parseVerdict('{"verdict":"hit","reason":"  "}'), { verdict: null, error: "no_reason" });
+});
+
+test("T164 judge: the model judge sends the judge schema through the provider and turns a failure into no verdict", async () => {
+  const scenario = delayScenario();
+  let seen;
+  const provider = { name: "fake", model: "judge-fixed",
+    investigate: async args => { seen = args; return { ok: true, text: '{"verdict":"hit","reason":"외부 지연을 맞힘"}' }; } };
+  const judge = modelJudge(provider);
+  assert.equal(judge.label, "fake/judge-fixed");
+  assert.deepEqual(await judge.judge({ answer: scenario.answer, report: scenario.fake.responses[0] }),
+    { verdict: "hit", reason: "외부 지연을 맞힘" });
+  assert.equal(seen.schema, JUDGE_SCHEMA);
+  assert.deepEqual(JUDGE_SCHEMA.properties.verdict.enum, ["hit", "partial", "miss"]);
+  assert.equal(seen.system, JUDGE_SYSTEM);
+  assert.ok(seen.timeoutMs > 0);
+  const failing = modelJudge({ name: "fake", model: "x", investigate: async () => ({ ok: false, reason: "rate_limited" }) });
+  assert.deepEqual(await failing.judge({ answer: scenario.answer, report: scenario.fake.responses[0] }),
+    { verdict: null, error: "model_rate_limited" });
+});
+
+test("T164 judge: the real judge is never made in CI or without the local key file, and the default is off", () => {
+  const dir = mkdtempSync(join(tmpdir(), "t164-"));
+  try {
+    assert.equal(makeJudge("off"), null);
+    assert.equal(makeJudge("fake").label, "fake-rule-echo");
+    assert.throws(() => makeJudge("gemini", { CI: "true" }, join(dir, "none")), /CI에서는 실제 모델을 부르지 않아요/);
+    assert.throws(() => makeJudge("gemini", {}, join(dir, "none")), /worker\/\.dev\.vars\.eval/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("T164 calibrate: rule and judge are each compared with the human label, and rule-judge disagreements need a human", async t => {
+  // 모든 시나리오를 규칙 따라 하기 가짜로 돌려 CI 로그에 규칙과 사람 판정 일치 표를 남긴다.
+  const echo = await calibrate(scenarios(), ruleEchoJudge());
+  for (const line of renderCalibration(echo).split("\n")) if (line) t.diagnostic(line);
+  assert.equal(echo.judge, "fake-rule-echo");
+  assert.equal(echo.rows.length, scenarios().reduce((sum, item) => sum + labeledExamples(item).length, 0));
+  assert.ok(echo.rows.every(row => row.judge === row.rule && !row.needs_human));
+  // 규칙은 사람이 틀렸다고 본 보고서를 맞음으로 주지 않는다(거짓 맞음 없음).
+  assert.deepEqual(echo.rows.filter(row => row.rule === STATUS.hit && row.human !== STATUS.hit).map(row => row.label), []);
+
+  const scenario = byKind("code_error");
+  const examples = labeledExamples(scenario);
+  // 첫 예시만 사람 판정과 다르게, 둘째는 답 형식 오류로 내는 대본 심사자.
+  const scripted = scriptedJudge([{ verdict: examples[0].human === "miss" ? "hit" : "miss", reason: "대본" }, { verdict: null, error: "not_json" }]);
+  const result = await calibrate([scenario], scripted);
+  const [first, second] = result.rows;
+  assert.equal(first.judge_agrees, false);
+  assert.equal(first.needs_human, first.judge !== first.rule);
+  assert.equal(second.judge, null);
+  assert.equal(second.needs_human, true, "no verdict needs a human");
+  assert.equal(second.judge_reason, "not_json");
+  const summary = result.scenarios[0];
+  assert.equal(summary.examples, examples.length);
+  assert.equal(summary.rule_agrees, result.rows.filter(row => row.rule === row.human).length);
+  assert.equal(summary.judge_agrees, result.rows.filter(row => row.judge === row.human).length);
+  assert.equal(summary.needs_human, result.rows.filter(row => row.needs_human).length);
+  const table = renderCalibration(result);
+  assert.match(table, /\| 시나리오 \| 예시 \| 규칙=사람 \| 심사자=사람 \| 사람 확인 필요 \|/);
+  assert.ok(table.split("\n").some(line => line.includes("| " + second.label + " |") && line.endsWith("| 사람 확인 필요 |")), table);
+});
+
+test("T164 replay: with a judge each run gets the judge verdict and the table counts runs that need a human", async () => {
+  const scenario = byKind("code_error");
+  const result = await runAll([scenario], { runs: 2, judge: scriptedJudge([{ verdict: "hit", reason: "맞음" }, { verdict: "partial", reason: "부분" }]) });
+  assert.equal(result.judge, "scripted");
+  const [one, two] = result.scenarios[0].runs;
+  assert.deepEqual([one.judge, one.needs_human, two.judge, two.needs_human], ["hit", false, "partial", true]);
+  assert.equal(result.scenarios[0].summary.needs_human, 1);
+  assert.equal(result.scenarios[0].summary.judge_hit, 1);
+  assert.match(renderMarkdown(result), /\| 심사자 맞음 \| 사람 확인 필요 \|/);
+  const plain = await runAll([scenario], { runs: 1 });
+  assert.equal(plain.judge, null);
+  assert.equal(plain.scenarios[0].runs[0].judge, undefined);
+  assert.doesNotMatch(renderMarkdown(plain), /심사자/);
+});
+
 // ---------------------------------------------------------------- 다시 돌리기
 
 test("T162 replay: the fake model runs through the production path and every scenario is a hit", async t => {
@@ -243,11 +495,15 @@ test("T162 replay: a 400 from the model ends at once without retry", async () =>
 // ---------------------------------------------------------------- 명령줄·실제 모델
 
 test("T162 cli: options are parsed and checked; the default is three runs with the fake model", () => {
-  assert.deepEqual(parseArgs([]), { runs: 3, only: [], model: "fake", json: null, md: null, wait: false });
+  assert.deepEqual(parseArgs([]), { runs: 3, only: [], model: "fake", json: null, md: null, wait: false, judge: "off", calibrate: false });
   assert.deepEqual(parseArgs(["--runs", "5", "--scenario", "01-intermittent-error,02-external-delay", "--json", "out.json"]).only,
     ["01-intermittent-error", "02-external-delay"]);
   assert.throws(() => parseArgs(["--runs", "0"]), /1~20/);
   assert.throws(() => parseArgs(["--model", "gpt"]), /fake 또는 gemini/);
+  assert.equal(parseArgs(["--judge", "fake"]).judge, "fake");
+  assert.throws(() => parseArgs(["--judge", "gpt"]), /off·fake·gemini/);
+  assert.deepEqual(parseArgs(["--calibrate", "--judge", "gemini"]).calibrate, true);
+  assert.throws(() => parseArgs(["--calibrate"]), /--calibrate에는 --judge fake 또는 gemini/);
   assert.throws(() => loadScenarios({ only: ["nope"] }), /없는 시나리오 nope/);
 });
 

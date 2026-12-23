@@ -4,7 +4,8 @@
 // - Supabase RPC·GitHub API: 시나리오 값을 돌려주는 가짜(fetch 가로채기). 실제 주소로는 나가지 않는다.
 // - 모델: 가짜(시나리오 fake.json의 고정 응답) 또는 실제(model/index.js의 제공자, 키는 worker/.dev.vars.eval).
 // 사용(worker/에서): node tests/eval/run.mjs [--runs 3] [--scenario 01-intermittent-error] [--model fake|gemini]
-//                    [--json 결과.json] [--md 결과.md] [--wait]
+//                    [--judge off|fake|gemini] [--calibrate] [--json 결과.json] [--md 결과.md] [--wait]
+// --judge: 규칙 채점 위에 AI 심사자를 더한다(T164, 기본 off). --calibrate: 조사 대신 사람 판정 예시로 규칙·심사자를 맞대 본다.
 // 키·토큰은 출력하지 않는다. 실행기 로그에도 원래 코드·키를 남기지 않는다(index.js 규칙).
 import { existsSync, readFileSync, readdirSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -14,6 +15,7 @@ import { PROMPT_VERSION } from "../../src/investigate/prompt.js";
 import { chooseModel } from "../../src/investigate/model/index.js";
 import { byteLength } from "../../src/investigate/select.js";
 import { STATUS_LABEL, grade, summarize } from "./grade.mjs";
+import { VERDICTS, calibrate, modelJudge, renderCalibration, ruleEchoJudge } from "./judge.mjs";
 
 const here = fileURLToPath(new URL(".", import.meta.url));
 export const SCENARIO_DIR = join(here, "scenarios");
@@ -75,6 +77,12 @@ export function loadScenario(name, dir = SCENARIO_DIR) {
   if (!Array.isArray(answer.wrong_examples) || !answer.wrong_examples.length) fail("answer.json wrong_examples(틀린 답 예시)가 없어요");
   for (const example of answer.wrong_examples) {
     if (example.expect !== undefined && !["partial", "miss"].includes(example.expect)) fail("answer.json wrong_examples expect는 partial 또는 miss");
+    if (!["partial", "miss"].includes(example.human)) fail(`answer.json wrong_examples "${example.label}"의 human(사람 판정)은 partial 또는 miss`);
+  }
+  if (!Array.isArray(answer.good_examples)) fail("answer.json good_examples(사람이 맞다고 본 보고서)가 없어요");
+  for (const example of answer.good_examples) {
+    if (typeof example?.label !== "string" || !example.report || typeof example.report !== "object") fail("answer.json good_examples는 { label, human, report }");
+    if (!VERDICTS.includes(example.human)) fail(`answer.json good_examples "${example.label}"의 human은 hit·partial·miss`);
   }
   if (!Array.isArray(fake.responses) || !fake.responses.length) fail("fake.json responses가 없어요");
   if (!issue.trim()) fail("issue.md가 비었어요");
@@ -290,36 +298,55 @@ export async function runScenario(scenario, { model, run = 0, key, aiModel, wait
   };
 }
 
-/** 시나리오마다 runs번. 결과 JSON 모양은 docs/ai-eval.md 4절. */
-export async function runAll(scenarios, { runs = 3, makeModel, key, aiModel, waitRetry = false, modelLabel } = {}) {
+/**
+ * 시나리오마다 runs번. 결과 JSON 모양은 docs/ai-eval.md 3절.
+ * @param options.judge 심사자({ label, judge }). 주면 보고서가 있는 실행마다 심사자 판정을 붙이고, 규칙과 다르면 needs_human.
+ */
+export async function runAll(scenarios, { runs = 3, makeModel, key, aiModel, waitRetry = false, modelLabel, judge } = {}) {
   const out = [];
   for (const scenario of scenarios) {
     const results = [];
     for (let run = 0; run < runs; run++) {
-      results.push(await runScenario(scenario, { model: makeModel?.(), run, key, aiModel, waitRetry }));
+      const result = await runScenario(scenario, { model: makeModel?.(), run, key, aiModel, waitRetry });
+      if (judge) {
+        // 보고서가 없는 실행(조사 실패)은 틀림이 분명해 심사하지 않는다.
+        const said = result.report ? await judge.judge({ answer: scenario.answer, report: result.report }) : { verdict: null, reason: null };
+        Object.assign(result, { judge: said.verdict ?? null, judge_reason: said.reason ?? said.error ?? null,
+          needs_human: Boolean(result.report) && said.verdict !== result.status });
+      }
+      results.push(result);
+    }
+    const summary = summarize(results);
+    if (judge) {
+      summary.judge_hit = results.filter(item => item.judge === "hit").length;
+      summary.needs_human = results.filter(item => item.needs_human).length;
     }
     out.push({ name: scenario.name, title: scenario.title, kind: scenario.answer.kind,
-      reconstructed: scenario.reconstructed.length > 0, summary: summarize(results), runs: results });
+      reconstructed: scenario.reconstructed.length > 0, summary, runs: results });
   }
   return { generated_at: new Date().toISOString(), prompt_version: PROMPT_VERSION, model: modelLabel ?? "fake-fixed",
-    runs, scenarios: out };
+    judge: judge?.label ?? null, runs, scenarios: out };
 }
 
 const cell = value => String(value ?? "").replace(/\|/g, "\\|").replace(/\s+/g, " ").trim();
 
 /** 결과 → 마크다운 표. */
 export function renderMarkdown(result) {
+  const judged = Boolean(result.judge);
   const lines = [
     `# AI 조사 채점 결과`, "",
     `- 모델: ${result.model} · 프롬프트 판 ${result.prompt_version} · 시나리오마다 ${result.runs}번 · ${result.generated_at}`,
     result.model === "fake-fixed" ? "- 가짜 모델: 고정 응답이라 실행기·채점이 도는지만 본다. 토큰은 바이트/4 어림값이다." : "- 실제 모델 결과다.",
-    "", `| 시나리오 | ${STATUS_LABEL.hit} | ${STATUS_LABEL.partial} | ${STATUS_LABEL.miss} | 1건당 호출 | 입력 토큰 | 출력 토큰 | 모델 시간(ms) | 보낸 파일 | 마지막 판정 |`,
-    "|---|---|---|---|---|---|---|---|---|---|",
+    ...(judged ? [`- 심사자: ${result.judge}. 규칙과 심사자 판정이 다른 실행은 사람 확인 필요로 센다.`] : []),
+    "", `| 시나리오 | ${STATUS_LABEL.hit} | ${STATUS_LABEL.partial} | ${STATUS_LABEL.miss} | 1건당 호출 | 입력 토큰 | 출력 토큰 | 모델 시간(ms) | 보낸 파일 | 마지막 판정 |` +
+      (judged ? " 심사자 맞음 | 사람 확인 필요 |" : ""),
+    "|---|---|---|---|---|---|---|---|---|---|" + (judged ? "---|---|" : ""),
   ];
   for (const item of result.scenarios) {
     const s = item.summary, last = item.runs[item.runs.length - 1];
     lines.push(`| ${cell(item.title)}${item.reconstructed ? " (재구성 포함)" : ""} | ${s.hit} | ${s.partial} | ${s.miss} | ${s.calls} | ` +
-      `${s.input_tokens} | ${s.output_tokens} | ${s.elapsed_ms} | ${cell(last?.sent_files.join(", "))} | ${cell(last?.why)} |`);
+      `${s.input_tokens} | ${s.output_tokens} | ${s.elapsed_ms} | ${cell(last?.sent_files.join(", "))} | ${cell(last?.why)} |` +
+      (judged ? ` ${s.judge_hit} | ${s.needs_human} |` : ""));
   }
   const total = result.scenarios.reduce((sum, item) => sum + item.summary.hit, 0);
   const all = result.scenarios.reduce((sum, item) => sum + item.summary.runs, 0);
@@ -330,7 +357,7 @@ export function renderMarkdown(result) {
 // ---------------------------------------------------------------- 명령줄
 
 export function parseArgs(argv) {
-  const options = { runs: 3, only: [], model: "fake", json: null, md: null, wait: false };
+  const options = { runs: 3, only: [], model: "fake", json: null, md: null, wait: false, judge: "off", calibrate: false };
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i], next = () => {
       if (i + 1 >= argv.length) throw new Error(arg + " 뒤에 값이 필요해요");
@@ -342,11 +369,27 @@ export function parseArgs(argv) {
     else if (arg === "--json") options.json = next();
     else if (arg === "--md") options.md = next();
     else if (arg === "--wait") options.wait = true;
+    else if (arg === "--judge") options.judge = next();
+    else if (arg === "--calibrate") options.calibrate = true;
     else throw new Error("모르는 옵션 " + arg);
   }
   if (!Number.isSafeInteger(options.runs) || options.runs < 1 || options.runs > 20) throw new Error("--runs는 1~20");
   if (!["fake", "gemini"].includes(options.model)) throw new Error("--model은 fake 또는 gemini");
+  if (!["off", "fake", "gemini"].includes(options.judge)) throw new Error("--judge는 off·fake·gemini 중 하나");
+  if (options.calibrate && options.judge === "off") throw new Error("--calibrate에는 --judge fake 또는 gemini가 필요해요");
   return options;
+}
+
+/**
+ * 심사자 만들기. off면 null, fake면 규칙 따라 하기 가짜, gemini면 운영과 같은 제공자를 로컬 키 파일로 만든다
+ * (realModelSetup이 CI와 키 없음을 거부한다).
+ */
+export function makeJudge(name, env = process.env, keyFile = KEY_FILE) {
+  if (name === "off") return null;
+  if (name === "fake") return ruleEchoJudge();
+  const real = realModelSetup(env, keyFile);
+  const provider = chooseModel({ GEMINI_API_KEY: real.key, ...(real.aiModel ? { AI_MODEL: real.aiModel } : {}) });
+  return modelJudge(provider, { label: "judge " + real.label });
 }
 
 /** 실제 모델 준비. CI이거나 키 파일이 없으면 부르지 않고 오류를 던진다(키 값은 오류에 넣지 않는다). */
@@ -361,12 +404,21 @@ export function realModelSetup(env = process.env, keyFile = KEY_FILE) {
 export async function main(argv = process.argv.slice(2)) {
   const options = parseArgs(argv);
   const scenarios = loadScenarios({ only: options.only });
+  const judge = makeJudge(options.judge);
+  if (options.calibrate) {
+    const result = await calibrate(scenarios, judge);
+    const markdown = renderCalibration(result);
+    if (options.md) writeFileSync(options.md, markdown);
+    if (options.json) writeFileSync(options.json, JSON.stringify(result, null, 2) + "\n");
+    process.stdout.write(markdown);
+    return result;
+  }
   const real = options.model === "gemini" ? realModelSetup() : null;
   const result = await runAll(scenarios, {
     runs: options.runs, key: real?.key, aiModel: real?.aiModel, waitRetry: options.wait,
     // 실제 모델은 실행마다 운영과 같은 chooseModel(env)로 만든다. 가짜는 runScenario가 시나리오 응답으로 만든다.
     makeModel: real ? () => chooseModel({ GEMINI_API_KEY: real.key, ...(real.aiModel ? { AI_MODEL: real.aiModel } : {}) }) : undefined,
-    modelLabel: real?.label,
+    modelLabel: real?.label, judge,
   });
   const markdown = renderMarkdown(result);
   if (options.md) writeFileSync(options.md, markdown);
