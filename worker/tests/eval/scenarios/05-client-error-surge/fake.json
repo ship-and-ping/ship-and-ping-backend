@@ -1,0 +1,17 @@
+{
+  "note": "가짜 모델 고정 응답. 정답과 맞는 보고서 하나라 CI에서 맞음이 나와야 한다. 실제 모델 응답이 아니다.",
+  "responses": [
+    {
+      "summary": "NoteIn에 필수 칸 category가 생겨 category 없이 보내는 메모 추가가 모두 422",
+      "cause": "838dae2에서 NoteIn에 기본값 없는 category: str을 더했다. FastAPI는 본문에 category가 없으면 요청 검증에서 422를 돌려주므로, 기존 클라이언트의 POST /api/notes가 add_note에 닿기 전에 모두 거절된다.",
+      "evidence": [
+        { "file": "main.py", "line_start": 48, "line_end": 51, "why": "기본값 없는 필수 칸 category" },
+        { "file": "main.py", "line_start": 75, "line_end": 79, "why": "NoteIn을 받는 메모 추가" }
+      ],
+      "confidence": "high",
+      "category": "fix",
+      "category_reason": "새 버전이 기존 요청과 맞지 않는 필수 입력을 더한 코드 고장",
+      "next_check": "category를 선택 값(기본값)으로 두고 category 없는 요청이 201인지 확인"
+    }
+  ]
+}

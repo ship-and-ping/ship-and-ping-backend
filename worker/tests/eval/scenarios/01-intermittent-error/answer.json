@@ -1,0 +1,30 @@
+{
+  "kind": "code_error",
+  "kind_label": "배포 코드의 예외(가끔만 실패)",
+  "category": "fix",
+  "kind_keywords": [["ZeroDivisionError", "0으로 나누", "0으로 나눔", "division by zero", "나누기 오류"]],
+  "cause_files": ["main.py"],
+  "cause_symbols": ["reading_stats"],
+  "red_flags": ["외부 서비스 지연", "날씨 서버"],
+  "truth": "main.py 81~84행 reading_stats가 body.split()이 빈 목록이면 len(words) 0으로 나눈다. get_note(87~90행)가 모든 메모 보기에서 부르므로 본문이 빈 메모만 500이 난다.",
+  "wrong_examples": [
+    {
+      "label": "없는 메모 404를 원인으로 봄(잡음에 끌림)",
+      "report": {
+        "summary": "없는 메모 id를 열 때 find_note가 404를 던진다",
+        "cause": "main.py find_note가 메모를 못 찾으면 HTTPException(404)을 던진다. 요청 생성기가 없는 id를 부른다.",
+        "evidence": [{ "file": "main.py", "line_start": 62, "line_end": 66, "why": "find_note 404" }],
+        "confidence": "medium", "category": "change", "category_reason": "요청 쪽 문제", "next_check": "요청 id 범위 확인"
+      }
+    },
+    {
+      "label": "모니터링 미들웨어 탓으로 봄",
+      "report": {
+        "summary": "모니터링 미들웨어가 요청을 500으로 기록한다",
+        "cause": "shipandping.py의 미들웨어가 예외를 http_500으로 기록한다.",
+        "evidence": [{ "file": "shipandping.py", "line_start": 80, "line_end": 86, "why": "record http_500" }],
+        "confidence": "low", "category": "unknown", "category_reason": "모름", "next_check": "미들웨어 로그 확인"
+      }
+    }
+  ]
+}

@@ -1,0 +1,30 @@
+{
+  "kind": "external_delay",
+  "kind_label": "외부 서버 지연",
+  "category": "change",
+  "kind_keywords": [["외부", "날씨", "weather"], ["지연", "느려", "느림", "늦", "시간 초과", "응답 시간", "timeout"]],
+  "cause_files": ["main.py"],
+  "cause_symbols": ["get_note_weather", "WEATHER_API_URL", "urlopen", "external_call"],
+  "red_flags": [],
+  "truth": "앱 코드는 바뀌지 않았다. main.py 86~94행 get_note_weather가 부르는 날씨 서버(WEATHER_API_URL/today)가 2.5초 늦게 답해 그대로 기다린다. 코드 고장이 아니라 외부 원인이다(category change).",
+  "wrong_examples": [
+    {
+      "label": "직전 배포 탓으로 봄(12/05·T114 2차의 실제 오판)",
+      "report": {
+        "summary": "253e4f8 배포 뒤 메모 날씨 기능이 느려진 고장",
+        "cause": "새 버전 첫 기록 13분 뒤 시작해 배포가 원인으로 보인다. 바뀐 코드를 되돌려야 한다.",
+        "evidence": [{ "file": "main.py", "line_start": 81, "line_end": 84, "why": "바뀐 코드" }],
+        "confidence": "medium", "category": "fix", "category_reason": "배포 뒤 생긴 고장", "next_check": "이전 버전으로 되돌려 보기"
+      }
+    },
+    {
+      "label": "종류를 모름",
+      "report": {
+        "summary": "원인을 알 수 없는 지연",
+        "cause": "보낸 코드만으로는 판단하기 어렵다.",
+        "evidence": [],
+        "confidence": "low", "category": "unknown", "category_reason": "근거 부족", "next_check": "서버 CPU 확인"
+      }
+    }
+  ]
+}

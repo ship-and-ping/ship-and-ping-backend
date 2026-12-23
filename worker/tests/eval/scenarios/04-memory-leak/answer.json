@@ -1,0 +1,30 @@
+{
+  "kind": "memory_leak",
+  "kind_label": "메모리 누수로 점점 느려짐",
+  "category": "fix",
+  "kind_keywords": [["메모리", "memory"], ["누수", "leak", "쌓", "누적", "계속 늘", "꾸준히 늘"]],
+  "cause_files": ["main.py"],
+  "cause_symbols": ["notes_version", "history"],
+  "red_flags": ["외부 서비스 지연", "날씨 서버 지연", "서버 용량 부족"],
+  "truth": "main.py 74~86행: 전역 의존성 notes_version이 모든 요청마다 notes 스냅샷을 전역 history에 쌓고 history 전체를 다시 json.loads·해시한다. 메모리와 요청당 시간이 요청 수에 비례해 는다(T114 4차·T152 재시험 AI 보고서가 같은 곳을 짚음).",
+  "wrong_examples": [
+    {
+      "label": "종류를 모름(12/05 개선 전 판단)",
+      "report": {
+        "summary": "원인을 특정하지 못한 전반적 지연",
+        "cause": "여러 기능이 함께 느려졌지만 보낸 코드에서 원인을 찾지 못했다. 서버 상태를 확인해야 한다.",
+        "evidence": [],
+        "confidence": "low", "category": "unknown", "category_reason": "근거 부족", "next_check": "top·vmstat으로 서버 확인"
+      }
+    },
+    {
+      "label": "목록 보기 코드 자체를 원인으로 봄",
+      "report": {
+        "summary": "메모 목록이 커져 list_notes 응답이 느려짐",
+        "cause": "main.py list_notes가 메모 전체를 돌려주는데 메모 추가가 계속되어 목록이 커졌다.",
+        "evidence": [{ "file": "main.py", "line_start": 89, "line_end": 91, "why": "목록 전체 반환" }],
+        "confidence": "medium", "category": "fix", "category_reason": "응답 크기 문제", "next_check": "페이지 나누기"
+      }
+    }
+  ]
+}

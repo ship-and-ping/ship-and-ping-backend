@@ -399,13 +399,15 @@ async function call(env, deps, job, model, run) {
 /**
  * 1분 Cron 한 번(T144). deps.issuePrompt(ai_runner_prompt 응답)는 대시보드와 같은 요청문(issue.js)을, deps.isStrong은
  * issue-prompt.ts의 주입 문장 검사를 준다(entry.js가 넘긴다). 시험은 now·aiTimeoutMs·runBudgetMs·callBudgetMs를 바꿀 수 있다.
+ * T162: deps.model(model/index.js와 같은 모양의 제공자)을 주면 그 모델을 부른다. 채점 실행기(worker/tests/eval)가
+ * 같은 경로에 가짜 모델을 끼운다. entry.js는 넘기지 않으므로 운영은 늘 env로 고른다.
  */
 export async function runInvestigation(env, deps) {
   const now = deps.now ?? Date.now;
   const begun = now();
   const run = { now, deadline: begun + (deps.runBudgetMs ?? RUN_BUDGET_MS) };
   if (!ready(env)) return "off";
-  const model = chooseModel(env);
+  const model = deps.model ?? chooseModel(env);
   if (!model) return "off";
   let stage = "call";
   try {

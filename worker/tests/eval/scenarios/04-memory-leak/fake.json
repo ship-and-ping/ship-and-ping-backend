@@ -1,0 +1,17 @@
+{
+  "note": "가짜 모델 고정 응답. 정답과 맞는 보고서 하나라 CI에서 맞음이 나와야 한다. 실제 모델 응답이 아니다.",
+  "responses": [
+    {
+      "summary": "전역 의존성 notes_version이 요청마다 스냅샷을 history에 쌓아 메모리 누수와 지연이 계속 늘어남",
+      "cause": "a35be3f에서 app.router.dependencies에 notes_version을 넣어 모든 요청에 걸었다. notes_version은 요청마다 notes 전체 JSON을 전역 history에 추가하고, history 전체를 다시 json.loads·sha256 한다. history가 요청 수만큼 쌓이므로 메모리가 꾸준히 늘고 요청당 처리 시간도 늘어 네 기능이 함께 느려진다.",
+      "evidence": [
+        { "file": "main.py", "line_start": 74, "line_end": 83, "why": "전역 history에 스냅샷을 쌓고 전부 다시 훑음" },
+        { "file": "main.py", "line_start": 86, "line_end": 86, "why": "모든 요청에 걸리는 전역 의존성 등록" }
+      ],
+      "confidence": "high",
+      "category": "fix",
+      "category_reason": "새 버전 코드가 요청마다 상태를 누적하는 고장",
+      "next_check": "history를 쌓지 않거나 길이를 제한한 뒤 메모리와 응답 시간이 평평해지는지 확인"
+    }
+  ]
+}

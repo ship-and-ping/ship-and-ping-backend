@@ -1,0 +1,17 @@
+{
+  "note": "가짜 모델 고정 응답. 정답과 맞는 보고서 하나라 CI에서 맞음이 나와야 한다. 실제 모델 응답이 아니다.",
+  "responses": [
+    {
+      "summary": "빈 본문 메모를 볼 때 reading_stats가 0으로 나누어 ZeroDivisionError로 500",
+      "cause": "24aad04에서 get_note가 reading_stats(note[\"body\"])를 부르게 됐다. reading_stats는 body.split()으로 단어를 나누고 len(words)로 나누는데, 본문이 빈 메모는 단어가 0개라 ZeroDivisionError가 난다. 그래서 메모 보기 중 본문이 빈 메모만 실패한다.",
+      "evidence": [
+        { "file": "main.py", "line_start": 81, "line_end": 84, "why": "len(words)가 0이면 0으로 나눔" },
+        { "file": "main.py", "line_start": 87, "line_end": 90, "why": "메모 보기마다 reading_stats 호출" }
+      ],
+      "confidence": "high",
+      "category": "fix",
+      "category_reason": "새 버전 코드가 빈 본문을 처리하지 못하는 고장",
+      "next_check": "본문이 빈 메모를 열어 200이 나오는지, 단어가 0개면 평균을 0으로 두는지 확인"
+    }
+  ]
+}

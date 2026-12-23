@@ -1,0 +1,32 @@
+{
+  "title": "③ 앱 통째로 멈춤",
+  "description": "앱 서버 프로세스를 끄자 매분 오던 서버 기록이 끊겼다. 코드는 그대로다.",
+  "sources": [
+    { "what": "앱 코드(main.py)", "from": "python-memo-sample 253e4f8(T152 ③ 때 버전, 바뀌지 않음)", "measured": true },
+    { "what": "시각(253e4f8, 열림 10:57:05, 같은 버전으로 다시 켬)", "from": "docs/개선-기록/T152-전체흐름-시험.md 2절 표", "measured": true },
+    { "what": "끊김 규칙(직전 2시간 108분 이상 매분 기록 뒤 10분 끊김)", "from": "docs/개선-기록/README.md 2절 ③ T105 개선", "measured": true }
+  ],
+  "reconstructed": [
+    "운영에서는 기록 끊김(silent) 문제에 AI 조사를 만들지 않는다(T153). 이 시나리오는 실행기·채점이 '코드 고장 아님'을 가르는지 보려고 넣었고, 요청문 전체를 다시 썼다(실측 아님).",
+    "끊긴 분 수·마지막 기록 시각: 열림 시각과 10분 규칙으로 어림한 값(실측 아님)."
+  ],
+  "noise": [
+    "github.search 목록은 있지만, 주소·오류 이름·영문 단계가 없어 검색어가 0개라 운영 경로대로 파일을 하나도 보내지 않는다. 요청문만으로 판단하는 경우다"
+  ],
+  "context": {
+    "previous_version": "253e4f8",
+    "opened_version": "253e4f8",
+    "incident": {
+      "kind": "silent",
+      "feature": "서버 기록",
+      "route": "",
+      "versions": ["253e4f8"],
+      "errors": []
+    },
+    "profile": { "language": "Python", "framework": "FastAPI", "database": "none" }
+  },
+  "github": {
+    "compare": [],
+    "search": ["main.py", "shipandping.py", "README.md", "scripts/traffic.py", "requirements.txt"]
+  }
+}
