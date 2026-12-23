@@ -9,7 +9,8 @@ import { SYSTEM } from "../../src/investigate/prompt.js";
 import { clauses, grade, hasKeyword, hasWord, isNegated, overlaps, summarize, STATUS } from "./grade.mjs";
 import { JUDGE_SCHEMA, JUDGE_SYSTEM, calibrate, judgePrompt, labeledExamples, modelJudge, parseVerdict, renderCalibration,
   ruleEchoJudge, scriptedJudge } from "./judge.mjs";
-import { fakeModel, loadScenarios, makeJudge, parseArgs, realModelSetup, renderMarkdown, runAll, runScenario } from "./run.mjs";
+import { DAILY_QUOTA_LINE, DEFAULT_RPM, createGate, exitCodeFor, fakeModel, inspectError, loadScenarios, makeJudge, paced, parseArgs,
+  realModelSetup, renderMarkdown, runAll, runScenario, totals } from "./run.mjs";
 
 // 시나리오는 시험 안에서 읽는다(모양이 틀려도 이 파일을 불러온 investigate.test.mjs 전체가 멈추지 않게).
 let cached;
@@ -245,8 +246,11 @@ test("T162 summarize: counts per status and average calls, tokens and time per i
     { status: STATUS.partial, calls: 2, input_tokens: 6000, output_tokens: 800, elapsed_ms: 30_000 },
     { status: STATUS.miss, calls: 0, input_tokens: null, output_tokens: null, elapsed_ms: 0 },
   ];
-  assert.deepEqual(summarize(runs), { runs: 3, hit: 1, partial: 1, miss: 1, calls: 1, input_tokens: 3000, output_tokens: 400,
+  assert.deepEqual(summarize(runs), { runs: 3, hit: 1, partial: 1, miss: 1, unmeasured: 0, calls: 1, input_tokens: 3000, output_tokens: 400,
     elapsed_ms: 13_333 });
+  // T168: 측정 못 함은 틀림과 따로 센다.
+  const more = summarize([...runs, { status: "unmeasured", calls: 4, input_tokens: 0, output_tokens: 0, elapsed_ms: 0 }]);
+  assert.deepEqual([more.miss, more.unmeasured], [1, 1]);
 });
 
 // ---------------------------------------------------------------- 정답 세트
@@ -471,7 +475,7 @@ test("T162 replay: N runs per scenario, a varying fake gives mixed counts, and t
     { runs: 3, hit: 2, partial: 0, miss: 1, calls: undefined, input_tokens: undefined, output_tokens: undefined, elapsed_ms: undefined });
   const table = renderMarkdown(result);
   assert.match(table, /\| ① 가끔만 실패\(예외\) \(재구성 포함\) \| 2 \| 0 \| 1 \| 1 \|/);
-  assert.match(table, /맞음 2 \/ 3/);
+  assert.match(table, /맞음 2 \/ 측정한 판 3 \(측정 못 함 0\)\n$/);
   const json = JSON.parse(JSON.stringify(result));
   assert.equal(json.scenarios[0].runs.length, 3);
   assert.equal(json.runs, 3);
@@ -489,13 +493,132 @@ test("T162 replay: a 400 from the model ends at once without retry", async () =>
   const run = await runScenario(byKind("memory_leak"), { model: fakeModel([{ fail: "ai_http", status: 400 }]) });
   assert.equal(run.calls, 1);
   assert.equal(run.failure, "ai_http");
-  assert.equal(run.status, STATUS.miss);
+  // T168: 요청 문제로 답을 못 받은 판은 틀림이 아니라 측정 못 함이고, 상태 코드를 이유에 남긴다.
+  assert.equal(run.status, "unmeasured");
+  assert.match(run.why, /측정 못 함\(ai_http 400\)/);
+});
+
+// ---------------------------------------------------------------- 요청 간격과 한도(T168)
+
+/** 시험용 시계: sleep은 실제로 기다리지 않고 시계만 민다. */
+function fakeClock() {
+  let now = 0;
+  const slept = [];
+  return { now: () => now, sleep: async ms => { slept.push(ms); now += ms; }, slept };
+}
+const DAILY_IDS = ["GenerateRequestsPerDayPerProjectPerModel-FreeTier"];
+
+test("T168 gate: model and judge calls share one spacing of 60s/rpm on an injected clock", async () => {
+  const clock = fakeClock();
+  const gate = createGate({ rpm: 6, now: clock.now, sleep: clock.sleep });
+  const scenario = byKind("code_error");
+  const starts = [];
+  const spy = (label, model) => ({ name: model.name, model: model.model,
+    investigate: async args => { starts.push([label, clock.now()]); return model.investigate(args); } });
+  const judgeModel = { name: "fake", model: "fake-judge",
+    investigate: async () => ({ ok: true, text: JSON.stringify({ verdict: "hit", reason: "맞음" }) }) };
+  const result = await runAll([scenario], { runs: 2, gate,
+    makeModel: () => spy("model", fakeModel(scenario.fake.responses)),
+    judge: modelJudge(paced(spy("judge", judgeModel), gate), { label: "fake judge" }) });
+  assert.deepEqual(starts, [["model", 0], ["judge", 10_000], ["model", 20_000], ["judge", 30_000]]);
+  assert.equal(gate.stats.requests, 4);
+  assert.equal(result.scenarios[0].summary.hit, 2);
+  assert.equal(result.pacing.interval_ms, 10_000);
+  assert.match(renderMarkdown(result), /요청 간격: 분당 6번\(10000ms\), 모델 요청 4번, 429 다시 시도 0번/);
+  assert.equal(DEFAULT_RPM, 5, "free-tier default documented in docs/ai-eval.md 6절");
+});
+
+test("T168 gate: a 429 waits for the retry hint and the same production call then succeeds", async () => {
+  const clock = fakeClock();
+  const gate = createGate({ rpm: 60, now: clock.now, sleep: clock.sleep });
+  const scenario = byKind("code_error");
+  const run = await runScenario(scenario, { gate,
+    model: fakeModel([{ fail: "rate_limited", status: 429, retry_after_s: 7 }, scenario.fake.responses[0]]) });
+  assert.equal(run.status, STATUS.hit);
+  assert.equal(run.calls, 1, "the retry stays inside one production call");
+  assert.equal(run.rate_retries, 1);
+  assert.deepEqual(clock.slept, [7_000]);
+  assert.deepEqual(run.model_errors, [], "the 429 never reached the production runner");
+});
+
+test("T168 gate: a 429 that keeps coming is retried a fixed number of times and the run is unmeasured, not a miss", async () => {
+  const clock = fakeClock();
+  const gate = createGate({ rpm: 60, now: clock.now, sleep: clock.sleep, retries: 2 });
+  const run = await runScenario(byKind("external_delay"), { gate, model: fakeModel([{ fail: "rate_limited", status: 429 }]) });
+  assert.equal(run.status, "unmeasured");
+  assert.equal(run.failure, "rate_limited");
+  assert.equal(run.calls, 4, "production still defers up to four calls");
+  assert.equal(run.rate_retries, 8, "two retries per production call");
+  assert.deepEqual(clock.slept.slice(0, 2), [30_000, 60_000], "no hint: 30s then 60s");
+  assert.match(run.why, /측정 못 함\(rate_limited 429\)/);
+});
+
+test("T168 gate: an exhausted daily quota stops the remaining runs at once and counts them as unmeasured", async () => {
+  const clock = fakeClock();
+  const gate = createGate({ rpm: 60, now: clock.now, sleep: clock.sleep });
+  const two = scenarios().slice(0, 2);
+  const result = await runAll(two, { runs: 2, gate,
+    makeModel: () => fakeModel([{ fail: "rate_limited", status: 429, retry_after_s: 20, quota_ids: DAILY_IDS }]) });
+  assert.equal(gate.stats.requests, 1, "nothing is sent after the daily quota is seen");
+  assert.deepEqual(clock.slept, [], "a daily quota is not waited for");
+  assert.equal(result.daily_quota, true);
+  const runs = result.scenarios.flatMap(item => item.runs);
+  assert.deepEqual(runs.map(run => [run.status, run.failure, Boolean(run.skipped)]),
+    [["unmeasured", "daily_quota", false], ["unmeasured", "daily_quota", true], ["unmeasured", "daily_quota", true], ["unmeasured", "daily_quota", true]]);
+  assert.deepEqual(totals(result), { hit: 0, measured: 0, unmeasured: 4, runs: 4 });
+  const table = renderMarkdown(result);
+  assert.ok(table.includes(DAILY_QUOTA_LINE), table);
+  assert.match(table, /맞음 0 \/ 측정한 판 0 \(측정 못 함 4\)\n$/);
+  assert.equal(exitCodeFor(result), 3);
+  assert.equal(exitCodeFor(await runAll([byKind("code_error")], { runs: 1 })), 0);
+});
+
+test("T168 gate: the judge goes through the same gate, reads quota facts from the real response and stops on a daily quota", async () => {
+  const clock = fakeClock();
+  const key = "placeholder-key-" + crypto.randomUUID();
+  const gate = createGate({ rpm: 60, now: clock.now, sleep: clock.sleep, key });
+  const body = { error: { code: 429, status: "RESOURCE_EXHAUSTED",
+    message: "Quota exceeded for metric generate_content_free_tier_requests, key " + key + " and " + "AIza" + "0".repeat(30) + " more text " + "x".repeat(200),
+    details: [{ "@type": "type.googleapis.com/google.rpc.QuotaFailure", violations: [{ quotaId: DAILY_IDS[0] }] },
+      { "@type": "type.googleapis.com/google.rpc.RetryInfo", retryDelay: "21.5s" }] } };
+  const facts = await inspectError(Response.json(body, { status: 429 }), key);
+  assert.equal(facts.status, 429);
+  assert.equal(facts.error_status, "RESOURCE_EXHAUSTED");
+  assert.deepEqual(facts.quota_ids, DAILY_IDS);
+  assert.equal(facts.retry_after_s, 22);
+  assert.ok(facts.message.length <= 120 && !facts.message.includes(key) && !facts.message.includes("AIza"), facts.message);
+  // 제공자가 실제 fetch를 부르는 모양(gemini.js처럼 상태와 이유만 돌려준다). 문지기가 응답 본문에서 한도 이름을 읽는다.
+  const before = globalThis.fetch;
+  globalThis.fetch = async () => Response.json(body, { status: 429 });
+  try {
+    const provider = { name: "gemini", model: "fake", investigate: async () => {
+      const response = await fetch("https://generativelanguage.googleapis.com/v1beta/models/fake:generateContent");
+      return { ok: false, reason: "rate_limited", status: response.status };
+    } };
+    const said = await modelJudge(paced(provider, gate, { patchFetch: true })).judge({ answer, report: report() });
+    assert.equal(said.verdict, null);
+    assert.equal(said.error, "model_rate_limited");
+    assert.equal(gate.exhausted, true);
+    assert.equal(gate.lastError.status, 429);
+  } finally {
+    globalThis.fetch = before;
+  }
+});
+
+test("T168 ③: no files are sent by design, and an unknown category is shown as the model not deciding", async () => {
+  const scenario = byKind("app_down");
+  const run = await runScenario(scenario, { model: fakeModel([{ ...scenario.fake.responses[0], category: "unknown" }]) });
+  assert.deepEqual(run.sent_files, [], "no search terms in a silent incident, so nothing is read (scenario.json noise)");
+  assert.notEqual(run.status, STATUS.hit);
+  assert.match(run.why, /분류 unknown\(모델이 판단 못 함\) \(정답 change\)/);
 });
 
 // ---------------------------------------------------------------- 명령줄·실제 모델
 
 test("T162 cli: options are parsed and checked; the default is three runs with the fake model", () => {
-  assert.deepEqual(parseArgs([]), { runs: 3, only: [], model: "fake", json: null, md: null, wait: false, judge: "off", calibrate: false });
+  assert.deepEqual(parseArgs([]), { runs: 3, only: [], model: "fake", json: null, md: null, wait: false, judge: "off", calibrate: false, rpm: 5 });
+  assert.equal(parseArgs(["--rpm", "15"]).rpm, 15);
+  assert.throws(() => parseArgs(["--rpm", "0"]), /--rpm/);
   assert.deepEqual(parseArgs(["--runs", "5", "--scenario", "01-intermittent-error,02-external-delay", "--json", "out.json"]).only,
     ["01-intermittent-error", "02-external-delay"]);
   assert.throws(() => parseArgs(["--runs", "0"]), /1~20/);
