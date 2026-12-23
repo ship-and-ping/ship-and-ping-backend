@@ -53,12 +53,14 @@ jobs.push([icon, 512, 512, resolve(docs, "icon-board-light-512.png")]);
 // 적응형 아이콘 미리보기: 원·둥근 사각 마스크, 연보라·#261B40 바탕, 66/108 안전 원 점선.
 const layer = board(icon, { fill: "" }).replace(/<\?xml[^>]*>/, "");
 function adaptive(bg, mask, guide) {
-  const clip = mask === "circle" ? `<circle cx="256" cy="256" r="256"/>` : `<rect width="512" height="512" rx="150"/>`;
+  // clipPath 안에는 <g>를 둘 수 없어(그리면 전부 잘림) 모양에 바로 transform을 단다.
+  const place = `transform="translate(${(512 - 512 * 72 / 108) / 2} ${(512 - 512 * 72 / 108) / 2}) scale(${72 / 108})"`;
+  const clip = mask === "circle" ? `<circle cx="256" cy="256" r="256" ${place}/>` : `<rect width="512" height="512" rx="150" ${place}/>`;
   const fill = bg === "light" ? `<defs><linearGradient id="pv" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${boardStart}"/><stop offset="1" stop-color="${boardEnd}"/></linearGradient></defs><rect width="512" height="512" fill="url(#pv)"/>` : `<rect width="512" height="512" fill="${dark}"/>`;
   // 108dp 판을 72dp 보이는 영역으로 자르는 시스템 동작을 흉내 낸다: 512 판의 가운데 72/108만 보인다.
   const vis = 512 * 72 / 108, off = (512 - vis) / 2;
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${off} ${off} ${vis} ${vis}" width="512" height="512">
-    <defs><clipPath id="mk"><g transform="translate(${off} ${off}) scale(${vis / 512})">${clip}</g></clipPath></defs>
+    <defs><clipPath id="mk">${clip}</clipPath></defs>
     <g clip-path="url(#mk)">${fill}${layer}</g>
     ${guide ? `<circle cx="256" cy="256" r="${512 * 33 / 108}" fill="none" stroke="#FF8A65" stroke-width="2" stroke-dasharray="6 6"/>` : ""}
   </svg>`;
