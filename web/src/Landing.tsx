@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import { Link } from "react-router-dom";
-import { Sheep, SheepImage } from "./Sheep";
+import { Sheep } from "./Sheep";
 import { Hero } from "./Layout";
 import { StatusBadge, Timeline, IssueListItem } from "./IncidentSummary";
 import mark from "./assets/wordmark.png";
@@ -66,7 +66,7 @@ function Alerts() {
       {channels.map((channel, i) => <div key={channel} role="tabpanel" id={"alert-panel-" + i}
         aria-labelledby={"alert-tab-" + i} hidden={selected !== i} tabIndex={0} className="lp-message">
         <div className="lp-envelope">{i === 0 ? "# 모임모아-알림" : "받은 메일함"}</div>
-        <div className="lp-sender"><SheepImage size={36}/><span><strong>쉽앤핑</strong><small>모임모아 · 오후 6:00</small></span></div>
+        <div className="lp-sender"><Sheep/><span><strong>쉽앤핑</strong><small>모임모아 · 오후 6:00</small></span></div>
         <div className="lp-excerpt"><h3>{i === 1 && "[쉽앤핑] 모임모아 · "}{paymentAlert.title}</h3>
           <p>{paymentAlert.metric}</p><small>{paymentAlert.sample}을 살펴봤어요.</small></div>
         <details className="lp-alert-detail">

@@ -59,6 +59,18 @@ it("장식이면 숨기고, 상태를 전하면 표정을 글로 읽어 준다",
   expect(img.getAttribute("srcset")).toMatch(/2x.*3x/);
 });
 
+it("PNG 캐릭터는 label이 없으면 장식으로 숨기고, 글을 주면 그 글을 읽는다", () => {
+  const { container, getByRole } = render(<>
+    <SheepImage face="happy" />
+    <SheepImage face="alert" label="모임모아 문제" />
+  </>);
+  const plain = container.querySelector("img[data-face='happy']")!;
+  expect(plain.getAttribute("alt")).toBe("");
+  expect(plain.getAttribute("aria-hidden")).toBe("true");
+  const named = getByRole("img", { name: "모임모아 문제" });
+  expect(named.getAttribute("aria-hidden")).toBeNull();
+});
+
 it("여러 개를 그려도 그라데이션·흐림 ID가 겹치지 않는다", () => {
   const { container } = render(<><Sheep /><Sheep face="happy" /></>);
   const ids = [...container.querySelectorAll("[id]")].map(n => n.id);

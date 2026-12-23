@@ -946,6 +946,21 @@ describe("T127 앱 모드 문제 상세: 원인 카드 하나·해결까지 하�
     expect(report).not.toHaveBeenCalled();
     expect(cards()).toHaveLength(2);
   });
+  it("T163: 문제 상세 머리 캐릭터는 AI 조사 중이면 조사 중 눈, 끝나면 문제 눈, 해결이면 웃는 눈을 글로도 읽어 준다", async () => {
+    const head = () => within(document.querySelector<HTMLElement>(".ax-dhead")!);
+    open("/apps/a/issues/i", withAi(Promise.resolve({ ...done, status: "calling", report: null })));
+    const look = await waitFor(() => head().getByRole("img", { name: "AI가 원인을 조사하는 중이에요" }));
+    expect(look.getAttribute("src")).toContain("m3b-look-");
+    cleanup();
+    open("/apps/a/issues/i", withAi(Promise.resolve(done)));
+    await screen.findByRole("heading", { level: 3, name: done.report!.summary });
+    const alert = head().getByRole("img", { name: "문제 있어요" });
+    expect(alert.getAttribute("src")).toContain("m3b-alert-");
+    cleanup();
+    open("/apps/a/issues/old", withAi(Promise.resolve(null)));
+    const happy = await waitFor(() => head().getByRole("img", { name: "해결됐어요" }));
+    expect(happy.getAttribute("src")).toContain("m3b-happy-");
+  });
   it("H1: 보고서를 기다리는 동안·없을 때는 판정이 제목(쉬운 말)이고 AI 조사 상태는 같은 카드 안", async () => {
     open("/apps/a/issues/i", withAi(new Promise(() => {})));
     const heading = await screen.findByRole("heading", { level: 3, name: "원인을 아직 가리지 못했어요" });

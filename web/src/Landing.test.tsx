@@ -77,3 +77,11 @@ it("알림 사례 띠를 멈추고 다시 재생한다", () => {
   fireEvent.click(screen.getByRole("button", {name:"알림 예시 띠 재생"}));
   expect(container.querySelector(".lp-track")?.getAttribute("data-paused")).toBe("false");
 });
+
+// T163 수정 1: 소개 화면이 보이면 알림 예시 보낸 사람 둘레에 핑 고리가 한 번 퍼진다(app.css announce-ping).
+it("알림 예시 보낸 사람 캐릭터에 핑 고리가 있다", () => {
+  const {container} = visit();
+  const senders = [...container.querySelectorAll(".alert-examples .lp-sender")];
+  expect(senders.length).toBeGreaterThan(0);
+  for (const sender of senders) expect(sender.querySelector(".sheep .sheep-pings")).not.toBeNull();
+});
