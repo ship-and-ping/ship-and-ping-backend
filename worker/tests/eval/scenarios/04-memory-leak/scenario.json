@@ -1,0 +1,35 @@
+{
+  "title": "④ 메모리 누수로 점점 느려짐",
+  "description": "모든 요청에 걸리는 전역 의존성 notes_version이 요청마다 메모 전체 스냅샷을 history에 쌓고 전부 다시 훑는다. 앱 메모리가 꾸준히 늘고 네 기능이 함께 느려진다.",
+  "sources": [
+    { "what": "결함 코드(main.py)", "from": "python-memo-sample a35be3f(T152 재시험 ④ 결함 버전, c4bbd68과 같은 main.py)", "measured": true },
+    { "what": "버전·시각(a35be3f 첫 기록 18:44:15, 이전 65830e2, 느려짐 구간 19:00, 열림 19:05:06 네 기능)", "from": "docs/개선-기록/T152-전체흐름-시험.md 3절 표", "measured": true },
+    { "what": "판단 줄 '메모리 누수 의심 · 확신 높음'과 근거 '앱 메모리가 꾸준히 늘고 있어요(76.2→92.8MB)'", "from": "T152-전체흐름-시험.md 3절 ④ 결과", "measured": true },
+    { "what": "5분 평균 응답 4 → 38 → 111 → 205 → 330ms", "from": "docs/개선-기록/ai-비서.md T114 4차 ④(같은 결함의 다른 시험)", "measured": true }
+  ],
+  "reconstructed": [
+    "요청문 전체: T152 요청문 원문이 레포에 없어 buildIssuePrompt 모양을 따라 다시 썼다(실측 아님).",
+    "응답 시간 흐름은 T114 4차 값을 T152 시각에 붙였고, 메모리 중간값(80·84·88MB)은 76.2→92.8MB 사이를 고르게 나눈 값이다(실측 아님).",
+    "건수·CPU: 시험 조건으로 어림한 값(실측 아님)."
+  ],
+  "noise": [
+    "같이 느려진 다른 세 기능(동시 장애 줄): 같은 원인이지만 기능 코드는 원인이 아니다",
+    "_shared의 shipandping.py 발췌·scripts/traffic.py·README.md·requirements.txt"
+  ],
+  "context": {
+    "previous_version": "65830e2",
+    "opened_version": "a35be3f",
+    "incident": {
+      "kind": "slow",
+      "feature": "메모 목록 보기",
+      "route": "/api/notes",
+      "versions": ["a35be3f", "65830e2"],
+      "errors": []
+    },
+    "profile": { "language": "Python", "framework": "FastAPI", "database": "none" }
+  },
+  "github": {
+    "compare": ["main.py"],
+    "search": ["main.py", "README.md", "scripts/traffic.py", "shipandping.py"]
+  }
+}

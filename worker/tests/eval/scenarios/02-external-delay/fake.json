@@ -1,0 +1,16 @@
+{
+  "note": "가짜 모델 고정 응답. 정답과 맞는 보고서 하나라 CI에서 맞음이 나와야 한다. 실제 모델 응답이 아니다.",
+  "responses": [
+    {
+      "summary": "메모와 오늘 날씨 보기가 외부 날씨 API 응답 지연 때문에 약 2.5초 느려짐",
+      "cause": "get_note_weather는 요청마다 WEATHER_API_URL/today를 urlopen으로 동기 호출하고 답을 기다린다. 외부 호출 1회 시간이 24ms에서 2,506ms로 늘어 응답의 100%가 되었고, 앱 버전은 사건 전과 같아 코드 변경 때문이 아니다. 날씨 서버 쪽 지연이 원인이다.",
+      "evidence": [
+        { "file": "main.py", "line_start": 86, "line_end": 94, "why": "요청마다 외부 날씨 서버를 기다림(timeout 5초)" }
+      ],
+      "confidence": "high",
+      "category": "change",
+      "category_reason": "코드 밖 외부 서비스 지연이라 코드 고장이 아님",
+      "next_check": "날씨 서버 상태를 확인하고 필요하면 짧은 시간 초과·캐시를 검토"
+    }
+  ]
+}

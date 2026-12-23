@@ -1,0 +1,34 @@
+{
+  "title": "⑤ 4xx 급증",
+  "description": "NoteIn에 필수 칸 category를 더해, category 없이 보내는 기존 클라이언트의 '메모 추가'가 모두 422로 거절된다.",
+  "sources": [
+    { "what": "결함 코드(main.py)", "from": "python-memo-sample 838dae2 '메모에 분류 칸 다시 추가'(T152 재시험 ⑤ 결함 버전, 0771559와 같은 main.py)", "measured": true },
+    { "what": "버전·시각(838dae2 첫 기록 18:33:36, 이전 5666658, 열림 18:35:05 빠른 규칙 10분 창)", "from": "docs/개선-기록/T152-전체흐름-시험.md 3절 표·⑤ 결과", "measured": true },
+    { "what": "근거 줄 '새 버전 838dae2 첫 기록 18:33, 같은 5분 구간', 확신 높음", "from": "T152-전체흐름-시험.md 3절 ⑤ 결과", "measured": true }
+  ],
+  "reconstructed": [
+    "요청문 전체: T152 요청문 원문이 레포에 없어 buildIssuePrompt 모양을 따라 다시 썼다(실측 아님).",
+    "건수(최근 10분 22건 중 4xx 22건)와 오류 표본 시각: 빠른 규칙 조건(10건 이상·80% 이상)과 시험 조건으로 어림한 값(실측 아님).",
+    "판단 제목 '바뀐 경로·파일 문제': T89 기록(README 3절)에 따른 4xx 급증 판단 이름으로 썼다. 이 사건의 화면 문장은 남아 있지 않다."
+  ],
+  "noise": [
+    "같은 앱 메모 보기의 404(없는 메모 id) 표본 한 줄: 관계없는 정상 4xx",
+    "_shared의 shipandping.py 발췌(422를 validation으로 기록하는 코드가 있어 헷갈리기 쉽다)·scripts/traffic.py·README.md·requirements.txt"
+  ],
+  "context": {
+    "previous_version": "5666658",
+    "opened_version": "838dae2",
+    "incident": {
+      "kind": "failure",
+      "feature": "메모 추가",
+      "route": "/api/notes",
+      "versions": ["838dae2", "5666658"],
+      "errors": [{ "error_kind": "validation", "message": null }]
+    },
+    "profile": { "language": "Python", "framework": "FastAPI", "database": "none" }
+  },
+  "github": {
+    "compare": ["main.py"],
+    "search": ["main.py", "README.md", "scripts/traffic.py", "shipandping.py"]
+  }
+}

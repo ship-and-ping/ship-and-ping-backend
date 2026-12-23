@@ -9,6 +9,9 @@ import { chooseModel } from "../src/investigate/model/index.js";
 import { geminiRequest, thinkingConfig } from "../src/investigate/model/gemini.js";
 import { scheduleTarget } from "../src/schedule.js";
 import { runInvestigation, INVESTIGATE_CRON, CRON_INTERVAL_MS, TIMING, fileContent, redactedRanges, RETRY_DELAYS_S, retryDelay } from "../src/investigate/index.js";
+// T162: AI 조사 채점 기반 시험(정답 세트 다시 돌리기·채점, docs/ai-eval.md)도 이 실행에서 같이 돈다.
+// CI(worker.yml)가 시험 파일을 이름으로 나열하므로 새 파일을 목록에 넣는 대신 여기서 불러온다.
+import "./eval/eval-cases.mjs";
 
 // GitHub·Gemini·Supabase는 모두 가짜 서버다. 시험용 키는 실행마다 새로 만든다. 실제 비밀값은 어디에도 없다.
 const pair = await crypto.subtle.generateKey(

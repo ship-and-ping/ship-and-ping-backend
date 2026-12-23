@@ -1,0 +1,34 @@
+{
+  "title": "① 가끔만 실패(예외)",
+  "description": "본문이 빈 메모를 볼 때만 reading_stats가 단어 0개로 나누어 500이 난다. '메모 보기'의 일부만 실패한다.",
+  "sources": [
+    { "what": "결함 코드(main.py)", "from": "python-memo-sample 24aad04 '메모 보기에 읽기 통계 추가'(T152 첫 시험 ① 결함 버전)", "measured": true },
+    { "what": "버전·시각(24aad04 첫 기록 09:45:17, 이전 253e4f8, 열림 09:48:06)", "from": "docs/개선-기록/T152-전체흐름-시험.md 2절 표", "measured": true },
+    { "what": "요청문의 건수·오류 표본·판단 줄", "from": "T152 기록에 원문이 없어 시험 조건(분당 약 45회, 네 기능)과 결함 코드로 다시 만듦", "measured": false }
+  ],
+  "reconstructed": [
+    "요청문 전체: T152는 요청문 원문을 레포에 남기지 않아 buildIssuePrompt 모양을 따라 다시 썼다(실측 아님).",
+    "건수(최근 30분 41건 중 실패 4건)와 오류 표본 시각: 시험 조건으로 어림한 값(실측 아님).",
+    "오류 이름 ZeroDivisionError: T152 기록에 이름이 없어 결함 코드로 정했다(T114 2차 ①″에서 같은 모양의 결함이 ZeroDivisionError였다)."
+  ],
+  "noise": [
+    "같은 기능의 404(없는 메모 id) 표본: 결함과 관계없는 정상 4xx",
+    "_shared의 shipandping.py 발췌·scripts/traffic.py·README.md·requirements.txt: 결함과 관계없는 파일"
+  ],
+  "context": {
+    "previous_version": "253e4f8",
+    "opened_version": "24aad04",
+    "incident": {
+      "kind": "failure",
+      "feature": "메모 보기",
+      "route": "/api/notes/:note_id",
+      "versions": ["24aad04", "253e4f8"],
+      "errors": [{ "error_kind": "server", "message": "ZeroDivisionError" }]
+    },
+    "profile": { "language": "Python", "framework": "FastAPI", "database": "none" }
+  },
+  "github": {
+    "compare": ["main.py"],
+    "search": ["main.py", "README.md", "scripts/traffic.py", "shipandping.py", "requirements.txt"]
+  }
+}
