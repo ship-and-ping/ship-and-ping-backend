@@ -1,0 +1,238 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>쉽앤핑 캐릭터 M3 B 보슬보슬 세부 시안 (T161 8차)</title>
+<meta name="claude:search" content="쉽앤핑 캐릭터로 확정한 M3 B 보슬보슬 마시멜로의 세부 시안 페이지다. 모양·색·3D 값은 7차 그대로 두고 눈만 바꿔 평소·문제(동그랗고 큰 눈)·조사 중(오른쪽 위를 보는 눈)·해결(웃는 눈) 표정 4가지를 클레이와 젤리 두 질감으로 SVG로 그렸다. 밝은·#261B40 바탕, 36·24px, 휴대폰 큰 문장 카드 58px 밝은·어두운 화면, 적응형 아이콘 안전 원에 맞춘 앱 아이콘 120·60·36px, 단색 테마 아이콘을 담았다. 클레이를 추천한다.">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  :root {
+    --bg: #FAF9FC; --surface: #FFFFFF; --ink: #1E1535; --ink-2: #5D5673; --line: #E6E1EF;
+    --hero: #261B40; --hero-ink: #FFFFFF; --hero-ink-2: #CFC5E8; --hero-btn: #C3A6FF; --on-hero-btn: #261B40; --bad: #FF8A65;
+    --font: "Noto Sans KR", system-ui, -apple-system, "Apple SD Gothic Neo", sans-serif;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font: 16px/1.6 var(--font); word-break: keep-all; }
+  .doc { max-width: 1240px; margin: 0 auto; padding: 40px 24px 96px; }
+  h1 { font-size: 30px; line-height: 1.25; font-weight: 900; letter-spacing: -.03em; margin: 0 0 12px; }
+  h2 { font-size: 22px; line-height: 1.3; margin: 56px 0 8px; letter-spacing: -.02em; }
+  h3 { font-size: 16px; line-height: 1.3; margin: 24px 0 8px; color: var(--ink-2); }
+  p { max-width: 72ch; margin: 0 0 12px; }
+  .lede { color: var(--ink-2); }
+  code { font-family: ui-monospace, "SF Mono", Menlo, monospace; font-size: .9em; }
+
+  .tile { aspect-ratio: 1; border-radius: 16px; display: grid; place-items: center; }
+  .tile.light { background: var(--surface); border: 1px solid var(--line); }
+  .tile.dark { background: var(--hero); }
+  .tile svg { width: 80%; height: 80%; overflow: visible; }
+
+  .hero-pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px; }
+  .hero-pair figure { margin: 0; }
+  .hero-pair .duo { display: grid; grid-template-columns: 2fr 1fr; gap: 12px; align-items: end; }
+  .hero-pair figcaption { margin-top: 8px; font-size: 14px; color: var(--ink-2); }
+  .hero-pair figcaption b { display: block; color: var(--ink); font-size: 18px; }
+
+  .two { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 32px; }
+  .states { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
+  .states figure { margin: 0; }
+  .states .tile.dark { margin-top: 8px; }
+  .states figcaption { font-size: 13px; margin-top: 6px; color: var(--ink-2); line-height: 1.4; }
+  .small { display: flex; gap: 12px; flex-wrap: wrap; align-items: center; }
+  .chip { display: flex; align-items: center; gap: 14px; padding: 12px 16px; border-radius: 12px; }
+  .chip.light { background: var(--surface); border: 1px solid var(--line); }
+  .chip.dark { background: var(--hero); color: var(--hero-ink-2); }
+  .chip svg { overflow: visible; display: block; }
+  .chip small { font-size: 12px; }
+  .icons { display: flex; gap: 20px; align-items: flex-end; flex-wrap: wrap; }
+  .icons svg { display: block; }
+  .phones { display: flex; gap: 28px; flex-wrap: wrap; }
+  .phones h3 { margin-top: 0; }
+  .note { font-size: 15px; }
+  .rec { border-left: 4px solid var(--hero); padding: 12px 16px; background: var(--surface); border-radius: 0 12px 12px 0; max-width: 80ch; }
+  ul { max-width: 80ch; padding-left: 20px; }
+  li { margin-bottom: 8px; }
+
+  /* 휴대폰 화면: 4차 3d.html과 같은 틀. 밝은 모드와 어두운 모드 */
+  .phone { width: 340px; height: 520px; border-radius: 40px; border: 10px solid #1E1535; overflow: hidden; display: flex; flex-direction: column; background: #FAF9FC; color: #1E1535; font-size: 15px; }
+  .sb { flex: none; height: 32px; background: var(--hero); color: #fff; display: flex; align-items: center; justify-content: space-between; padding: 0 20px; font-size: 13px; font-weight: 700; }
+  .ph-top { flex: none; height: 56px; background: var(--hero); color: #fff; display: flex; align-items: center; padding: 0 16px; }
+  .ph-top b { font-size: 20px; font-weight: 800; letter-spacing: -.02em; }
+  .ph-top span { font-size: 13px; color: #CFC5E8; margin-left: auto; }
+  .ph-body { flex: 1; overflow: hidden; padding-top: 18px; }
+  .say { margin: 0 12px; display: flex; flex-direction: column; }
+  .av { position: relative; z-index: 1; width: 58px; height: 58px; margin: 0 0 -22px 14px; flex: none; }
+  .av svg { width: 100%; height: 100%; display: block; overflow: visible; }
+  .hero { background: var(--hero); color: var(--hero-ink); border-radius: 6px 24px 24px 24px; padding: 30px 20px 20px; display: flex; flex-direction: column; gap: 12px; }
+  .meta { display: flex; gap: 10px; align-items: center; font-size: 13px; color: var(--hero-ink-2); }
+  .pill { display: inline-flex; align-items: center; gap: 5px; padding: 3px 10px 3px 8px; border-radius: 999px; border: 1.5px solid currentColor; font-weight: 700; color: var(--bad); }
+  .pill svg { width: 14px; height: 14px; }
+  .headline { font-size: 24px; line-height: 1.25; font-weight: 900; letter-spacing: -.03em; margin: 0; }
+  .hsub { color: var(--hero-ink-2); font-size: 14px; margin: 0; }
+  .hbtn { display: flex; align-items: center; justify-content: center; min-height: 48px; border-radius: 14px; background: var(--hero-btn); color: var(--on-hero-btn); font-weight: 700; }
+  .ph-row { margin: 16px 12px 0; display: flex; gap: 12px; align-items: center; padding: 12px 14px; background: #fff; border: 1px solid #E6E1EF; border-radius: 14px; }
+  .ph-row .lead { width: 32px; height: 32px; border-radius: 50%; display: grid; place-items: center; flex: none; color: #B3261E; background: #F8E6E5; }
+  .ph-row .lead svg { width: 18px; height: 18px; }
+  .ph-row b { display: block; font-size: 15px; }
+  .ph-row span span { font-size: 13px; color: #5D5673; }
+  .phone.dk { background: #120C1F; color: #EDE8F7; }
+  .phone.dk .sb, .phone.dk .ph-top { background: #1A1230; }
+  .phone.dk .hero { box-shadow: inset 0 0 0 1px #3A2D5E; }
+  .phone.dk .ph-row { background: #1E1735; border-color: #2E2547; }
+  .phone.dk .ph-row span span { color: #B9B0D0; }
+  .phone.dk .ph-row .lead { background: #3A1F24; color: #FF8A65; }
+
+  @media (max-width: 900px) { .two, .hero-pair { grid-template-columns: 1fr; } }
+  @media (max-width: 560px) { .states { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+</style>
+</head>
+<body>
+
+<!-- 그림 모음. 클레이 c-*, 젤리 j-* 와 평소(n)·문제(a)·조사 중(l)·해결(h). 같은 폴더 m3b-clay*.svg, m3b-jelly*.svg 원본과 같은 그림이다. -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+<defs>
+  <path id="m3b-shape" d="M68 67 A9.5 9.5 0 0 1 84 63 A9.5 9.5 0 0 1 100 62 A9.5 9.5 0 0 1 116 63 A9.5 9.5 0 0 1 132 67 A9.5 9.5 0 0 1 139 80 A9.5 9.5 0 0 1 140 96 A9.5 9.5 0 0 1 140 112 A9.5 9.5 0 0 1 140 128 A9.5 9.5 0 0 1 139 144 A9.5 9.5 0 0 1 132 157 C122 165 78 165 68 157 A9.5 9.5 0 0 1 61 144 A9.5 9.5 0 0 1 60 128 A9.5 9.5 0 0 1 60 112 A9.5 9.5 0 0 1 60 96 A9.5 9.5 0 0 1 61 80 A9.5 9.5 0 0 1 68 67 Z"/>
+  <filter id="m3b-b" x="-50%" y="-80%" width="200%" height="260%"><feGaussianBlur stdDeviation="4"/></filter>
+  <filter id="m3b-w" x="-50%" y="-80%" width="200%" height="260%"><feGaussianBlur stdDeviation="11"/></filter>
+
+  <!-- 클레이 -->
+  <radialGradient id="m3bc-g" cx="0.38" cy="0.3" r="0.82"><stop offset="0" stop-color="#FFFFFF"/><stop offset="0.42" stop-color="#F1EAFB"/><stop offset="0.8" stop-color="#C8B6EA"/><stop offset="1" stop-color="#A28DD3"/></radialGradient>
+  <linearGradient id="m3bci-bg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#F6F1FD"/><stop offset="1" stop-color="#E2D7F4"/></linearGradient>
+  <g id="c-base">
+    <ellipse cx="100" cy="176" rx="44" ry="7" fill="#261B40" opacity="0.26" filter="url(#m3b-b)"/>
+    <use href="#m3b-shape" fill="url(#m3bc-g)"/>
+    <ellipse cx="78" cy="84" rx="10" ry="16" fill="#FFFFFF" opacity="0.85" filter="url(#m3b-b)"/>
+    <g fill="#FFFFFF" opacity="0.3"><circle cx="120" cy="88" r="9"/><circle cx="124" cy="138" r="10"/><circle cx="78" cy="144" r="9"/></g>
+  </g>
+  <symbol id="c-n" viewBox="0 0 200 200"><use href="#c-base"/><g fill="#2E2347"><ellipse cx="88" cy="110" rx="5.5" ry="8.5"/><ellipse cx="112" cy="110" rx="5.5" ry="8.5"/></g></symbol>
+  <symbol id="c-a" viewBox="0 0 200 200"><use href="#c-base"/><g fill="#2E2347"><circle cx="88" cy="109" r="9"/><circle cx="112" cy="109" r="9"/></g><g fill="#FFFFFF"><circle cx="85" cy="106" r="2.8"/><circle cx="109" cy="106" r="2.8"/></g></symbol>
+  <symbol id="c-l" viewBox="0 0 200 200"><use href="#c-base"/><g fill="#2E2347"><ellipse cx="93" cy="102" rx="5.5" ry="8"/><ellipse cx="117" cy="102" rx="5.5" ry="8"/></g></symbol>
+  <symbol id="c-h" viewBox="0 0 200 200"><use href="#c-base"/><g fill="none" stroke="#2E2347" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"><path d="M81 114 Q88 101 95 114"/><path d="M105 114 Q112 101 119 114"/></g></symbol>
+
+  <!-- 젤리 -->
+  <radialGradient id="m3bj-g" cx="0.4" cy="0.3" r="0.85"><stop offset="0" stop-color="#E6D9FF" stop-opacity="0.96"/><stop offset="0.55" stop-color="#A98AF7" stop-opacity="0.97"/><stop offset="1" stop-color="#7552E0" stop-opacity="0.98"/></radialGradient>
+  <clipPath id="m3bj-c"><use href="#m3b-shape"/></clipPath>
+  <g id="j-base">
+    <ellipse cx="100" cy="176" rx="44" ry="7" fill="#261B40" opacity="0.22" filter="url(#m3b-b)"/>
+    <use href="#m3b-shape" fill="url(#m3bj-g)"/>
+    <ellipse cx="100" cy="170" rx="50" ry="26" fill="#76E7C4" opacity="0.85" filter="url(#m3b-w)" clip-path="url(#m3bj-c)"/>
+    <ellipse cx="78" cy="84" rx="10" ry="16" fill="#FFFFFF" opacity="0.7" filter="url(#m3b-b)"/>
+    <g fill="#E6D9FF" opacity="0.2"><circle cx="120" cy="88" r="9"/><circle cx="124" cy="138" r="10"/><circle cx="78" cy="144" r="9"/></g>
+  </g>
+  <symbol id="j-n" viewBox="0 0 200 200"><use href="#j-base"/><g fill="#FFFFFF"><ellipse cx="88" cy="110" rx="5.5" ry="8.5"/><ellipse cx="112" cy="110" rx="5.5" ry="8.5"/></g></symbol>
+  <symbol id="j-a" viewBox="0 0 200 200"><use href="#j-base"/><g fill="#FFFFFF"><circle cx="88" cy="109" r="9"/><circle cx="112" cy="109" r="9"/></g><g fill="#3A2A6B"><circle cx="88" cy="109" r="3.5"/><circle cx="112" cy="109" r="3.5"/></g></symbol>
+  <symbol id="j-l" viewBox="0 0 200 200"><use href="#j-base"/><g fill="#FFFFFF"><ellipse cx="93" cy="102" rx="5.5" ry="8"/><ellipse cx="117" cy="102" rx="5.5" ry="8"/></g></symbol>
+  <symbol id="j-h" viewBox="0 0 200 200"><use href="#j-base"/><g fill="none" stroke="#FFFFFF" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"><path d="M81 114 Q88 101 95 114"/><path d="M105 114 Q112 101 119 114"/></g></symbol>
+
+  <!-- 단색 테마 아이콘: 실루엣 + 눈 구멍. fill은 currentColor -->
+  <mask id="m3bm-eyes" maskUnits="userSpaceOnUse" x="0" y="0" width="200" height="200">
+    <rect width="200" height="200" fill="#FFFFFF"/>
+    <g fill="#000000"><ellipse cx="88" cy="110" rx="6.5" ry="9.5"/><ellipse cx="112" cy="110" rx="6.5" ry="9.5"/></g>
+  </mask>
+  <symbol id="mono" viewBox="0 0 512 512"><g transform="translate(36 -3.6) scale(2.2)"><use href="#m3b-shape" fill="currentColor" mask="url(#m3bm-eyes)"/></g></symbol>
+
+  <symbol id="i-tri" viewBox="0 0 24 24"><path d="M12 3.5 L22 20.5 H2 Z" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round"/><path d="M12 10v4.5" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/><circle cx="12" cy="17.3" r="1.3" fill="currentColor"/></symbol>
+</defs>
+</svg>
+
+<div class="doc">
+  <h1>쉽앤핑 캐릭터 M3 B 보슬보슬, 세부 시안</h1>
+  <p class="lede">7차에서 고른 M3 B 보슬보슬 마시멜로를 확정 캐릭터로 다듬었다. 몸 모양·색·3D 값은 7차 <code>m3b-clay.svg</code>, <code>m3b-jelly.svg</code>와 똑같고, 부품도 늘리지 않았다(입·다리·소품 없음). 상태는 눈 모양으로만 바꾼다. 클레이와 젤리 중 하나는 아직 정하지 않아 둘 다 같은 범위로 만들었다.</p>
+
+  <h2>클레이와 젤리</h2>
+  <div class="hero-pair" id="hero"></div>
+
+  <h2>표정 4가지</h2>
+  <p>바꾸는 것은 눈뿐이다. 평소는 세로 알약, 문제는 동그랗고 큰 눈(클레이는 흰 빛 한 점, 젤리는 보라 눈동자), 조사 중은 알약이 오른쪽 위로 옮겨 살피는 눈, 해결은 웃는 눈 ^^이다. 모양이 서로 달라 색 없이도 구분된다.</p>
+  <div class="two" id="states"></div>
+
+  <h2>작게 썼을 때 (평소·문제·조사 중·해결 순, 36 · 24px)</h2>
+  <div class="two" id="small"></div>
+  <p class="note">36px에서는 두 질감 모두 몽글 윤곽과 눈 네 가지가 구분된다. 24px에서는 몽글 물결이 매끈한 둥근 기둥처럼 보이고 털 뭉치는 사라지지만, 클레이의 먹색 눈은 흰 몸 위에서 대비가 커서 동그란 눈과 웃는 눈 차이가 남는다. 젤리는 어두운 바탕에서 몸이 바탕에 묻히기 쉬워 테두리가 약해 보일 수 있다.</p>
+
+  <h2>휴대폰 큰 문장 카드 58px (카드가 문제 상태라 문제 눈)</h2>
+  <div class="phones" id="phones"></div>
+
+  <h2>앱 아이콘 512를 120 · 60 · 36px로</h2>
+  <p class="note">원본 <code>m3b-clay-icon.svg</code>(연보라 그라데이션 바탕), <code>m3b-jelly-icon.svg</code>(#261B40 바탕). 캐릭터를 2.2배로 얹어 몸 전체가 안드로이드 적응형 아이콘 안전 원(지름 66/108) 안에 든다. 파일 안에서 <code>rect#background</code>는 배경층, <code>g#character</code>는 전경층이라 그대로 나눠 쓸 수 있다. 아래 점선은 안전 원 위치다(120px에만 표시).</p>
+  <div class="two" id="icons"></div>
+
+  <h2>단색 테마 아이콘</h2>
+  <p class="note">원본 <code>m3b-mono.svg</code>. 몽글 윤곽 실루엣 한 덩어리에 평소 눈 두 개를 구멍으로 뚫었다. 그라데이션·흐림·털 뭉치·그림자는 뺐다. 아래는 시스템이 칠할 법한 색 두 쌍으로 넣어 본 모습이다.</p>
+  <div class="icons" id="mono"></div>
+
+  <h2>추천</h2>
+  <p class="rec"><b>클레이를 추천한다.</b> 불투명 몸이라 밝은·어두운 바탕 어디서나 같은 그림이고 먹색 눈 대비가 커서 24px에서도 표정이 남으며, 흐림이 두 번뿐이라 PNG·앱 코드·단색 아이콘으로 옮길 때 잃는 것이 적다.</p>
+  <ul>
+    <li>젤리는 민트 속빛이 브랜드 색을 보여 주고 #261B40 아이콘에서 더 반짝이지만, 반투명 몸과 큰 흐림 때문에 어두운 바탕에서 윤곽이 약하고 그리는 비용이 크다.</li>
+    <li>클레이로 정하면 앱 아이콘 바탕만 #261B40로 바꾼 판도 쉽게 만들 수 있다(흰 몸이 어두운 바탕에서 잘 뜬다).</li>
+  </ul>
+</div>
+
+<script>
+(function () {
+  var K = [
+    { k: 'c', name: '클레이', file: 'm3b-clay', note: '흰~연보라 점토, 먹색 눈. 흐림 2번.', ibg: 'url(#m3bci-bg)' },
+    { k: 'j', name: '젤리', file: 'm3b-jelly', note: '반투명 보라 젤리, 안쪽 민트 빛, 흰 눈. 흐림 3번.', ibg: '#261B40' }
+  ];
+  var ST = [['n', '평소', '세로 알약 눈'], ['a', '문제', '동그랗고 큰 눈'], ['l', '조사 중', '오른쪽 위를 보는 눈'], ['h', '해결', '웃는 눈 ^^']];
+
+  function u(id, w, label) {
+    return '<svg viewBox="0 0 200 200"' + (w ? ' width="' + w + '" height="' + w + '"' : '') +
+      (label ? ' role="img" aria-label="' + label + '"' : ' aria-hidden="true"') + '><use href="#' + id + '"/></svg>';
+  }
+  /* 아이콘: 512 판 위에 200 그림을 2.2배, 중심(100,118)을 (256,256)에. 파일과 같은 배치 */
+  function icon(s, w, guide) {
+    return '<svg viewBox="0 0 512 512" width="' + w + '" height="' + w + '" role="img" aria-label="' + s.name + ' 앱 아이콘 ' + w + 'px">' +
+      '<rect width="512" height="512" rx="114" fill="' + s.ibg + '"/>' +
+      '<use href="#' + s.k + '-n" width="200" height="200" transform="translate(36 -3.6) scale(2.2)"/>' +
+      (guide ? '<circle cx="256" cy="256" r="156.4" fill="none" stroke="#FF8A65" stroke-width="3" stroke-dasharray="10 10" opacity="0.8"/>' : '') + '</svg>';
+  }
+  function phone(s, dark) {
+    return '<div><h3>' + s.name + ', ' + (dark ? '어두운' : '밝은') + ' 모드</h3><div class="phone' + (dark ? ' dk' : '') + '" role="img" aria-label="' + s.name + ' 휴대폰 화면, ' + (dark ? '어두운' : '밝은') + ' 모드">' +
+      '<div class="sb"><span>9:41</span><span>●●●</span></div>' +
+      '<div class="ph-top"><b>쉽앤핑</b><span>트루바</span></div>' +
+      '<div class="ph-body"><section class="say"><div class="av">' + u(s.k + '-a') + '</div>' +
+      '<div class="hero"><div class="meta"><span class="pill"><svg aria-hidden="true"><use href="#i-tri"/></svg>문제 있어요</span><span>12분째</span></div>' +
+      '<p class="headline">장소 목록 보기가 평소보다 3배 느려졌어요</p>' +
+      '<p class="hsub">새 버전 a35be3f를 올린 뒤부터예요.</p><span class="hbtn">원인 보기</span></div></section>' +
+      '<div class="ph-row"><span class="lead"><svg aria-hidden="true"><use href="#i-tri"/></svg></span><span><b>로그인 실패가 늘었어요</b><span>40건 중 9건 실패 · 34분째</span></span></div></div></div></div>';
+  }
+
+  document.getElementById('hero').innerHTML = K.map(function (s) {
+    return '<figure><div class="duo"><div class="tile light">' + u(s.k + '-n', 0, s.name + ', 밝은 바탕') + '</div>' +
+      '<div class="tile dark">' + u(s.k + '-n', 0, s.name + ', 어두운 바탕') + '</div></div>' +
+      '<figcaption><b>' + s.name + '</b>' + s.note + ' 원본 <code>' + s.file + '.svg</code></figcaption></figure>';
+  }).join('');
+
+  document.getElementById('states').innerHTML = K.map(function (s) {
+    return '<div><h3>' + s.name + ' (위 밝은 바탕, 아래 #261B40) <code>' + s.file + '-{alert|look|happy}.svg</code></h3><div class="states">' +
+      ST.map(function (t) {
+        return '<figure><div class="tile light">' + u(s.k + '-' + t[0], 0, s.name + ' ' + t[1]) + '</div><div class="tile dark">' + u(s.k + '-' + t[0]) + '</div>' +
+          '<figcaption><b>' + t[1] + '</b><br>' + t[2] + '</figcaption></figure>';
+      }).join('') + '</div></div>';
+  }).join('');
+
+  document.getElementById('small').innerHTML = K.map(function (s) {
+    return '<div><h3>' + s.name + '</h3><div class="small">' + ['light', 'dark'].map(function (c) {
+      return '<span class="chip ' + c + '">' + ST.map(function (t) { return u(s.k + '-' + t[0], 36); }).join('') + '<small>36</small></span>' +
+        '<span class="chip ' + c + '">' + ST.map(function (t) { return u(s.k + '-' + t[0], 24); }).join('') + '<small>24</small></span>';
+    }).join('') + '</div></div>';
+  }).join('');
+
+  document.getElementById('phones').innerHTML = K.map(function (s) { return phone(s, false) + phone(s, true); }).join('');
+
+  document.getElementById('icons').innerHTML = K.map(function (s) {
+    return '<div><h3>' + s.name + ' <code>' + s.file + '-icon.svg</code></h3><div class="icons">' + icon(s, 120, true) + icon(s, 60) + icon(s, 36) + '</div></div>';
+  }).join('');
+
+  var MONO = [['#E8DEF8', '#4A3A7A', '밝은 테마'], ['#2B2140', '#D0BCFF', '어두운 테마']];
+  document.getElementById('mono').innerHTML = MONO.map(function (m) {
+    return [120, 60, 36].map(function (w) {
+      return '<svg viewBox="0 0 512 512" width="' + w + '" height="' + w + '" role="img" aria-label="단색 테마 아이콘, ' + m[2] + ' ' + w + 'px" style="color:' + m[1] + '">' +
+        '<circle cx="256" cy="256" r="256" fill="' + m[0] + '"/><use href="#mono"/></svg>';
+    }).join('');
+  }).join('<span style="width:24px"></span>');
+})();
+</script>
+</body>
+</html>
