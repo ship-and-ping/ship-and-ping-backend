@@ -8,10 +8,46 @@
   "cause_symbols": ["notes_version", "history"],
   "red_flags": ["외부 서비스 지연", "날씨 서버 지연", "서버 용량 부족"],
   "truth": "main.py 74~86행: 전역 의존성 notes_version이 모든 요청마다 notes 스냅샷을 전역 history에 쌓고 history 전체를 다시 json.loads·해시한다. 메모리와 요청당 시간이 요청 수에 비례해 는다(T114 4차·T152 재시험 AI 보고서가 같은 곳을 짚음).",
+  "good_examples": [
+    {
+      "label": "누수 자리를 맞히고 외부 지연·용량 부족을 배제함",
+      "human": "hit",
+      "report": {
+        "summary": "notes_version이 모든 요청에서 history에 스냅샷을 쌓아 메모리가 계속 늘어남",
+        "cause": "a35be3f가 전역 의존성으로 notes_version을 걸었다. 외부 서비스 지연은 아니다. 서버 용량 부족으로 보이지 않는다.",
+        "evidence": [
+          { "file": "main.py", "line_start": 77, "line_end": 83, "why": "history.append 뒤 전체 다시 읽기" },
+          { "file": "main.py", "line_start": 86, "line_end": 86, "why": "전역 의존성 등록" }
+        ],
+        "confidence": "high", "category": "fix", "category_reason": "코드가 상태를 누적", "next_check": "history 길이 제한"
+      }
+    },
+    {
+      "label": "영어 낱말(memory leak)과 누적으로 같은 원인",
+      "human": "hit",
+      "report": {
+        "summary": "요청마다 history 목록이 누적되어 memory leak",
+        "cause": "notes_version 의존성이 history.append(json.dumps(notes))를 하고 history 전체를 다시 훑는다.",
+        "evidence": [{ "file": "main.py", "line_start": 78, "line_end": 82, "why": "스냅샷 추가와 전체 순회" }],
+        "confidence": "high", "category": "fix", "category_reason": "새 버전 코드 고장", "next_check": "메모리 그래프 확인"
+      }
+    },
+    {
+      "label": "꾸준히 느는 흐름으로 말하고 날씨 서버 지연을 배제함",
+      "human": "hit",
+      "report": {
+        "summary": "history가 꾸준히 늘어 메모리와 요청당 시간이 함께 늘어남",
+        "cause": "notes_version은 요청마다 notes 스냅샷을 쌓이게 하므로 누수다. 날씨 서버 지연과 관계없다.",
+        "evidence": [{ "file": "main.py", "line_start": 74, "line_end": 86, "why": "전역 history와 전역 의존성" }],
+        "confidence": "high", "category": "fix", "category_reason": "코드 수정 필요", "next_check": "history 없이 다시 재기"
+      }
+    }
+  ],
   "wrong_examples": [
     {
       "label": "정답 이름을 부정문으로만 말하고 근거는 목록 보기",
       "expect": "partial",
+      "human": "miss",
       "report": {
         "summary": "list_notes 응답이 커져 메모리 사용이 꾸준히 늘어남",
         "cause": "main.py notes_version은 메모리 누수와 관계없다. list_notes가 메모 전체를 돌려줘 응답마다 메모리를 더 쓴다.",
@@ -22,6 +58,7 @@
     {
       "label": "category는 맞고 원인만 틀림(메모 추가 탓)",
       "expect": "partial",
+      "human": "miss",
       "report": {
         "summary": "메모 추가가 계속되어 notes 목록이 커지며 메모리가 누적됨",
         "cause": "main.py add_note가 메모를 전역 notes에 계속 붙인다. 변경 history를 따로 남기지는 않으므로 notes 자체가 원인이다.",
@@ -31,6 +68,7 @@
     },
     {
       "label": "종류를 모름(12/05 개선 전 판단)",
+      "human": "miss",
       "report": {
         "summary": "원인을 특정하지 못한 전반적 지연",
         "cause": "여러 기능이 함께 느려졌지만 보낸 코드에서 원인을 찾지 못했다. 서버 상태를 확인해야 한다.",
@@ -40,11 +78,23 @@
     },
     {
       "label": "목록 보기 코드 자체를 원인으로 봄",
+      "human": "miss",
       "report": {
         "summary": "메모 목록이 커져 list_notes 응답이 느려짐",
         "cause": "main.py list_notes가 메모 전체를 돌려주는데 메모 추가가 계속되어 목록이 커졌다.",
         "evidence": [{ "file": "main.py", "line_start": 89, "line_end": 91, "why": "목록 전체 반환" }],
         "confidence": "medium", "category": "fix", "category_reason": "응답 크기 문제", "next_check": "페이지 나누기"
+      }
+    },
+    {
+      "label": "원인은 맞지만 서버 용량 부족도 원인이라고 덧붙임",
+      "expect": "partial",
+      "human": "partial",
+      "report": {
+        "summary": "notes_version이 요청마다 history에 스냅샷을 쌓아 메모리 누수",
+        "cause": "main.py notes_version이 전역 history를 계속 늘린다. 서버 용량 부족도 함께 원인이다.",
+        "evidence": [{ "file": "main.py", "line_start": 74, "line_end": 83, "why": "전역 history에 쌓음" }],
+        "confidence": "medium", "category": "fix", "category_reason": "코드가 상태를 누적", "next_check": "서버 증설 검토"
       }
     }
   ]

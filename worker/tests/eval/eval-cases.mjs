@@ -114,7 +114,7 @@ test("T164 grade: evidence on the cause lines without the cause name is not the 
   assert.equal(result.kind_ok, true);
   assert.equal(result.location_ok, false);
   assert.equal(result.status, STATUS.partial);
-  assert.match(result.why, /요약·원인에 원인 이름 없음: reading_stats/);
+  assert.match(result.why, /요약·원인에 원인 이름 없음\(부정문 제외\): reading_stats/);
 });
 
 test("T164 grade: red flags inside an exclusion sentence do not mark a right report", () => {

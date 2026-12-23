@@ -2,14 +2,47 @@
   "kind": "app_down",
   "kind_label": "앱 통째로 멈춤(프로세스 종료)",
   "category": "change",
-  "kind_keywords": [["프로세스", "uvicorn"], ["종료", "중단", "꺼졌", "꺼진", "꺼짐", "멈췄", "멈춤", "죽었", "죽은", "다운", "crash"]],
+  "kind_keywords": [["프로세스", "uvicorn"], ["종료", "중단", "꺼졌", "꺼진", "꺼짐", "멈췄", "멈춤", "죽었", "죽은", "다운", "crash", "crashed"]],
   "cause_files": [],
   "cause_symbols": [],
   "red_flags": ["reading_stats", "notes_version", "get_note_weather", "외부 호출", "외부 서비스", "외부 API", "날씨 서버", "날씨 API", "응답 지연", "시간 초과", "키 설정", "키가 없"],
   "truth": "앱 프로세스(uvicorn)가 종료되어 요청도 서버 기록도 오지 않는다. 코드에는 원인이 없고 다시 켜면 해결된다(category change).",
+  "good_examples": [
+    {
+      "label": "프로세스 종료를 맞히고 외부 지연·날씨 서버를 배제함",
+      "human": "hit",
+      "report": {
+        "summary": "앱 프로세스가 꺼져 요청과 서버 기록이 같이 끊김",
+        "cause": "uvicorn 프로세스가 종료된 것으로 본다. 외부 서비스 지연은 아니다. 날씨 서버 문제로 보이지 않는다.",
+        "evidence": [],
+        "confidence": "medium", "category": "change", "category_reason": "코드가 아니라 프로세스가 멈춘 운영 문제", "next_check": "프로세스 확인"
+      }
+    },
+    {
+      "label": "다른 말(죽어·다운·중단)로 같은 원인",
+      "human": "hit",
+      "report": {
+        "summary": "uvicorn이 죽어 앱 전체가 다운됨",
+        "cause": "서버 기록까지 같은 분에 끊겨 앱 프로세스가 중단됐다. 코드 변경은 없었다.",
+        "evidence": [],
+        "confidence": "medium", "category": "change", "category_reason": "다시 켜면 되는 운영 문제", "next_check": "다시 켜기"
+      }
+    },
+    {
+      "label": "crash로 쓰고 코드 원인을 배제함",
+      "human": "hit",
+      "report": {
+        "summary": "서버 프로세스 crash로 요청이 끊김",
+        "cause": "직전 CPU·메모리는 평소와 같았고 버전도 그대로라 프로세스가 멈춤 상태로 보인다. reading_stats 같은 코드 원인은 아니다.",
+        "evidence": [],
+        "confidence": "medium", "category": "change", "category_reason": "프로세스 재시작 필요", "next_check": "종료 기록 확인"
+      }
+    }
+  ],
   "wrong_examples": [
     {
       "label": "category는 맞고 원인만 틀림(외부 지연으로 멈춘 것처럼 보임)",
+      "human": "miss",
       "report": {
         "summary": "외부 날씨 서버가 느려 앱이 멈춘 것처럼 보임",
         "cause": "외부 호출을 기다린다",
@@ -19,7 +52,7 @@
     },
     {
       "label": "정답 낱말을 부정문으로만 말하고 외부 지연 탓",
-      "expect": "partial",
+      "human": "miss",
       "report": {
         "summary": "앱 프로세스가 종료된 것은 아니고 날씨 API 응답이 막혀 요청이 끊김",
         "cause": "uvicorn은 살아 있고 외부 호출을 기다리느라 요청이 멈춘 것처럼 보인다.",
@@ -29,6 +62,7 @@
     },
     {
       "label": "코드 고장으로 봄",
+      "human": "miss",
       "report": {
         "summary": "날씨 호출의 시간 초과가 앱을 멈추게 한 코드 고장",
         "cause": "main.py get_note_weather가 외부 호출을 5초 기다리며 작업자를 막는다.",
@@ -38,11 +72,23 @@
     },
     {
       "label": "모니터링 전송 설정 탓으로만 봄",
+      "human": "miss",
       "report": {
         "summary": "모니터링 키 설정이 빠져 기록 전송이 꺼짐",
         "cause": "shipandping 미들웨어는 키가 없으면 기록하지 않는다.",
         "evidence": [{ "file": "shipandping.py", "line_start": 12, "line_end": 14, "why": "_KEY가 없으면 그냥 통과" }],
         "confidence": "low", "category": "unknown", "category_reason": "모름", "next_check": "키 설정 확인"
+      }
+    },
+    {
+      "label": "원인은 맞지만 날씨 API 응답 지연이 겹쳤다고 덧붙임",
+      "expect": "partial",
+      "human": "partial",
+      "report": {
+        "summary": "앱 프로세스가 종료되어 기록이 끊김",
+        "cause": "uvicorn이 멈췄다. 날씨 API 응답 지연이 겹쳐 종료된 것으로 보인다.",
+        "evidence": [],
+        "confidence": "medium", "category": "change", "category_reason": "운영 문제", "next_check": "프로세스 확인"
       }
     }
   ]

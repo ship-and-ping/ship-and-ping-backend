@@ -1,11 +1,11 @@
-// T162 규칙 기반 채점(docs/ai-eval.md 3절). 보고서 하나와 시나리오 정답(answer.json)을 맞대 세 상태 중 하나를 준다.
-// - 맞음(hit): 원인 종류(category와 종류 키워드)와 원인 자리(파일·함수)가 모두 맞고, 틀린 답 표시가 없다.
+// T162 규칙 기반 채점(docs/ai-eval.md 3절), T164 부정문 거르기. 보고서 하나와 시나리오 정답(answer.json)을 맞대 세 상태 중 하나를 준다.
+// - 맞음(hit): 원인 종류(category와 종류 키워드)와 원인 자리가 모두 맞고, 틀린 답 표시가 없다.
 // - 부분(partial): 둘 중 하나만 맞거나, 둘 다 맞았지만 틀린 답 표시(red_flags)가 함께 나왔다.
 // - 틀림·못 찾음(miss): 둘 다 틀렸거나 보고서가 없다(조사 실패).
-// 원인 자리는 근거(evidence)의 줄 범위가 정답 줄 범위(cause_lines)와 겹치고, 글에 원인 함수 이름이 있어야 맞다.
-// 글에서 이름만 부정문으로 말하고("reading_stats는 아니다") 근거는 다른 곳을 짚으면 자리가 틀린다.
-// 종류 키워드·틀린 답 표시는 대소문자를 가리지 않는 부분 문자열, 함수 이름은 낱말 경계로 비교한다.
-// 키워드는 부정문도 맞은 것으로 세므로 red_flags에는 부정문으로 잘 쓰이지 않는 말을 넣는다.
+// 글은 절로 나누고 부정·배제 절("~는 아니다", "~로 보이지 않는다", "관계없다", "배제")을 뺀 나머지만 센다.
+// 원인 자리는 근거(evidence)의 줄 범위가 정답 줄 범위(cause_lines)와 겹치고, 요약·원인의 긍정 절에 원인 이름이 있어야 맞다.
+// 코드 자리가 없는 시나리오(③)는 근거로 코드를 짚지 않아야 자리가 맞다.
+// 종류 키워드·틀린 답 표시는 영문·숫자로만 된 말은 낱말 경계로, 한글이 섞인 말은 부분 문자열로 비교한다(대소문자 무시).
 
 export const STATUS = Object.freeze({ hit: "hit", partial: "partial", miss: "miss" });
 export const STATUS_LABEL = Object.freeze({ hit: "맞음", partial: "부분", miss: "틀림·못 찾음" });
@@ -22,6 +22,43 @@ export function hasWord(text, word) {
   return new RegExp("(?<![a-z0-9_])" + escapeRegExp(needle) + "(?![a-z0-9_])").test(text);
 }
 
+const ASCII = /^[\x20-\x7e]+$/;
+
+/** 키워드 비교(T164 지적 ②): "weather"처럼 영문·숫자로만 된 말은 낱말로만 맞춘다(get_note_weather에 맞지 않는다). 한글이 섞이면 부분 문자열. */
+export function hasKeyword(text, word) {
+  const needle = lower(word);
+  if (!needle) return false;
+  return ASCII.test(needle) ? hasWord(text, needle) : text.includes(needle);
+}
+
+// 절 나누기: 문장 끝(. ! ? ; 뒤 빈칸), 줄바꿈, 쉼표 뒤 빈칸, "~아니라 / ~아니고 / ~아니며" 뒤 빈칸.
+// 숫자 안 쉼표(2,506ms)와 파일 이름 안 점(main.py)은 뒤에 빈칸이 없어 나누지 않는다.
+const CLAUSE_BREAK = /(?<=[.!?;])\s+|\n+|,\s+|(?<=아니라|아니고|아니며)\s+/;
+
+/** 글 → 절 목록. "X가 아니라 Y"는 X 절과 Y 절로 나뉘어 X만 부정이 된다. */
+export function clauses(text) {
+  return String(text ?? "").split(CLAUSE_BREAK).map(part => part.trim()).filter(Boolean);
+}
+
+// 부정·배제 표시. "않"·"없"·"못"은 원인을 긍정하는 문장("확인하지 않아 0으로 나눈다", "기본값 없는 칸")에도 흔해서
+// 판단 동사와 붙은 꼴("보이지 않", "관계없")만 넣는다.
+const NEGATION = new RegExp([
+  "아니", "아닌", "아님", "아닙",
+  "(?:보이|판단되|생각되|추정되|여겨지|해당하|관련되|관계되)지\\s?않",
+  "관계\\s?없", "관련\\s?없", "무관", "배제", "문제\\s?없",
+  "\\bis not\\b", "\\bisn't\\b", "\\bnot the cause\\b", "\\bruled out\\b", "\\bunrelated\\b",
+].join("|"));
+
+/** 절 하나가 무엇을 부정하거나 배제하는가. */
+export function isNegated(clause) {
+  return NEGATION.test(lower(clause));
+}
+
+/** 여러 칸의 글에서 부정·배제 절을 뺀 나머지(소문자). 칸마다 따로 나눈다. */
+export function affirmedText(parts) {
+  return lower(parts.filter(Boolean).flatMap(clauses).filter(clause => !isNegated(clause)).join("\n"));
+}
+
 /** 근거 하나가 정답 줄 범위 { file, start, end }와 같은 파일에서 한 줄이라도 겹치는가. */
 export function overlaps(item, range) {
   const start = Number(item?.line_start), end = Number(item?.line_end ?? item?.line_start);
@@ -29,10 +66,14 @@ export function overlaps(item, range) {
   return start <= range.end && end >= range.start;
 }
 
-/** 채점에 쓰는 보고서 글: 요약·원인·근거 이유·분류 이유. 사람이 확인할 것(next_check)은 넣지 않는다(추측 목록이라). */
+/** 종류 키워드·틀린 답 표시를 찾는 글: 요약·원인·근거 이유·분류 이유의 긍정 절. 다음 확인(next_check)은 추측 목록이라 넣지 않는다. */
 export function reportText(report) {
-  return lower([report?.summary, report?.cause, ...list(report?.evidence).map(item => item?.why), report?.category_reason]
-    .filter(Boolean).join("\n"));
+  return affirmedText([report?.summary, report?.cause, ...list(report?.evidence).map(item => item?.why), report?.category_reason]);
+}
+
+/** 원인 이름을 찾는 글: 요약·원인의 긍정 절(지적 ①: 근거 이유에만 이름을 적은 나열은 원인을 짚은 것이 아니다). */
+export function causeText(report) {
+  return affirmedText([report?.summary, report?.cause]);
 }
 
 /**
@@ -46,7 +87,7 @@ export function grade(report, answer, facts = {}) {
       why: "보고서 없음(" + (facts.failure ?? "이유 모름") + ")" };
   }
   const text = reportText(report);
-  const has = word => text.includes(lower(word));
+  const has = word => hasKeyword(text, word);
   const categoryOk = report.category === answer.category;
   const groups = list(answer.kind_keywords);
   const missingGroups = groups.filter(group => !list(group).some(has));
@@ -54,28 +95,34 @@ export function grade(report, answer, facts = {}) {
 
   const files = list(answer.cause_files);
   const ranges = list(answer.cause_lines);
-  let locationOk = null;
-  let fileOk = null, symbolOk = null;
+  const evidence = list(report.evidence);
+  let locationOk, fileOk = null, symbolOk = null, codeBlamed = [];
   if (files.length) {
-    const evidence = list(report.evidence);
     fileOk = ranges.length
       ? evidence.some(item => ranges.some(range => overlaps(item, range)))
       : evidence.some(item => files.includes(item?.file)) || files.some(has);
     const symbols = list(answer.cause_symbols);
-    symbolOk = symbols.length === 0 || symbols.some(symbol => hasWord(text, symbol));
+    const named = causeText(report);
+    symbolOk = symbols.length === 0 || symbols.some(symbol => hasWord(named, symbol));
     locationOk = fileOk && symbolOk;
+  } else {
+    // 코드 자리가 없는 원인(③ 앱 멈춤, 지적 ③): 근거로 코드 줄을 짚으면 자리가 틀린다.
+    codeBlamed = evidence.filter(item => item?.file);
+    locationOk = codeBlamed.length === 0;
   }
   const redFlags = list(answer.red_flags).filter(has);
 
-  const placeOk = locationOk !== false; // 자리가 없는 시나리오(앱 멈춤)는 종류만 본다
-  const status = kindOk && placeOk && !redFlags.length ? STATUS.hit
-    : (kindOk || locationOk === true) ? STATUS.partial : STATUS.miss;
+  // 코드 자리가 없는 시나리오에서 "근거 없음"은 찾아낸 것이 아니므로 부분의 근거로 세지 않는다.
+  const placeFound = files.length > 0 && locationOk;
+  const status = kindOk && locationOk && !redFlags.length ? STATUS.hit
+    : (kindOk || placeFound) ? STATUS.partial : STATUS.miss;
   const why = [
     categoryOk ? null : `분류 ${report.category} (정답 ${answer.category})`,
-    missingGroups.length ? "종류 키워드 없음: " + missingGroups.map(group => list(group).join("|")).join(", ") : null,
+    missingGroups.length ? "종류 키워드 없음(부정문 제외): " + missingGroups.map(group => list(group).join("|")).join(", ") : null,
     fileOk === false ? (ranges.length ? "근거가 원인 줄과 겹치지 않음: " + ranges.map(range => `${range.file} ${range.start}~${range.end}`).join("|")
       : "원인 파일 언급 없음: " + files.join("|")) : null,
-    symbolOk === false ? "원인 함수 언급 없음: " + list(answer.cause_symbols).join("|") : null,
+    symbolOk === false ? "요약·원인에 원인 이름 없음(부정문 제외): " + list(answer.cause_symbols).join("|") : null,
+    codeBlamed.length ? "코드 자리가 없는 원인인데 근거가 코드를 짚음: " + codeBlamed.map(item => `${item.file} ${item.line_start}~${item.line_end ?? item.line_start}`).join("|") : null,
     redFlags.length ? "틀린 답 표시: " + redFlags.join(", ") : null,
   ].filter(Boolean).join(" · ");
   return { status, kind_ok: kindOk, location_ok: locationOk, red_flags: redFlags, why: why || "모두 맞음" };
