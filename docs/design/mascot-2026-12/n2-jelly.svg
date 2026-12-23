@@ -1,0 +1,39 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200" width="512" height="512">
+  <title>쉽앤핑 5차 새 캐릭터 N2 후디(털 후드 비서), 젤리</title>
+  <!-- T161 5차. 후드는 밝은 보라 젤리, 얼굴 자리는 짙은 보라 화면처럼 비워 흰 알약 눈을 띄웠다. 화면 아래쪽에서 민트 빛이 올라온다.
+       뿔은 민트 젤리. 몸·팔·발은 진한 보라 젤리. 젤리 불투명도 96~98%. -->
+  <defs>
+    <path id="n2-hood" d="M46 108 C42 62 68 32 100 32 C132 32 158 62 154 108 C152 136 130 148 100 148 C70 148 48 136 46 108 Z"/>
+    <ellipse id="n2-face" cx="100" cy="104" rx="34" ry="28"/>
+    <linearGradient id="j-body" x1="0" y1="0" x2="0.3" y2="1"><stop offset="0" stop-color="#DCC8FF" stop-opacity="0.96"/><stop offset="1" stop-color="#9673F2" stop-opacity="0.98"/></linearGradient>
+    <linearGradient id="j-deep" x1="0" y1="0" x2="0.3" y2="1"><stop offset="0" stop-color="#BFA3FB" stop-opacity="0.96"/><stop offset="1" stop-color="#7552E0" stop-opacity="0.98"/></linearGradient>
+    <linearGradient id="j-mint" x1="0" y1="0" x2="0.3" y2="1"><stop offset="0" stop-color="#DDFFF2" stop-opacity="0.96"/><stop offset="1" stop-color="#4FD3AA" stop-opacity="0.98"/></linearGradient>
+    <linearGradient id="j-visor" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#3D2B72"/><stop offset="1" stop-color="#241944"/></linearGradient>
+    <clipPath id="n2j-clip-hood"><use href="#n2-hood"/></clipPath>
+    <clipPath id="n2j-clip-face"><use href="#n2-face"/></clipPath>
+    <filter id="f-soft" x="-30%" y="-60%" width="160%" height="220%"><feGaussianBlur stdDeviation="4"/></filter>
+    <filter id="f-glow" x="-50%" y="-80%" width="200%" height="260%"><feGaussianBlur stdDeviation="11"/></filter>
+  </defs>
+  <ellipse cx="100" cy="181" rx="44" ry="6" fill="#76E7C4" opacity="0.35" filter="url(#f-soft)"/>
+  <ellipse cx="100" cy="180" rx="32" ry="4" fill="#261B40" opacity="0.18" filter="url(#f-soft)"/>
+  <g fill="url(#j-deep)" stroke="#FFFFFF" stroke-opacity="0.5" stroke-width="1.2"><ellipse cx="84" cy="172" rx="13" ry="7"/><ellipse cx="116" cy="172" rx="13" ry="7"/></g>
+  <g fill="url(#j-deep)" stroke="#FFFFFF" stroke-opacity="0.6" stroke-width="1.4">
+    <ellipse cx="64" cy="150" rx="8" ry="12" transform="rotate(20 64 150)"/>
+    <ellipse cx="136" cy="150" rx="8" ry="12" transform="rotate(-20 136 150)"/>
+    <rect x="66" y="116" width="68" height="56" rx="28"/>
+  </g>
+  <use href="#n2-hood" fill="url(#j-body)"/>
+  <g clip-path="url(#n2j-clip-hood)">
+    <ellipse cx="90" cy="52" rx="50" ry="22" fill="#FFFFFF" opacity="0.38" filter="url(#f-glow)"/>
+    <ellipse cx="100" cy="148" rx="62" ry="22" fill="#76E7C4" opacity="0.9" filter="url(#f-glow)"/>
+  </g>
+  <use href="#n2-hood" fill="none" stroke="#FFFFFF" stroke-opacity="0.7" stroke-width="1.8"/>
+  <path d="M52 104 Q50 74 70 54" fill="none" stroke="#FFFFFF" stroke-opacity="0.9" stroke-width="5.5" stroke-linecap="round"/>
+  <g fill="url(#j-mint)" stroke="#FFFFFF" stroke-opacity="0.7" stroke-width="1.4"><circle cx="60" cy="56" r="15"/><circle cx="140" cy="56" r="15"/></g>
+  <g fill="none" stroke="#2FA882" stroke-width="3" stroke-linecap="round"><path d="M60 56 m-7 0 a7 7 0 1 1 7 7"/><path d="M140 56 m7 0 a7 7 0 1 0 -7 7"/></g>
+  <use href="#n2-face" fill="url(#j-visor)"/>
+  <g clip-path="url(#n2j-clip-face)"><ellipse cx="100" cy="136" rx="34" ry="12" fill="#76E7C4" opacity="0.55" filter="url(#f-soft)"/></g>
+  <use href="#n2-face" fill="none" stroke="#FFFFFF" stroke-opacity="0.35" stroke-width="1.4"/>
+  <g fill="#FFFFFF"><rect x="83.5" y="93" width="9" height="18" rx="4.5"/><rect x="107.5" y="93" width="9" height="18" rx="4.5"/></g>
+  <path d="M96 119 Q100 122 104 119" fill="none" stroke="#FFFFFF" stroke-width="2.5" stroke-linecap="round"/>
+</svg>

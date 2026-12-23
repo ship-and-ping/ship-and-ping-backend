@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <title>쉽앤핑 3차 시안 6. 얼굴만(아이콘형), 앱 아이콘 512</title>
+  <!-- 둥근 사각(모서리 114), 바탕 연보라 #EFE6FF. 얼굴 1.6배, 중심(100,100)을 (256,256)에 둔다.
+       가장 먼 점(털 고리 물결 끝, 중심에서 약 93)이 아이콘 중심에서 약 149px로 지름 312px 안전 원 안. rect#background가 배경층, g#character가 전경층. -->
+  <defs>
+    <linearGradient id="t6-wool" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#D9C6FF"/><stop offset="1" stop-color="#AE8CFA"/></linearGradient>
+  </defs>
+  <rect id="background" width="512" height="512" rx="114" fill="#EFE6FF"/>
+  <g id="character" transform="translate(96 96) scale(1.6)">
+    <path d="M100 24 A19.7 19.7 0 0 1 138 34.2 A19.7 19.7 0 0 1 165.8 62 A19.7 19.7 0 0 1 176 100 A19.7 19.7 0 0 1 165.8 138 A19.7 19.7 0 0 1 138 165.8 A19.7 19.7 0 0 1 100 176 A19.7 19.7 0 0 1 62 165.8 A19.7 19.7 0 0 1 34.2 138 A19.7 19.7 0 0 1 24 100 A19.7 19.7 0 0 1 34.2 62 A19.7 19.7 0 0 1 62 34.2 A19.7 19.7 0 0 1 100 24 Z" fill="url(#t6-wool)"/>
+    <ellipse cx="100" cy="114" rx="54" ry="50" fill="#FFFFFF"/>
+    <g fill="#261B40"><circle cx="80" cy="108" r="8"/><circle cx="120" cy="108" r="8"/></g>
+    <path d="M91 130 Q100 137 109 130" fill="none" stroke="#261B40" stroke-width="4.5" stroke-linecap="round"/>
+  </g>
+</svg>

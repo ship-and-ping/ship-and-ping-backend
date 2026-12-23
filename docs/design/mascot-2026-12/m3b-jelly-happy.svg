@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200" width="512" height="512">
+  <title>쉽앤핑 M3 B 보슬보슬, 젤리, 해결</title>
+  <!-- T161 8차. m3b-jelly.svg와 몸·색·3D 값이 같고 눈만 바꿨다. 해결: 흰 웃는 눈 ^^ (둥근 꺾임 선 두 개). -->
+  <defs>
+    <radialGradient id="m3bj-g" cx="0.4" cy="0.3" r="0.85"><stop offset="0" stop-color="#E6D9FF" stop-opacity="0.96"/><stop offset="0.55" stop-color="#A98AF7" stop-opacity="0.97"/><stop offset="1" stop-color="#7552E0" stop-opacity="0.98"/></radialGradient>
+    <clipPath id="m3bj-c"><path d="M68 67 A9.5 9.5 0 0 1 84 63 A9.5 9.5 0 0 1 100 62 A9.5 9.5 0 0 1 116 63 A9.5 9.5 0 0 1 132 67 A9.5 9.5 0 0 1 139 80 A9.5 9.5 0 0 1 140 96 A9.5 9.5 0 0 1 140 112 A9.5 9.5 0 0 1 140 128 A9.5 9.5 0 0 1 139 144 A9.5 9.5 0 0 1 132 157 C122 165 78 165 68 157 A9.5 9.5 0 0 1 61 144 A9.5 9.5 0 0 1 60 128 A9.5 9.5 0 0 1 60 112 A9.5 9.5 0 0 1 60 96 A9.5 9.5 0 0 1 61 80 A9.5 9.5 0 0 1 68 67 Z"/></clipPath>
+    <filter id="m3bj-b" x="-50%" y="-80%" width="200%" height="260%"><feGaussianBlur stdDeviation="4"/></filter>
+    <filter id="m3bj-w" x="-50%" y="-80%" width="200%" height="260%"><feGaussianBlur stdDeviation="11"/></filter>
+  </defs>
+  <ellipse cx="100" cy="176" rx="44" ry="7" fill="#261B40" opacity="0.22" filter="url(#m3bj-b)"/>
+  <path d="M68 67 A9.5 9.5 0 0 1 84 63 A9.5 9.5 0 0 1 100 62 A9.5 9.5 0 0 1 116 63 A9.5 9.5 0 0 1 132 67 A9.5 9.5 0 0 1 139 80 A9.5 9.5 0 0 1 140 96 A9.5 9.5 0 0 1 140 112 A9.5 9.5 0 0 1 140 128 A9.5 9.5 0 0 1 139 144 A9.5 9.5 0 0 1 132 157 C122 165 78 165 68 157 A9.5 9.5 0 0 1 61 144 A9.5 9.5 0 0 1 60 128 A9.5 9.5 0 0 1 60 112 A9.5 9.5 0 0 1 60 96 A9.5 9.5 0 0 1 61 80 A9.5 9.5 0 0 1 68 67 Z" fill="url(#m3bj-g)"/>
+  <ellipse cx="100" cy="170" rx="50" ry="26" fill="#76E7C4" opacity="0.85" filter="url(#m3bj-w)" clip-path="url(#m3bj-c)"/>
+  <ellipse cx="78" cy="84" rx="10" ry="16" fill="#FFFFFF" opacity="0.7" filter="url(#m3bj-b)"/>
+  <g fill="#E6D9FF" opacity="0.2"><circle cx="120" cy="88" r="9"/><circle cx="124" cy="138" r="10"/><circle cx="78" cy="144" r="9"/></g>
+  <g fill="none" stroke="#FFFFFF" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"><path d="M81 114 Q88 101 95 114"/><path d="M105 114 Q112 101 119 114"/></g>
+</svg>

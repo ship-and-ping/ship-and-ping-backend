@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200" width="512" height="512">
+  <title>쉽앤핑 6차 실루엣 M2 주먹밥, 젤리</title>
+  <!-- T161 6차. 부품: 몸(둥근 삼각)·눈(흰 점 둘)·양 표시(민트 말린 뿔 한 쌍). 3D는 몸에만: radial 그라데이션, 흐린 하이라이트, 바닥 그림자, 안쪽 민트 빛. 입 없음. -->
+  <defs>
+    <radialGradient id="m2j-g" cx="0.4" cy="0.3" r="0.85"><stop offset="0" stop-color="#E6D9FF" stop-opacity="0.96"/><stop offset="0.55" stop-color="#A98AF7" stop-opacity="0.97"/><stop offset="1" stop-color="#7552E0" stop-opacity="0.98"/></radialGradient>
+    <clipPath id="m2j-c"><path d="M86 54 C94 38 106 38 114 54 L158 140 C166 158 156 168 136 168 L64 168 C44 168 34 158 42 140 Z"/></clipPath>
+    <filter id="m2j-b" x="-50%" y="-80%" width="200%" height="260%"><feGaussianBlur stdDeviation="4"/></filter>
+    <filter id="m2j-w" x="-50%" y="-80%" width="200%" height="260%"><feGaussianBlur stdDeviation="11"/></filter>
+  </defs>
+  <ellipse cx="100" cy="176" rx="58" ry="7" fill="#261B40" opacity="0.22" filter="url(#m2j-b)"/>
+  <g fill="none" stroke="#76E7C4" stroke-width="9" stroke-linecap="round"><path d="M76 82 C60 78 54 62 64 56 C72 52 79 60 72 66"/><path d="M124 82 C140 78 146 62 136 56 C128 52 121 60 128 66"/></g>
+  <path d="M86 54 C94 38 106 38 114 54 L158 140 C166 158 156 168 136 168 L64 168 C44 168 34 158 42 140 Z" fill="url(#m2j-g)"/>
+  <ellipse cx="100" cy="172" rx="62" ry="24" fill="#76E7C4" opacity="0.85" filter="url(#m2j-w)" clip-path="url(#m2j-c)"/>
+  <ellipse cx="84" cy="90" rx="10" ry="14" fill="#FFFFFF" opacity="0.7" filter="url(#m2j-b)"/>
+  <g fill="#FFFFFF"><circle cx="87" cy="130" r="6.5"/><circle cx="113" cy="130" r="6.5"/></g>
+</svg>

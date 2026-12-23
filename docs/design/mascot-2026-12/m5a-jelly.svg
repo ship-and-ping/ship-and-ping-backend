@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200" width="512" height="512">
+  <title>쉽앤핑 7차 M5 조약돌 A 양 머리, 젤리</title>
+  <!-- T161 7차. 부품: 몸(6차 가로 조약돌 그대로)·눈(진한 알약 둘, 얼굴 판 안)·양 머리(연한 둥근 얼굴 판과 처진 귀를 한 묶음). 3D는 몸에만, 6차와 같은 값(안쪽 민트 빛 포함). 입 없음. -->
+  <defs>
+    <radialGradient id="m5aj-g" cx="0.4" cy="0.3" r="0.85"><stop offset="0" stop-color="#E6D9FF" stop-opacity="0.96"/><stop offset="0.55" stop-color="#A98AF7" stop-opacity="0.97"/><stop offset="1" stop-color="#7552E0" stop-opacity="0.98"/></radialGradient>
+    <clipPath id="m5aj-c"><path d="M40 150 C30 140 30 122 42 114 C44 98 60 90 72 98 C80 86 98 84 104 96 C114 86 132 88 136 100 C150 94 166 106 160 120 C172 128 170 146 158 154 C150 162 138 164 120 164 L80 164 C62 164 48 160 40 150 Z"/></clipPath>
+    <filter id="m5aj-b" x="-50%" y="-80%" width="200%" height="260%"><feGaussianBlur stdDeviation="4"/></filter>
+    <filter id="m5aj-w" x="-50%" y="-80%" width="200%" height="260%"><feGaussianBlur stdDeviation="11"/></filter>
+  </defs>
+  <ellipse cx="100" cy="176" rx="64" ry="7" fill="#261B40" opacity="0.22" filter="url(#m5aj-b)"/>
+  <path d="M40 150 C30 140 30 122 42 114 C44 98 60 90 72 98 C80 86 98 84 104 96 C114 86 132 88 136 100 C150 94 166 106 160 120 C172 128 170 146 158 154 C150 162 138 164 120 164 L80 164 C62 164 48 160 40 150 Z" fill="url(#m5aj-g)"/>
+  <ellipse cx="100" cy="172" rx="70" ry="22" fill="#76E7C4" opacity="0.85" filter="url(#m5aj-w)" clip-path="url(#m5aj-c)"/>
+  <ellipse cx="72" cy="112" rx="14" ry="7" fill="#FFFFFF" opacity="0.7" filter="url(#m5aj-b)"/>
+  <g fill="#F4EFFF"><ellipse cx="70" cy="128" rx="14" ry="6.5" transform="rotate(-30 70 128)"/><ellipse cx="128" cy="128" rx="14" ry="6.5" transform="rotate(30 128 128)"/><ellipse cx="99" cy="128" rx="25" ry="22"/></g>
+  <g fill="#2E2347"><ellipse cx="89" cy="130" rx="4.5" ry="7"/><ellipse cx="109" cy="130" rx="4.5" ry="7"/></g>
+</svg>

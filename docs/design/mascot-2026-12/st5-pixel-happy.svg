@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200" width="512" height="512">
+  <title>쉽앤핑 3차 시안 5. 픽셀, 해결(웃는 눈)</title>
+  <!-- T161 3차 그림체 시안. st5-pixel.svg와 같은 칸, 눈만 ^ 모양 세 칸씩(7행 가운데 한 칸, 8행 양옆 두 칸). -->
+  <g shape-rendering="crispEdges">
+    <path fill="#C3A6FF" d="M56 34h22v11h-22z M89 34h22v11h-22z M122 34h22v11h-22z M45 45h110v11h-110z M34 56h132v11h-132z M23 67h154v22h-154z M34 89h132v55h-132z M45 144h110v11h-110z M56 155h22v22h-22z M122 155h22v22h-22z"/>
+    <path fill="#F8F4FC" d="M56 67h88v55h-88z M67 122h66v11h-66z"/>
+    <path fill="#261B40" d="M67 89h11v11h-11z M122 89h11v11h-11z M56 100h11v11h-11z M78 100h11v11h-11z M111 100h11v11h-11z M133 100h11v11h-11z"/>
+  </g>
+</svg>

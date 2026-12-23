@@ -192,38 +192,26 @@ nav,
   margin-top: -52px;
   margin-bottom: 6px;
 }
+/* 작은 PNG 캐릭터는 컴포넌트가 준 크기 그대로 둔다(위 인라인 SVG의 카드 걸침 여백을 쓰지 않음). */
+.sheep.sheep-img {
+  width: var(--sheep-size);
+  height: auto;
+  margin: 0;
+}
 .sheep svg {
   width: 100%;
   height: auto;
   display: block;
+  /* 바닥 그림자의 흐림 끝과 핑 고리가 잘리지 않게 */
+  overflow: visible;
 }
-.sheep.large {
-  width: clamp(100px, 12vw, 164px);
-  margin: 0;
-  align-self: end;
-  z-index: 1;
-}
-.large .sheep-sheep {
-  transform-origin: center bottom;
-  animation: breathe 4s ease-in-out infinite;
-}
-.large .sheep-eye {
+/* 해결로 바뀔 때 몸 둘레 민트 고리가 한 번 퍼진다(예전 양과 같은 움직임). 동작 줄이기에서는 아래 전역 규칙이 끈다. */
+.sheep-pings {
   transform-box: fill-box;
   transform-origin: center;
-  animation: blink 5s infinite;
-}
-.large .sheep-pings,
-.arrived .sheep-pings {
-  transform-origin: 415px 590px;
-  animation: ping 4s infinite;
 }
 .arrived .sheep-pings {
   animation: ping var(--sp-dur-ring) var(--sp-ease-out) 1;
-}
-@keyframes breathe {
-  50% {
-    transform: translateY(-3px) rotate(1deg);
-  }
 }
 @keyframes blink {
   0%,
@@ -669,19 +657,6 @@ h1[tabindex="-1"]:focus { outline: none; }
   color: var(--sp-bad-ink);
 }
 
-.hero-card[data-mood="worried"] .sheep-mouth {
-  transform-box: fill-box;
-  transform-origin: center;
-  transform: scaleY(-1);
-}
-.hero-card[data-mood="waiting"] .sheep-eye,
-.hero-card[data-mood="relieved"] .sheep-eye {
-  transform-box: fill-box;
-  transform-origin: center;
-}
-.hero-card[data-mood="waiting"] .sheep-eye { transform: translateX(-7px); }
-.hero-card[data-mood="relieved"] .sheep-eye { transform: scaleY(.8); }
-
 @media (max-width: 639px) {
   .public a {
     display: inline-flex;
@@ -742,19 +717,11 @@ h1[tabindex="-1"]:focus { outline: none; }
 .section-heading .sheep { width: 76px; margin: 0; }
 .hero-card > .sheep { position: absolute; top: -43px; right: 24px; width: 84px; margin: 0; }
 .hero-card:has(> .sheep):not(:has(.status-badge)) { padding-top: 48px; }
-.sheep-brow { opacity: 0; }
-[data-mood="worried"] .sheep-brow { opacity: 1; }
-.hero-card[data-mood="worried"] .sheep-sheep { transform: rotate(5deg); transform-origin: center bottom; }
-.hero-card[data-mood="relieved"] .sheep-eye { transform: scaleY(.5); }
 .workspace .hero-card, .even .hero-card { margin-top: 32px; }
 .hero-card .status-badge { margin-bottom: .75rem; }
-.hero-card[data-mood="worried"] .sheep-head { transform: rotate(9deg); transform-origin: 640px 570px; }
-.hero-card[data-mood="worried"] .sheep-eye { transform: translate(16px, 13px); }
-[data-mood="relieved"] .sheep-eye { transform-box: fill-box; transform-origin: center; transform: scaleY(.65); }
 @media (prefers-reduced-motion: no-preference) {
   .in-view.alert-examples .sheep-pings { animation: announce-ping 360ms var(--sp-ease-out); }
   @keyframes announce-ping { from { opacity: .9; transform: scale(.45); } to { opacity: 0; transform: scale(1); } }
-  .alert-examples .sheep-pings { transform-origin: 415px 590px; }
   .in-view .section-heading[data-mood="relieved"] .sheep { animation: resolved-hop 320ms var(--sp-ease-out); }
 }
 

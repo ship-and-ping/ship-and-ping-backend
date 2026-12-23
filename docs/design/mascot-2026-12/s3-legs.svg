@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200" width="512" height="512">
+  <title>쉽앤핑 2차 시안 S3 짧은다리 양, 기본(평소 지켜봄)</title>
+  <!-- T161 2차. 도형 6개: 다리 2, 몸 1, 털 모자 1, 눈 2. 색: 보라 몸 #C3A6FF + 흰 털 모자·다리 #F8F4FC,
+       테두리·눈은 먹색 #261B40(굵기 5 한 가지). 몸은 둥근 사각 하나, 양 표시는 아래쪽이 물결인 흰 털 모자 하나. 배경 없음. -->
+  <g id="legs" fill="#F8F4FC" stroke="#261B40" stroke-width="5">
+    <rect x="66" y="156" width="22" height="30" rx="11"/>
+    <rect x="112" y="156" width="22" height="30" rx="11"/>
+  </g>
+  <rect id="body" x="36" y="58" width="128" height="116" rx="44" fill="#C3A6FF" stroke="#261B40" stroke-width="5"/>
+  <path id="wool-cap" d="M38 98 C38 70 60 54 100 54 C140 54 162 70 162 98 A12.5 12.5 0 0 1 137.2 98 A12.5 12.5 0 0 1 112.4 98 A12.5 12.5 0 0 1 87.6 98 A12.5 12.5 0 0 1 62.8 98 A12.5 12.5 0 0 1 38 98 Z" fill="#F8F4FC" stroke="#261B40" stroke-width="5" stroke-linejoin="round"/>
+  <g id="eyes" fill="#261B40"><circle cx="82" cy="130" r="7.5"/><circle cx="118" cy="130" r="7.5"/></g>
+</svg>

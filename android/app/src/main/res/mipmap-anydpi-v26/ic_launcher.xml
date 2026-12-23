@@ -1,5 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- T163 캐릭터(M3 B 보슬보슬, 클레이) 적응형 아이콘. 원본 docs/design/mascot-2026-12/m3b-clay-icon.svg(배경층 rect#background, 전경층 g#character), m3b-mono.svg. -->
 <adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
-    <background android:drawable="@color/iconBackground" />
+    <background android:drawable="@drawable/ic_launcher_background" />
     <foreground android:drawable="@drawable/ic_launcher_foreground" />
+    <!-- Android 13 이상 테마 아이콘. 그보다 낮은 버전은 이 줄을 무시한다. -->
+    <monochrome android:drawable="@drawable/ic_launcher_monochrome" />
 </adaptive-icon>

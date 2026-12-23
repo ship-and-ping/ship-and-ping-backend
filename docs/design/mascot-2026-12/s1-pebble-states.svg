@@ -1,0 +1,34 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 250" width="880" height="250" font-family="Noto Sans KR, system-ui, sans-serif" font-size="15" fill="#1E1535">
+  <title>쉽앤핑 2차 시안 S1 조약돌 양, 눈 상태 4가지</title>
+  <!-- 왼쪽부터 평소(점 눈), 문제(동그란 눈), 조사(위를 보는 눈), 해결(웃는 눈). 칸마다 200×200.
+       몸·귀는 그대로 두고 눈 두 개만 바꾼다. 상태 색·아이콘은 카드 글자 쪽이 맡는다. -->
+  <defs>
+    <g id="body">
+      <g fill="#C3A6FF" stroke="#261B40" stroke-width="6">
+        <ellipse cx="34" cy="104" rx="17" ry="9" transform="rotate(-20 34 104)"/>
+        <ellipse cx="166" cy="104" rx="17" ry="9" transform="rotate(20 166 104)"/>
+      </g>
+      <path d="M38 104 A19 19 0 0 1 56 72 A20 20 0 0 1 84 56 A18 18 0 0 1 116 56 A20 20 0 0 1 144 72 A19 19 0 0 1 162 104 C170 150 146 172 100 172 C54 172 30 150 38 104 Z" fill="#F8F4FC" stroke="#261B40" stroke-width="6" stroke-linejoin="round"/>
+    </g>
+  </defs>
+  <g id="state-watch" transform="translate(10 0)">
+    <use href="#body"/>
+    <g fill="#261B40"><circle cx="80" cy="118" r="7.5"/><circle cx="120" cy="118" r="7.5"/></g>
+    <text x="100" y="232" text-anchor="middle">평소 · 점 눈</text>
+  </g>
+  <g id="state-ping" transform="translate(230 0)">
+    <use href="#body"/>
+    <g fill="none" stroke="#261B40" stroke-width="4.5"><circle cx="80" cy="118" r="9"/><circle cx="120" cy="118" r="9"/></g>
+    <text x="100" y="232" text-anchor="middle">문제 · 동그란 눈</text>
+  </g>
+  <g id="state-think" transform="translate(450 0)">
+    <use href="#body"/>
+    <g fill="#261B40"><circle cx="83" cy="111" r="6.5"/><circle cx="123" cy="111" r="6.5"/></g>
+    <text x="100" y="232" text-anchor="middle">조사 · 위를 보는 눈</text>
+  </g>
+  <g id="state-joy" transform="translate(670 0)">
+    <use href="#body"/>
+    <g fill="none" stroke="#261B40" stroke-width="4.5" stroke-linecap="round"><path d="M72 121 Q80 109 88 121"/><path d="M112 121 Q120 109 128 121"/></g>
+    <text x="100" y="232" text-anchor="middle">해결 · 웃는 눈</text>
+  </g>
+</svg>

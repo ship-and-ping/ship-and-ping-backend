@@ -8,7 +8,7 @@
 | 시작 주소 | `https://ship-and-ping.pages.dev/apps` (대시보드. 로그인 전이면 웹이 `/login`으로 보냄) |
 | 상태 표시줄 / 스플래시 배경 | `#070f22` / `#0d1f3d` (웹 manifest `theme_color` / `background_color`, 밤하늘 테마. 0.1.2까지는 `#261b40` / `#FAF9FC`). 내비게이션 띠도 `#0d1f3d` |
 | 스플래시 그림 | `drawable-xxhdpi/splash.png` 512×512, 투명 바탕 워드마크. `scripts/splash-from-wordmark.py`가 `docs/design/brand/ship-and-ping-wordmark.png`에서 퍼플 바탕을 빼 만든다 |
-| 아이콘 | `web/public`의 `icon-wordmark-192.png`(일반), `icon-wordmark-maskable-512.png`(Android 8 이상 적응형). 적응형 아이콘 바탕은 상태 표시줄 색과 떼어 둔 `@color/iconBackground` `#261b40`이라 0.1.3에서도 그대로다 |
+| 아이콘 | 캐릭터 M3 B 보슬보슬 클레이(T163, [기록](개선-기록/mascot-2026-12.md)). Android 8 이상 적응형: 배경층 연보라 그라데이션 vector `drawable/ic_launcher_background.xml`, 전경층 432px PNG `drawable-nodpi/ic_launcher_foreground_image.png`, Android 13 테마 아이콘용 단색 층 `drawable/ic_launcher_monochrome.xml`. Android 7 이하는 `mipmap-xxxhdpi/ic_launcher.png`(192). 그림은 `web/qa/t163-mascot-assets.mjs`가 `docs/design/mascot-2026-12/m3b-clay-icon.svg`에서 만든다. 0.1.3까지 쓰던 퍼플 바탕 `@color/iconBackground` `#261b40`은 어두운 판 선택지로 남겨 두었다 |
 | 버전 | `versionCode 4`, `versionName 0.1.3` (`android/app/build.gradle`) |
 | SDK | `compileSdk`·`targetSdk` 36, `minSdk` 24 (Android 7.0 이상), Android Gradle Plugin 8.13.1, Gradle 8.14.3, JDK 17 |
 | 의존성 | `androidbrowserhelper` 2.8.0 → `androidx.browser` 1.10.0(정식판), `androidx.core` 1.17.0(compileSdk 36·AGP 8.9.1 이상 필요, 위 조합으로 충족) |

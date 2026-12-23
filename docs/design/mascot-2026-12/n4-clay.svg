@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200" width="512" height="512">
+  <title>쉽앤핑 5차 새 캐릭터 N4 통통(말랑 공 양), 클레이</title>
+  <!-- T161 5차. 완전한 공 몸에 위로 솟은 민트 초승달 뿔 둘, 위로 들린 작은 보라 귀 둘. 얼굴이 몸 가운데를 크게 차지한다
+       (큰 먹색 눈에 흰 반짝이 하나, 벌린 입). 털 표시 없이 귀·뿔 실루엣만으로 양을 말한다. -->
+  <defs>
+    <radialGradient id="c-body" cx="0.38" cy="0.3" r="0.82"><stop offset="0" stop-color="#FFFFFF"/><stop offset="0.42" stop-color="#F1EAFB"/><stop offset="0.8" stop-color="#C8B6EA"/><stop offset="1" stop-color="#A28DD3"/></radialGradient>
+    <radialGradient id="c-purp" cx="0.35" cy="0.3" r="0.85"><stop offset="0" stop-color="#E6D8FF"/><stop offset="0.5" stop-color="#B596F0"/><stop offset="1" stop-color="#7E5BE6"/></radialGradient>
+    <radialGradient id="c-mint" cx="0.35" cy="0.3" r="0.85"><stop offset="0" stop-color="#E4FFF5"/><stop offset="0.5" stop-color="#76E7C4"/><stop offset="1" stop-color="#36B48E"/></radialGradient>
+    <filter id="f-soft" x="-30%" y="-60%" width="160%" height="220%"><feGaussianBlur stdDeviation="4"/></filter>
+    <filter id="f-halo" x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur stdDeviation="2.5"/></filter>
+  </defs>
+  <ellipse cx="100" cy="178" rx="52" ry="7" fill="#261B40" opacity="0.26" filter="url(#f-soft)"/>
+  <g fill="url(#c-mint)"><path d="M74 70 C62 58 62 42 72 34 C74 46 80 56 92 60 Z"/><path d="M126 70 C138 58 138 42 128 34 C126 46 120 56 108 60 Z"/></g>
+  <g fill="url(#c-purp)"><ellipse cx="42" cy="98" rx="15" ry="8" transform="rotate(25 42 98)"/><ellipse cx="158" cy="98" rx="15" ry="8" transform="rotate(-25 158 98)"/></g>
+  <circle cx="100" cy="114" r="61" fill="#261B40" opacity="0.14" filter="url(#f-halo)"/>
+  <circle cx="100" cy="114" r="60" fill="url(#c-body)"/>
+  <ellipse cx="74" cy="80" rx="18" ry="10" fill="#FFFFFF" opacity="0.85" filter="url(#f-soft)"/>
+  <g fill="#2E2347"><ellipse cx="80" cy="112" rx="9" ry="12"/><ellipse cx="120" cy="112" rx="9" ry="12"/></g>
+  <g fill="#FFFFFF"><circle cx="83" cy="107" r="3"/><circle cx="123" cy="107" r="3"/></g>
+  <path d="M90 132 Q100 146 110 132 Z" fill="#2E2347" stroke="#2E2347" stroke-width="2" stroke-linejoin="round"/>
+</svg>

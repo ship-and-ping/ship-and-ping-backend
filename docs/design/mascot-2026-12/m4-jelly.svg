@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200" width="512" height="512">
+  <title>쉽앤핑 6차 실루엣 M4 땅콩, 젤리</title>
+  <!-- T161 6차. 부품: 몸(위아래 두 덩이 땅콩)·눈(흰 점 둘)·양 표시(민트 옆 귀 한 쌍). 3D는 몸에만: radial 그라데이션, 흐린 하이라이트, 바닥 그림자, 안쪽 민트 빛. 입 없음. -->
+  <defs>
+    <radialGradient id="m4j-g" cx="0.4" cy="0.3" r="0.85"><stop offset="0" stop-color="#E6D9FF" stop-opacity="0.96"/><stop offset="0.55" stop-color="#A98AF7" stop-opacity="0.97"/><stop offset="1" stop-color="#7552E0" stop-opacity="0.98"/></radialGradient>
+    <clipPath id="m4j-c"><path d="M100 44 C120 44 134 58 134 76 C134 90 126 98 126 104 C126 110 140 116 140 134 C140 156 122 170 100 170 C78 170 60 156 60 134 C60 116 74 110 74 104 C74 98 66 90 66 76 C66 58 80 44 100 44 Z"/></clipPath>
+    <filter id="m4j-b" x="-50%" y="-80%" width="200%" height="260%"><feGaussianBlur stdDeviation="4"/></filter>
+    <filter id="m4j-w" x="-50%" y="-80%" width="200%" height="260%"><feGaussianBlur stdDeviation="11"/></filter>
+  </defs>
+  <ellipse cx="100" cy="176" rx="42" ry="7" fill="#261B40" opacity="0.22" filter="url(#m4j-b)"/>
+  <g fill="#76E7C4"><ellipse cx="62" cy="80" rx="16" ry="7" transform="rotate(12 62 80)"/><ellipse cx="138" cy="80" rx="16" ry="7" transform="rotate(-12 138 80)"/></g>
+  <path d="M100 44 C120 44 134 58 134 76 C134 90 126 98 126 104 C126 110 140 116 140 134 C140 156 122 170 100 170 C78 170 60 156 60 134 C60 116 74 110 74 104 C74 98 66 90 66 76 C66 58 80 44 100 44 Z" fill="url(#m4j-g)"/>
+  <ellipse cx="100" cy="172" rx="50" ry="24" fill="#76E7C4" opacity="0.85" filter="url(#m4j-w)" clip-path="url(#m4j-c)"/>
+  <ellipse cx="84" cy="60" rx="10" ry="7" fill="#FFFFFF" opacity="0.7" filter="url(#m4j-b)"/>
+  <g fill="#FFFFFF"><circle cx="89" cy="80" r="5.5"/><circle cx="111" cy="80" r="5.5"/></g>
+</svg>

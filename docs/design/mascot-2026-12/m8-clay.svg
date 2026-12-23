@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200" width="512" height="512">
+  <title>쉽앤핑 6차 실루엣 M8 반달, 클레이</title>
+  <!-- T161 6차. 부품: 몸(바닥이 평평한 반달 돔)·눈(알약 둘)·양 표시(아래로 감긴 뿔 한 쌍). 3D는 몸에만: radial 그라데이션, 흐린 하이라이트, 바닥 그림자. 입 없음. -->
+  <defs>
+    <radialGradient id="m8c-g" cx="0.38" cy="0.3" r="0.82"><stop offset="0" stop-color="#FFFFFF"/><stop offset="0.42" stop-color="#F1EAFB"/><stop offset="0.8" stop-color="#C8B6EA"/><stop offset="1" stop-color="#A28DD3"/></radialGradient>
+    <filter id="m8c-b" x="-50%" y="-80%" width="200%" height="260%"><feGaussianBlur stdDeviation="4"/></filter>
+  </defs>
+  <ellipse cx="100" cy="176" rx="60" ry="7" fill="#261B40" opacity="0.26" filter="url(#m8c-b)"/>
+  <g fill="none" stroke="#A68AE6" stroke-width="10" stroke-linecap="round"><path d="M62 92 C44 86 34 102 40 116 C44 126 58 124 58 114"/><path d="M138 92 C156 86 166 102 160 116 C156 126 142 124 142 114"/></g>
+  <path d="M40 150 C40 96 66 64 100 64 C134 64 160 96 160 150 C160 162 152 166 140 166 H60 C48 166 40 162 40 150 Z" fill="url(#m8c-g)"/>
+  <ellipse cx="76" cy="90" rx="16" ry="9" fill="#FFFFFF" opacity="0.85" filter="url(#m8c-b)"/>
+  <g fill="#2E2347"><ellipse cx="84" cy="124" rx="5.5" ry="8.5"/><ellipse cx="116" cy="124" rx="5.5" ry="8.5"/></g>
+</svg>

@@ -1,0 +1,290 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>쉽앤핑 캐릭터 2차 시안, 아주 단순한 양 3개 (T161)</title>
+<meta name="claude:search" content="쉽앤핑 마스코트 2차 시안 비교 페이지다. 1차 시안이 디테일이 많다는 피드백을 받아, 매끈한 한 덩어리 몸과 점 눈만으로 양을 그린 S1 조약돌 양, S2 구름 양, S3 짧은다리 양을 1차 A·지금 양과 나란히 놓는다. 시안마다 눈 상태 4가지, 휴대폰 큰 문장 카드에 58px로 앉은 밝은·어두운 화면, 36·24px 크기, 도형 개수, 추천 순위를 담았다.">
+<style>
+  :root {
+    --bg: #FAF9FC; --surface: #FFFFFF; --surface-2: #F1EEF6; --ink: #1E1535; --ink-2: #5D5673; --line: #E6E1EF;
+    --hero: #261B40; --hero-ink: #FFFFFF; --hero-ink-2: #CFC5E8; --hero-btn: #C3A6FF; --on-hero-btn: #261B40;
+    --ok: #76E7C4; --bad: #FF8A65;
+    --font: "Noto Sans KR", system-ui, -apple-system, "Apple SD Gothic Neo", sans-serif;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font: 16px/1.6 var(--font); word-break: keep-all; }
+  .doc { max-width: 1180px; margin: 0 auto; padding: 40px 24px 96px; }
+  h1 { font-size: 30px; line-height: 1.25; font-weight: 900; letter-spacing: -.03em; margin: 0 0 12px; }
+  h2 { font-size: 22px; line-height: 1.3; margin: 56px 0 8px; letter-spacing: -.02em; }
+  h3 { font-size: 18px; line-height: 1.3; margin: 32px 0 8px; }
+  p { max-width: 70ch; margin: 0 0 12px; }
+  .lede { color: var(--ink-2); }
+  code { font-family: ui-monospace, "SF Mono", Menlo, monospace; font-size: .9em; }
+  table { border-collapse: collapse; width: 100%; margin: 12px 0; font-size: 15px; }
+  th, td { text-align: left; vertical-align: top; padding: 10px 12px; border-bottom: 1px solid var(--line); }
+  th { font-weight: 700; color: var(--ink-2); font-size: 14px; }
+
+  /* 맨 위 나란히 보기 */
+  .top { display: grid; grid-template-columns: 150px 150px repeat(3, minmax(0, 1fr)); gap: 16px; align-items: end; margin-top: 20px; }
+  .top figure { margin: 0; }
+  .top figcaption { margin-top: 8px; font-size: 14px; color: var(--ink-2); }
+  .top figcaption b { display: block; color: var(--ink); font-size: 16px; }
+  .tile { aspect-ratio: 1; border-radius: 16px; display: grid; place-items: center; }
+  .tile.light { background: var(--surface); border: 1px solid var(--line); }
+  .tile.dark { background: var(--hero); margin-top: 8px; }
+  .tile svg { width: 78%; height: 78%; overflow: visible; }
+  .top .old .tile { opacity: .9; }
+
+  section.cand { border-top: 2px solid var(--hero); margin-top: 72px; padding-top: 8px; }
+  .cand > h2 { margin-top: 24px; font-size: 26px; }
+  .facts { display: grid; grid-template-columns: 140px minmax(0, 1fr); margin: 16px 0 0; max-width: 900px; }
+  .facts dt, .facts dd { margin: 0; padding: 10px 0; border-bottom: 1px solid var(--line); }
+  .facts dt { font-weight: 700; color: var(--ink-2); font-size: 14px; padding-top: 12px; }
+
+  .states { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
+  .states figure { margin: 0; }
+  .states .tile svg { width: 80%; height: 80%; }
+  .states figcaption { font-size: 14px; margin-top: 6px; }
+  .states figcaption b { display: block; }
+  .states figcaption span { color: var(--ink-2); }
+
+  .small { display: flex; gap: 20px; flex-wrap: wrap; align-items: center; }
+  .small .chip { display: flex; align-items: center; gap: 14px; padding: 12px 16px; border-radius: 12px; }
+  .small .chip.light { background: var(--surface); border: 1px solid var(--line); }
+  .small .chip.dark { background: var(--hero); color: var(--hero-ink-2); }
+  .small .chip svg { overflow: visible; display: block; }
+  .small .chip small { font-size: 12px; }
+
+  /* 휴대폰 화면 (1차 index.html과 같은 틀) */
+  .screens { display: flex; gap: 28px; flex-wrap: wrap; align-items: flex-start; margin-top: 12px; }
+  .screens figure { margin: 0; }
+  .screens figcaption { font-size: 14px; color: var(--ink-2); margin-top: 8px; }
+  .phone { width: 340px; height: 560px; border-radius: 40px; border: 10px solid #1E1535; overflow: hidden; display: flex; flex-direction: column; background: var(--p-bg); color: var(--p-ink); font-size: 15px; }
+  .phone[data-theme="light"] { --p-bg: #FAF9FC; --p-surface: #FFFFFF; --p-ink: #1E1535; --p-ink-2: #5D5673; --p-line: #E6E1EF; --p-top: #261B40; --p-card-line: #261B40; --p-bad: #B3261E; }
+  .phone[data-theme="dark"] { --p-bg: #0F0A1C; --p-surface: #1A1330; --p-ink: #F1EDF9; --p-ink-2: #B8AED0; --p-line: #2C2346; --p-top: #1A1330; --p-card-line: #3B2C63; --p-bad: #FF8A65; }
+  .sb { flex: none; height: 32px; background: var(--p-top); color: #fff; display: flex; align-items: center; justify-content: space-between; padding: 0 20px; font-size: 13px; font-weight: 700; }
+  .ph-top { flex: none; height: 56px; background: var(--p-top); color: #fff; display: flex; align-items: center; padding: 0 16px; }
+  .ph-top b { font-size: 20px; font-weight: 800; letter-spacing: -.02em; }
+  .ph-top span { font-size: 13px; color: #CFC5E8; margin-left: auto; }
+  .ph-body { flex: 1; overflow: hidden; padding-top: 18px; }
+  .say { margin: 0 12px; display: flex; flex-direction: column; }
+  .av { position: relative; z-index: 1; width: 58px; height: 58px; margin: 0 0 -22px 14px; flex: none; }
+  .av svg { width: 100%; height: 100%; display: block; overflow: visible; }
+  .hero { background: var(--hero); color: var(--hero-ink); border: 1px solid var(--p-card-line); border-radius: 6px 24px 24px 24px; padding: 30px 20px 20px; display: flex; flex-direction: column; gap: 12px; }
+  .meta { display: flex; gap: 10px; align-items: center; font-size: 13px; color: var(--hero-ink-2); }
+  .pill { display: inline-flex; align-items: center; gap: 5px; padding: 3px 10px 3px 8px; border-radius: 999px; border: 1.5px solid currentColor; font-weight: 700; color: var(--bad); }
+  .pill svg { width: 14px; height: 14px; }
+  .headline { font-size: 24px; line-height: 1.25; font-weight: 900; letter-spacing: -.03em; margin: 0; }
+  .hsub { color: var(--hero-ink-2); font-size: 14px; margin: 0; }
+  .hbtn { display: flex; align-items: center; justify-content: center; min-height: 48px; border-radius: 14px; background: var(--hero-btn); color: var(--on-hero-btn); font-weight: 700; }
+  .ph-row { margin: 16px 12px 0; display: flex; gap: 12px; align-items: center; padding: 12px 14px; background: var(--p-surface); border: 1px solid var(--p-line); border-radius: 14px; }
+  .ph-row .lead { width: 32px; height: 32px; border-radius: 50%; display: grid; place-items: center; flex: none; color: var(--p-bad); background: color-mix(in srgb, var(--p-bad) 14%, transparent); }
+  .ph-row .lead svg { width: 18px; height: 18px; }
+  .ph-row b { display: block; font-size: 15px; }
+  .ph-row span span { font-size: 13px; color: var(--p-ink-2); }
+
+  .rank td:first-child { font-weight: 800; white-space: nowrap; }
+
+  @media (max-width: 900px) {
+    .top { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .states { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .facts { grid-template-columns: 1fr; }
+    .facts dt { border-bottom: 0; padding-bottom: 0; }
+  }
+</style>
+</head>
+<body>
+
+<!-- ============ 그림 모음 (한 번 정의, 페이지 전체가 <use>로 씀) ============ -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+<defs>
+  <!-- 지금 양: docs/design/brand/sheep.svg 그대로 (핑 고리만 뺌) -->
+  <symbol id="now" viewBox="150 130 940 1000">
+    <g fill="#F8F4FC" stroke="#261B40" stroke-width="24" stroke-linejoin="round" paint-order="stroke">
+      <path d="M384 992 C410 1000 440 1008 468 1016 L486 1044 L404 1044 Z"/>
+      <path d="M402 1056 L484 1056 Q490 1056 492 1062 L498 1100 Q499 1110 489 1110 L404 1110 Q394 1110 395 1100 L397 1062 Q398 1056 402 1056 Z"/>
+      <path d="M748 1006 C770 992 792 980 814 968 L858 1044 L778 1044 Z"/>
+      <path d="M782 1056 L852 1056 Q858 1056 860 1062 L866 1100 Q867 1110 857 1110 L792 1110 Q782 1110 783 1100 L776 1062 Q776 1056 782 1056 Z"/>
+      <path d="M300 780 C390 810 500 800 575 752 C660 812 760 835 858 838 C858 900 830 950 760 980 C640 1010 500 1000 420 970 C360 950 300 950 275 920 C255 870 262 815 300 780 Z"/>
+      <path d="M288 934 A68 68 0 0 1 424 934 C423 948 416 960 406 972 L350 1038 L262 1038 L289 950 Z"/>
+      <path d="M262 1056 L336 1056 Q342 1056 341 1062 L334 1100 Q332 1110 322 1110 L256 1110 Q246 1110 248 1100 L256 1062 Q257 1056 262 1056 Z"/>
+      <path d="M612 934 A68 68 0 0 1 748 934 C747 946 744 956 740 966 L716 1038 L634 1038 L613 950 Z"/>
+      <path d="M642 1056 L712 1056 Q718 1056 719 1062 L724 1100 Q725 1110 715 1110 L644 1110 Q634 1110 635 1100 L637 1062 Q637 1056 642 1056 Z"/>
+    </g>
+    <circle cx="356" cy="932" r="22" fill="#261B40"/><circle cx="680" cy="932" r="22" fill="#261B40"/>
+    <g fill="#C3A6FF" stroke="#261B40" stroke-width="24" paint-order="stroke"><circle cx="565" cy="255" r="100"/><circle cx="765" cy="282" r="95"/><circle cx="922" cy="360" r="80"/><circle cx="690" cy="350" r="80"/><circle cx="850" cy="405" r="70"/></g>
+    <g fill="#C3A6FF"><circle cx="565" cy="255" r="100"/><circle cx="765" cy="282" r="95"/><circle cx="922" cy="360" r="80"/><circle cx="690" cy="350" r="80"/><circle cx="850" cy="405" r="70"/></g>
+    <path d="M655 438 C600 330 430 292 318 342 C198 396 168 545 232 645 C292 742 444 760 512 690 C580 620 562 502 470 472 C390 446 318 502 330 572 C335 600 348 610 360 614" fill="none" stroke="#261B40" stroke-width="98" stroke-linecap="round"/>
+    <path d="M655 438 C600 330 430 292 318 342 C198 396 168 545 232 645 C292 742 444 760 512 690 C580 620 562 502 470 472 C390 446 318 502 330 572 C335 600 348 610 360 614" fill="none" stroke="#76E7C4" stroke-width="72" stroke-linecap="round"/>
+    <circle cx="415" cy="600" r="40" fill="#C3A6FF"/>
+    <path d="M535 435 C600 425 680 440 715 445 L800 425 C860 470 930 470 945 478 L970 530 C1010 545 1060 560 1065 600 C1068 640 1058 665 1050 690 C1020 760 900 805 820 805 C730 805 650 775 598 715 C630 650 645 600 640 590 C580 560 535 500 535 435 Z" fill="#F8F4FC" stroke="#261B40" stroke-width="24" stroke-linejoin="round" paint-order="stroke"/>
+    <path d="M574 466 C618 478 654 510 670 548 C638 558 606 550 589 530 C576 512 572 490 574 466 Z" fill="#261B40"/>
+    <path d="M968 670 C990 690 1030 690 1050 665" fill="none" stroke="#261B40" stroke-width="14" stroke-linecap="round"/>
+    <ellipse cx="835" cy="577" rx="58" ry="62" fill="#261B40"/>
+    <ellipse cx="849" cy="549" rx="20" ry="16" fill="#F8F4FC" transform="rotate(35 849 549)"/>
+  </symbol>
+
+  <!-- 1차 A 몽실 양 (a-mongsil.svg와 같음) -->
+  <symbol id="a-watch" viewBox="0 0 200 200">
+    <g fill="#F8F4FC" stroke="#261B40" stroke-width="5"><ellipse cx="80" cy="183" rx="15" ry="10"/><ellipse cx="120" cy="183" rx="15" ry="10"/></g>
+    <path d="M130 48 C128 22 156 10 170 24 C182 36 172 54 158 50 C150 48 150 38 158 38" fill="none" stroke="#261B40" stroke-width="17" stroke-linecap="round"/>
+    <path d="M130 48 C128 22 156 10 170 24 C182 36 172 54 158 50 C150 48 150 38 158 38" fill="none" stroke="#76E7C4" stroke-width="10" stroke-linecap="round"/>
+    <circle cx="158" cy="38" r="4.2" fill="#C3A6FF"/>
+    <g fill="#C3A6FF" stroke="#261B40" stroke-width="12"><circle cx="100" cy="106" r="58"/><circle cx="58" cy="92" r="28"/><circle cx="76" cy="62" r="28"/><circle cx="108" cy="52" r="28"/><circle cx="138" cy="66" r="28"/><circle cx="152" cy="100" r="26"/><circle cx="148" cy="136" r="26"/><circle cx="52" cy="132" r="26"/><circle cx="100" cy="158" r="28"/><circle cx="72" cy="156" r="26"/><circle cx="128" cy="156" r="26"/></g>
+    <g fill="#C3A6FF"><circle cx="100" cy="106" r="58"/><circle cx="58" cy="92" r="28"/><circle cx="76" cy="62" r="28"/><circle cx="108" cy="52" r="28"/><circle cx="138" cy="66" r="28"/><circle cx="152" cy="100" r="26"/><circle cx="148" cy="136" r="26"/><circle cx="52" cy="132" r="26"/><circle cx="100" cy="158" r="28"/><circle cx="72" cy="156" r="26"/><circle cx="128" cy="156" r="26"/></g>
+    <ellipse cx="100" cy="116" rx="42" ry="36" fill="#F8F4FC" stroke="#261B40" stroke-width="5"/>
+    <g fill="#C3A6FF"><ellipse cx="72" cy="129" rx="7" ry="4"/><ellipse cx="128" cy="129" rx="7" ry="4"/></g>
+    <g fill="#261B40"><ellipse cx="84" cy="114" rx="7" ry="9.5"/><ellipse cx="116" cy="114" rx="7" ry="9.5"/></g>
+    <g fill="#F8F4FC"><circle cx="86.5" cy="110" r="2.6"/><circle cx="118.5" cy="110" r="2.6"/></g>
+    <path d="M95 128 Q100 132 105 128" fill="none" stroke="#261B40" stroke-width="3.5" stroke-linecap="round"/>
+  </symbol>
+
+  <!-- ===== S1 조약돌 양 (s1-pebble.svg) ===== -->
+  <g id="s1-base">
+    <g fill="#C3A6FF" stroke="#261B40" stroke-width="6">
+      <ellipse cx="34" cy="104" rx="17" ry="9" transform="rotate(-20 34 104)"/>
+      <ellipse cx="166" cy="104" rx="17" ry="9" transform="rotate(20 166 104)"/>
+    </g>
+    <path d="M38 104 A19 19 0 0 1 56 72 A20 20 0 0 1 84 56 A18 18 0 0 1 116 56 A20 20 0 0 1 144 72 A19 19 0 0 1 162 104 C170 150 146 172 100 172 C54 172 30 150 38 104 Z" fill="#F8F4FC" stroke="#261B40" stroke-width="6" stroke-linejoin="round"/>
+  </g>
+  <!-- ===== S2 구름 양 (s2-cloud.svg) ===== -->
+  <g id="s2-base">
+    <path d="M126 66 C124 40 152 28 164 44 C172 56 160 68 150 60" fill="none" stroke="#76E7C4" stroke-width="12" stroke-linecap="round"/>
+    <path d="M100 60 A22 22 0 0 1 140 70.7 A21 21 0 0 1 164.7 98.7 A20 20 0 0 1 164.7 133.3 A21 21 0 0 1 140 161.3 A22 22 0 0 1 100 172 A22 22 0 0 1 60 161.3 A21 21 0 0 1 35.3 133.3 A20 20 0 0 1 35.3 98.7 A21 21 0 0 1 60 70.7 A22 22 0 0 1 100 60 Z" fill="#C3A6FF"/>
+  </g>
+  <!-- ===== S3 짧은다리 양 (s3-legs.svg) ===== -->
+  <g id="s3-base">
+    <g fill="#F8F4FC" stroke="#261B40" stroke-width="5">
+      <rect x="66" y="156" width="22" height="30" rx="11"/>
+      <rect x="112" y="156" width="22" height="30" rx="11"/>
+    </g>
+    <rect x="36" y="58" width="128" height="116" rx="44" fill="#C3A6FF" stroke="#261B40" stroke-width="5"/>
+    <path d="M38 98 C38 70 60 54 100 54 C140 54 162 70 162 98 A12.5 12.5 0 0 1 137.2 98 A12.5 12.5 0 0 1 112.4 98 A12.5 12.5 0 0 1 87.6 98 A12.5 12.5 0 0 1 62.8 98 A12.5 12.5 0 0 1 38 98 Z" fill="#F8F4FC" stroke="#261B40" stroke-width="5" stroke-linejoin="round"/>
+  </g>
+
+  <symbol id="i-tri" viewBox="0 0 24 24"><path d="M12 3.5 L22 20.5 H2 Z" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round"/><path d="M12 10v4.5" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/><circle cx="12" cy="17.3" r="1.3" fill="currentColor"/></symbol>
+</defs>
+</svg>
+<!-- 눈 상태 심볼(s1-watch … s3-joy)은 아래 스크립트가 같은 defs에 만든다. 눈 좌표는 각 시안 -states.svg와 같다. -->
+
+<div class="doc">
+  <h1>쉽앤핑 캐릭터 2차 시안: 아주 단순한 양</h1>
+  <p class="lede">2026-12-23 피드백 "디테일이 너무 많아. 간단해 보이지만 양 모양으로"에 맞춰 다시 그렸다. 몸은 매끈한 도형 하나, 얼굴은 점 눈 둘, 양다움은 한 가지 표시로만 준다. 볼·하이라이트·눈썹·배지·말풍선은 모두 뺐고, 상태는 눈 모양만 바꾼다(상태 색·아이콘은 카드 글자 쪽이 맡는다).</p>
+  <p class="lede">원본 파일: <code>s1-pebble*.svg</code>, <code>s2-cloud*.svg</code>, <code>s3-legs*.svg</code>(각각 기본, <code>-states</code> 눈 상태 4가지, <code>-icon</code> 앱 아이콘 512). 1차 시안은 <a href="index.html">index.html</a>에 그대로 있다.</p>
+
+  <div class="top">
+    <figure class="old"><div class="tile light"><svg viewBox="0 0 200 200" role="img" aria-label="1차 시안 A 몽실 양"><use href="#a-watch"/></svg></div><figcaption><b>1차 A 몽실 양</b>도형 30개 남짓</figcaption></figure>
+    <figure class="old"><div class="tile light"><svg viewBox="0 0 940 1000" role="img" aria-label="지금 양"><use href="#now"/></svg></div><figcaption><b>지금 양</b>로봇 다리·소용돌이 뿔</figcaption></figure>
+    <figure><div class="tile light"><svg viewBox="0 0 200 200" role="img" aria-label="S1 조약돌 양"><use href="#s1-watch"/></svg></div><div class="tile dark"><svg viewBox="0 0 200 200" aria-hidden="true"><use href="#s1-watch"/></svg></div><figcaption><b>S1 조약돌 양</b>도형 5개 · 추천 1위</figcaption></figure>
+    <figure><div class="tile light"><svg viewBox="0 0 200 200" role="img" aria-label="S2 구름 양"><use href="#s2-watch"/></svg></div><div class="tile dark"><svg viewBox="0 0 200 200" aria-hidden="true"><use href="#s2-watch"/></svg></div><figcaption><b>S2 구름 양</b>도형 4개 · 추천 2위</figcaption></figure>
+    <figure><div class="tile light"><svg viewBox="0 0 200 200" role="img" aria-label="S3 짧은다리 양"><use href="#s3-watch"/></svg></div><div class="tile dark"><svg viewBox="0 0 200 200" aria-hidden="true"><use href="#s3-watch"/></svg></div><figcaption><b>S3 짧은다리 양</b>도형 6개 · 추천 3위</figcaption></figure>
+  </div>
+
+  <h2>추천 순위</h2>
+  <table class="rank">
+    <thead><tr><th>순위</th><th>시안</th><th>이유</th></tr></thead>
+    <tbody>
+      <tr><td>1위</td><td>S1 조약돌 양</td><td>위쪽 물결 윤곽과 옆으로 처진 귀 두 개가 같이 있어 24px에서도 "흰 양 얼굴"로 읽힌다. 흰 몸이라 지금 양과 어두운 카드 위 인상이 이어지고, 도형 5개로 충분히 단순하다.</td></tr>
+      <tr><td>2위</td><td>S2 구름 양</td><td>도형 4개로 가장 단순하고, 보라 몸과 민트 뿔이 브랜드 색을 그대로 쓴다. 다만 양 표시가 구름 윤곽과 뿔뿐이라 뿔이 작아지는 24px에서는 "눈 달린 보라 구름"으로 먼저 읽힐 수 있다.</td></tr>
+      <tr><td>3위</td><td>S3 짧은다리 양</td><td>흰 털 모자와 짧은 다리로 서 있는 모습이 귀엽고 캐릭터처럼 보이지만, 도형이 6개로 가장 많고 보라 몸에 흰 모자가 얹혀 "털 모자 쓴 젤리"로도 보인다. 다리는 카드에 걸쳐 앉을 때 대부분 가려진다.</td></tr>
+    </tbody>
+  </table>
+
+  <div id="cands"></div>
+
+  <h2>공통 규칙과 남은 확인</h2>
+  <ul>
+    <li>색은 시안마다 두 가지까지다. 먹색 <code>#261B40</code>은 눈과 테두리에만 쓰는 선 색으로 세었다(1차와 지금 양도 같은 먹색을 쓴다).</li>
+    <li>웃는 눈은 지시문의 ∪ 대신 위로 굽은 아치(^^)로 그렸다. ∪ 모양은 작은 크기에서 "졸린 눈"이나 "감은 눈"으로 먼저 읽혀, 해결 상태의 기쁨이 덜 보인다고 판단했다. ∪가 맞다면 경로의 Q 점 y만 아래로 옮기면 된다.</li>
+    <li>"위를 보는 눈"은 점을 위쪽 오른쪽으로 옮기고 조금 줄인 것이다. 평소 점 눈과의 차이가 작아서, 24px에서는 평소와 조사가 거의 같아 보일 수 있다. 상태 구분은 카드의 상태 글자와 아이콘이 먼저 맡는다는 전제다.</li>
+    <li>브라우저 캡처는 지시대로 돌리지 않았다. 크기와 안전 영역은 좌표로 계산했고, 실제 모습은 이 파일을 브라우저로 열어 사람이 확인해야 한다.</li>
+  </ul>
+</div>
+
+<script>
+(function () {
+  var INK = '#261B40';
+  // 시안마다 두 눈 중심. 눈 상태 4가지를 같은 규칙으로 만든다.
+  var C = [
+    {
+      k: 's1', name: 'S1 조약돌 양', file: 's1-pebble', eyes: [[80, 118], [120, 118]], count: '5개: 귀 2, 몸 1, 눈 2',
+      colors: '흰 몸 <code>#F8F4FC</code> + 보라 귀 <code>#C3A6FF</code>. 테두리·눈은 먹색, 테두리 굵기 6 한 가지.',
+      concept: '매끈한 조약돌 몸 하나에 위쪽 가장자리만 몽글한 물결로 털을 말하고, 옆으로 처진 보라 귀 두 개로 양을 확정한다.',
+      small: '36px: 물결 윗선, 귀, 두 눈이 모두 보인다. 24px: 물결은 거의 매끈해지지만 양옆 보라 귀가 남아 흰 양 얼굴로 읽힌다. 어두운 바탕에서는 테두리가 묻히고 흰 몸과 보라 귀만 보여 오히려 더 단순하다.',
+      rank: '1위'
+    },
+    {
+      k: 's2', name: 'S2 구름 양', file: 's2-cloud', eyes: [[82, 116], [118, 116]], count: '4개: 뿔 1, 몸 1, 눈 2',
+      colors: '보라 몸 <code>#C3A6FF</code> + 민트 뿔 <code>#76E7C4</code>. 눈만 먹색, 테두리 없음.',
+      concept: '몸 윤곽 전체가 구름 하나(물결 10개)다. 얼굴 자리를 따로 두지 않고 점 눈 둘만 얹었고, 오른쪽 위 민트 뿔 하나가 "핑" 표시다.',
+      small: '36px: 물결 윤곽과 민트 뿔이 또렷하다. 24px: 물결이 작아져 둥근 보라 덩어리에 가까워지고 뿔은 민트 갈고리 하나로 줄어든다. 양이라는 근거가 뿔 하나에 기대게 된다.',
+      rank: '2위'
+    },
+    {
+      k: 's3', name: 'S3 짧은다리 양', file: 's3-legs', eyes: [[82, 130], [118, 130]], count: '6개: 다리 2, 몸 1, 털 모자 1, 눈 2',
+      colors: '보라 몸 <code>#C3A6FF</code> + 흰 털 모자·다리 <code>#F8F4FC</code>. 테두리·눈은 먹색, 테두리 굵기 5 한 가지.',
+      concept: '둥근 사각 몸 하나에 아래쪽이 물결인 흰 털 모자 하나, 아주 짧은 다리 둘. 내가 고른 세 번째 방향으로, 서 있는 자세가 있어 혼자 쓸 때 캐릭터 느낌이 가장 강하다.',
+      small: '36px: 흰 모자와 보라 몸 두 칸이 또렷하고 다리도 보인다. 24px: 모자 물결은 매끈해져 "흰 뚜껑 얹은 보라 사각"이 된다. 두 색 경계가 커서 알아보기는 쉽지만 양보다 젤리·마시멜로로 읽힐 위험이 있다.',
+      rank: '3위'
+    }
+  ];
+  var ST = [
+    ['watch', '평소', '점 눈'],
+    ['ping', '문제', '동그란 눈(속이 빈 고리)'],
+    ['think', '조사', '위를 보는 눈(점이 위·오른쪽으로)'],
+    ['joy', '해결', '웃는 눈(^^ 아치)']
+  ];
+  function eyes(st, e) {
+    var a = e[0], b = e[1];
+    if (st === 'watch') return '<g fill="' + INK + '"><circle cx="' + a[0] + '" cy="' + a[1] + '" r="7.5"/><circle cx="' + b[0] + '" cy="' + b[1] + '" r="7.5"/></g>';
+    if (st === 'ping') return '<g fill="none" stroke="' + INK + '" stroke-width="4.5"><circle cx="' + a[0] + '" cy="' + a[1] + '" r="9"/><circle cx="' + b[0] + '" cy="' + b[1] + '" r="9"/></g>';
+    if (st === 'think') return '<g fill="' + INK + '"><circle cx="' + (a[0] + 3) + '" cy="' + (a[1] - 7) + '" r="6.5"/><circle cx="' + (b[0] + 3) + '" cy="' + (b[1] - 7) + '" r="6.5"/></g>';
+    function arc(p) { return '<path d="M' + (p[0] - 8) + ' ' + (p[1] + 3) + ' Q' + p[0] + ' ' + (p[1] - 9) + ' ' + (p[0] + 8) + ' ' + (p[1] + 3) + '"/>'; }
+    return '<g fill="none" stroke="' + INK + '" stroke-width="4.5" stroke-linecap="round">' + arc(a) + arc(b) + '</g>';
+  }
+  // 상태 심볼을 맨 위 defs에 넣는다(<use>가 찾을 수 있게 같은 SVG 문서 안).
+  var defs = document.querySelector('svg defs');
+  var NS = 'http://www.w3.org/2000/svg';
+  C.forEach(function (c) {
+    ST.forEach(function (s) {
+      var sym = document.createElementNS(NS, 'symbol');
+      sym.setAttribute('id', c.k + '-' + s[0]);
+      sym.setAttribute('viewBox', '0 0 200 200');
+      sym.innerHTML = '<use href="#' + c.k + '-base"/>' + eyes(s[0], c.eyes);
+      defs.appendChild(sym);
+    });
+  });
+
+  function u(id, w) { return '<svg viewBox="0 0 200 200"' + (w ? ' width="' + w + '" height="' + w + '"' : '') + ' aria-hidden="true"><use href="#' + id + '"/></svg>'; }
+  function phone(c, theme) {
+    return '<div class="phone" data-theme="' + theme + '" role="img" aria-label="' + c.name + ' 휴대폰 화면, ' + (theme === 'dark' ? '어두운' : '밝은') + ' 모드, 문제 상태">' +
+      '<div class="sb"><span>9:41</span><span>●●●</span></div>' +
+      '<div class="ph-top"><b>쉽앤핑</b><span>트루바</span></div>' +
+      '<div class="ph-body"><section class="say"><div class="av">' + u(c.k + '-ping') + '</div>' +
+      '<div class="hero"><div class="meta"><span class="pill"><svg aria-hidden="true"><use href="#i-tri"/></svg>문제 있어요</span><span>12분째</span></div>' +
+      '<p class="headline">장소 목록 보기가 평소보다 3배 느려졌어요</p>' +
+      '<p class="hsub">새 버전 a35be3f를 올린 뒤부터예요.</p><span class="hbtn">원인 보기</span></div></section>' +
+      '<div class="ph-row"><span class="lead"><svg aria-hidden="true"><use href="#i-tri"/></svg></span><span><b>로그인 실패가 늘었어요</b><span>40건 중 9건 실패 · 34분째</span></span></div></div></div>';
+  }
+  var html = C.map(function (c) {
+    return '<section class="cand" id="cand-' + c.k + '"><h2>' + c.name + ' <small style="font-size:16px;color:var(--ink-2);font-weight:500">추천 ' + c.rank + '</small></h2><p>' + c.concept + '</p>' +
+      '<p class="lede">원본: <code>' + c.file + '.svg</code>(기본 512), <code>' + c.file + '-states.svg</code>(눈 상태 4가지), <code>' + c.file + '-icon.svg</code>(앱 아이콘 512)</p>' +
+      '<h3>눈 상태 4가지</h3><p class="lede">몸은 그대로, 눈 두 개만 바뀐다. 위는 흰 바탕, 아래는 큰 문장 카드 바탕(#261B40).</p><div class="states">' +
+      ST.map(function (s) {
+        return '<figure><div class="tile light">' + u(c.k + '-' + s[0]) + '</div><div class="tile dark">' + u(c.k + '-' + s[0]) + '</div><figcaption><b>' + s[1] + '</b><span>' + s[2] + '</span></figcaption></figure>';
+      }).join('') + '</div>' +
+      '<h3>큰 문장 카드에 58px로 앉은 화면</h3><p class="lede">지금 카드(디자인 시스템 4.1절) 왼쪽 위에 걸쳐 앉힌 문제 상태다. 상태는 카드의 "문제 있어요" 글자와 세모 아이콘이 말하고, 캐릭터는 동그란 눈만 바뀐다.</p>' +
+      '<div class="screens"><figure>' + phone(c, 'light') + '<figcaption>밝은 모드</figcaption></figure><figure>' + phone(c, 'dark') + '<figcaption>어두운 모드</figcaption></figure></div>' +
+      '<h3>작게 썼을 때 (36 · 24px)</h3><div class="small">' +
+      '<span class="chip light">' + u(c.k + '-watch', 36) + u(c.k + '-watch', 24) + '<small>36 · 24px</small></span>' +
+      '<span class="chip dark">' + u(c.k + '-watch', 36) + u(c.k + '-watch', 24) + '<small>36 · 24px</small></span>' +
+      '<span class="chip light"><svg viewBox="0 0 512 512" width="36" height="36" aria-hidden="true"><rect width="512" height="512" rx="114" fill="#261B40"/><use href="#' + c.k + '-watch" x="0" y="0" width="200" height="200" transform="' + ({ s1: 'translate(96 75.2) scale(1.6)', s2: 'translate(106 82) scale(1.5)', s3: 'translate(76 40) scale(1.8)' })[c.k] + '"/></svg><small>앱 아이콘 36px</small></span></div>' +
+      '<p>' + c.small + '</p>' +
+      '<dl class="facts"><dt>도형 개수</dt><dd>' + c.count + '</dd><dt>색</dt><dd>' + c.colors + '</dd><dt>추천</dt><dd>' + c.rank + '</dd></dl></section>';
+  }).join('');
+  document.getElementById('cands').outerHTML = html;
+})();
+</script>
+</body>
+</html>

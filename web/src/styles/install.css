@@ -1,7 +1,7 @@
 .install-page { min-height:100vh; padding:1.25rem 1rem 3rem; }
 .install-wrap { width:100%; max-width:38rem; margin-inline:auto; color:var(--sp-ink); word-break:keep-all; overflow-wrap:anywhere; }
 .install-brand { display:inline-flex; min-height:44px; align-items:center; gap:.65rem; font-weight:800; color:var(--sp-ink); text-decoration:none; }
-.install-brand img { border-radius:50%; }
+.install-brand img { height:auto; }
 .install-intro { margin:1.25rem 0 1rem; padding:clamp(1.25rem,5vw,2rem); border-radius:var(--sp-radius-xl); background:var(--sp-hero); color:var(--sp-hero-ink); }
 .install-intro h1 { color:inherit; margin:0; line-height:1.25; font-size:clamp(1.7rem,4vw,2.35rem); }
 .install-intro p { margin:.75rem 0 0; color:var(--sp-hero-ink-2); }

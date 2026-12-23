@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200" width="512" height="512">
+  <title>쉽앤핑 3차 시안 1. 말랑 3D(클레이), 평소</title>
+  <!-- T161 3차 그림체 시안. 테두리 없음. 흰~연보라 몸 그라데이션, 보라 털 뭉치 그라데이션, 흐린 바닥 그림자와 흐린 빛 한 점으로 점토 입체감. -->
+  <defs>
+    <radialGradient id="t1-body" cx="0.36" cy="0.3" r="0.85"><stop offset="0" stop-color="#FFFFFF"/><stop offset="0.45" stop-color="#F1EAFB"/><stop offset="1" stop-color="#C9B9E6"/></radialGradient>
+    <radialGradient id="t1-tuft" gradientUnits="userSpaceOnUse" cx="90" cy="56" r="40"><stop offset="0" stop-color="#E9DDFF"/><stop offset="1" stop-color="#A585EC"/></radialGradient>
+    <filter id="t1-soft" x="-30%" y="-60%" width="160%" height="220%"><feGaussianBlur stdDeviation="4"/></filter>
+  </defs>
+  <ellipse cx="100" cy="172" rx="46" ry="7" fill="#261B40" opacity="0.2" filter="url(#t1-soft)"/>
+  <ellipse cx="100" cy="118" rx="60" ry="51" fill="url(#t1-body)"/>
+  <ellipse cx="74" cy="98" rx="14" ry="9" fill="#FFFFFF" opacity="0.8" filter="url(#t1-soft)"/>
+  <g fill="url(#t1-tuft)"><circle cx="78" cy="74" r="17"/><circle cx="122" cy="74" r="17"/><circle cx="100" cy="64" r="21"/></g>
+  <g fill="#2E2347"><ellipse cx="82" cy="120" rx="6" ry="8"/><ellipse cx="118" cy="120" rx="6" ry="8"/></g>
+</svg>

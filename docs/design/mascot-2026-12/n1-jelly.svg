@@ -1,0 +1,39 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200" width="512" height="512">
+  <title>쉽앤핑 5차 새 캐릭터 N1 토토(꼬마 양), 젤리</title>
+  <!-- T161 5차. N1과 같은 자세를 보라 젤리(불투명도 96~98%)로. 몸·머리 안쪽 민트 빛, 머리 왼쪽 반사 줄, 흰 테두리, 흰 알약 눈.
+       바닥에는 젤리를 지난 빛처럼 민트 그림자를 깔았다. -->
+  <defs>
+    <ellipse id="n1-body" cx="86" cy="124" rx="48" ry="30"/>
+    <circle id="n1-head" cx="130" cy="86" r="42"/>
+    <linearGradient id="j-body" x1="0" y1="0" x2="0.3" y2="1"><stop offset="0" stop-color="#DCC8FF" stop-opacity="0.96"/><stop offset="1" stop-color="#9673F2" stop-opacity="0.98"/></linearGradient>
+    <linearGradient id="j-deep" x1="0" y1="0" x2="0.3" y2="1"><stop offset="0" stop-color="#BFA3FB" stop-opacity="0.96"/><stop offset="1" stop-color="#7552E0" stop-opacity="0.98"/></linearGradient>
+    <linearGradient id="j-leg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#CDB6FF" stop-opacity="0.96"/><stop offset="0.7" stop-color="#8A66EC" stop-opacity="0.98"/><stop offset="0.71" stop-color="#A6F5DA" stop-opacity="0.96"/><stop offset="1" stop-color="#4FD3AA" stop-opacity="0.98"/></linearGradient>
+    <linearGradient id="j-legd" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#A88AF2" stop-opacity="0.96"/><stop offset="0.7" stop-color="#6644D2" stop-opacity="0.98"/><stop offset="0.71" stop-color="#7FE3C2" stop-opacity="0.96"/><stop offset="1" stop-color="#36B48E" stop-opacity="0.98"/></linearGradient>
+    <clipPath id="n1j-clip-body"><use href="#n1-body"/></clipPath>
+    <clipPath id="n1j-clip-head"><use href="#n1-head"/></clipPath>
+    <filter id="f-soft" x="-30%" y="-60%" width="160%" height="220%"><feGaussianBlur stdDeviation="4"/></filter>
+    <filter id="f-glow" x="-50%" y="-80%" width="200%" height="260%"><feGaussianBlur stdDeviation="11"/></filter>
+  </defs>
+  <ellipse cx="98" cy="179" rx="66" ry="7" fill="#76E7C4" opacity="0.35" filter="url(#f-soft)"/>
+  <ellipse cx="98" cy="178" rx="50" ry="5" fill="#261B40" opacity="0.18" filter="url(#f-soft)"/>
+  <g fill="url(#j-legd)" stroke="#FFFFFF" stroke-opacity="0.5" stroke-width="1.2"><rect x="54" y="136" width="14" height="38" rx="7"/><rect x="106" y="136" width="14" height="38" rx="7"/></g>
+  <circle cx="38" cy="114" r="10" fill="url(#j-body)" stroke="#FFFFFF" stroke-opacity="0.6" stroke-width="1.4"/>
+  <use href="#n1-body" fill="url(#j-body)"/>
+  <g clip-path="url(#n1j-clip-body)">
+    <ellipse cx="70" cy="102" rx="40" ry="16" fill="#FFFFFF" opacity="0.35" filter="url(#f-glow)"/>
+    <ellipse cx="90" cy="152" rx="50" ry="20" fill="#76E7C4" opacity="0.9" filter="url(#f-glow)"/>
+  </g>
+  <use href="#n1-body" fill="none" stroke="#FFFFFF" stroke-opacity="0.7" stroke-width="1.8"/>
+  <g fill="url(#j-leg)" stroke="#FFFFFF" stroke-opacity="0.6" stroke-width="1.2"><rect x="68" y="142" width="15" height="34" rx="7.5"/><rect x="118" y="142" width="15" height="34" rx="7.5"/></g>
+  <ellipse cx="94" cy="80" rx="19" ry="8.5" transform="rotate(-35 94 80)" fill="url(#j-deep)" stroke="#FFFFFF" stroke-opacity="0.6" stroke-width="1.4"/>
+  <use href="#n1-head" fill="url(#j-body)"/>
+  <g clip-path="url(#n1j-clip-head)">
+    <ellipse cx="124" cy="58" rx="40" ry="20" fill="#FFFFFF" opacity="0.38" filter="url(#f-glow)"/>
+    <ellipse cx="134" cy="128" rx="46" ry="22" fill="#76E7C4" opacity="0.9" filter="url(#f-glow)"/>
+  </g>
+  <use href="#n1-head" fill="none" stroke="#FFFFFF" stroke-opacity="0.7" stroke-width="1.8"/>
+  <path d="M98 100 Q97 76 113 62" fill="none" stroke="#FFFFFF" stroke-opacity="0.9" stroke-width="5.5" stroke-linecap="round"/>
+  <ellipse cx="168" cy="82" rx="19" ry="8.5" transform="rotate(35 168 82)" fill="url(#j-deep)" stroke="#FFFFFF" stroke-opacity="0.6" stroke-width="1.4"/>
+  <g fill="#FFFFFF"><rect x="126" y="81" width="8.5" height="17" rx="4.25"/><rect x="150" y="79" width="8.5" height="17" rx="4.25"/></g>
+  <path d="M138 106 Q143 110 148 106" fill="none" stroke="#FFFFFF" stroke-width="2.5" stroke-linecap="round"/>
+</svg>

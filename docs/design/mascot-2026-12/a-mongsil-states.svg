@@ -1,0 +1,56 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 250" width="880" height="250" font-family="Noto Sans KR, system-ui, sans-serif" font-size="15" fill="#1E1535">
+  <title>쉽앤핑 시안 A 몽실 양, 표정·상태 4가지</title>
+  <!-- 왼쪽부터 평소 지켜봄, 문제 발견(핑), 조사 중(AI), 해결(기쁨). 칸마다 200×200.
+       색만으로 나누지 않는다: 눈·입 모양, 신호 고리·말풍선, 오른쪽 위 배지 모양이 함께 바뀐다. -->
+  <defs>
+    <g id="base">
+      <g fill="#F8F4FC" stroke="#261B40" stroke-width="5"><ellipse cx="80" cy="183" rx="15" ry="10"/><ellipse cx="120" cy="183" rx="15" ry="10"/></g>
+      <path d="M130 48 C128 22 156 10 170 24 C182 36 172 54 158 50 C150 48 150 38 158 38" fill="none" stroke="#261B40" stroke-width="17" stroke-linecap="round"/>
+      <path d="M130 48 C128 22 156 10 170 24 C182 36 172 54 158 50 C150 48 150 38 158 38" fill="none" stroke="#76E7C4" stroke-width="10" stroke-linecap="round"/>
+      <circle cx="158" cy="38" r="4.2" fill="#C3A6FF"/>
+      <g fill="#C3A6FF" stroke="#261B40" stroke-width="12"><circle cx="100" cy="106" r="58"/><circle cx="58" cy="92" r="28"/><circle cx="76" cy="62" r="28"/><circle cx="108" cy="52" r="28"/><circle cx="138" cy="66" r="28"/><circle cx="152" cy="100" r="26"/><circle cx="148" cy="136" r="26"/><circle cx="52" cy="132" r="26"/><circle cx="100" cy="158" r="28"/><circle cx="72" cy="156" r="26"/><circle cx="128" cy="156" r="26"/></g>
+      <g fill="#C3A6FF"><circle cx="100" cy="106" r="58"/><circle cx="58" cy="92" r="28"/><circle cx="76" cy="62" r="28"/><circle cx="108" cy="52" r="28"/><circle cx="138" cy="66" r="28"/><circle cx="152" cy="100" r="26"/><circle cx="148" cy="136" r="26"/><circle cx="52" cy="132" r="26"/><circle cx="100" cy="158" r="28"/><circle cx="72" cy="156" r="26"/><circle cx="128" cy="156" r="26"/></g>
+      <ellipse cx="100" cy="116" rx="42" ry="36" fill="#F8F4FC" stroke="#261B40" stroke-width="5"/>
+      <g fill="#C3A6FF"><ellipse cx="72" cy="129" rx="7" ry="4"/><ellipse cx="128" cy="129" rx="7" ry="4"/></g>
+    </g>
+    <g id="badge-bad"><circle cx="170" cy="74" r="13" fill="#FF8A65" stroke="#261B40" stroke-width="4"/><rect x="167.6" y="65" width="4.8" height="11" rx="2.4" fill="#261B40"/><circle cx="170" cy="81" r="2.6" fill="#261B40"/></g>
+    <g id="badge-ok"><circle cx="170" cy="74" r="13" fill="#76E7C4" stroke="#261B40" stroke-width="4"/><path d="M163.5 74.5 L168 79 L176.5 69.5" fill="none" stroke="#261B40" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/></g>
+  </defs>
+
+  <g id="state-watch" transform="translate(10 0)">
+    <use href="#base"/>
+    <g fill="#261B40"><ellipse cx="84" cy="114" rx="7" ry="9.5"/><ellipse cx="116" cy="114" rx="7" ry="9.5"/></g>
+    <g fill="#F8F4FC"><circle cx="86.5" cy="110" r="2.6"/><circle cx="118.5" cy="110" r="2.6"/></g>
+    <path d="M95 128 Q100 132 105 128" fill="none" stroke="#261B40" stroke-width="3.5" stroke-linecap="round"/>
+    <text x="100" y="232" text-anchor="middle">평소 지켜봄</text>
+  </g>
+  <g id="state-ping" transform="translate(230 0)">
+    <use href="#base"/>
+    <g fill="#261B40"><circle cx="84" cy="113" r="9.5"/><circle cx="116" cy="113" r="9.5"/></g>
+    <g fill="#F8F4FC"><circle cx="87" cy="109" r="3"/><circle cx="119" cy="109" r="3"/></g>
+    <ellipse cx="100" cy="132" rx="4" ry="5" fill="#261B40"/>
+    <g fill="none" stroke="#FF8A65" stroke-width="5" stroke-linecap="round"><path d="M169 19 A22 22 0 0 1 180 42"/><path d="M175 9 A34 34 0 0 1 191 44"/></g>
+    <use href="#badge-bad"/>
+    <text x="100" y="232" text-anchor="middle">문제 발견(핑)</text>
+  </g>
+  <g id="state-think" transform="translate(450 0)">
+    <use href="#base"/>
+    <g fill="#261B40"><ellipse cx="81" cy="110" rx="6.5" ry="8.5"/><ellipse cx="113" cy="110" rx="6.5" ry="8.5"/></g>
+    <g fill="#F8F4FC"><circle cx="80" cy="106.5" r="2.4"/><circle cx="112" cy="106.5" r="2.4"/></g>
+    <path d="M96 129 L104 129" stroke="#261B40" stroke-width="3.5" stroke-linecap="round"/>
+    <rect x="6" y="18" width="46" height="26" rx="13" fill="#F8F4FC" stroke="#261B40" stroke-width="4"/>
+    <g fill="#261B40"><circle cx="19" cy="31" r="3.2"/><circle cx="29" cy="31" r="3.2"/><circle cx="39" cy="31" r="3.2"/></g>
+    <path d="M182 6 Q184 15 193 17 Q184 19 182 28 Q180 19 171 17 Q180 15 182 6Z" fill="#F8F4FC" stroke="#261B40" stroke-width="3" stroke-linejoin="round"/>
+    <text x="100" y="232" text-anchor="middle">조사 중(AI)</text>
+  </g>
+  <g id="state-joy" transform="translate(670 0)">
+    <ellipse cx="100" cy="195" rx="38" ry="4.5" fill="#261B40" opacity=".18"/>
+    <g transform="translate(0 -6)">
+      <use href="#base"/>
+      <g fill="none" stroke="#261B40" stroke-width="4.5" stroke-linecap="round"><path d="M77 116 Q84 107 91 116"/><path d="M109 116 Q116 107 123 116"/></g>
+      <path d="M92 126 Q100 138 108 126 Z" fill="#261B40" stroke="#261B40" stroke-width="2" stroke-linejoin="round"/>
+      <use href="#badge-ok"/>
+    </g>
+    <text x="100" y="232" text-anchor="middle">해결(기쁨)</text>
+  </g>
+</svg>

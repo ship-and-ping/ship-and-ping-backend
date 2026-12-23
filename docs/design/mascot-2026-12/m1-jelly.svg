@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200" width="512" height="512">
+  <title>쉽앤핑 6차 실루엣 M1 물방울, 젤리</title>
+  <!-- T161 6차. 부품: 몸(물방울)·눈(흰 알약 둘)·양 표시(민트 처진 귀 한 쌍). 3D는 몸에만: radial 그라데이션, 흐린 하이라이트, 바닥 그림자, 안쪽 민트 빛. 입 없음. -->
+  <defs>
+    <radialGradient id="m1j-g" cx="0.4" cy="0.3" r="0.85"><stop offset="0" stop-color="#E6D9FF" stop-opacity="0.96"/><stop offset="0.55" stop-color="#A98AF7" stop-opacity="0.97"/><stop offset="1" stop-color="#7552E0" stop-opacity="0.98"/></radialGradient>
+    <clipPath id="m1j-c"><path d="M100 36 C108 54 150 84 150 122 C150 152 128 168 100 168 C72 168 50 152 50 122 C50 84 92 54 100 36 Z"/></clipPath>
+    <filter id="m1j-b" x="-50%" y="-80%" width="200%" height="260%"><feGaussianBlur stdDeviation="4"/></filter>
+    <filter id="m1j-w" x="-50%" y="-80%" width="200%" height="260%"><feGaussianBlur stdDeviation="11"/></filter>
+  </defs>
+  <ellipse cx="100" cy="176" rx="48" ry="7" fill="#261B40" opacity="0.22" filter="url(#m1j-b)"/>
+  <g fill="#76E7C4"><ellipse cx="48" cy="112" rx="19" ry="8" transform="rotate(28 48 112)"/><ellipse cx="152" cy="112" rx="19" ry="8" transform="rotate(-28 152 112)"/></g>
+  <path d="M100 36 C108 54 150 84 150 122 C150 152 128 168 100 168 C72 168 50 152 50 122 C50 84 92 54 100 36 Z" fill="url(#m1j-g)"/>
+  <ellipse cx="102" cy="170" rx="56" ry="26" fill="#76E7C4" opacity="0.85" filter="url(#m1j-w)" clip-path="url(#m1j-c)"/>
+  <ellipse cx="80" cy="96" rx="13" ry="9" fill="#FFFFFF" opacity="0.7" filter="url(#m1j-b)"/>
+  <g fill="#FFFFFF"><ellipse cx="86" cy="124" rx="5.5" ry="8.5"/><ellipse cx="114" cy="124" rx="5.5" ry="8.5"/></g>
+</svg>

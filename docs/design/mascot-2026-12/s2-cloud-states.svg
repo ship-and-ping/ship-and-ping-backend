@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 250" width="880" height="250" font-family="Noto Sans KR, system-ui, sans-serif" font-size="15" fill="#1E1535">
+  <title>쉽앤핑 2차 시안 S2 구름 양, 눈 상태 4가지</title>
+  <!-- 왼쪽부터 평소(점 눈), 문제(동그란 눈), 조사(위를 보는 눈), 해결(웃는 눈). 칸마다 200×200.
+       몸·뿔은 그대로 두고 눈 두 개만 바꾼다. -->
+  <defs>
+    <g id="body">
+      <path d="M126 66 C124 40 152 28 164 44 C172 56 160 68 150 60" fill="none" stroke="#76E7C4" stroke-width="12" stroke-linecap="round"/>
+      <path d="M100 60 A22 22 0 0 1 140 70.7 A21 21 0 0 1 164.7 98.7 A20 20 0 0 1 164.7 133.3 A21 21 0 0 1 140 161.3 A22 22 0 0 1 100 172 A22 22 0 0 1 60 161.3 A21 21 0 0 1 35.3 133.3 A20 20 0 0 1 35.3 98.7 A21 21 0 0 1 60 70.7 A22 22 0 0 1 100 60 Z" fill="#C3A6FF"/>
+    </g>
+  </defs>
+  <g id="state-watch" transform="translate(10 0)">
+    <use href="#body"/>
+    <g fill="#261B40"><circle cx="82" cy="116" r="7.5"/><circle cx="118" cy="116" r="7.5"/></g>
+    <text x="100" y="232" text-anchor="middle">평소 · 점 눈</text>
+  </g>
+  <g id="state-ping" transform="translate(230 0)">
+    <use href="#body"/>
+    <g fill="none" stroke="#261B40" stroke-width="4.5"><circle cx="82" cy="116" r="9"/><circle cx="118" cy="116" r="9"/></g>
+    <text x="100" y="232" text-anchor="middle">문제 · 동그란 눈</text>
+  </g>
+  <g id="state-think" transform="translate(450 0)">
+    <use href="#body"/>
+    <g fill="#261B40"><circle cx="85" cy="109" r="6.5"/><circle cx="121" cy="109" r="6.5"/></g>
+    <text x="100" y="232" text-anchor="middle">조사 · 위를 보는 눈</text>
+  </g>
+  <g id="state-joy" transform="translate(670 0)">
+    <use href="#body"/>
+    <g fill="none" stroke="#261B40" stroke-width="4.5" stroke-linecap="round"><path d="M74 119 Q82 107 90 119"/><path d="M110 119 Q118 107 126 119"/></g>
+    <text x="100" y="232" text-anchor="middle">해결 · 웃는 눈</text>
+  </g>
+</svg>

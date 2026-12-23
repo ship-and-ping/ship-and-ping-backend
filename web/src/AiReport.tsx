@@ -127,10 +127,12 @@ export function VerdictCard({ verdict }: { verdict: Verdict }) {
 /** 끝난 보고서(본문이 있는 조사). */
 export type FinishedReport = AiReportState & { report: AiReportBody };
 /** 보고서 상태 읽기. 웹 원인 카드(AiReport)와 앱 모드 원인 카드가 같이 쓴다(T127 H1). */
-export function useAiReport(api: AiReportApi, incident: string) {
+/** api가 없으면(조사 기능 없음·아직 문제를 모름) 읽지 않는다. 앱 모드 상세는 캐릭터 표정에도 같은 상태를 쓴다(T163). */
+export function useAiReport(api: AiReportApi | undefined, incident: string) {
   const [state, setState] = useState<AiReportState | null>();
   const [failed, setFailed] = useState(false);
   useEffect(() => {
+    if (!api) return;
     let active = true;
     setState(undefined); setFailed(false);
     api.report(incident).then(next => { if (active) setState(next); }).catch(() => { if (active) setFailed(true); });

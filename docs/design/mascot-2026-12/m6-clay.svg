@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200" width="512" height="512">
+  <title>쉽앤핑 6차 실루엣 M6 달걀, 클레이</title>
+  <!-- T161 6차. 부품: 몸(세로 달걀)·눈(점 둘)·양 표시(옆구리에 늘어진 긴 귀 한 쌍). 3D는 몸에만: radial 그라데이션, 흐린 하이라이트, 바닥 그림자. 입 없음. -->
+  <defs>
+    <radialGradient id="m6c-g" cx="0.38" cy="0.3" r="0.82"><stop offset="0" stop-color="#FFFFFF"/><stop offset="0.42" stop-color="#F1EAFB"/><stop offset="0.8" stop-color="#C8B6EA"/><stop offset="1" stop-color="#A28DD3"/></radialGradient>
+    <filter id="m6c-b" x="-50%" y="-80%" width="200%" height="260%"><feGaussianBlur stdDeviation="4"/></filter>
+  </defs>
+  <ellipse cx="100" cy="176" rx="48" ry="7" fill="#261B40" opacity="0.26" filter="url(#m6c-b)"/>
+  <g fill="#A68AE6"><ellipse cx="50" cy="106" rx="10" ry="24" transform="rotate(14 50 106)"/><ellipse cx="150" cy="106" rx="10" ry="24" transform="rotate(-14 150 106)"/></g>
+  <path d="M100 40 C132 40 152 82 152 118 C152 148 130 168 100 168 C70 168 48 148 48 118 C48 82 68 40 100 40 Z" fill="url(#m6c-g)"/>
+  <ellipse cx="82" cy="72" rx="12" ry="15" fill="#FFFFFF" opacity="0.85" filter="url(#m6c-b)"/>
+  <g fill="#2E2347"><circle cx="88" cy="108" r="6"/><circle cx="112" cy="108" r="6"/></g>
+</svg>

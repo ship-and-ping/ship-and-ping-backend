@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200" width="512" height="512">
+  <title>쉽앤핑 2차 시안 S1 조약돌 양, 기본(평소 지켜봄)</title>
+  <!-- T161 2차. 도형 5개: 귀 2, 몸 1, 눈 2. 색: 흰 몸 #F8F4FC + 보라 귀 #C3A6FF, 테두리·눈은 먹색 #261B40(굵기 6 한 가지).
+       몸은 매끈한 조약돌 하나이고 위쪽 가장자리만 몽글한 물결(털 표시). 배경 없음. -->
+  <g id="ears" fill="#C3A6FF" stroke="#261B40" stroke-width="6">
+    <ellipse cx="34" cy="104" rx="17" ry="9" transform="rotate(-20 34 104)"/>
+    <ellipse cx="166" cy="104" rx="17" ry="9" transform="rotate(20 166 104)"/>
+  </g>
+  <path id="body" d="M38 104 A19 19 0 0 1 56 72 A20 20 0 0 1 84 56 A18 18 0 0 1 116 56 A20 20 0 0 1 144 72 A19 19 0 0 1 162 104 C170 150 146 172 100 172 C54 172 30 150 38 104 Z" fill="#F8F4FC" stroke="#261B40" stroke-width="6" stroke-linejoin="round"/>
+  <g id="eyes" fill="#261B40"><circle cx="80" cy="118" r="7.5"/><circle cx="120" cy="118" r="7.5"/></g>
+</svg>

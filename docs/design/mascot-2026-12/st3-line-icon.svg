@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <title>쉽앤핑 3차 시안 3. 선 하나 그림, 앱 아이콘 512</title>
+  <!-- 둥근 사각(모서리 114), 바탕 #FAF9FC. 캐릭터 2.2배, 중심(100,113)을 (256,256)에 둔다.
+       가장 먼 점(왼쪽 위 물결 선 바깥)이 중심에서 약 151px로 지름 312px 안전 원 안. rect#background가 배경층, g#character가 전경층. -->
+  <rect id="background" width="512" height="512" rx="114" fill="#FAF9FC"/>
+  <g id="character" transform="translate(36 7.4) scale(2.2)">
+    <path d="M148 150 C132 168 68 168 52 150 C40 136 38 112 46 96 A16 16 0 0 1 66 72 A18 18 0 0 1 100 60 A18 18 0 0 1 134 72 A16 16 0 0 1 154 96 C159 108 160 122 157 134 Z" fill="#FFFFFF"/>
+    <path d="M148 150 C132 168 68 168 52 150 C40 136 38 112 46 96 A16 16 0 0 1 66 72 A18 18 0 0 1 100 60 A18 18 0 0 1 134 72 A16 16 0 0 1 154 96 C159 108 160 122 157 134" fill="none" stroke="#261B40" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M82 118 h0.01 M118 118 h0.01" stroke="#261B40" stroke-width="12" stroke-linecap="round"/>
+  </g>
+</svg>

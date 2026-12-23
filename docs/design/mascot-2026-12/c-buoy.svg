@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200" width="512" height="512">
+  <title>쉽앤핑 시안 C 부이, 기본 자세(평소 지켜봄)</title>
+  <!-- T161 시안. 배경 없음. 부위별 그룹 id: handles, stem, body, band, lamp, lamp-light, cheeks, eyes, mouth, wave.
+       등불 중심(100,34)이 핑 고리의 중심. 물결(wave)은 큰 그림에서만 쓰고 카드 속 58·66px에서는 뺀다. -->
+  <defs>
+    <clipPath id="body-clip"><path d="M40 120 C40 84 66 62 100 62 C134 62 160 84 160 120 C160 158 134 180 100 180 C66 180 40 158 40 120Z"/></clipPath>
+  </defs>
+  <g id="handles" fill="#F8F4FC" stroke="#261B40" stroke-width="5"><ellipse cx="42" cy="128" rx="9" ry="12"/><ellipse cx="158" cy="128" rx="9" ry="12"/></g>
+  <rect id="stem" x="93" y="40" width="14" height="26" rx="3" fill="#F8F4FC" stroke="#261B40" stroke-width="5"/>
+  <path id="body" d="M40 120 C40 84 66 62 100 62 C134 62 160 84 160 120 C160 158 134 180 100 180 C66 180 40 158 40 120Z" fill="#C3A6FF"/>
+  <rect id="band" x="30" y="144" width="140" height="15" fill="#76E7C4" clip-path="url(#body-clip)"/>
+  <path d="M40 120 C40 84 66 62 100 62 C134 62 160 84 160 120 C160 158 134 180 100 180 C66 180 40 158 40 120Z" fill="none" stroke="#261B40" stroke-width="6"/>
+  <circle id="lamp" cx="100" cy="34" r="16" fill="#F8F4FC" stroke="#261B40" stroke-width="5"/>
+  <circle id="lamp-light" cx="100" cy="34" r="6.5" fill="#76E7C4" stroke="#261B40" stroke-width="2.5"/>
+  <g id="cheeks" fill="#F8F4FC" opacity=".6"><ellipse cx="70" cy="126" rx="8" ry="4.5"/><ellipse cx="130" cy="126" rx="8" ry="4.5"/></g>
+  <g id="eyes">
+    <g fill="#261B40"><ellipse cx="86" cy="110" rx="7.5" ry="10"/><ellipse cx="114" cy="110" rx="7.5" ry="10"/></g>
+    <g fill="#F8F4FC"><circle cx="88.5" cy="106" r="2.8"/><circle cx="116.5" cy="106" r="2.8"/></g>
+  </g>
+  <path id="mouth" d="M95 126 Q100 131 105 126" fill="none" stroke="#261B40" stroke-width="3.5" stroke-linecap="round"/>
+  <path id="wave" d="M14 178 Q32 168 50 178 T86 178 T122 178 T158 178 T194 178" fill="none" stroke="#76E7C4" stroke-width="6" stroke-linecap="round"/>
+</svg>

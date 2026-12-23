@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200" width="512" height="512">
+  <title>쉽앤핑 3차 시안 3. 선 하나 그림, 해결(웃는 눈)</title>
+  <!-- T161 3차 그림체 시안. st3-line.svg와 같은 선, 눈만 ^^ 아치. -->
+  <path d="M148 150 C132 168 68 168 52 150 C40 136 38 112 46 96 A16 16 0 0 1 66 72 A18 18 0 0 1 100 60 A18 18 0 0 1 134 72 A16 16 0 0 1 154 96 C159 108 160 122 157 134 Z" fill="#FFFFFF"/>
+  <path d="M148 150 C132 168 68 168 52 150 C40 136 38 112 46 96 A16 16 0 0 1 66 72 A18 18 0 0 1 100 60 A18 18 0 0 1 134 72 A16 16 0 0 1 154 96 C159 108 160 122 157 134" fill="none" stroke="#261B40" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>
+  <g fill="none" stroke="#261B40" stroke-width="6" stroke-linecap="round"><path d="M74 121 Q82 109 90 121"/><path d="M110 121 Q118 109 126 121"/></g>
+</svg>

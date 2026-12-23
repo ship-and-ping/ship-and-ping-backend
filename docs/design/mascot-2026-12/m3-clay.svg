@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200" width="512" height="512">
+  <title>쉽앤핑 6차 실루엣 M3 마시멜로, 클레이</title>
+  <!-- T161 6차. 부품: 몸(세로 둥근 기둥)·눈(알약 둘)·양 표시(뭉툭 뿔 한 쌍). 3D는 몸에만: radial 그라데이션, 흐린 하이라이트, 바닥 그림자. 입 없음. -->
+  <defs>
+    <radialGradient id="m3c-g" cx="0.38" cy="0.3" r="0.82"><stop offset="0" stop-color="#FFFFFF"/><stop offset="0.42" stop-color="#F1EAFB"/><stop offset="0.8" stop-color="#C8B6EA"/><stop offset="1" stop-color="#A28DD3"/></radialGradient>
+    <filter id="m3c-b" x="-50%" y="-80%" width="200%" height="260%"><feGaussianBlur stdDeviation="4"/></filter>
+  </defs>
+  <ellipse cx="100" cy="176" rx="44" ry="7" fill="#261B40" opacity="0.26" filter="url(#m3c-b)"/>
+  <g fill="#A68AE6"><ellipse cx="76" cy="60" rx="9" ry="14" transform="rotate(-28 76 60)"/><ellipse cx="124" cy="60" rx="9" ry="14" transform="rotate(28 124 60)"/></g>
+  <path d="M88 60 H112 C130 60 142 72 142 90 V140 C142 156 130 166 112 166 H88 C70 166 58 156 58 140 V90 C58 72 70 60 88 60 Z" fill="url(#m3c-g)"/>
+  <ellipse cx="78" cy="84" rx="10" ry="16" fill="#FFFFFF" opacity="0.85" filter="url(#m3c-b)"/>
+  <g fill="#2E2347"><ellipse cx="88" cy="110" rx="5.5" ry="8.5"/><ellipse cx="112" cy="110" rx="5.5" ry="8.5"/></g>
+</svg>

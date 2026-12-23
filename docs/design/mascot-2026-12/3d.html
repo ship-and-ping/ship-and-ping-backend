@@ -1,0 +1,288 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>쉽앤핑 캐릭터 4차 시안, 3D 느낌 양 3개 (T161)</title>
+<meta name="claude:search" content="쉽앤핑 마스코트 4차 시안 비교 페이지다. 3차 그림체 중 사용자가 고른 말랑 클레이와 젤리·유리를 이어, D1 클레이(아래 명암과 옅은 바깥 번짐으로 밝은 바탕 윤곽 보강), D2 젤리(불투명도와 속빛을 올려 어두운 바탕에서 밝게), D3 클레이 몸에 젤리 털 세 가지를 SVG 그라데이션·흐림만으로 그렸다. 시안마다 평소·문제·조사 중·해결 눈, 밝은·#261B40 바탕, 36·24px, 휴대폰 큰 문장 카드 58px 밝은·어두운 화면, 앱 아이콘, 실제 앱 적용 주의점과 추천 순위를 담았다.">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  :root {
+    --bg: #FAF9FC; --surface: #FFFFFF; --ink: #1E1535; --ink-2: #5D5673; --line: #E6E1EF;
+    --hero: #261B40; --hero-ink: #FFFFFF; --hero-ink-2: #CFC5E8; --hero-btn: #C3A6FF; --on-hero-btn: #261B40; --bad: #FF8A65;
+    --font: "Noto Sans KR", system-ui, -apple-system, "Apple SD Gothic Neo", sans-serif;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font: 16px/1.6 var(--font); word-break: keep-all; }
+  .doc { max-width: 1240px; margin: 0 auto; padding: 40px 24px 96px; }
+  h1 { font-size: 30px; line-height: 1.25; font-weight: 900; letter-spacing: -.03em; margin: 0 0 12px; }
+  h2 { font-size: 22px; line-height: 1.3; margin: 56px 0 8px; letter-spacing: -.02em; }
+  h3 { font-size: 16px; line-height: 1.3; margin: 24px 0 8px; color: var(--ink-2); }
+  p { max-width: 72ch; margin: 0 0 12px; }
+  .lede { color: var(--ink-2); }
+  code { font-family: ui-monospace, "SF Mono", Menlo, monospace; font-size: .9em; }
+  table { border-collapse: collapse; width: 100%; margin: 12px 0; font-size: 15px; }
+  th, td { text-align: left; vertical-align: top; padding: 10px 12px; border-bottom: 1px solid var(--line); }
+  th { font-weight: 700; color: var(--ink-2); font-size: 14px; }
+  td.num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .rank td:first-child { font-weight: 800; white-space: nowrap; }
+  .rank a { color: inherit; font-weight: 700; }
+  ul { max-width: 80ch; padding-left: 20px; }
+  li { margin-bottom: 8px; }
+
+  .tile { aspect-ratio: 1; border-radius: 16px; display: grid; place-items: center; }
+  .tile.light { background: var(--surface); border: 1px solid var(--line); }
+  .tile.dark { background: var(--hero); }
+  .tile svg { width: 80%; height: 80%; overflow: visible; }
+
+  .rowlabel { font-size: 14px; font-weight: 700; color: var(--ink-2); margin: 20px 0 8px; }
+  .top { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 20px; }
+  .top figure { margin: 0; }
+  .top figcaption { margin-top: 8px; font-size: 14px; color: var(--ink-2); }
+  .top figcaption b { display: block; color: var(--ink); font-size: 16px; }
+
+  section.cand { border-top: 2px solid var(--hero); margin-top: 64px; padding-top: 8px; }
+  .cand > h2 { margin-top: 20px; font-size: 24px; }
+  .cand > h2 small { font-size: 15px; color: var(--ink-2); font-weight: 500; }
+  .row { display: grid; grid-template-columns: minmax(0, 1fr) 340px 340px; gap: 28px; align-items: start; }
+  .states { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
+  .states figure { margin: 0; }
+  .states .tile.dark { margin-top: 8px; }
+  .states figcaption { font-size: 13px; margin-top: 6px; color: var(--ink-2); line-height: 1.4; }
+  .small { display: flex; gap: 12px; flex-wrap: wrap; align-items: center; }
+  .chip { display: flex; align-items: center; gap: 14px; padding: 12px 16px; border-radius: 12px; }
+  .chip.light { background: var(--surface); border: 1px solid var(--line); }
+  .chip.dark { background: var(--hero); color: var(--hero-ink-2); }
+  .chip svg { overflow: visible; display: block; }
+  .chip small { font-size: 12px; }
+  .icons { display: flex; gap: 20px; align-items: flex-end; }
+  .icons svg { display: block; }
+  .note { font-size: 15px; }
+
+  /* 휴대폰 화면: 1~3차와 같은 틀. 밝은 모드와 어두운 모드 */
+  .phone { width: 340px; height: 520px; border-radius: 40px; border: 10px solid #1E1535; overflow: hidden; display: flex; flex-direction: column; background: #FAF9FC; color: #1E1535; font-size: 15px; }
+  .sb { flex: none; height: 32px; background: var(--hero); color: #fff; display: flex; align-items: center; justify-content: space-between; padding: 0 20px; font-size: 13px; font-weight: 700; }
+  .ph-top { flex: none; height: 56px; background: var(--hero); color: #fff; display: flex; align-items: center; padding: 0 16px; }
+  .ph-top b { font-size: 20px; font-weight: 800; letter-spacing: -.02em; }
+  .ph-top span { font-size: 13px; color: #CFC5E8; margin-left: auto; }
+  .ph-body { flex: 1; overflow: hidden; padding-top: 18px; }
+  .say { margin: 0 12px; display: flex; flex-direction: column; }
+  .av { position: relative; z-index: 1; width: 58px; height: 58px; margin: 0 0 -22px 14px; flex: none; }
+  .av svg { width: 100%; height: 100%; display: block; overflow: visible; }
+  .hero { background: var(--hero); color: var(--hero-ink); border-radius: 6px 24px 24px 24px; padding: 30px 20px 20px; display: flex; flex-direction: column; gap: 12px; }
+  .meta { display: flex; gap: 10px; align-items: center; font-size: 13px; color: var(--hero-ink-2); }
+  .pill { display: inline-flex; align-items: center; gap: 5px; padding: 3px 10px 3px 8px; border-radius: 999px; border: 1.5px solid currentColor; font-weight: 700; color: var(--bad); }
+  .pill svg { width: 14px; height: 14px; }
+  .headline { font-size: 24px; line-height: 1.25; font-weight: 900; letter-spacing: -.03em; margin: 0; }
+  .hsub { color: var(--hero-ink-2); font-size: 14px; margin: 0; }
+  .hbtn { display: flex; align-items: center; justify-content: center; min-height: 48px; border-radius: 14px; background: var(--hero-btn); color: var(--on-hero-btn); font-weight: 700; }
+  .ph-row { margin: 16px 12px 0; display: flex; gap: 12px; align-items: center; padding: 12px 14px; background: #fff; border: 1px solid #E6E1EF; border-radius: 14px; }
+  .ph-row .lead { width: 32px; height: 32px; border-radius: 50%; display: grid; place-items: center; flex: none; color: #B3261E; background: #F8E6E5; }
+  .ph-row .lead svg { width: 18px; height: 18px; }
+  .ph-row b { display: block; font-size: 15px; }
+  .ph-row span span { font-size: 13px; color: #5D5673; }
+  .phone.dk { background: #120C1F; color: #EDE8F7; }
+  .phone.dk .sb, .phone.dk .ph-top { background: #1A1230; }
+  .phone.dk .hero { box-shadow: inset 0 0 0 1px #3A2D5E; }
+  .phone.dk .ph-row { background: #1E1735; border-color: #2E2547; }
+  .phone.dk .ph-row span span { color: #B9B0D0; }
+  .phone.dk .ph-row .lead { background: #3A1F24; color: #FF8A65; }
+
+  @media (max-width: 1180px) { .row { grid-template-columns: minmax(0, 1fr) 340px; } .row > div:first-child { grid-column: 1 / -1; } }
+  @media (max-width: 760px) { .top { grid-template-columns: 1fr; } .row { grid-template-columns: 1fr; } .states { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+</style>
+</head>
+<body>
+
+<!-- 그림 모음: 시안마다 평소(-n)·문제(-a)·조사 중(-l)·해결(-h) 심볼. 같은 폴더 d1-clay*, d2-jelly*, d3-mix* .svg 원본과 같은 그림이다. -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+<defs>
+  <!-- 공통 흐림 -->
+  <filter id="f-soft" x="-30%" y="-60%" width="160%" height="220%"><feGaussianBlur stdDeviation="4"/></filter>
+  <filter id="f-halo" x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur stdDeviation="2.5"/></filter>
+  <filter id="f-glow" x="-50%" y="-80%" width="200%" height="260%"><feGaussianBlur stdDeviation="11"/></filter>
+
+  <!-- 클레이 몸 (D1·D3 공통) -->
+  <radialGradient id="c-body" cx="0.38" cy="0.3" r="0.82"><stop offset="0" stop-color="#FFFFFF"/><stop offset="0.42" stop-color="#F1EAFB"/><stop offset="0.8" stop-color="#C8B6EA"/><stop offset="1" stop-color="#A28DD3"/></radialGradient>
+  <g id="c-body-g">
+    <ellipse cx="100" cy="172" rx="48" ry="7" fill="#261B40" opacity="0.26" filter="url(#f-soft)"/>
+    <ellipse cx="100" cy="120" rx="61" ry="52" fill="#261B40" opacity="0.16" filter="url(#f-halo)"/>
+    <ellipse cx="100" cy="118" rx="60" ry="51" fill="url(#c-body)"/>
+    <ellipse cx="74" cy="98" rx="14" ry="9" fill="#FFFFFF" opacity="0.85" filter="url(#f-soft)"/>
+  </g>
+  <!-- 클레이 눈 (먹색) -->
+  <g id="ce-n" fill="#2E2347"><ellipse cx="82" cy="120" rx="6" ry="8"/><ellipse cx="118" cy="120" rx="6" ry="8"/></g>
+  <g id="ce-a"><g fill="#2E2347"><circle cx="82" cy="118" r="10"/><circle cx="118" cy="118" r="10"/></g><g fill="#FFFFFF"><circle cx="78.5" cy="114.5" r="3"/><circle cx="114.5" cy="114.5" r="3"/></g></g>
+  <g id="ce-l" fill="#2E2347"><ellipse cx="87" cy="108" rx="5.5" ry="7.5"/><ellipse cx="123" cy="108" rx="5.5" ry="7.5"/></g>
+  <g id="ce-h" fill="none" stroke="#2E2347" stroke-width="5.5" stroke-linecap="round"><path d="M74 123 Q82 111 90 123"/><path d="M110 123 Q118 111 126 123"/></g>
+
+  <!-- D1 클레이 -->
+  <radialGradient id="d1-tuft" gradientUnits="userSpaceOnUse" cx="88" cy="54" r="42"><stop offset="0" stop-color="#EEE4FF"/><stop offset="0.55" stop-color="#B596F0"/><stop offset="1" stop-color="#8A68DE"/></radialGradient>
+  <linearGradient id="d1-ibg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#F6F1FD"/><stop offset="1" stop-color="#E2D7F4"/></linearGradient>
+  <g id="d1-base">
+    <use href="#c-body-g"/>
+    <g fill="url(#d1-tuft)"><circle cx="78" cy="74" r="17"/><circle cx="122" cy="74" r="17"/><circle cx="100" cy="64" r="21"/></g>
+    <ellipse cx="93" cy="55" rx="7" ry="4.5" fill="#FFFFFF" opacity="0.75"/>
+  </g>
+  <symbol id="d1-n" viewBox="0 0 200 200"><use href="#d1-base"/><use href="#ce-n"/></symbol>
+  <symbol id="d1-a" viewBox="0 0 200 200"><use href="#d1-base"/><use href="#ce-a"/></symbol>
+  <symbol id="d1-l" viewBox="0 0 200 200"><use href="#d1-base"/><use href="#ce-l"/></symbol>
+  <symbol id="d1-h" viewBox="0 0 200 200"><use href="#d1-base"/><use href="#ce-h"/></symbol>
+
+  <!-- D2 젤리 -->
+  <path id="d2-shape" d="M38 104 A19 19 0 0 1 56 72 A20 20 0 0 1 84 56 A18 18 0 0 1 116 56 A20 20 0 0 1 144 72 A19 19 0 0 1 162 104 C170 150 146 172 100 172 C54 172 30 150 38 104 Z"/>
+  <linearGradient id="d2-body" x1="0" y1="0" x2="0.3" y2="1"><stop offset="0" stop-color="#DCC8FF" stop-opacity="0.96"/><stop offset="1" stop-color="#9673F2" stop-opacity="0.98"/></linearGradient>
+  <clipPath id="d2-clip"><use href="#d2-shape"/></clipPath>
+  <g id="d2-base">
+    <ellipse cx="100" cy="176" rx="46" ry="6" fill="#261B40" opacity="0.22" filter="url(#f-soft)"/>
+    <use href="#d2-shape" fill="url(#d2-body)"/>
+    <g clip-path="url(#d2-clip)">
+      <ellipse cx="92" cy="74" rx="52" ry="26" fill="#FFFFFF" opacity="0.38" filter="url(#f-glow)"/>
+      <ellipse cx="104" cy="162" rx="62" ry="30" fill="#76E7C4" opacity="0.9" filter="url(#f-glow)"/>
+    </g>
+    <use href="#d2-shape" fill="none" stroke="#FFFFFF" stroke-opacity="0.7" stroke-width="1.8"/>
+    <path d="M54 112 Q55 90 74 80" fill="none" stroke="#FFFFFF" stroke-opacity="0.9" stroke-width="6" stroke-linecap="round"/>
+  </g>
+  <symbol id="d2-n" viewBox="0 0 200 200"><use href="#d2-base"/><g fill="#FFFFFF"><rect x="79.5" y="106" width="9" height="20" rx="4.5"/><rect x="111.5" y="106" width="9" height="20" rx="4.5"/></g></symbol>
+  <symbol id="d2-a" viewBox="0 0 200 200"><use href="#d2-base"/><g fill="#FFFFFF"><circle cx="84" cy="114" r="10.5"/><circle cx="116" cy="114" r="10.5"/></g><g fill="#3A2A6B"><circle cx="84" cy="114" r="4"/><circle cx="116" cy="114" r="4"/></g></symbol>
+  <symbol id="d2-l" viewBox="0 0 200 200"><use href="#d2-base"/><g fill="#FFFFFF"><rect x="84.5" y="94" width="9" height="16" rx="4.5"/><rect x="116.5" y="94" width="9" height="16" rx="4.5"/></g></symbol>
+  <symbol id="d2-h" viewBox="0 0 200 200"><use href="#d2-base"/><g fill="none" stroke="#FFFFFF" stroke-width="5.5" stroke-linecap="round"><path d="M76 119 Q84 107 92 119"/><path d="M108 119 Q116 107 124 119"/></g></symbol>
+
+  <!-- D3 클레이 몸 + 젤리 털 -->
+  <linearGradient id="d3-tuft" x1="0.2" y1="0" x2="0.6" y2="1"><stop offset="0" stop-color="#E3D4FF"/><stop offset="0.5" stop-color="#A585EC"/><stop offset="1" stop-color="#76E7C4"/></linearGradient>
+  <linearGradient id="d3-ibg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#33265A"/><stop offset="1" stop-color="#1E1535"/></linearGradient>
+  <g id="d3-base">
+    <use href="#c-body-g"/>
+    <g opacity="0.9" fill="url(#d3-tuft)" stroke="#FFFFFF" stroke-opacity="0.7" stroke-width="1.4"><circle cx="78" cy="74" r="18"/><circle cx="122" cy="74" r="18"/><circle cx="100" cy="62" r="22"/></g>
+    <path d="M88 55 Q91 47 100 45" fill="none" stroke="#FFFFFF" stroke-opacity="0.95" stroke-width="4" stroke-linecap="round"/>
+    <g fill="#FFFFFF" opacity="0.9"><ellipse cx="72" cy="68" rx="4" ry="2.5" transform="rotate(-35 72 68)"/><ellipse cx="116" cy="67" rx="4" ry="2.5" transform="rotate(-35 116 67)"/></g>
+  </g>
+  <symbol id="d3-n" viewBox="0 0 200 200"><use href="#d3-base"/><use href="#ce-n"/></symbol>
+  <symbol id="d3-a" viewBox="0 0 200 200"><use href="#d3-base"/><use href="#ce-a"/></symbol>
+  <symbol id="d3-l" viewBox="0 0 200 200"><use href="#d3-base"/><use href="#ce-l"/></symbol>
+  <symbol id="d3-h" viewBox="0 0 200 200"><use href="#d3-base"/><use href="#ce-h"/></symbol>
+
+  <symbol id="i-tri" viewBox="0 0 24 24"><path d="M12 3.5 L22 20.5 H2 Z" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round"/><path d="M12 10v4.5" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/><circle cx="12" cy="17.3" r="1.3" fill="currentColor"/></symbol>
+</defs>
+</svg>
+
+<div class="doc">
+  <h1>쉽앤핑 캐릭터 4차 시안: 3D 느낌 양 3개</h1>
+  <p class="lede">3차 그림체 6가지(<a href="styles.html">styles.html</a>) 가운데 "1, 2번처럼 3D 느낌으로"라는 선택을 이었다. 1번 말랑 클레이와 2번 젤리·유리를 각각 다듬고(D1, D2), 둘을 섞은 시안(D3)을 더했다. 실루엣은 한 덩어리 몸과 양 표시 하나, 눈은 점·알약 눈뿐이고 볼·눈썹·배지·말풍선은 넣지 않았다.</p>
+  <p class="lede">입체감은 SVG 그라데이션, 흐림 필터, 빛 반사, 바닥 그림자로만 냈다. 원본은 <code>d1-clay</code>, <code>d2-jelly</code>, <code>d3-mix</code>에 <code>.svg</code>(평소), <code>-alert.svg</code>(문제), <code>-look.svg</code>(조사 중), <code>-happy.svg</code>(해결), <code>-icon.svg</code>(앱 아이콘 512)를 붙인 파일이다.</p>
+
+  <div class="rowlabel">밝은 바탕 (#FFFFFF)</div>
+  <div class="top" id="top-light"></div>
+  <div class="rowlabel">어두운 바탕 (#261B40)</div>
+  <div class="top" id="top-dark"></div>
+
+  <div id="cands"></div>
+
+  <h2>실제 앱에 넣을 때 주의점</h2>
+  <h3>파일 크기 (주석 포함 원본, gzip -9)</h3>
+  <table>
+    <thead><tr><th>시안</th><th>평소</th><th>문제</th><th>조사 중</th><th>해결</th><th>아이콘</th><th>흐림 필터 수</th></tr></thead>
+    <tbody>
+      <tr><td>D1 클레이</td><td class="num">1,792 / 847</td><td class="num">1,741 / 760</td><td class="num">1,677 / 764</td><td class="num">1,669 / 771</td><td class="num">2,259 / 1,060</td><td>2 (바닥 그림자·빛 점, 바깥 번짐)</td></tr>
+      <tr><td>D2 젤리</td><td class="num">1,926 / 992</td><td class="num">1,761 / 844</td><td class="num">1,714 / 847</td><td class="num">1,690 / 825</td><td class="num">1,860 / 995</td><td>2 (큰 흐림 11 두 번, 바닥 그림자)</td></tr>
+      <tr><td>D3 클레이+젤리</td><td class="num">2,061 / 926</td><td class="num">2,042 / 880</td><td class="num">1,971 / 873</td><td class="num">1,970 / 865</td><td class="num">2,370 / 1,117</td><td>2 (D1과 같음)</td></tr>
+    </tbody>
+  </table>
+  <ul>
+    <li><b>크기보다 그리는 비용이 문제다.</b> 셋 다 2.4KB 이하라 내려받기 부담은 없다. 다만 흐림 필터는 그릴 때마다 픽셀을 다시 계산한다. 목록처럼 한 화면에 캐릭터가 여러 번 나오거나 58px 아바타를 움직일 때는 필터가 든 SVG 대신 같은 그림을 2배·3배 PNG(또는 WebP)로 내보내 쓰는 편이 안전하다. D2는 흐림 반경이 11로 가장 커서 이 비용이 가장 크다.</li>
+    <li><b>안드로이드 벡터로는 그대로 옮겨지지 않는다.</b> 안드로이드 VectorDrawable은 흐림 필터와 <code>&lt;use&gt;</code>를 지원하지 않는다. 앱 아이콘과 TWA 시작 화면은 PNG로 내보내야 하고, 바닥 그림자·빛 점은 흐림 대신 그라데이션 타원으로 바꿔야 벡터로 남길 수 있다.</li>
+    <li><b>적응형 아이콘 잘림.</b> 아이콘은 캐릭터의 가장 먼 점이 512px 중심에서 156px 안(108dp 중 지름 66dp 안전 원)에 들도록 배율을 정했다. D1 약 146px, D2 약 147px, D3 약 150px로 모두 안이지만, 흐림 그림자의 번진 끝은 원 밖으로 조금 나가 동그라미 마스크에서 잘릴 수 있다. 그래서 아이콘 파일의 <code>rect#background</code>는 배경층, <code>g#character</code>는 전경층으로 나눠 두었고, 실제로 만들 때는 그림자를 전경층 안쪽으로 줄이거나 뺀다.</li>
+    <li><b>단색 테마 아이콘.</b> 안드로이드 13 테마 아이콘은 한 색 실루엣만 쓴다. 그라데이션·반투명·빛 반사가 모두 사라지므로 몸과 털(또는 물결 윗선)을 합친 평면 실루엣 하나를 따로 그려야 한다. D1·D3은 "동그라미 위 방울 셋", D2는 "물결 윗선 덩어리"로 남는다.</li>
+    <li><b>동작 줄이기.</b> 움직임은 캐릭터 전체 <code>&lt;g&gt;</code>의 transform(폴짝 6px)과 털·물결 위 핑 고리의 크기·투명도만 바꾼다. 흐림 반경, 그라데이션 위치, 반투명도는 움직이지 않는다(느리고 바탕마다 다르게 보인다). <code>prefers-reduced-motion: reduce</code>일 때는 폴짝과 핑을 끄고 눈 모양만 바꾼다. D2에서 생각할 수 있는 말랑 흔들림(세로로 눌렸다 펴짐)도 이때는 끈다.</li>
+    <li><b>바탕 의존.</b> D2는 몸이 96~98% 불투명이라 3차보다 바탕 영향이 훨씬 줄었지만 완전히 0은 아니다. D1·D3 몸은 불투명이라 바탕을 타지 않고, D3 털만 90% 불투명이다.</li>
+    <li>브라우저 캡처는 지시대로 돌리지 않았다. 흐림·반투명은 브라우저마다 조금 다르게 보일 수 있어, 이 파일을 열어 사람이 확인해야 한다. 작은 크기 설명은 좌표와 색으로 예상한 내용이다.</li>
+  </ul>
+
+  <h2>추천 순위</h2>
+  <table class="rank">
+    <thead><tr><th>순위</th><th>시안</th><th>이유</th></tr></thead>
+    <tbody id="rank"></tbody>
+  </table>
+</div>
+
+<script>
+(function () {
+  var S = [
+    { k: 'd1', file: 'd1-clay', name: 'D1. 클레이', rank: '3위', icon: { bg: 'url(#d1-ibg)', s: 1.9, cy: 112 },
+      concept: '3차 1번 말랑 클레이를 다듬었다. 테두리 없이 흰~연보라 그라데이션, 흐린 빛 한 점, 바닥 그림자로 점토 입체감을 내고 머리 위 보라 털 뭉치 하나로 양을 말한다.',
+      change: '밝은 바탕에서 윤곽이 약하던 문제를 두 가지로 고쳤다. 몸 그라데이션 끝을 #C9B9E6에서 #A28DD3까지 내려 아래쪽 명암을 진하게 했고, 몸 둘레에 아주 옅은 먹색 번짐(16%, 흐림 2.5)을 깔았다. 털 뭉치는 끝 색을 진하게 하고 작은 빛 한 점을 더했다.',
+      small: '36px: 흰 몸, 아래쪽 연보라 그늘, 보라 털 뭉치, 눈이 보인다. 24px: 그라데이션은 뭉개지지만 아래 그늘과 바깥 번짐이 남아 흰 바탕에서도 동그라미 경계가 3차보다 또렷할 것으로 본다. 위를 보는 눈과 평소 눈의 차이는 24px에서 작다.' },
+    { k: 'd2', file: 'd2-jelly', name: 'D2. 젤리', rank: '2위', icon: { bg: '#261B40', s: 2.2, cy: 114 },
+      concept: '3차 2번 젤리·유리를 다듬었다. 보라 젤리 몸의 위쪽 물결 윗선 하나가 양 표시이고, 몸 안에서 민트 빛이 올라오며 왼쪽 위로 빛 반사 한 줄이 지나간다. 흰 알약 눈.',
+      change: '어두운 바탕에서 몸이 어두워지던 문제를 고쳤다. 몸 불투명도를 82~94%에서 96~98%로 올리고 아래 색을 #7553E0에서 밝은 #9673F2로 바꿨다. 몸 위쪽에 흰 속빛(38%)을 새로 넣고 민트 빛을 넓고 진하게(75%에서 90%) 했으며, 흰 테두리도 55%에서 70%로 올렸다.',
+      small: '36px: 물결 윗선, 반사 줄, 흰 알약 눈이 모두 보인다. 24px: 반사 줄과 속빛은 흐려지지만 흰 눈 두 개가 보라 몸 위에서 가장 또렷하게 남는다. 어두운 바탕에서도 몸이 밝은 연보라로 떠 보일 것으로 본다.' },
+    { k: 'd3', file: 'd3-mix', name: 'D3. 클레이 몸 + 젤리 털', rank: '1위', icon: { bg: 'url(#d3-ibg)', s: 1.95, cy: 112 },
+      concept: 'D1과 같은 불투명 클레이 몸 위에 젤리 털 방울 셋을 얹었다. 방울은 연보라에서 민트로 흐르는 그라데이션, 90% 불투명, 흰 테두리, 반짝이 한 줄씩으로 유리구슬처럼 보인다.',
+      change: '두 그림체의 장점을 한 캐릭터에 모았다. 몸은 클레이라 밝은·어두운 바탕 어디서나 같은 그림이고, 브랜드 보라·민트와 반짝임은 털 하나에만 모았다. 몸과 눈은 D1과 같아 상태 4가지도 같은 좌표다.',
+      small: '36px: 흰 몸, 보라·민트 방울 셋, 반짝이, 눈이 보인다. 24px: 반짝이는 사라지지만 흰 몸 위 보라에서 민트로 바뀌는 털 덩어리와 먹색 눈이 남는다. 먹색 눈과 흰 몸의 대비가 셋 중 가장 커서 눈 모양 차이도 가장 잘 남을 것으로 본다.' }
+  ];
+  var ST = [['n', '평소', '점 눈'], ['a', '문제', '동그란 눈'], ['l', '조사 중', '위를 보는 눈'], ['h', '해결', '웃는 눈']];
+  var RANK = [
+    ['d3', '1위', '몸이 불투명 클레이라 밝은·어두운 바탕에서 같은 그림이고, 흰 몸과 먹색 눈의 대비가 커서 24px에서도 표정 차이가 남는다. 브랜드 보라·민트와 AI 캐릭터 같은 반짝임이 털 하나에 모여, D1의 친근함과 D2의 매끈함을 함께 가진다. 반투명은 털 10%뿐이라 바탕 영향과 그리는 비용이 D2보다 작다.'],
+    ['d2', '2위', 'AI 앱 아이콘 같은 매끈함이 가장 강하고 흰 알약 눈이 작은 크기에서 가장 또렷하다. 다만 큰 흐림 두 번과 반투명 몸 때문에 그리는 비용이 가장 크고, PNG·단색 테마 아이콘으로 옮길 때 잃는 것이 가장 많다.'],
+    ['d1', '3위', '가장 단순하고 안정적이며 윤곽 문제도 고쳤다. 그러나 색이 흰색과 연보라뿐이라 브랜드 민트가 빠지고 3차 1번과 차이가 작아, 셋 중 인상이 가장 약하다.']
+  ];
+  var byK = {};
+  S.forEach(function (s) { byK[s.k] = s; });
+
+  function u(id, w, label) {
+    return '<svg viewBox="0 0 200 200"' + (w ? ' width="' + w + '" height="' + w + '"' : '') +
+      (label ? ' role="img" aria-label="' + label + '"' : ' aria-hidden="true"') + '><use href="#' + id + '"/></svg>';
+  }
+  function icon(s, w) {
+    var i = s.icon, tx = 256 - 100 * i.s, ty = 256 - i.cy * i.s;
+    return '<svg viewBox="0 0 512 512" width="' + w + '" height="' + w + '" role="img" aria-label="' + s.name + ' 앱 아이콘 ' + w + 'px"><rect width="512" height="512" rx="114" fill="' + i.bg + '"/>' +
+      '<use href="#' + s.k + '-n" width="200" height="200" transform="translate(' + tx + ' ' + ty + ') scale(' + i.s + ')"/></svg>';
+  }
+  function phone(s, dark) {
+    return '<div class="phone' + (dark ? ' dk' : '') + '" role="img" aria-label="' + s.name + ' 휴대폰 화면, ' + (dark ? '어두운' : '밝은') + ' 모드">' +
+      '<div class="sb"><span>9:41</span><span>●●●</span></div>' +
+      '<div class="ph-top"><b>쉽앤핑</b><span>트루바</span></div>' +
+      '<div class="ph-body"><section class="say"><div class="av">' + u(s.k + '-a') + '</div>' +
+      '<div class="hero"><div class="meta"><span class="pill"><svg aria-hidden="true"><use href="#i-tri"/></svg>문제 있어요</span><span>12분째</span></div>' +
+      '<p class="headline">장소 목록 보기가 평소보다 3배 느려졌어요</p>' +
+      '<p class="hsub">새 버전 a35be3f를 올린 뒤부터예요.</p><span class="hbtn">원인 보기</span></div></section>' +
+      '<div class="ph-row"><span class="lead"><svg aria-hidden="true"><use href="#i-tri"/></svg></span><span><b>로그인 실패가 늘었어요</b><span>40건 중 9건 실패 · 34분째</span></span></div></div></div>';
+  }
+  function topRow(cls) {
+    return S.map(function (s) {
+      return '<figure><div class="tile ' + cls + '">' + u(s.k + '-n', 0, s.name + ', ' + (cls === 'light' ? '밝은' : '어두운') + ' 바탕') + '</div>' +
+        '<figcaption><b>' + s.name + '</b>추천 ' + s.rank + '</figcaption></figure>';
+    }).join('');
+  }
+
+  document.getElementById('top-light').innerHTML = topRow('light');
+  document.getElementById('top-dark').innerHTML = topRow('dark');
+
+  document.getElementById('cands').outerHTML = S.map(function (s) {
+    var states = ST.map(function (t) {
+      return '<figure><div class="tile light">' + u(s.k + '-' + t[0], 0, s.name + ' ' + t[1]) + '</div><div class="tile dark">' + u(s.k + '-' + t[0]) + '</div>' +
+        '<figcaption><b>' + t[1] + '</b><br>' + t[2] + '</figcaption></figure>';
+    }).join('');
+    var chips = ['light', 'dark'].map(function (c) {
+      return '<span class="chip ' + c + '">' + ST.map(function (t) { return u(s.k + '-' + t[0], 36); }).join('') + '<small>36</small></span>' +
+        '<span class="chip ' + c + '">' + ST.map(function (t) { return u(s.k + '-' + t[0], 24); }).join('') + '<small>24</small></span>';
+    }).join('');
+    return '<section class="cand" id="cand-' + s.k + '"><h2>' + s.name + ' <small>추천 ' + s.rank + '</small></h2><p>' + s.concept + '</p>' +
+      '<p class="note"><b>3차에서 바꾼 점.</b> ' + s.change + '</p>' +
+      '<p class="lede">원본: <code>' + s.file + '.svg</code>, <code>' + s.file + '-alert.svg</code>, <code>' + s.file + '-look.svg</code>, <code>' + s.file + '-happy.svg</code>, <code>' + s.file + '-icon.svg</code></p>' +
+      '<div class="row"><div>' +
+      '<h3>표정·상태 4가지 (위 밝은 바탕, 아래 #261B40)</h3><div class="states">' + states + '</div>' +
+      '<h3>작게 썼을 때 (평소·문제·조사 중·해결 순, 36 · 24px)</h3><div class="small">' + chips + '</div>' +
+      '<p class="note">' + s.small + '</p>' +
+      '<h3>앱 아이콘 512를 120 · 60 · 36px로</h3><div class="icons">' + icon(s, 120) + icon(s, 60) + icon(s, 36) + '</div>' +
+      '</div><div><h3>큰 문장 카드 58px, 밝은 모드 (카드가 문제 상태라 문제 눈)</h3>' + phone(s, false) + '</div>' +
+      '<div><h3>큰 문장 카드 58px, 어두운 모드 (문제 눈)</h3>' + phone(s, true) + '</div></div></section>';
+  }).join('');
+
+  document.getElementById('rank').innerHTML = RANK.map(function (r) {
+    return '<tr><td>' + r[1] + '</td><td><a href="#cand-' + r[0] + '">' + byK[r[0]].name + '</a></td><td>' + r[2] + '</td></tr>';
+  }).join('');
+})();
+</script>
+</body>
+</html>

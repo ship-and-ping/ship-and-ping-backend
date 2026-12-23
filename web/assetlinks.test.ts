@@ -131,9 +131,15 @@ it.skipIf(!inRepo)("앱 상태 표시줄·스플래시 색이 웹 manifest와 �
   expect(colors).toContain(`<color name="backgroundcolor">${web.background_color.toLowerCase()}</color>`);
 });
 
-it.skipIf(!inRepo)("적응형 런처 아이콘 바탕은 상태 표시줄 색과 따로 예전 퍼플을 지킨다", () => {
+// T163: 캐릭터 아이콘 바탕은 연보라 판(기본). 어두운 판을 고르면 @color/iconBackground(#261b40)로 되돌릴 수 있게 색은 남긴다.
+it.skipIf(!inRepo)("적응형 런처 아이콘은 연보라 판·캐릭터 전경·단색 층을 쓰고 상태 표시줄 색과 따로 간다", () => {
   const colors = readFileSync("../android/app/src/main/res/values/colors.xml", "utf8").toLowerCase();
   const icon = readFileSync("../android/app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml", "utf8");
+  const board = readFileSync("../android/app/src/main/res/drawable/ic_launcher_background.xml", "utf8").toUpperCase();
   expect(colors).toContain('<color name="iconbackground">#261b40</color>');
-  expect(icon).toContain('<background android:drawable="@color/iconBackground" />');
+  expect(icon).toContain('<background android:drawable="@drawable/ic_launcher_background" />');
+  expect(icon).toContain('<foreground android:drawable="@drawable/ic_launcher_foreground" />');
+  expect(icon).toContain('<monochrome android:drawable="@drawable/ic_launcher_monochrome" />');
+  expect(board).toContain("#FFF6F1FD");
+  expect(board).toContain("#FFE2D7F4");
 });

@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200" width="512" height="512">
+  <title>쉽앤핑 5차 N3 둥실, 클레이, 문제(핑)</title>
+  <!-- T161 5차. 문제 발견: 뿔 끝 양옆으로 핑 물결 두 겹, 눈이 커지고 입이 동그랗게 벌어진다. 색만이 아니라 물결 모양과 눈 크기로 구분한다. -->
+  <defs>
+    <path id="n3-shape" d="M46 98 C46 70 70 54 100 54 C130 54 154 70 154 98 L154 124 C154 138 144 144 136 138 C130 150 112 152 100 144 C88 152 70 150 64 138 C56 144 46 138 46 124 Z"/>
+    <radialGradient id="c-body" cx="0.38" cy="0.3" r="0.82"><stop offset="0" stop-color="#FFFFFF"/><stop offset="0.42" stop-color="#F1EAFB"/><stop offset="0.8" stop-color="#C8B6EA"/><stop offset="1" stop-color="#A28DD3"/></radialGradient>
+    <radialGradient id="c-purp" cx="0.35" cy="0.3" r="0.85"><stop offset="0" stop-color="#E6D8FF"/><stop offset="0.5" stop-color="#B596F0"/><stop offset="1" stop-color="#7E5BE6"/></radialGradient>
+    <radialGradient id="c-mint" cx="0.35" cy="0.3" r="0.85"><stop offset="0" stop-color="#E4FFF5"/><stop offset="0.5" stop-color="#76E7C4"/><stop offset="1" stop-color="#36B48E"/></radialGradient>
+    <filter id="f-soft" x="-30%" y="-60%" width="160%" height="220%"><feGaussianBlur stdDeviation="4"/></filter>
+    <filter id="f-halo" x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur stdDeviation="2.5"/></filter>
+  </defs>
+  <ellipse cx="100" cy="184" rx="30" ry="5" fill="#261B40" opacity="0.22" filter="url(#f-soft)"/>
+  <g id="figure">
+    <ellipse cx="40" cy="102" rx="19" ry="9" transform="rotate(-16 40 102)" fill="url(#c-purp)"/>
+    <ellipse cx="160" cy="102" rx="19" ry="9" transform="rotate(16 160 102)" fill="url(#c-purp)"/>
+    <path d="M100 62 C100 50 103 42 110 36" fill="none" stroke="#8A68DE" stroke-width="6" stroke-linecap="round"/>
+    <circle cx="111" cy="34" r="12" fill="#76E7C4" opacity="0.4" filter="url(#f-halo)"/>
+    <circle cx="111" cy="34" r="7" fill="url(#c-mint)"/>
+    <use href="#n3-shape" fill="#261B40" opacity="0.14" filter="url(#f-halo)"/>
+    <use href="#n3-shape" fill="url(#c-body)"/>
+    <ellipse cx="74" cy="76" rx="15" ry="8" fill="#FFFFFF" opacity="0.85" filter="url(#f-soft)"/>
+  </g>
+  <g id="ping" fill="none" stroke="#3FCFA3" stroke-width="3" stroke-linecap="round"><path d="M121 26 A12 12 0 0 1 121 42"/><path d="M127 20 A20 20 0 0 1 127 48"/><path d="M101 26 A12 12 0 0 0 101 42"/><path d="M95 20 A20 20 0 0 0 95 48"/></g>
+  <g id="face">
+    <g fill="#2E2347"><ellipse cx="84" cy="101" rx="7" ry="8.5"/><ellipse cx="116" cy="101" rx="7" ry="8.5"/></g>
+    <ellipse cx="100" cy="121" rx="3.5" ry="4.5" fill="#2E2347"/>
+  </g>
+</svg>

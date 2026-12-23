@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200" width="512" height="512">
+  <title>쉽앤핑 5차 새 캐릭터 N4 통통(말랑 공 양), 젤리</title>
+  <!-- T161 5차. N4 공 몸을 보라 젤리(불투명도 96~98%)로. 공 위쪽 흰 속빛, 아래 민트 빛, 왼쪽 큰 반사 줄, 흰 테두리, 큰 흰 눈.
+       뿔은 민트 젤리, 귀는 진한 보라 젤리. 입은 짙은 보라. -->
+  <defs>
+    <circle id="n4-ball" cx="100" cy="114" r="60"/>
+    <linearGradient id="j-body" x1="0" y1="0" x2="0.3" y2="1"><stop offset="0" stop-color="#DCC8FF" stop-opacity="0.96"/><stop offset="1" stop-color="#9673F2" stop-opacity="0.98"/></linearGradient>
+    <linearGradient id="j-deep" x1="0" y1="0" x2="0.3" y2="1"><stop offset="0" stop-color="#BFA3FB" stop-opacity="0.96"/><stop offset="1" stop-color="#7552E0" stop-opacity="0.98"/></linearGradient>
+    <linearGradient id="j-mint" x1="0" y1="0" x2="0.3" y2="1"><stop offset="0" stop-color="#DDFFF2" stop-opacity="0.96"/><stop offset="1" stop-color="#4FD3AA" stop-opacity="0.98"/></linearGradient>
+    <clipPath id="n4j-clip"><use href="#n4-ball"/></clipPath>
+    <filter id="f-soft" x="-30%" y="-60%" width="160%" height="220%"><feGaussianBlur stdDeviation="4"/></filter>
+    <filter id="f-glow" x="-50%" y="-80%" width="200%" height="260%"><feGaussianBlur stdDeviation="11"/></filter>
+  </defs>
+  <ellipse cx="100" cy="179" rx="54" ry="7" fill="#76E7C4" opacity="0.35" filter="url(#f-soft)"/>
+  <ellipse cx="100" cy="178" rx="40" ry="5" fill="#261B40" opacity="0.18" filter="url(#f-soft)"/>
+  <g fill="url(#j-mint)" stroke="#FFFFFF" stroke-opacity="0.7" stroke-width="1.4" stroke-linejoin="round"><path d="M74 70 C62 58 62 42 72 34 C74 46 80 56 92 60 Z"/><path d="M126 70 C138 58 138 42 128 34 C126 46 120 56 108 60 Z"/></g>
+  <g fill="url(#j-deep)" stroke="#FFFFFF" stroke-opacity="0.6" stroke-width="1.4"><ellipse cx="42" cy="98" rx="15" ry="8" transform="rotate(25 42 98)"/><ellipse cx="158" cy="98" rx="15" ry="8" transform="rotate(-25 158 98)"/></g>
+  <use href="#n4-ball" fill="url(#j-body)"/>
+  <g clip-path="url(#n4j-clip)">
+    <ellipse cx="92" cy="72" rx="56" ry="24" fill="#FFFFFF" opacity="0.38" filter="url(#f-glow)"/>
+    <ellipse cx="104" cy="170" rx="64" ry="28" fill="#76E7C4" opacity="0.9" filter="url(#f-glow)"/>
+  </g>
+  <use href="#n4-ball" fill="none" stroke="#FFFFFF" stroke-opacity="0.7" stroke-width="1.8"/>
+  <path d="M56 130 Q52 98 74 76" fill="none" stroke="#FFFFFF" stroke-opacity="0.9" stroke-width="6" stroke-linecap="round"/>
+  <g fill="#FFFFFF"><ellipse cx="80" cy="112" rx="9" ry="12"/><ellipse cx="120" cy="112" rx="9" ry="12"/></g>
+  <path d="M90 132 Q100 146 110 132 Z" fill="#3D2B72" stroke="#3D2B72" stroke-width="2" stroke-linejoin="round"/>
+</svg>
