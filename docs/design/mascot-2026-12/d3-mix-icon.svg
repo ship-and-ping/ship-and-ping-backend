@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <title>쉽앤핑 4차 시안 D3. 클레이 몸과 젤리 털, 앱 아이콘 512</title>
+  <!-- 둥근 사각(모서리 114), 짙은 보라 세로 그라데이션 바탕(#33265A→#1E1535). 캐릭터 1.95배, 중심(100,112)을 (256,256)에 둔다.
+       가장 먼 점(바닥 그림자 왼쪽 끝 52,172)이 중심에서 약 150px, 털 꼭대기가 약 140px로 지름 312px 안전 원 안. 흐림 번짐은 계산에서 뺌.
+       rect#background가 배경층, g#character가 전경층. -->
+  <defs>
+    <linearGradient id="d3-ibg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#33265A"/><stop offset="1" stop-color="#1E1535"/></linearGradient>
+    <radialGradient id="d3-body" cx="0.38" cy="0.3" r="0.82"><stop offset="0" stop-color="#FFFFFF"/><stop offset="0.42" stop-color="#F1EAFB"/><stop offset="0.8" stop-color="#C8B6EA"/><stop offset="1" stop-color="#A28DD3"/></radialGradient>
+    <linearGradient id="d3-tuft" x1="0.2" y1="0" x2="0.6" y2="1"><stop offset="0" stop-color="#E3D4FF"/><stop offset="0.5" stop-color="#A585EC"/><stop offset="1" stop-color="#76E7C4"/></linearGradient>
+    <filter id="d3-soft" x="-30%" y="-60%" width="160%" height="220%"><feGaussianBlur stdDeviation="4"/></filter>
+  </defs>
+  <rect id="background" width="512" height="512" rx="114" fill="url(#d3-ibg)"/>
+  <g id="character" transform="translate(61 37.6) scale(1.95)">
+    <ellipse cx="100" cy="172" rx="48" ry="7" fill="#000000" opacity="0.35" filter="url(#d3-soft)"/>
+    <ellipse cx="100" cy="118" rx="60" ry="51" fill="url(#d3-body)"/>
+    <ellipse cx="74" cy="98" rx="14" ry="9" fill="#FFFFFF" opacity="0.85" filter="url(#d3-soft)"/>
+    <g opacity="0.9" fill="url(#d3-tuft)" stroke="#FFFFFF" stroke-opacity="0.7" stroke-width="1.4"><circle cx="78" cy="74" r="18"/><circle cx="122" cy="74" r="18"/><circle cx="100" cy="62" r="22"/></g>
+    <path d="M88 55 Q91 47 100 45" fill="none" stroke="#FFFFFF" stroke-opacity="0.95" stroke-width="4" stroke-linecap="round"/>
+    <g fill="#FFFFFF" opacity="0.9"><ellipse cx="72" cy="68" rx="4" ry="2.5" transform="rotate(-35 72 68)"/><ellipse cx="116" cy="67" rx="4" ry="2.5" transform="rotate(-35 116 67)"/></g>
+    <g fill="#2E2347"><ellipse cx="82" cy="120" rx="6" ry="8"/><ellipse cx="118" cy="120" rx="6" ry="8"/></g>
+  </g>
+</svg>

@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <title>쉽앤핑 4차 시안 D2. 젤리, 앱 아이콘 512</title>
+  <!-- 둥근 사각(모서리 114), 바탕 #261B40. 캐릭터 2.2배, 중심(100,114)을 (256,256)에 둔다.
+       가장 먼 점(왼쪽 위 물결)이 중심에서 약 147px로 지름 312px 안전 원 안. 흐림 번짐은 계산에서 뺌.
+       rect#background가 배경층, g#character가 전경층. -->
+  <defs>
+    <path id="d2-shape" d="M38 104 A19 19 0 0 1 56 72 A20 20 0 0 1 84 56 A18 18 0 0 1 116 56 A20 20 0 0 1 144 72 A19 19 0 0 1 162 104 C170 150 146 172 100 172 C54 172 30 150 38 104 Z"/>
+    <linearGradient id="d2-body" x1="0" y1="0" x2="0.3" y2="1"><stop offset="0" stop-color="#DCC8FF" stop-opacity="0.96"/><stop offset="1" stop-color="#9673F2" stop-opacity="0.98"/></linearGradient>
+    <clipPath id="d2-clip"><use href="#d2-shape"/></clipPath>
+    <filter id="d2-glow" x="-50%" y="-80%" width="200%" height="260%"><feGaussianBlur stdDeviation="11"/></filter>
+  </defs>
+  <rect id="background" width="512" height="512" rx="114" fill="#261B40"/>
+  <g id="character" transform="translate(36 5.2) scale(2.2)">
+    <use href="#d2-shape" fill="url(#d2-body)"/>
+    <g clip-path="url(#d2-clip)">
+      <ellipse cx="92" cy="74" rx="52" ry="26" fill="#FFFFFF" opacity="0.38" filter="url(#d2-glow)"/>
+      <ellipse cx="104" cy="162" rx="62" ry="30" fill="#76E7C4" opacity="0.9" filter="url(#d2-glow)"/>
+    </g>
+    <use href="#d2-shape" fill="none" stroke="#FFFFFF" stroke-opacity="0.7" stroke-width="1.8"/>
+    <path d="M54 112 Q55 90 74 80" fill="none" stroke="#FFFFFF" stroke-opacity="0.9" stroke-width="6" stroke-linecap="round"/>
+    <g fill="#FFFFFF"><rect x="79.5" y="106" width="9" height="20" rx="4.5"/><rect x="111.5" y="106" width="9" height="20" rx="4.5"/></g>
+  </g>
+</svg>

@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200" width="512" height="512">
+  <title>쉽앤핑 4차 시안 D3. 클레이 몸과 젤리 털, 해결(웃는 눈)</title>
+  <!-- T161 4차. d3-mix.svg와 같은 몸, 눈만 ^^ 아치. -->
+  <defs>
+    <radialGradient id="d3-body" cx="0.38" cy="0.3" r="0.82"><stop offset="0" stop-color="#FFFFFF"/><stop offset="0.42" stop-color="#F1EAFB"/><stop offset="0.8" stop-color="#C8B6EA"/><stop offset="1" stop-color="#A28DD3"/></radialGradient>
+    <linearGradient id="d3-tuft" x1="0.2" y1="0" x2="0.6" y2="1"><stop offset="0" stop-color="#E3D4FF"/><stop offset="0.5" stop-color="#A585EC"/><stop offset="1" stop-color="#76E7C4"/></linearGradient>
+    <filter id="d3-soft" x="-30%" y="-60%" width="160%" height="220%"><feGaussianBlur stdDeviation="4"/></filter>
+    <filter id="d3-halo" x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur stdDeviation="2.5"/></filter>
+  </defs>
+  <ellipse cx="100" cy="172" rx="48" ry="7" fill="#261B40" opacity="0.26" filter="url(#d3-soft)"/>
+  <ellipse cx="100" cy="120" rx="61" ry="52" fill="#261B40" opacity="0.16" filter="url(#d3-halo)"/>
+  <ellipse cx="100" cy="118" rx="60" ry="51" fill="url(#d3-body)"/>
+  <ellipse cx="74" cy="98" rx="14" ry="9" fill="#FFFFFF" opacity="0.85" filter="url(#d3-soft)"/>
+  <g opacity="0.9" fill="url(#d3-tuft)" stroke="#FFFFFF" stroke-opacity="0.7" stroke-width="1.4"><circle cx="78" cy="74" r="18"/><circle cx="122" cy="74" r="18"/><circle cx="100" cy="62" r="22"/></g>
+  <path d="M88 55 Q91 47 100 45" fill="none" stroke="#FFFFFF" stroke-opacity="0.95" stroke-width="4" stroke-linecap="round"/>
+  <g fill="#FFFFFF" opacity="0.9"><ellipse cx="72" cy="68" rx="4" ry="2.5" transform="rotate(-35 72 68)"/><ellipse cx="116" cy="67" rx="4" ry="2.5" transform="rotate(-35 116 67)"/></g>
+  <g fill="none" stroke="#2E2347" stroke-width="5.5" stroke-linecap="round"><path d="M74 123 Q82 111 90 123"/><path d="M110 123 Q118 111 126 123"/></g>
+</svg>

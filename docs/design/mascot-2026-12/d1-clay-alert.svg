@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200" width="512" height="512">
+  <title>쉽앤핑 4차 시안 D1. 클레이, 문제(동그란 눈)</title>
+  <!-- T161 4차. d1-clay.svg와 같은 몸, 눈만 크게 뜬 동그란 눈(빛 점 하나). -->
+  <defs>
+    <radialGradient id="d1-body" cx="0.38" cy="0.3" r="0.82"><stop offset="0" stop-color="#FFFFFF"/><stop offset="0.42" stop-color="#F1EAFB"/><stop offset="0.8" stop-color="#C8B6EA"/><stop offset="1" stop-color="#A28DD3"/></radialGradient>
+    <radialGradient id="d1-tuft" gradientUnits="userSpaceOnUse" cx="88" cy="54" r="42"><stop offset="0" stop-color="#EEE4FF"/><stop offset="0.55" stop-color="#B596F0"/><stop offset="1" stop-color="#8A68DE"/></radialGradient>
+    <filter id="d1-soft" x="-30%" y="-60%" width="160%" height="220%"><feGaussianBlur stdDeviation="4"/></filter>
+    <filter id="d1-halo" x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur stdDeviation="2.5"/></filter>
+  </defs>
+  <ellipse cx="100" cy="172" rx="48" ry="7" fill="#261B40" opacity="0.26" filter="url(#d1-soft)"/>
+  <ellipse cx="100" cy="120" rx="61" ry="52" fill="#261B40" opacity="0.16" filter="url(#d1-halo)"/>
+  <ellipse cx="100" cy="118" rx="60" ry="51" fill="url(#d1-body)"/>
+  <ellipse cx="74" cy="98" rx="14" ry="9" fill="#FFFFFF" opacity="0.85" filter="url(#d1-soft)"/>
+  <g fill="url(#d1-tuft)"><circle cx="78" cy="74" r="17"/><circle cx="122" cy="74" r="17"/><circle cx="100" cy="64" r="21"/></g>
+  <ellipse cx="93" cy="55" rx="7" ry="4.5" fill="#FFFFFF" opacity="0.75"/>
+  <g fill="#2E2347"><circle cx="82" cy="118" r="10"/><circle cx="118" cy="118" r="10"/></g>
+  <g fill="#FFFFFF"><circle cx="78.5" cy="114.5" r="3"/><circle cx="114.5" cy="114.5" r="3"/></g>
+</svg>
