@@ -1,0 +1,59 @@
+/* 양 움직임 '생동'(T175, 사용자 선택 2026-12-24). 기준: B5 시안 docs/design/glass-2026-12/b5.html(origin/design/T170-glass-b5).
+   겹: 그림자(.sh-gpos > .sh-ground) / 떠오르기(.sh-float) > 기울기(.sh-lean) > 반응(.sh-react) > 숨쉬기(.sh-breath). 마크업은 Sheep.tsx.
+   겹이 SVG 안의 g라 px 값은 200판 단위다. B5의 "양 크기 대비 %"는 200판 기준으로 옮겼다(떠오르기 5% = 10, 통통 10% = 20).
+   transform과 opacity만 움직인다. 3D 회전, 발광 없음.
+
+   창 여유(양 크기 '라', 창 28 23 144 168): 키운 몸 위 끝은 y 약 26.6이다. 떠오르기 10과 숨쉬기 세로 2%(발밑 기준 약 2.7)가 겹치면
+   위 끝이 y 약 13.9까지 올라가 창 위로 약 9(창 폭 144 기준 6%) 나간다. 해결 통통(20)은 한 번만 더 나간다.
+   창 밖은 .sheep svg의 overflow: visible로 그대로 보이고, 양이 놓인 자리(내 앱 요약, 문제 상세 제목 옆, 연결하기 줄, 로그인, 소개)의
+   조상에는 자르는 overflow가 없다. 그림자는 5 내려도 아래 끝(타원 y 190)이 창 아래 끝(191) 안이다. */
+
+.sheep svg { overflow: visible; }
+
+/* 겹 기준점: 몸 겹은 발밑(겹 상자의 아래 가운데), 그림자는 가운데. 상자는 겹이 그린 모양의 경계라 창 크기와 상관없다 */
+.sheep .sh-lean, .sheep .sh-react, .sheep .sh-breath { transform-box: fill-box; transform-origin: 50% 100%; }
+.sheep .sh-ground { transform-box: fill-box; transform-origin: 50% 50%; }
+.sheep .sh-eyes, .sheep .sh-hi { transform-box: fill-box; }
+/* 시선은 JS가 style.transform을 바꾸고 여기 transition이 따라간다. 눈이 몸보다 먼저 닿는다 */
+.sheep .sh-lean, .sheep .sh-hi { transition: transform 520ms cubic-bezier(.23, 1, .32, 1); }
+.sheep .sh-eyes { transition: transform 220ms cubic-bezier(.23, 1, .32, 1); }
+
+@media (prefers-reduced-motion: no-preference) {
+  /* 숨쉬기 3.6초와 떠오르기 4.2초는 주기를 일부러 달리해 같은 박자로 맞물리지 않게. 그림자는 떠오르기와 같은 박자 */
+  .sheep .sh-breath { animation: sheep-breath 3.6s cubic-bezier(.37, 0, .63, 1) infinite; }
+  .sheep .sh-float { animation: sheep-float 4.2s cubic-bezier(.37, 0, .63, 1) -1.3s infinite; }
+  .sheep .sh-ground { animation: sheep-ground 4.2s cubic-bezier(.37, 0, .63, 1) -1.3s infinite; }
+  /* 화면 밖이나 숨은 탭에서는 멈춘다(Sheep.tsx가 data-paused를 붙임) */
+  .sheep[data-paused] .sh-breath, .sheep[data-paused] .sh-float, .sheep[data-paused] .sh-ground { animation-play-state: paused; }
+
+  /* 표정이 바뀔 때 한 번. 반응 겹은 떠오르기 겹 안쪽이라 그 순간 떠 있는 높이에서 시작해 그 높이로 돌아온다.
+     예전 도착 통통(app.css .arrived .sheep-sheep)은 그림자까지 같이 뛰었는데, 그 겹(.sheep-sheep)을 없애고 이 반응으로 옮겼다 */
+  .sheep[data-react="happy"] .sh-react { animation: sheep-react-happy 500ms; }
+  .sheep[data-react="back"] .sh-react { animation: sheep-react-back 420ms; }
+
+  @keyframes sheep-breath { 50% { transform: scale(.99, 1.02); } }
+  @keyframes sheep-float { 50% { transform: translateY(-10px); } }
+  @keyframes sheep-ground { 50% { transform: scale(.88); opacity: .68; } }
+  @keyframes sheep-react-happy {
+    0% { transform: none; animation-timing-function: cubic-bezier(.23, 1, .32, 1); }
+    14% { transform: scale(1.03, .96); animation-timing-function: cubic-bezier(.33, 1, .68, 1); }
+    48% { transform: translateY(-20px) scale(.98, 1.03); animation-timing-function: cubic-bezier(.32, 0, .67, 0); }
+    78% { transform: scale(1.02, .98); animation-timing-function: cubic-bezier(.23, 1, .32, 1); }
+    100% { transform: none; }
+  }
+  @keyframes sheep-react-back {
+    0% { transform: none; animation-timing-function: cubic-bezier(.23, 1, .32, 1); }
+    35%, 55% { transform: translateY(1px) scale(.93); animation-timing-function: cubic-bezier(.77, 0, .175, 1); }
+    100% { transform: none; }
+  }
+
+  /* 소개 알림 예시의 보낸 사람 자리 양은 상표 아이콘처럼 쓰여 움직이지 않는다(B5: 상표 아이콘의 양은 움직이지 않음) */
+  .lp-sender .sheep .sh-breath, .lp-sender .sheep .sh-float, .lp-sender .sheep .sh-ground { animation: none; }
+}
+.lp-sender .sheep .sh-lean, .lp-sender .sheep .sh-eyes, .lp-sender .sheep .sh-hi { transform: none !important; }
+
+/* 동작 줄이기: 숨쉬기·떠오르기·그림자·반응을 모두 끄고 시선도 정면에 둔다. 그림자를 내려 둔 틈만 남는다 */
+@media (prefers-reduced-motion: reduce) {
+  .sheep .sh-breath, .sheep .sh-float, .sheep .sh-ground, .sheep .sh-react { animation: none; }
+  .sheep .sh-lean, .sheep .sh-eyes, .sheep .sh-hi { transform: none !important; transition: none; }
+}

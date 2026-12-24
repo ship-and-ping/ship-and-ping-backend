@@ -8,6 +8,7 @@ import { timedFetch } from "./net";
 import "./styles/tokens.css";
 import "./styles/app.css";
 import "./styles/ui.css";
+import "./styles/sheep-motion.css";
 import { startPwa } from "./push";
 import { markAppMode } from "./app-mode";
 
