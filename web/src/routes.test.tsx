@@ -3,6 +3,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-li
 import { MemoryRouter, useLocation } from "react-router-dom";
 import { App } from "./App";
 import { axisCount } from "./Chart";
+import { Copy } from "./Connect";
 import type { Gateway } from "./data";
 import type { Monitor } from "./monitor-data";
 
@@ -98,6 +99,18 @@ describe("페이지마다 주소가 따로 있다", () => {
     expect(row.textContent).not.toContain("문제");
     expect(row.textContent).toContain("괜찮아요");
     expect(row.getAttribute("aria-label")).toBe("모임모아, 괜찮아요, 마지막 기록 1분 전, 열린 문제 0개");
+  });
+  it("첫 기록 전 앱 줄은 '기록을 기다려요 · 기록 없음'이고 낭독기 이름도 같은 말이며 연결하기로 간다(T172 검수 낮음, T173)", async () => {
+    const api = fake();
+    vi.mocked(api.apps).mockResolvedValue([{ ...app, first_record_at: null, issues: 0 }]);
+    open("/apps", api);
+    const row = await screen.findByRole("link", { name: /모임모아/ });
+    expect(row.getAttribute("aria-label")).toBe("모임모아, 기록을 기다려요, 기록 없음, 열린 문제 0개");
+    expect(row.getAttribute("href")).toBe("/apps/a/connect");
+    expect(row.querySelector(".mine-lead")?.classList.contains("wait")).toBe(true);
+    expect(row.querySelector(".mine-tx small .is-wait")?.textContent).toBe("기록을 기다려요");
+    expect(row.querySelector(".mine-when")?.textContent).toBe("·\u00a0기록 없음");
+    expect(row.querySelector(".mine-end")?.textContent).toBe("");
   });
 });
 
@@ -202,6 +215,20 @@ describe("왼쪽 메뉴와 아래 탭", () => {
     const notice = document.getElementById(area.getAttribute("aria-describedby") ?? "");
     expect(notice?.getAttribute("role")).toBe("status");
     expect(notice?.textContent).toMatch(/^자동 복사가 막혔어요/);
+  });
+  it("복사가 막히지 않은 동안에는 전문 칸에 aria-describedby가 없어 빈 안내를 읽지 않는다(T172 검수 낮음, T173)", async () => {
+    open("/apps/a/issues/i");
+    await screen.findByRole("heading", { name: "고쳐졌는지 확인" });
+    // 문제 상세 본문 안 요청문 전문(미리 보기 pre)과 복사 칸 어디에도 막힘 안내가 이어져 있지 않다.
+    await waitFor(() => expect(document.querySelector(".sp-dock-slot > .issue-dock")).not.toBeNull());
+    for (const area of document.querySelectorAll("textarea")) expect(area.getAttribute("aria-describedby")).toBeNull();
+    cleanup();
+    // 전문 칸이 늘 보이는 복사(압축 아님)도 막히기 전에는 설명을 잇지 않는다.
+    render(<Copy text="쉽앤핑 연결 요청문" title="연결 요청문 복사" />);
+    const area = document.querySelector("textarea")!;
+    expect(area).not.toBeNull();
+    expect(area.getAttribute("aria-describedby")).toBeNull();
+    expect(document.querySelector(".sp-copy [role='status']")?.textContent).toBe("");
   });
   it("휴대폰 상세 화면의 머리말은 목록으로 돌아가는 링크를 둔다", async () => {
     open("/apps/a/issues/i");
