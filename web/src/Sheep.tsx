@@ -1,4 +1,4 @@
-import { useId, type CSSProperties } from "react";
+import { useEffect, useId, useRef, useState, type AnimationEvent, type CSSProperties } from "react";
 import { workingStatuses, type AiJobStatus } from "./ai-report-api";
 import { sheepFillBox, sheepFootY, sheepScale, sheepShadowY } from "./sheep-size";
 
@@ -47,6 +47,100 @@ function Eyes({ face }: { face: MascotFace }) {
 }
 
 /**
+ * 양 움직임 '생동'(사용자 선택 2026-12-24, B5 시안 origin/design/T170-glass-b5 docs/design/glass-2026-12/b5.html).
+ * 겹은 그림자(.sh-gpos > .sh-ground) / 떠오르기(.sh-float) > 기울기(.sh-lean) > 반응(.sh-react) > 숨쉬기(.sh-breath)이고
+ * 서로 다른 겹이라 덮어쓰지 않는다. 숨쉬기·떠오르기·반응은 styles/sheep-motion.css, 시선 기울기는 아래 JS가 맡는다.
+ * SVG 안의 겹이라 CSS px는 200판 단위와 같다. 그래서 B5의 "양 크기 대비 %"는 200판 단위로 옮겼다(5% = 10).
+ */
+const lively = { eye: 8, lean: 4, shift: 6 } as const;
+
+/** 표정이 바뀔 때 몸 반응. 해결 = 한 번 통통, 문제 = 뒤로 물러났다 돌아옴(B5 happy · back). 처음 그릴 때는 반응하지 않는다 */
+type SheepReact = "happy" | "back";
+const reactionFor = (face: MascotFace): SheepReact | null => face === "happy" ? "happy" : face === "alert" ? "back" : null;
+
+type SheepParts = { lean: SVGGElement; eyes: SVGGElement; hi: SVGGElement };
+const live = new Map<HTMLElement, SheepParts>();
+let pointer: { x: number; y: number } | null = null;
+let frame = 0;
+let touchTimer = 0;
+let observer: IntersectionObserver | null = null;
+
+const reducedMotion = () => typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+/** 시선: 포인터 쪽으로 눈·흰 반사(반대로, 시차)·몸 기울기. rAF로 모아 요소 style에 직접 쓴다(React를 다시 그리지 않음) */
+function gazeAll() {
+  frame = 0;
+  const at = pointer;
+  const off = reducedMotion();
+  live.forEach((p, el) => {
+    if (off || !at || el.dataset.paused) {
+      p.lean.style.transform = p.eyes.style.transform = p.hi.style.transform = "";
+      return;
+    }
+    const r = el.getBoundingClientRect();
+    const dx = at.x - (r.left + r.width / 2), dy = at.y - (r.top + r.height * .52), dist = Math.hypot(dx, dy) || 1;
+    const k = Math.min(1, dist / (r.width * 3)); // 가까우면 조금만
+    const nx = dx / dist * k, ny = dy / dist * k;
+    p.eyes.style.transform = `translate(${(nx * lively.eye).toFixed(2)}px,${(ny * lively.eye * .7).toFixed(2)}px)`;
+    p.hi.style.transform = `translate(${(-nx * lively.eye * .5).toFixed(2)}px,${(-ny * lively.eye * .35).toFixed(2)}px)`;
+    p.lean.style.transform = `translateX(${(nx * lively.shift).toFixed(2)}px) skewX(${(-nx * lively.lean).toFixed(2)}deg)`;
+  });
+}
+const queueGaze = () => { if (!frame && typeof requestAnimationFrame === "function") frame = requestAnimationFrame(gazeAll); };
+function onMove(e: PointerEvent) {
+  if (e.pointerType !== "mouse") return;
+  pointer = { x: e.clientX, y: e.clientY };
+  queueGaze();
+}
+/** 터치는 누른 곳을 1.2초 봤다가 정면으로 */
+function onDown(e: PointerEvent) {
+  if (e.pointerType === "mouse") return;
+  pointer = { x: e.clientX, y: e.clientY };
+  queueGaze();
+  clearTimeout(touchTimer);
+  touchTimer = window.setTimeout(() => { pointer = null; queueGaze(); }, 1200);
+}
+function onLeave() { pointer = null; queueGaze(); }
+/** 탭이 숨으면 모든 양을, 화면 밖으로 나간 양은 그 양만 멈춘다(data-paused → animation-play-state) */
+function setPaused(el: HTMLElement, outOfView = el.dataset.out === "1") {
+  el.dataset.out = outOfView ? "1" : "0";
+  if (document.hidden || outOfView) el.dataset.paused = "1";
+  else delete el.dataset.paused;
+}
+function onVisibility() { live.forEach((_, el) => setPaused(el)); }
+
+function register(el: HTMLElement, parts: SheepParts) {
+  if (!live.size) {
+    window.addEventListener("pointermove", onMove, { passive: true });
+    window.addEventListener("pointerdown", onDown, { passive: true });
+    document.documentElement.addEventListener("pointerleave", onLeave);
+    window.addEventListener("scroll", queueGaze, { passive: true });
+    document.addEventListener("visibilitychange", onVisibility);
+    if (typeof IntersectionObserver === "function")
+      observer = new IntersectionObserver(entries => entries.forEach(e => setPaused(e.target as HTMLElement, !e.isIntersecting)));
+  }
+  live.set(el, parts);
+  setPaused(el, false);
+  observer?.observe(el);
+}
+function unregister(el: HTMLElement) {
+  live.delete(el);
+  observer?.unobserve(el);
+  if (live.size) return;
+  window.removeEventListener("pointermove", onMove);
+  window.removeEventListener("pointerdown", onDown);
+  document.documentElement.removeEventListener("pointerleave", onLeave);
+  window.removeEventListener("scroll", queueGaze);
+  document.removeEventListener("visibilitychange", onVisibility);
+  observer?.disconnect();
+  observer = null;
+  clearTimeout(touchTimer);
+  if (frame) cancelAnimationFrame(frame);
+  frame = 0;
+  pointer = null;
+}
+
+/**
  * fill: 양 크기 결정 '라'(sheep-size.ts). 몸을 발밑 기준, 그림자를 그 중심 기준으로 1.3배 키우고 넓힌 창으로 그린다.
  * label: 표정이 상태를 전할 때(문제 상세 머리) 읽어 줄 글. 없으면 장식으로 숨긴다.
  */
@@ -55,9 +149,27 @@ export function Sheep({ face = "normal", fill = false, label }: { face?: MascotF
   const id = "m3b" + useId().replace(/[^A-Za-z0-9_-]/g, "");
   const grow = (y: number) => fill ? `translate(100 ${y}) scale(${sheepScale}) translate(-100 -${y})` : undefined;
   const box = fill ? sheepFillBox : { x: 40, y: 50, w: 120, h: 140 };
+  // 표정이 바뀐 그 렌더에서 반응을 정한다(이전 표정은 state로 기억). 반응 애니메이션이 끝나면 지운다.
+  const [seen, setSeen] = useState(face);
+  const [react, setReact] = useState<SheepReact | null>(null);
+  if (seen !== face) {
+    setSeen(face);
+    setReact(reactionFor(face));
+  }
+  const root = useRef<HTMLSpanElement>(null);
+  const lean = useRef<SVGGElement>(null);
+  const eyes = useRef<SVGGElement>(null);
+  const hi = useRef<SVGGElement>(null);
+  useEffect(() => {
+    const el = root.current;
+    if (!el || !lean.current || !eyes.current || !hi.current) return;
+    register(el, { lean: lean.current, eyes: eyes.current, hi: hi.current });
+    return () => unregister(el);
+  }, []);
+  const endReact = (e: AnimationEvent) => { if (e.animationName.startsWith("sheep-react")) setReact(null); };
   return (
-    <span aria-hidden={label ? undefined : true} role={label ? "img" : undefined} aria-label={label ? faceLabel[face] : undefined}
-      className="sheep" data-face={face}>
+    <span ref={root} aria-hidden={label ? undefined : true} role={label ? "img" : undefined} aria-label={label ? faceLabel[face] : undefined}
+      className="sheep" data-face={face} data-react={react ?? undefined} onAnimationEnd={endReact}>
       <svg xmlns="http://www.w3.org/2000/svg" viewBox={fill ? `${box.x} ${box.y} ${box.w} ${box.h}` : mascotViewBox} width={box.w} height={box.h} aria-hidden="true">
         <defs>
           <radialGradient id={id + "-g"} cx="0.38" cy="0.3" r="0.82">
@@ -67,15 +179,20 @@ export function Sheep({ face = "normal", fill = false, label }: { face?: MascotF
           <filter id={id + "-b"} x="-50%" y="-80%" width="200%" height="260%"><feGaussianBlur stdDeviation="4" /></filter>
         </defs>
         <circle className="sheep-pings" cx="100" cy="112" r="56" fill="none" stroke="#76E7C4" strokeWidth="4" opacity="0" />
-        <g className="sheep-sheep">
-          <ellipse cx="100" cy="176" rx="44" ry="7" fill="#261B40" opacity="0.26" filter={`url(#${id}-b)`} transform={grow(sheepShadowY)} />
-          <g transform={grow(sheepFootY)}>
-            <path d={body} fill={`url(#${id}-g)`} />
-            <ellipse cx="78" cy="84" rx="10" ry="16" fill="#FFFFFF" opacity="0.85" filter={`url(#${id}-b)`} />
-            <g fill="#FFFFFF" opacity="0.3"><circle cx="120" cy="88" r="9" /><circle cx="124" cy="138" r="10" /><circle cx="78" cy="144" r="9" /></g>
-            <Eyes face={face} />
+        {/* 그림자는 떠오르기 겹 밖이라 땅에 붙어 있다. 200판 기준 5(B5 2.5%) 내려 발밑과 늘 틈이 있게 한다 */}
+        <g className="sh-gpos" transform="translate(0 5)">
+          <g className="sh-ground">
+            <ellipse cx="100" cy="176" rx="44" ry="7" fill="#261B40" opacity="0.26" filter={`url(#${id}-b)`} transform={grow(sheepShadowY)} />
           </g>
         </g>
+        <g className="sh-float"><g ref={lean} className="sh-lean"><g className="sh-react"><g className="sh-breath">
+          <g transform={grow(sheepFootY)}>
+            <path d={body} fill={`url(#${id}-g)`} />
+            <g ref={hi} className="sh-hi"><ellipse cx="78" cy="84" rx="10" ry="16" fill="#FFFFFF" opacity="0.85" filter={`url(#${id}-b)`} /></g>
+            <g fill="#FFFFFF" opacity="0.3"><circle cx="120" cy="88" r="9" /><circle cx="124" cy="138" r="10" /><circle cx="78" cy="144" r="9" /></g>
+            <g ref={eyes} className="sh-eyes"><Eyes face={face} /></g>
+          </g>
+        </g></g></g></g>
       </svg>
     </span>
   );
