@@ -6,7 +6,7 @@
 |---|---|
 | 패키지 | `com.shipandping.app` (플레이 콘솔에 만든 앱, 바꿀 수 없음) |
 | 시작 주소 | `https://ship-and-ping.pages.dev/apps` (대시보드. 로그인 전이면 웹이 `/login`으로 보냄) |
-| 상태 표시줄 / 스플래시 배경 | `#070f22` / `#0d1f3d` (웹 manifest `theme_color` / `background_color`, 밤하늘 테마. 0.1.2까지는 `#261b40` / `#FAF9FC`). 내비게이션 띠도 `#0d1f3d` |
+| 상태 표시줄 / 스플래시 배경 | 밝은 기기 `#efeeeb` / `#efeeeb`, 어두운 기기 `#121417` / `#121417` (T171 서리 유리 B4. `values/colors.xml`·`values-night/colors.xml`, 웹 manifest `theme_color` / `background_color`와 tokens.css의 `--sp-bg`). 내비게이션 띠도 같은 색. 0.1.3까지는 밤하늘 테마 `#070f22` / `#0d1f3d`, 0.1.2까지는 `#261b40` / `#FAF9FC` |
 | 스플래시 그림 | `drawable-xxhdpi/splash.png` 512×512, 투명 바탕 워드마크. `scripts/splash-from-wordmark.py`가 `docs/design/brand/ship-and-ping-wordmark.png`에서 퍼플 바탕을 빼 만든다 |
 | 아이콘 | 캐릭터 M3 B 보슬보슬 클레이(T163, [기록](개선-기록/mascot-2026-12.md)). Android 8 이상 적응형: 배경층 연보라 그라데이션 vector `drawable/ic_launcher_background.xml`, 전경층 432px PNG `drawable-nodpi/ic_launcher_foreground_image.png`, Android 13 테마 아이콘용 단색 층 `drawable/ic_launcher_monochrome.xml`. Android 7 이하는 `mipmap-xxxhdpi/ic_launcher.png`(192). 그림은 `web/qa/t163-mascot-assets.mjs`가 `docs/design/mascot-2026-12/m3b-clay-icon.svg`에서 만든다. 0.1.3까지 쓰던 퍼플 바탕 `@color/iconBackground` `#261b40`은 어두운 판 선택지로 남겨 두었다 |
 | 버전 | `versionCode 4`, `versionName 0.1.3` (`android/app/build.gradle`) |
