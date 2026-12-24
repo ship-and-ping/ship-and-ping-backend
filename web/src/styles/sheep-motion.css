@@ -19,15 +19,17 @@
 .sheep .sh-eyes { transition: transform 220ms cubic-bezier(.23, 1, .32, 1); }
 
 @media (prefers-reduced-motion: no-preference) {
-  /* 숨쉬기 3.6초와 떠오르기 4.2초는 주기를 일부러 달리해 같은 박자로 맞물리지 않게. 그림자는 떠오르기와 같은 박자 */
+  /* 숨쉬기 3.6초와 떠오르기 4.2초는 주기를 일부러 달리해 같은 박자로 맞물리지 않게. 그림자는 떠오르기와 같은 박자.
+     시작 시점(animation-delay)은 Sheep.tsx가 양마다 흩어 style에 준다(숨쉬기 0~-4초, 떠오르기·그림자 0~-5초 같은 값) */
   .sheep .sh-breath { animation: sheep-breath 3.6s cubic-bezier(.37, 0, .63, 1) infinite; }
-  .sheep .sh-float { animation: sheep-float 4.2s cubic-bezier(.37, 0, .63, 1) -1.3s infinite; }
-  .sheep .sh-ground { animation: sheep-ground 4.2s cubic-bezier(.37, 0, .63, 1) -1.3s infinite; }
+  .sheep .sh-float { animation: sheep-float 4.2s cubic-bezier(.37, 0, .63, 1) infinite; }
+  .sheep .sh-ground { animation: sheep-ground 4.2s cubic-bezier(.37, 0, .63, 1) infinite; }
   /* 화면 밖이나 숨은 탭에서는 멈춘다(Sheep.tsx가 data-paused를 붙임) */
   .sheep[data-paused] .sh-breath, .sheep[data-paused] .sh-float, .sheep[data-paused] .sh-ground { animation-play-state: paused; }
 
   /* 표정이 바뀔 때 한 번. 반응 겹은 떠오르기 겹 안쪽이라 그 순간 떠 있는 높이에서 시작해 그 높이로 돌아온다.
-     예전 도착 통통(app.css .arrived .sheep-sheep)은 그림자까지 같이 뛰었는데, 그 겹(.sheep-sheep)을 없애고 이 반응으로 옮겼다 */
+     예전 도착 통통(app.css .arrived .sheep-sheep)은 그림자까지 같이 뛰었는데, 그 겹(.sheep-sheep)을 없애고 이 반응으로 옮겼다.
+     반응 도중 표정이 다시 바뀌면 Sheep.tsx가 그때 모양을 --sheep-react-from에 넣어 0%가 거기서 이어 시작한다(B5) */
   .sheep[data-react="happy"] .sh-react { animation: sheep-react-happy 500ms; }
   .sheep[data-react="back"] .sh-react { animation: sheep-react-back 420ms; }
 
@@ -35,14 +37,14 @@
   @keyframes sheep-float { 50% { transform: translateY(-10px); } }
   @keyframes sheep-ground { 50% { transform: scale(.88); opacity: .68; } }
   @keyframes sheep-react-happy {
-    0% { transform: none; animation-timing-function: cubic-bezier(.23, 1, .32, 1); }
+    0% { transform: var(--sheep-react-from, none); animation-timing-function: cubic-bezier(.23, 1, .32, 1); }
     14% { transform: scale(1.03, .96); animation-timing-function: cubic-bezier(.33, 1, .68, 1); }
     48% { transform: translateY(-20px) scale(.98, 1.03); animation-timing-function: cubic-bezier(.32, 0, .67, 0); }
     78% { transform: scale(1.02, .98); animation-timing-function: cubic-bezier(.23, 1, .32, 1); }
     100% { transform: none; }
   }
   @keyframes sheep-react-back {
-    0% { transform: none; animation-timing-function: cubic-bezier(.23, 1, .32, 1); }
+    0% { transform: var(--sheep-react-from, none); animation-timing-function: cubic-bezier(.23, 1, .32, 1); }
     35%, 55% { transform: translateY(1px) scale(.93); animation-timing-function: cubic-bezier(.77, 0, .175, 1); }
     100% { transform: none; }
   }

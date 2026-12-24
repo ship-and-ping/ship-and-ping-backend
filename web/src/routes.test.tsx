@@ -112,6 +112,15 @@ describe("페이지마다 주소가 따로 있다", () => {
     expect(row.querySelector(".mine-when")?.textContent).toBe("·\u00a0기록 없음");
     expect(row.querySelector(".mine-end")?.textContent).toBe("");
   });
+  it("기록을 기다리는 앱 줄의 낭독기 이름은 정확히 '기록을 기다려요, 기록 없음'이고 버전 신호 시각이 있어도 같다(T176)", async () => {
+    const api = fake();
+    vi.mocked(api.apps).mockResolvedValue([{ ...app, first_record_at: null, last: at(1), issues: 0 }]);
+    open("/apps", api);
+    // 이름 전체가 같아야 찾는다(정규식이 아닌 글). 화면 글자(가운뎃점·아이콘)가 아니라 aria-label이 접근성 이름이 된다
+    const row = await screen.findByRole("link", { name: "모임모아, 기록을 기다려요, 기록 없음, 열린 문제 0개" });
+    expect(row.classList.contains("mine-row")).toBe(true);
+    expect(screen.queryByRole("link", { name: /마지막 기록/ })).toBeNull();
+  });
 });
 
 describe("옛 주소는 새 주소로 이어진다", () => {

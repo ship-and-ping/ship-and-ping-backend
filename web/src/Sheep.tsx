@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState, type AnimationEvent, type CSSProperties } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, type AnimationEvent, type CSSProperties } from "react";
 import { workingStatuses, type AiJobStatus } from "./ai-report-api";
 import { sheepFillBox, sheepFootY, sheepScale, sheepShadowY } from "./sheep-size";
 
@@ -58,7 +58,7 @@ const lively = { eye: 8, lean: 4, shift: 6 } as const;
 type SheepReact = "happy" | "back";
 const reactionFor = (face: MascotFace): SheepReact | null => face === "happy" ? "happy" : face === "alert" ? "back" : null;
 
-type SheepParts = { lean: SVGGElement; eyes: SVGGElement; hi: SVGGElement };
+type SheepParts = { lean: SVGGElement; eyes: SVGGElement; hi: SVGGElement; breath: SVGGElement; float: SVGGElement; ground: SVGGElement };
 const live = new Map<HTMLElement, SheepParts>();
 let pointer: { x: number; y: number } | null = null;
 let frame = 0;
@@ -67,11 +67,23 @@ let observer: IntersectionObserver | null = null;
 
 const reducedMotion = () => typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
 
-/** 시선: 포인터 쪽으로 눈·흰 반사(반대로, 시차)·몸 기울기. rAF로 모아 요소 style에 직접 쓴다(React를 다시 그리지 않음) */
+/**
+ * 포인터가 없을 때 볼 곳: 그 화면의 할 일 단추(data-sheep-look, B5 goalOf). 없으면 정면.
+ * 웹 문제 상세는 PC 본문 단추와 휴대폰 고정 단추가 둘 다 표시를 가지므로, 화면에 그려진(크기가 있는) 첫 단추를 본다.
+ */
+function lookTarget(): { x: number; y: number } | null {
+  for (const goal of document.querySelectorAll<HTMLElement>("[data-sheep-look]")) {
+    const g = goal.getBoundingClientRect();
+    if (g.width || g.height) return { x: g.left + g.width / 2, y: g.top + g.height / 2 };
+  }
+  return null;
+}
+
+/** 시선: 포인터(없으면 할 일 단추) 쪽으로 눈·흰 반사(반대로, 시차)·몸 기울기. rAF로 모아 요소 style에 직접 쓴다(React를 다시 그리지 않음) */
 function gazeAll() {
   frame = 0;
-  const at = pointer;
   const off = reducedMotion();
+  const at = off ? null : pointer ?? lookTarget();
   live.forEach((p, el) => {
     if (off || !at || el.dataset.paused) {
       p.lean.style.transform = p.eyes.style.transform = p.hi.style.transform = "";
@@ -92,7 +104,7 @@ function onMove(e: PointerEvent) {
   pointer = { x: e.clientX, y: e.clientY };
   queueGaze();
 }
-/** 터치는 누른 곳을 1.2초 봤다가 정면으로 */
+/** 터치는 누른 곳을 1.2초 봤다가 할 일 단추(없으면 정면)로 */
 function onDown(e: PointerEvent) {
   if (e.pointerType === "mouse") return;
   pointer = { x: e.clientX, y: e.clientY };
@@ -120,8 +132,14 @@ function register(el: HTMLElement, parts: SheepParts) {
       observer = new IntersectionObserver(entries => entries.forEach(e => setPaused(e.target as HTMLElement, !e.isIntersecting)));
   }
   live.set(el, parts);
+  // 화면의 양들이 같은 박자로 숨쉬지 않게 양마다 시작 시점을 흩는다(B5: 숨쉬기 0~-4초, 떠오르기·그림자 0~-5초 같은 값).
+  // 동작 줄이기에서는 CSS가 animation을 끄므로 지연은 아무 일도 하지 않는다
+  const breath = -(Math.random() * 4).toFixed(2) + "s", float = -(Math.random() * 5).toFixed(2) + "s";
+  parts.breath.style.animationDelay = breath;
+  parts.float.style.animationDelay = parts.ground.style.animationDelay = float;
   setPaused(el, false);
   observer?.observe(el);
+  queueGaze(); // 포인터가 없어도 처음부터 할 일 단추를 보게
 }
 function unregister(el: HTMLElement) {
   live.delete(el);
@@ -149,27 +167,41 @@ export function Sheep({ face = "normal", fill = false, label }: { face?: MascotF
   const id = "m3b" + useId().replace(/[^A-Za-z0-9_-]/g, "");
   const grow = (y: number) => fill ? `translate(100 ${y}) scale(${sheepScale}) translate(-100 -${y})` : undefined;
   const box = fill ? sheepFillBox : { x: 40, y: 50, w: 120, h: 140 };
-  // 표정이 바뀐 그 렌더에서 반응을 정한다(이전 표정은 state로 기억). 반응 애니메이션이 끝나면 지운다.
-  const [seen, setSeen] = useState(face);
-  const [react, setReact] = useState<SheepReact | null>(null);
-  if (seen !== face) {
-    setSeen(face);
-    setReact(reactionFor(face));
-  }
   const root = useRef<HTMLSpanElement>(null);
   const lean = useRef<SVGGElement>(null);
   const eyes = useRef<SVGGElement>(null);
   const hi = useRef<SVGGElement>(null);
+  const breath = useRef<SVGGElement>(null);
+  const float = useRef<SVGGElement>(null);
+  const ground = useRef<SVGGElement>(null);
+  const reactG = useRef<SVGGElement>(null);
   useEffect(() => {
     const el = root.current;
-    if (!el || !lean.current || !eyes.current || !hi.current) return;
-    register(el, { lean: lean.current, eyes: eyes.current, hi: hi.current });
+    if (!el || !lean.current || !eyes.current || !hi.current || !breath.current || !float.current || !ground.current) return;
+    register(el, { lean: lean.current, eyes: eyes.current, hi: hi.current, breath: breath.current, float: float.current, ground: ground.current });
     return () => unregister(el);
   }, []);
-  const endReact = (e: AnimationEvent) => { if (e.animationName.startsWith("sheep-react")) setReact(null); };
+  // 표정이 바뀌면 반응(data-react)을 붙이고, 반응 애니메이션이 끝나면 지운다. 처음 그릴 때는 반응하지 않는다.
+  // data-react는 React가 그리지 않고 여기서 직접 붙인다. 그래야 새 반응을 붙이기 전에 하던 반응의 지금 모양을 읽을 수 있다.
+  const seen = useRef(face);
+  useLayoutEffect(() => {
+    if (seen.current === face) return;
+    seen.current = face;
+    const kind = reactionFor(face), el = root.current, g = reactG.current;
+    // 반응이 없는 표정(평소·조사 중)이면 하던 반응을 끝까지 둔다. 중간에 지우면 한 프레임에 원래 자리로 튄다
+    if (!kind || !el || !g) return;
+    // 반응 도중이면 getComputedStyle의 지금 transform에서 이어 시작한다(B5 react). keyframes 0%가 이 값을 쓴다
+    const from = el.dataset.react ? getComputedStyle(g).transform : "";
+    g.style.setProperty("--sheep-react-from", from && from !== "none" ? from : "none");
+    // 같은 반응이라도 처음부터 다시 돌게 한 번 떼고 스타일을 다시 계산한 뒤 붙인다
+    delete el.dataset.react;
+    void getComputedStyle(g).animationName;
+    el.dataset.react = kind;
+  }, [face]);
+  const endReact = (e: AnimationEvent) => { if (e.animationName.startsWith("sheep-react") && root.current) delete root.current.dataset.react; };
   return (
     <span ref={root} aria-hidden={label ? undefined : true} role={label ? "img" : undefined} aria-label={label ? faceLabel[face] : undefined}
-      className="sheep" data-face={face} data-react={react ?? undefined} onAnimationEnd={endReact}>
+      className="sheep" data-face={face} onAnimationEnd={endReact}>
       <svg xmlns="http://www.w3.org/2000/svg" viewBox={fill ? `${box.x} ${box.y} ${box.w} ${box.h}` : mascotViewBox} width={box.w} height={box.h} aria-hidden="true">
         <defs>
           <radialGradient id={id + "-g"} cx="0.38" cy="0.3" r="0.82">
@@ -181,11 +213,11 @@ export function Sheep({ face = "normal", fill = false, label }: { face?: MascotF
         <circle className="sheep-pings" cx="100" cy="112" r="56" fill="none" stroke="#76E7C4" strokeWidth="4" opacity="0" />
         {/* 그림자는 떠오르기 겹 밖이라 땅에 붙어 있다. 200판 기준 5(B5 2.5%) 내려 발밑과 늘 틈이 있게 한다 */}
         <g className="sh-gpos" transform="translate(0 5)">
-          <g className="sh-ground">
+          <g ref={ground} className="sh-ground">
             <ellipse cx="100" cy="176" rx="44" ry="7" fill="#261B40" opacity="0.26" filter={`url(#${id}-b)`} transform={grow(sheepShadowY)} />
           </g>
         </g>
-        <g className="sh-float"><g ref={lean} className="sh-lean"><g className="sh-react"><g className="sh-breath">
+        <g ref={float} className="sh-float"><g ref={lean} className="sh-lean"><g ref={reactG} className="sh-react"><g ref={breath} className="sh-breath">
           <g transform={grow(sheepFootY)}>
             <path d={body} fill={`url(#${id}-g)`} />
             <g ref={hi} className="sh-hi"><ellipse cx="78" cy="84" rx="10" ry="16" fill="#FFFFFF" opacity="0.85" filter={`url(#${id}-b)`} /></g>

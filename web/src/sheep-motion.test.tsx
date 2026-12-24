@@ -1,10 +1,10 @@
-import { afterEach, describe, expect, it } from "vitest";
-import { cleanup, fireEvent, render } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
+import { act, cleanup, fireEvent, render } from "@testing-library/react";
 import { Sheep } from "./Sheep";
 
 const motionCss = import.meta.glob<string>("./styles/sheep-motion.css", { query: "?raw", import: "default", eager: true })["./styles/sheep-motion.css"];
 
-afterEach(cleanup);
+afterEach(() => { cleanup(); vi.restoreAllMocks(); });
 
 const stripComments = (css: string) => css.replace(/\/\*[\s\S]*?\*\//g, "");
 
@@ -71,8 +71,147 @@ describe("T175 양 움직임 겹 구조", () => {
     expect(root().hasAttribute("data-react")).toBe(false);
     rerender(<Sheep face="alert" />);
     expect(root().getAttribute("data-react")).toBe("back");
+    // 반응이 없는 표정으로 바뀌면 하던 반응을 끝까지 둔다(중간에 지우면 한 프레임에 원래 자리로 튄다, T176)
     rerender(<Sheep face="look" />);
+    expect(root().getAttribute("data-react")).toBe("back");
+    ended("sheep-react-back");
     expect(root().hasAttribute("data-react")).toBe(false);
+  });
+
+  it("반응 도중 표정이 다시 바뀌면 getComputedStyle의 지금 transform에서 이어 시작한다(T176, B5)", () => {
+    const now = "matrix(1.02, 0, 0, 0.98, 0, -12)";
+    const real = window.getComputedStyle.bind(window);
+    vi.spyOn(window, "getComputedStyle").mockImplementation((el, pseudo) =>
+      (el as Element).classList?.contains("sh-react") ? ({ transform: now, animationName: "sheep-react-happy" } as CSSStyleDeclaration) : real(el, pseudo));
+    const { container, rerender } = render(<Sheep face="normal" />);
+    const root = () => container.querySelector<HTMLElement>(".sheep")!;
+    const react = () => container.querySelector<SVGGElement>(".sh-react")!;
+    // 반응이 없을 때 시작하면 처음 모양(none)에서
+    rerender(<Sheep face="happy" />);
+    expect(react().style.getPropertyValue("--sheep-react-from")).toBe("none");
+    // 통통 도중 문제로 바뀌면 그 순간 모양에서 물러남을 시작한다
+    rerender(<Sheep face="alert" />);
+    expect(root().getAttribute("data-react")).toBe("back");
+    expect(react().style.getPropertyValue("--sheep-react-from")).toBe(now);
+    // 같은 반응으로 다시 바뀌어도 이어서 처음부터 다시 돈다
+    rerender(<Sheep face="happy" />);
+    expect(root().getAttribute("data-react")).toBe("happy");
+    expect(react().style.getPropertyValue("--sheep-react-from")).toBe(now);
+  });
+});
+
+/** 가짜 IntersectionObserver. 만든 것과 부른 것을 모두 남긴다 */
+class FakeIO {
+  static made: FakeIO[] = [];
+  observe = vi.fn();
+  unobserve = vi.fn();
+  disconnect = vi.fn();
+  constructor(public cb: (entries: Partial<IntersectionObserverEntry>[]) => void) { FakeIO.made.push(this); }
+}
+
+describe("T176 양 움직임 등록·멈춤·시작 시점·시선", () => {
+  const frames: FrameRequestCallback[] = [];
+  const flush = () => frames.splice(0).forEach(f => f(0));
+  beforeEach(() => {
+    FakeIO.made = [];
+    frames.length = 0;
+    vi.stubGlobal("IntersectionObserver", FakeIO);
+    vi.stubGlobal("requestAnimationFrame", (f: FrameRequestCallback) => frames.push(f));
+    vi.stubGlobal("cancelAnimationFrame", () => {});
+  });
+  afterEach(() => { cleanup(); vi.unstubAllGlobals(); vi.restoreAllMocks(); vi.useRealTimers(); });
+
+  it("양 둘을 붙였다 떼면 관찰자는 하나로 observe 둘, unobserve 둘, 마지막에 disconnect", () => {
+    const a = render(<Sheep />), b = render(<Sheep />);
+    expect(FakeIO.made).toHaveLength(1);
+    const io = FakeIO.made[0];
+    const [ea, eb] = [a.container, b.container].map(c => c.querySelector<HTMLElement>(".sheep")!);
+    expect(io.observe.mock.calls.map(c => c[0])).toEqual([ea, eb]);
+    // 화면 밖으로 나간 양만 멈춘다
+    act(() => io.cb([{ target: ea, isIntersecting: false }]));
+    expect(ea.dataset.paused).toBe("1");
+    expect(eb.dataset.paused).toBeUndefined();
+    a.unmount();
+    expect(io.unobserve).toHaveBeenCalledWith(ea);
+    expect(io.disconnect).not.toHaveBeenCalled();
+    b.unmount();
+    expect(io.unobserve).toHaveBeenCalledWith(eb);
+    expect(io.disconnect).toHaveBeenCalledTimes(1);
+  });
+
+  it("탭이 숨으면(visibilitychange) 모든 양에 data-paused, 돌아오면 지운다", () => {
+    let hidden = false;
+    Object.defineProperty(document, "hidden", { configurable: true, get: () => hidden });
+    onTestFinished(() => { delete (document as { hidden?: boolean }).hidden; });
+    const { container } = render(<><Sheep /><Sheep /></>);
+    const all = [...container.querySelectorAll<HTMLElement>(".sheep")];
+    hidden = true;
+    act(() => { document.dispatchEvent(new Event("visibilitychange")); });
+    for (const el of all) expect(el.dataset.paused).toBe("1");
+    hidden = false;
+    act(() => { document.dispatchEvent(new Event("visibilitychange")); });
+    for (const el of all) expect(el.dataset.paused).toBeUndefined();
+  });
+
+  it("양마다 시작 시점이 다르다: 숨쉬기 0~-4초, 떠오르기와 그림자는 0~-5초 같은 값", () => {
+    const rolls = [0.1, 0.5, 0.9, 0.3];
+    vi.spyOn(Math, "random").mockImplementation(() => rolls.shift() ?? 0);
+    const { container } = render(<><Sheep /><Sheep fill /></>);
+    const delays = [...container.querySelectorAll(".sheep")].map(el => ({
+      breath: el.querySelector<SVGGElement>(".sh-breath")!.style.animationDelay,
+      float: el.querySelector<SVGGElement>(".sh-float")!.style.animationDelay,
+      ground: el.querySelector<SVGGElement>(".sh-ground")!.style.animationDelay,
+    }));
+    expect(delays).toEqual([
+      { breath: "-0.4s", float: "-2.5s", ground: "-2.5s" },
+      { breath: "-3.6s", float: "-1.5s", ground: "-1.5s" },
+    ]);
+  });
+
+  /** 양은 왼쪽 위 0~100, 할 일 단추는 오른쪽 멀리 */
+  function boxes() {
+    vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (this: Element) {
+      if (this.hasAttribute("data-sheep-look")) return { left: 600, top: 40, width: 40, height: 20, right: 640, bottom: 60, x: 600, y: 40, toJSON() {} } as DOMRect;
+      return { left: 0, top: 0, width: 100, height: 100, right: 100, bottom: 100, x: 0, y: 0, toJSON() {} } as DOMRect;
+    });
+  }
+
+  it("포인터가 없으면 data-sheep-look 단추 쪽을 보고, 표시가 없으면 정면", () => {
+    boxes();
+    const { container, rerender } = render(<><Sheep /><button type="button" data-sheep-look="">요청문 복사</button></>);
+    flush();
+    const eyes = () => container.querySelector<SVGGElement>(".sh-eyes")!.style.transform;
+    expect(eyes()).toMatch(/^translate\(8\.00px,-0\.0\dpx\)$/);
+    expect(container.querySelector<SVGGElement>(".sh-hi")!.style.transform).toMatch(/^translate\(-4\.00px,/);
+    expect(container.querySelector<SVGGElement>(".sh-lean")!.style.transform).toBe("translateX(6.00px) skewX(-4.00deg)");
+    rerender(<><Sheep /><button type="button">요청문 복사</button></>);
+    act(() => { window.dispatchEvent(new Event("scroll")); });
+    flush();
+    expect(eyes()).toBe("");
+  });
+
+  it("터치는 누른 곳을 보다가 1.2초 뒤 다시 할 일 단추 쪽으로", () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    boxes();
+    const { container } = render(<><Sheep /><button type="button" data-sheep-look="">요청문 복사</button></>);
+    flush();
+    const eyes = () => container.querySelector<SVGGElement>(".sh-eyes")!.style.transform;
+    const down = Object.assign(new Event("pointerdown"), { pointerType: "touch", clientX: -500, clientY: 52 });
+    act(() => { window.dispatchEvent(down); });
+    flush();
+    expect(eyes()).toMatch(/^translate\(-8\.00px,/);
+    act(() => { vi.advanceTimersByTime(1200); });
+    flush();
+    expect(eyes()).toMatch(/^translate\(8\.00px,/);
+  });
+
+  it("동작 줄이기면 할 일 단추가 있어도 정면", () => {
+    vi.stubGlobal("matchMedia", (q: string) => ({ matches: q.includes("reduce"), media: q, addEventListener() {}, removeEventListener() {} }));
+    boxes();
+    const { container } = render(<><Sheep /><button type="button" data-sheep-look="">요청문 복사</button></>);
+    flush();
+    expect(container.querySelector<SVGGElement>(".sh-eyes")!.style.transform).toBe("");
+    expect(container.querySelector<SVGGElement>(".sh-lean")!.style.transform).toBe("");
   });
 });
 

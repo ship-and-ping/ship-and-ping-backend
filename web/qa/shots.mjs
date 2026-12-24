@@ -241,10 +241,22 @@ try {
         }
         if (overflow>1) console.warn("Overflow",file,overflow);
         if (phase === "after" && state === "failure" && path === "/apps/demo") {
-          const link = page.locator("#issues a").first();
+          // 기다리기 전에 개수부터 본다. 0이면 화면 구조가 바뀐 것이라 시간 초과 대신 이유를 적고 바로 실패한다(T176).
+          const need = async (locator, why) => {
+            if (!await locator.count()) throw Error("8번 키보드 흐름: " + why + " (" + path + ", " + width + "px)");
+            return locator;
+          };
+          // 앱 개요의 열린 문제 목록(Monitor.tsx IssueRows의 ul aria-label). 예전 #issues 구역은 T76(#73)에서 없어졌다
+          const link = await need(page.getByRole("list",{name:"열린 문제"}).getByRole("link").first(),
+            "앱 개요에 '열린 문제' 목록의 문제 링크가 없다");
           await tabTo(page,link);
           await page.keyboard.press("Enter");
-          const copy = page.getByRole("button",{name:"AI에 보낼 내용 복사",exact:true});
+          // 문제 상세 복사 단추 이름은 incident-view.ts copyPromptLabel("failure")이다. PC 본문과 휴대폰 고정 단추 중 보이는 첫 단추
+          // 문제 상세로 옮겨 가고 기록을 다 받은 뒤에 센다(그 전에 세면 불러오는 중이라 0이다)
+          await page.waitForURL(/\/issues\/[^/]+$/);
+          await page.waitForFunction(() => !document.querySelector("[aria-busy=true]") && !!document.querySelector("main h1"));
+          const copy = await need(page.getByRole("button",{name:"AI 조사 요청문 복사",exact:true}).first(),
+            "문제 상세에 'AI 조사 요청문 복사' 단추가 없다(incident-view.ts copyPromptLabel 이름이 바뀌었는지 본다)");
           await tabTo(page,copy);
           await page.keyboard.press("Enter");
           await page.getByRole("button",{name:"복사했어요",exact:true}).waitFor();
