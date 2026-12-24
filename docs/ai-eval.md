@@ -20,6 +20,7 @@ AI 조사 쪽(`worker/src/investigate/`, 프롬프트, 파일 고르기)을 바�
 | 시나리오 골라 1번만 | `node tests/eval/run.mjs --runs 1 --scenario 02-external-delay` |
 | 결과를 파일로 | `node tests/eval/run.mjs --md eval.md --json eval.json` |
 | 실제 모델(6절 준비 뒤, 사람이 직접) | `node tests/eval/run.mjs --model gemini --runs 3 --wait` |
+| 실제 모델 요청 간격 바꾸기(T168, 기본 분당 5번) | `node tests/eval/run.mjs --model gemini --runs 3 --wait --rpm 10` |
 | 규칙 위에 AI 심사자 더하기(T164, 기본 꺼짐) | `node tests/eval/run.mjs --model gemini --judge gemini --runs 3 --wait` |
 | 심사자 맞춤: 사람 판정 예시로 규칙·심사자 비교 | `node tests/eval/run.mjs --calibrate --judge gemini --md calib.md --json calib.json` |
 | 심사자 맞춤 형식만(가짜 심사자) | `node tests/eval/run.mjs --calibrate --judge fake` |
@@ -113,21 +114,28 @@ Datadog Bits AI SRE처럼 규칙 채점 위에 AI 심사자를 둔다. 먼저 �
 
 ### 결과 표와 JSON
 
-표 열은 시나리오, 맞음·부분·틀림 횟수, 조사 1건당 평균 모델 호출 수·입력 토큰·출력 토큰·모델 시간(ms), 보낸 파일, 마지막 판정 이유다. 실패한 조사의 토큰은 0으로 세어 평균에 넣는다(호출 예산을 보는 표라서).
+표 열은 시나리오, 맞음·부분·틀림 횟수, 조사 1건당 평균 모델 호출 수·입력 토큰·출력 토큰·모델 시간(ms), 보낸 파일, 마지막 판정 이유, 측정 못 함 횟수다. 실패한 조사의 토큰은 0으로 세어 평균에 넣는다(호출 예산을 보는 표라서). 하루 한도로 돌리지 않은 판(`skipped`)은 평균의 분모에서 뺀다. 실제 모델의 모델 시간은 모델 호출에 걸린 시간만 세고, 요청 간격·429 대기는 실행마다 `wait_ms`에 따로 센다.
 
-심사자를 켜면 표 끝에 "심사자 맞음"(심사자가 맞음으로 본 실행 수)과 "사람 확인 필요"(규칙과 심사자가 다른 실행 수) 열이 붙고, JSON 맨 위 `judge`에 심사자 이름, 실행마다 `judge`·`judge_reason`·`needs_human`이 붙는다. 끄면 `judge`는 `null`이고 실행에는 이 칸이 없다.
+- **측정 못 함(T168)**: 한도·요청 문제(`rate_limited`·`ai_http`·`ai_unavailable`·하루 한도 소진)로 보고서를 못 받은 판은 틀림이 아니라 측정 못 함으로 센다. 실행의 `status`는 `unmeasured`, 판정 이유는 `측정 못 함(ai_http 503 UNAVAILABLE: 메시지 앞부분)` 모양이다. 시간 초과(`timeout`)와 형식이 틀린 답(`bad_response`)은 모델이 낸 결과라 그대로 틀림이다.
+- 마지막 줄은 `맞음 x / 측정한 판 y (측정 못 함 z)`다. 측정 못 함이 하나라도 있으면 표를 다 낸 뒤 stderr에 경고 한 줄을 쓰고 종료 코드 3으로 끝난다(실행기 오류는 2).
+- 표 아래 "모델 오류 기록"에 실패한 모델 호출마다 이유·HTTP 상태·`error.status`·메시지 앞 120자를 남긴다. 키는 지우고(설정한 키와 `AIza…` 모양), GCP 프로젝트 번호 같은 식별자도 가린다(`projects/<값>`과 여섯 자리 넘는 숫자는 `[번호]`). 요청 본문·머리는 읽지 않는다. 운영 `gemini.js`는 메시지를 버리지만, 이 실행기는 시험 앱 코드만 보내고 결과가 사용자 PC에만 남아 앞부분만 남긴다.
+
+심사자를 켜면 표 끝에 "심사자 맞음"(심사자가 맞음으로 본 실행 수)과 "사람 확인 필요"(규칙과 심사자가 다른 실행 수) 열이 붙고, JSON 맨 위 `judge`에 심사자 이름, 실행마다 `judge`·`judge_reason`·`needs_human`·`judge_unmeasured`가 붙는다. 끄면 `judge`는 `null`이고 실행에는 이 칸이 없다. 심사자 모델 호출이 실패하면(하루 한도, 다시 시도 소진, `ai_http` 등) 그 실행은 `judge_unmeasured: true`이고 사람 확인 필요에도 센다. 이런 실행이 하나라도 있으면 표 끝에 "심사자 측정 못 함 n판" 줄이 붙고 종료 코드 3으로 끝난다. 심사자 답 모양이 틀린 것은 심사자 품질이라 여기 넣지 않는다. 조사는 가짜이고 심사자만 실제 모델이어도 문지기를 함께 써서 하루 한도가 `daily_quota`와 종료 코드 3에 반영된다(가짜 조사는 간격 없이 돈다).
 
 JSON(`--json`)의 모양은 다음과 같다.
 
 ```json
-{ "generated_at": "…", "prompt_version": "a1-2026-12-15", "model": "fake-fixed", "judge": null, "runs": 3,
+{ "generated_at": "…", "prompt_version": "a1-2026-12-15", "model": "fake-fixed", "judge": null, "runs": 3, "daily_quota": false,
+  "pacing": { "rpm": 5, "interval_ms": 12000, "requests": 30, "rate_retries": 0, "rate_wait_ms": 0, "paced_wait_ms": 0, "model_ms": 0 },
   "scenarios": [{ "name": "01-intermittent-error", "title": "…", "kind": "code_error", "reconstructed": true,
-    "summary": { "runs": 3, "hit": 3, "partial": 0, "miss": 0, "calls": 1, "input_tokens": 0, "output_tokens": 0, "elapsed_ms": 0 },
+    "summary": { "runs": 3, "hit": 3, "partial": 0, "miss": 0, "unmeasured": 0, "calls": 1, "input_tokens": 0, "output_tokens": 0, "elapsed_ms": 0 },
     "runs": [{ "status": "hit", "kind_ok": true, "location_ok": true, "red_flags": [], "why": "모두 맞음",
-      "calls": 1, "input_tokens": 0, "output_tokens": 0, "thoughts": 0, "elapsed_ms": 0, "wall_ms": 0,
-      "failure": null, "model_errors": [], "sent_files": ["main.py", "…"], "excluded_files": [],
+      "calls": 1, "input_tokens": 0, "output_tokens": 0, "thoughts": 0, "elapsed_ms": 0, "wait_ms": 0, "wall_ms": 0, "rate_retries": 0,
+      "failure": null, "model_errors": [], "model_error_facts": [], "sent_files": ["main.py", "…"], "excluded_files": [],
       "payload_bytes": 0, "redactions": 0, "report": { "…": "finish_ai_job에 넘긴 보고서" }, "logs": ["실행기 로그"] }] }] }
 ```
+
+`pacing`은 실제 모델로 돌릴 때만 붙는다. 측정 못 함인 실행은 `status`가 `unmeasured`이고, 하루 한도 뒤 돌리지 않은 판에는 `skipped: true`가 붙는다.
 
 가짜 모델 표 예시는 7절에 있다.
 
@@ -192,9 +200,28 @@ worker/tests/eval/scenarios/<번호-이름>/
    # 고를 때만: AI_MODEL=gemini-flash-latest
    ```
 3. `worker/`에서 직접 실행한다: `node tests/eval/run.mjs --model gemini --runs 3 --wait --md eval-real.md --json eval-real.json`
-   - 시나리오 5개 × 3번 = 조사 15건이다. 일시 실패가 나면 다시 시도해 호출이 더 늘 수 있다. 무료 등급의 분당 한도에 걸리면(429) `--wait`이 기다렸다 다시 부른다.
+   - 시나리오 5개 × 3번 = 조사 15건이다. 심사자를 켜면 15건이 더해져 30건이다. 일시 실패가 나면 다시 시도해 호출이 더 늘 수 있다. 요청 간격과 429 처리는 아래 "요청 간격과 한도"를 따른다.
    - 실행기는 키를 출력하지 않는다. 키는 `generativelanguage.googleapis.com` 요청 헤더로만 나가고, DB·GitHub는 계속 가짜다. CI 환경 변수(`CI`)가 있으면 실제 모델을 거부한다.
 4. 결과 md·json을 PR이나 개선 기록에 붙인다. `report`에는 AI가 쓴 글이 그대로 들어 있다. 시험 앱 코드만 보냈으므로 개인정보는 없다.
+
+### 요청 간격과 한도(T168)
+
+2026-12-23 사용자 PC 실행(`--model gemini --judge gemini --runs 3 --wait`)이 `맞음 1 / 15`로 끝났다. 하지만 ②·④·⑤는 호출 4번 모두 `rate_limited`이고 입력 토큰이 0이어서 모델이 틀린 게 아니라 답을 못 받은 것이었다. 15판과 심사자 호출을 쉬지 않고 보냈고, `--wait`은 운영 다시 시도(defer) 사이만 최대 60초 기다렸으며, 다시 막히면 틀림으로 셌다.
+
+- **공식 문서(https://ai.google.dev/gemini-api/docs/rate-limits, 2026-12-24 확인, aistudio.google.com/docs/rate-limits로 옮겨 감)**: 한도는 분당 요청(RPM), 분당 입력 토큰(TPM), 하루 요청(RPD)으로 잰다. **키가 아니라 프로젝트 단위**이고, 하루 한도는 **태평양 시간 자정**(한국 시간 오후 4~5시)에 풀린다. 모델별 무료 등급 숫자는 이 문서에 없고 "AI Studio 한도 화면에서 본다"고만 적혀 있다. 넘으면 429 `RESOURCE_EXHAUSTED`다.
+- **기본 간격 `--rpm 5`(호출 시작 사이 12초)**: 숫자가 문서에 없으므로, 무료 Flash 등급에서 알려진 낮은 쪽(분당 5번)에 맞췄다. 보고서 한 건은 입력 약 2천 토큰이라 분당 5번이면 입력 토큰 한도에도 걸리지 않는다. 조사와 심사자가 같은 프로젝트 한도를 쓰므로 **문지기 하나를 함께 지난다**. 30건이면 간격만으로 약 6분이 든다. AI Studio 한도 화면에서 자기 프로젝트 RPM이 더 크면 `--rpm`으로 올린다.
+- **하루 한도를 먼저 셈한다**: 무료 등급 하루 한도가 20번 안팎이면 `--runs 3 --judge gemini`(30건)는 하루에 끝나지 않는다. 그럴 때는 `--runs 1`이나 `--judge off`로 나눠 돌린다.
+- **429**: 문지기가 운영 호출 1번 안에서 다시 부른다. 오류 본문의 `RetryInfo.retryDelay`(없으면 `Retry-After` 머리, 둘 다 없으면 30·60·120초)만큼 기다리고, 한 번에 최대 300초, 운영 호출마다 3번까지다. 그래도 막히면 운영처럼 defer로 넘긴다. 운영 호출 수(1건당 호출)는 늘지 않고, 다시 시도 수는 `rate_retries`와 표 위 "요청 간격" 줄에 따로 센다.
+- **하루 한도 소진**: 오류 본문 `QuotaFailure`의 `quotaId`에 `PerDay`가 있거나(예: `GenerateRequestsPerDayPerProjectPerModel-FreeTier`) 다시 시도 시각이 1시간을 넘으면 기다리지 않는다. 무료 등급은 하루 한도에도 짧은 `retryDelay`를 줄 수 있어서 시각만 보지 않는다. 그 판과 남은 판은 바로 측정 못 함으로 두고 더 부르지 않으며, "하루 한도 소진, 내일 다시" 한 줄을 표 아래와 stderr에 쓴다.
+
+#### 방법 비교
+
+| 방법 | 장점 | 단점 | 결정 |
+|---|---|---|---|
+| A. 실행기 문지기: 간격 + 429는 호출 안에서 기다렸다 다시 + 하루 한도면 멈춤 | 운영 코드를 바꾸지 않는다. 조사·심사자가 같은 한도를 함께 본다. 시계를 주입해 시험할 수 있다 | 운영의 429 처리(defer 간격)와 다른 길이 하나 더 생긴다 | **고름** |
+| B. 운영 defer만 쓰고 `--wait` 상한(60초)을 운영 간격(2·5·10분)으로 늘림 | 운영과 같은 길만 지난다 | 판마다 최대 17분을 기다리고, 운영 호출 4번 상한을 한도 문제로 써 버려 모델 시험이 되지 않는다. 하루 한도는 기다려도 안 풀린다 | 안 고름 |
+| C. 판과 판 사이에만 고정 대기 | 가장 짧다 | 운영 다시 시도와 심사자 호출은 판 안에서 이어져 여전히 몰린다. 429 뒤 시각 정보를 쓰지 않는다 | 안 고름 |
+| D. `gemini.js`를 고쳐 한도 이름을 돌려줌 | 운영 로그에도 하루 한도가 보인다 | 이 작업은 운영 코드를 바꾸지 않는다. 실행기가 실제 응답 사본(`response.clone()`)을 읽어 같은 값을 얻는다 | 운영 쪽 제안으로만 남김 |
 
 ## 7. 가짜 모델 표 예시
 
@@ -209,3 +236,6 @@ CI 시험 `T162 replay: the fake model …`이 시나리오마다 1번 돈 표�
 - 사람 판정(`human`)은 아직 에이전트 초안이다. 사용자가 한 번 확인하고, 실제 모델로 `--calibrate --judge gemini`를 돌려 심사자 일치 수를 이 문서에 옮긴다.
 - `buildIssuePrompt`를 거치지 않는다(3절). 요청문 쪽 회귀는 web 시험이 맡는다.
 - ③처럼 운영에서 조사하지 않는 종류도 넣었다. 운영 범위를 바꿀 때 판단 근거로 쓴다.
+- T168 실제 실행 점검(2026-12-23 결과):
+  - ③ "보낸 파일 없음"은 시나리오 정의대로다. 기록 끊김 문제는 주소·오류 이름·영문 단계가 없어 `searchTerms`가 0개이고 배포 비교도 같은 버전이라, 운영 경로대로 파일을 하나도 읽지 않는다(4절, 시험 `T168 ③`). 수집 단계 고장이 아니다. "분류 unknown"은 모델 답이다. 운영 지시문(`prompt.js`)의 "모르면 unknown"을 따라, 코드 없이 요청문만 받은 모델이 change 대신 unknown을 골랐다. 운영 DB는 unknown을 change로 저장하며 '판단 못 함'을 남기지만, 채점은 모델이 판단하지 못한 것을 맞음으로 보지 않는다. 표에서 헷갈리지 않게 판정 이유를 `분류 unknown(모델이 판단 못 함)`으로 바꿨다. 운영 쪽 제안(고치지 않음): 기록 끊김처럼 코드 근거가 없는 종류에서 "코드 밖 원인이면 change"를 지시문에 더 분명히 적을지 검토한다. 운영은 이 종류를 조사하지 않으므로(T153) 급하지 않다.
+  - ①의 `ai_http`는 그때 실행기가 이유 이름만 남기고 상태 코드를 버려 확정할 수 없다. 운영은 500·502·503·504만 다시 부르고 400·403·404는 바로 끝낸다(`TRANSIENT_HTTP`). 1건당 호출 평균이 3번이므로 다시 시도된 5xx(무료 등급 과부하 503 `UNAVAILABLE`)일 가능성이 높다. 다만 평균이라 4·4·1번처럼 마지막 판만 400류 한 번이었을 수도 있다. 다음 실행부터는 표 아래 "모델 오류 기록"에 상태 코드와 메시지 앞부분이 남는다.
