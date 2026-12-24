@@ -78,6 +78,27 @@ describe("페이지마다 주소가 따로 있다", () => {
     expect(await screen.findByRole("heading", { level: 1, name: "내 앱" })).toBeTruthy();
     expect((await screen.findByRole("link", { name: /모임모아/ })).getAttribute("href")).toBe("/apps/a");
   });
+  it("내 앱 줄 오른쪽 끝은 열린 문제가 있을 때만 '문제 N개'를 보이고 낭독기 이름에는 열린 문제 수를 남긴다(T172 수정 4)", async () => {
+    open("/apps");
+    const row = await screen.findByRole("link", { name: /모임모아/ });
+    const end = row.querySelector(".mine-end")!;
+    expect(end.textContent).toBe("문제 1개");
+    expect(end.querySelector("svg")).toBeTruthy();
+    expect(row.textContent).not.toContain("열린 문제");
+    expect(row.getAttribute("aria-label")).toBe("모임모아, 문제 있어요, 마지막 기록 1분 전, 열린 문제 1개");
+  });
+  it("열린 문제가 0개인 앱 줄은 오른쪽 끝에 화살표만 두고 낭독기 이름에는 '열린 문제 0개'를 남긴다(T172 수정 4)", async () => {
+    const api = fake();
+    vi.mocked(api.apps).mockResolvedValue([{ ...app, issues: 0 }]);
+    open("/apps", api);
+    const row = await screen.findByRole("link", { name: /모임모아/ });
+    const end = row.querySelector(".mine-end")!;
+    expect(end.textContent).toBe("");
+    expect(end.querySelector("svg")).toBeTruthy();
+    expect(row.textContent).not.toContain("문제");
+    expect(row.textContent).toContain("괜찮아요");
+    expect(row.getAttribute("aria-label")).toBe("모임모아, 괜찮아요, 마지막 기록 1분 전, 열린 문제 0개");
+  });
 });
 
 describe("옛 주소는 새 주소로 이어진다", () => {
