@@ -20,7 +20,10 @@ it.each(["login", "signup", "forgot"] as const)("%s 화면은 유리 카드 하�
   expect(card.style.getPropertyValue("--sheep-pc")).toBe("151px");
   expect(card.style.getPropertyValue("--sheep-phone")).toBe("46px");
   const intro = within(card.querySelector<HTMLElement>(".auth-intro")!);
-  expect(intro.getByRole("heading", {name:"내 앱, 지금도 괜찮을까요?"})).toBeTruthy();
+  // 소개 제목 문장은 글로 두고 화면의 첫 제목은 h1이다
+  expect(intro.getByText("내 앱, 지금도 괜찮을까요?").tagName).toBe("P");
+  expect(intro.queryAllByRole("heading")).toHaveLength(0);
+  expect(container.querySelector("h1, h2, h3")?.tagName).toBe("H1");
   expect(intro.getByText("앱이 어디서 막혔는지 쉽앤핑이 지켜보고 알려 드려요.")).toBeTruthy();
   expect(card.querySelector(".auth-intro > .sheep")).not.toBeNull();
   expect(card.querySelector(".auth-body h1")?.textContent).toBe({login:"쉽앤핑 시작하기", signup:"회원 가입", forgot:"비밀번호 찾기"}[mode]);

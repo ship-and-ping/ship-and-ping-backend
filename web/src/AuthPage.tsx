@@ -210,7 +210,7 @@ export function AuthPage({ api, mode, recovery = false, expired, issuePath, gith
       <div className="auth-card" style={sheepVars(sheepSize.authPc, sheepSize.authPhone)}>
         <section className="auth-intro">
           <Sheep fill/>
-          <h2>내 앱, 지금도 괜찮을까요?</h2>
+          <p className="auth-intro-title">내 앱, 지금도 괜찮을까요?</p>
           <p>앱이 어디서 막혔는지 쉽앤핑이 지켜보고 알려 드려요.</p>
         </section>
         <section className="auth-body">
