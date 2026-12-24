@@ -7,7 +7,7 @@
 | 패키지 | `com.shipandping.app` (플레이 콘솔에 만든 앱, 바꿀 수 없음) |
 | 시작 주소 | `https://ship-and-ping.pages.dev/apps` (대시보드. 로그인 전이면 웹이 `/login`으로 보냄) |
 | 상태 표시줄 / 스플래시 배경 | 밝은 기기 `#efeeeb` / `#efeeeb`, 어두운 기기 `#121417` / `#121417` (T171 서리 유리 B4. `values/colors.xml`·`values-night/colors.xml`, 웹 manifest `theme_color` / `background_color`와 tokens.css의 `--sp-bg`). 내비게이션 띠도 같은 색. 0.1.3까지는 밤하늘 테마 `#070f22` / `#0d1f3d`, 0.1.2까지는 `#261b40` / `#FAF9FC` |
-| 스플래시 그림 | `drawable-xxhdpi/splash.png` 512×512, 투명 바탕에 캐릭터만(글자·둥근 판 없음, T177). `web/qa/t177-splash.mjs`가 `docs/design/mascot-2026-12/m3b-clay-icon.svg`에서 바탕 판만 빼 런처 전경층과 같은 배치로 만든다. 0.1.3까지는 보라 워드마크(`scripts/splash-from-wordmark.py`) |
+| 스플래시 그림 | `drawable-xxhdpi/splash.png` 512×512, 투명 바탕에 캐릭터만(글자·둥근 판 없음, T177). `web/qa/t177-splash.mjs`가 `docs/design/mascot-2026-12/m3b-clay-icon.svg`에서 바탕 판만 빼 런처 전경층과 같은 배치로 만든다. 0.1.3까지는 보라 워드마크였다. 그 그림을 만들던 `scripts/splash-from-wordmark.py`는 새 그림을 덮어쓰지 않도록 지웠다(T177 수정 1회차) |
 | 아이콘 | 캐릭터 M3 B 보슬보슬 클레이(T163, [기록](개선-기록/mascot-2026-12.md)). Android 8 이상 적응형: 배경층 연보라 그라데이션 vector `drawable/ic_launcher_background.xml`, 전경층 432px PNG `drawable-nodpi/ic_launcher_foreground_image.png`, Android 13 테마 아이콘용 단색 층 `drawable/ic_launcher_monochrome.xml`. Android 7 이하는 `mipmap-xxxhdpi/ic_launcher.png`(192). 그림은 `web/qa/t163-mascot-assets.mjs`가 `docs/design/mascot-2026-12/m3b-clay-icon.svg`에서 만든다. 0.1.3까지 쓰던 퍼플 바탕 `@color/iconBackground` `#261b40`은 어두운 판 선택지로 남겨 두었다 |
 | 버전 | `versionCode 5`, `versionName 0.1.4` (`android/app/build.gradle`) |
 | SDK | `compileSdk`·`targetSdk` 36, `minSdk` 24 (Android 7.0 이상), Android Gradle Plugin 8.13.1, Gradle 8.14.3, JDK 17 |
@@ -22,7 +22,7 @@
 | | `versionCode 2` / `0.1.1`, `minSdk 24` | 비공개 테스트 배포. **실행 즉시 종료**([실행 즉시 종료(T109)](#실행-즉시-종료t109)) |
 | | `versionCode 3` / `0.1.2` | `ManageDataLauncherActivity` 선언. 비공개 테스트에 올라감. 웹이 밤하늘 테마로 바뀐 뒤 퍼플 상태 표시줄·흰 내비게이션 띠·흰 스플래시가 남음 |
 | | `versionCode 4` / `0.1.3` | 밤하늘 테마 색(상태 표시줄 `#070f22`, 내비게이션 띠·스플래시 `#0d1f3d`)과 투명 바탕 스플래시 그림(T147). 다시 올릴 번들 |
-| | `versionCode 5` / `0.1.4` | 스플래시 그림을 캐릭터로(T177). 출시는 사용자가 따로 정한다 |
+| | `versionCode 5` / `0.1.4` | 캐릭터 런처 아이콘(T163)과 서리 유리 색(상태 표시줄·내비게이션 띠·스플래시 밝은 기기 `#efeeeb`, 어두운 기기 `#121417`, T171)과 캐릭터 스플래시 그림(T177)을 처음 싣는 번들. 출시는 사용자가 따로 정한다 |
 
 `versionCode 1`은 거절됐더라도 플레이가 번호를 기억할 수 있으므로 2부터 쓴다.
 
