@@ -12,8 +12,10 @@ import type { AppSummary, Gateway } from "./data";
 import { appAddressHelp, appAddressLabel, validateApp } from "./domain";
 import { displayText } from "./normalize";
 import { failureText } from "./net";
-import { CurrentAppName, Hero, Landing, LoadingRows, MoreMenu, Shell } from "./Layout";
-import { EmptyState, ErrorState, InAppFrame, PageHead, Relogin, StatePill } from "./ui";
+import { CurrentAppName, Landing, LoadingRows, MoreMenu, Shell } from "./Layout";
+import { EmptyState, ErrorState, Icon, InAppFrame, PageHead, Relogin } from "./ui";
+import { Sheep } from "./Sheep";
+import { sheepSize, sheepVars } from "./sheep-size";
 import { ExternalChecks } from "./ExternalChecks";
 import { AuthPage } from "./AuthPage";
 import { ApprovalComplete, LoginApproval } from "./LoginApproval";
@@ -120,23 +122,45 @@ function Apps({ api }: { api: Gateway }) {
       {error ? (
         <LoadError retry={retry} detail={error} />
       ) : apps ? (
-        <>
-          <Hero
-            mood={apps.length ? "relieved" : "waiting"}
-            title={
-              apps.length
-                ? "등록한 앱을 지켜보고 있어요"
-                : "아직 등록한 앱이 없어요"
-            }
-            detail={
-              apps.length
-                ? "등록한 앱 " + apps.length + "개 / 3개"
-                : "앱을 등록하면 연결 요청문을 드려요."
-            }
-          />
-          <div className="actions">
+        // B4 내 앱(T172): 큰 문장 카드 대신 요약 줄(양 + 문장) → 등록한 앱 줄 목록, 등록 단추는 PC 오른쪽 칸.
+        // 앱이 없으면 양 아래에 문장이 오는 세로 배치. 문구는 예전 그대로다.
+        <div className={"mine" + (apps.length ? "" : " is-first")}>
+          <section className={"mine-sum" + (apps.some(app => app.issues) ? " is-bad" : "")}
+            style={apps.length
+              ? sheepVars(apps.some(app => app.issues) ? sheepSize.mineBadPc : sheepSize.mineOkPc, sheepSize.mineOkPhone)
+              : sheepVars(sheepSize.mineFirstPc, sheepSize.mineFirstPhone)}>
+            <Sheep face={!apps.length ? "normal" : apps.some(app => app.issues) ? "look" : "happy"} fill />
+            <div>
+              <h2>{apps.length ? "등록한 앱을 지켜보고 있어요" : "아직 등록한 앱이 없어요"}</h2>
+              <p role="status">{apps.length ? "등록한 앱 " + apps.length + "개 / 3개" : "앱을 등록하면 연결 요청문을 드려요."}</p>
+            </div>
+          </section>
+          {apps.length > 0 && <ul className="mine-list" aria-label="등록한 앱">
+            {apps.map((app) => {
+              const state = app.issues ? "bad" : app.first_record_at ? "ok" : "wait";
+              const stateText = state === "bad" ? "문제 있어요" : state === "ok" ? "괜찮아요" : "기록을 기다려요";
+              const when = app.first_record_at && app.last ? "마지막 기록 " + relative(app.last) : "기록 없음";
+              return <li key={app.id}>
+                {/* 화면 낭독기 이름에는 0개일 때도 열린 문제 수를 그대로 남긴다(T172 수정 4) */}
+                <Link className="mine-row app-card" to={"/apps/" + app.id + (app.first_record_at ? "" : "/connect")}
+                  aria-label={displayText(app.name) + ", " + stateText + ", " + when + ", 열린 문제 " + app.issues + "개"}>
+                  <span className={"mine-lead " + state} aria-hidden="true"><Icon name={state === "bad" ? "alert" : state} /></span>
+                  <span className="mine-tx">
+                    <b>{displayText(app.name)}</b>
+                    {/* 첫 기록 전에는 버전 신호 시각(last)이 있어도 "기록 없음"(T120 M10) */}
+                    <small><span className={"is-" + state}>{stateText}</span>
+                      {/* 가운뎃점은 시각 덩어리 앞에 붙여 줄이 바뀌어도 앞 줄 끝에 혼자 남지 않게 한다(T172 수정 2) */}
+                      {" "}<span className="mine-when">{"·\u00a0"}{when}</span></small>
+                  </span>
+                  {/* B4: 오른쪽 끝은 열린 문제가 있을 때만 '문제 N개', 0개면 화살표만 둬 글 칸을 넓힌다(T172 수정 4) */}
+                  <span className={"mine-end" + (app.issues ? " is-bad" : "")}>{app.issues ? "문제 " + app.issues + "개" : null}<Icon name="go" size={16} /></span>
+                </Link>
+              </li>;
+            })}
+          </ul>}
+          <div className="actions mine-side">
             {apps.length < 3 ? (
-              <Link className="button" to="/apps/new">
+              <Link className={"button" + (apps.length ? " secondary" : "")} to="/apps/new">
                 앱 등록하기
               </Link>
             ) : (
@@ -144,30 +168,7 @@ function Apps({ api }: { api: Gateway }) {
             )}
             <small>무료 베타는 회원당 앱 3개까지예요.</small>
           </div>
-          <div className="grid">
-            {apps.map((app) => (
-              <Link
-                className="panel app-card"
-                key={app.id}
-                to={"/apps/" + app.id + (app.first_record_at ? "" : "/connect")}
-              >
-                <h2>{displayText(app.name)}</h2>
-                <StatePill state={app.issues ? "bad" : app.first_record_at ? "ok" : "wait"}>
-                  {app.issues
-                    ? "문제 있어요"
-                    : app.first_record_at
-                      ? "괜찮아요"
-                      : "기록을 기다려요"}
-                </StatePill>
-                <p>열린 문제 {app.issues}개</p>
-                {/* 첫 기록 전에는 버전 신호 시각(last)이 있어도 "기록 없음"(T120 M10) */}
-                <small>
-                  {app.first_record_at && app.last ? "마지막 기록 " + relative(app.last) : "기록 없음"}
-                </small>
-              </Link>
-            ))}
-          </div>
-        </>
+        </div>
       ) : (
         <LoadingRows>앱 목록을 불러오는 중이에요.</LoadingRows>
       )}

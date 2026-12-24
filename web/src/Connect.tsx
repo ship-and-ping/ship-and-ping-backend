@@ -1,4 +1,4 @@
-import { useContext, useEffect, useRef, useState } from "react";
+import { useContext, useEffect, useId, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import type { Gateway, Label, Snapshot } from "./data";
 import { buildConnectPrompt, connectRestriction, keyWarning, publicKeyOriginNotice } from "./domain";
@@ -39,6 +39,8 @@ export function Copy({
   successMessage,
   variant,
   label,
+  startFailed = false,
+  onFail,
 }: {
   text: string | (() => Promise<string>);
   title: string;
@@ -52,15 +54,21 @@ export function Copy({
   variant?: "text";
   /** 같은 글자의 단추가 여러 개일 때 화면 낭독기가 구분할 이름. */
   label?: string;
+  /** 다른 자리의 같은 단추에서 자동 복사가 막혔을 때, 막힌 상태(전문 칸 열림)로 시작한다. */
+  startFailed?: boolean;
+  /** 자동 복사가 막혀 전문 칸을 열 때 부른다. */
+  onFail?: () => void;
 }) {
   const [state, setState] = useState<"ready" | "busy" | "done" | "fail" | "revealed" | "unavailable">(
-    "ready",
+    startFailed ? "fail" : "ready",
   );
   const showToast = useToast();
   const area = useRef<HTMLTextAreaElement>(null);
   const copyButton = useRef<HTMLButtonElement>(null);
   const fallbackOpen = state === "fail" || state === "revealed";
   const locked = useRef(false);
+  // 막힌 상태로 시작하면 안내가 처음부터 글을 가진 status라 낭독기가 놓칠 수 있어, 초점을 받는 전문 칸의 설명으로 이어 읽힌다(T172 수정 2).
+  const noticeId = useId();
   const [loadedText, setLoadedText] = useState("");
   const content = typeof text === "string" ? text : loadedText;
   const preview = previewKey
@@ -101,6 +109,7 @@ export function Copy({
       if (!copyWithEvent(value)) {
         locked.current = false;
         setState("fail");
+        onFail?.();
         return;
       }
     }
@@ -126,7 +135,7 @@ export function Copy({
             ? "다시 복사"
             : state === "busy" ? "복사하는 중" : title}
       </button>
-      <span role="status">
+      <span role="status" id={noticeId}>
         {fallbackOpen
             ? "자동 복사가 막혔어요. 주소창 옆 사이트 설정에서 클립보드 권한을 허용한 뒤 다시 복사해 주세요."
             : state === "unavailable" ? "문제 기록을 불러오지 못했어요. 다시 눌러 주세요."
@@ -150,6 +159,7 @@ export function Copy({
       {!secret && (!compact || fallbackOpen) && (
         <textarea
           aria-label={title + " 전문"}
+          aria-describedby={fallbackOpen ? noticeId : undefined}
           ref={area}
           className="preview"
           readOnly

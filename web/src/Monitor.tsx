@@ -7,7 +7,10 @@ import { status, StatusBadge, Timeline } from "./IncidentSummary";
 import { AiReport, VerdictCard } from "./AiReport";
 import type { AiReportApi } from "./ai-report-api";
 import type { Gateway } from "./data";
-import { Hero, CurrentAppName } from "./Layout";
+import { createPortal } from "react-dom";
+import { Hero, CurrentAppName, DockSlot } from "./Layout";
+import { mascotFace, Sheep } from "./Sheep";
+import { sheepSize, sheepVars } from "./sheep-size";
 import { Chart } from "./Chart";
 import { IncidentServerSummary } from "./ServerIncident";
 import { MonitorToolbar, periodName } from "./MonitorToolbar";
@@ -680,6 +683,8 @@ function Issue({
     [dismissed, setDismissed] = useState(false),
     [asking, setAsking] = useState(false);
   const cancelAsk = useRef<HTMLButtonElement>(null);
+  const dockSlot = useContext(DockSlot);
+  const [dockFailed, setDockFailed] = useState(false);
   const openAsk = useRef<HTMLButtonElement>(null);
   // 확인을 열면 취소로, 취소로 닫으면 다시 '문제 아님으로 닫기' 단추로 초점을 돌린다(초점이 사라지지 않게, T127).
   const wasAsking = useRef(false);
@@ -726,6 +731,7 @@ function Issue({
     (i.resolved_version != null ? " · 버전 " + displayVersion(i.resolved_version) : "") });
   const prompt = buildIssuePrompt(input);
   const copyTitle = prompt.strongCount ? "그 줄 빼고 요청문 복사" : again ? "다시 보낼 요청문 복사" : copyPromptLabel(i.kind);
+  const dock = <div className="issue-dock"><Copy compact text={prompt.text} title={copyTitle} onFail={() => setDockFailed(true)} /></div>;
   const hasFailureCounts = i.kind === "failure" && metric?.total != null && metric.failures != null;
   function summaryTitle() {
     if (input.externalIncident) return verificationMessage();
@@ -796,8 +802,12 @@ function Issue({
   const volume = !input.externalIncident && !input.saturation && input.openingRpm != null ? volumeComparison(input.openingRpm, input.currentRpm) : "";
   return (
     <>
-      <PageHead title={heading} app={app}
-        trail={[["문제", base + "/issues"], [displayText(f.name)]]} />
+      {/* B4 제목 줄: 문제 문장 옆에 양 한 번(T172). 크기는 sheep-size.ts 한곳에서 */}
+      <div className="issue-head" style={sheepVars(sheepSize.issuePc, sheepSize.issuePhone)}>
+        <PageHead title={heading} app={app}
+          trail={[["문제", base + "/issues"], [displayText(f.name)]]} />
+        <Sheep face={mascotFace({ incident: i.status })} fill />
+      </div>
       {stale}
       <div className="sp-grid sp-grid-side">
         <div className="sp-stack">
@@ -815,7 +825,8 @@ function Issue({
               요청문에 원인과 근거가 들어가요. 비밀 키는 들어가지 않고, 이메일·전화번호 같은 개인정보는 가린 뒤 복사돼요.
             </p>
             {/* 진한 복사 단추는 PC에서 여기 하나. 휴대폰은 아래 고정 단추 하나만 보인다(ui.css). */}
-            <div className="issue-copy"><Copy compact text={prompt.text} title={copyTitle} /></div>
+            {/* 아래 고정 단추에서 자동 복사가 막히면 여기서 전문 칸을 연다(본문 판·main 안, T172 수정 1). */}
+            <div className="issue-copy"><Copy key={dockFailed ? "fail" : "ready"} startFailed={dockFailed} compact text={prompt.text} title={copyTitle} /></div>
             <p>코딩 AI가 바꾼 코드는 배포 전에 한 번 확인해 주세요.</p>
             {prompt.invalid && (
               <p role="status">
@@ -914,7 +925,11 @@ function Issue({
         </div>
       </div>
       {/* 휴대폰에서만 보이는 아래 고정 복사 단추. 아래 탭 바로 위에 붙고, 본문 아래 여백을 그만큼 늘린다. */}
-      {i.status === "open" && !dismissed && <div className="issue-dock"><Copy compact text={prompt.text} title={copyTitle} /></div>}
+      {/* 본문 판(흐림) 밖 자리로 옮겨 그려 화면 아래에 붙인다(DockSlot, T172). 자리가 없으면(시험 등) 제자리에 */}
+      {/* 자동 복사가 막히면 이 판을 내리고 본문 안 복사 칸(issue-copy)에서 전문 칸을 연다. main 밖에 칸이 생기지 않게 한다 */}
+      {i.status === "open" && !dismissed && !dockFailed && (dockSlot
+        ? createPortal(dock, dockSlot)
+        : dock)}
     </>
   );
 }

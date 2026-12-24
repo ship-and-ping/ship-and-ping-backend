@@ -1,5 +1,6 @@
 import { useId, type CSSProperties } from "react";
 import { workingStatuses, type AiJobStatus } from "./ai-report-api";
+import { sheepFillBox, sheepFootY, sheepScale, sheepShadowY } from "./sheep-size";
 
 /**
  * 쉽앤핑 캐릭터 M3 B 보슬보슬 마시멜로, 클레이(T161 확정, T163 적용).
@@ -45,12 +46,19 @@ function Eyes({ face }: { face: MascotFace }) {
   </g>;
 }
 
-export function Sheep({ face = "normal" }: { face?: MascotFace }) {
+/**
+ * fill: 양 크기 결정 '라'(sheep-size.ts). 몸을 발밑 기준, 그림자를 그 중심 기준으로 1.3배 키우고 넓힌 창으로 그린다.
+ * label: 표정이 상태를 전할 때(문제 상세 머리) 읽어 줄 글. 없으면 장식으로 숨긴다.
+ */
+export function Sheep({ face = "normal", fill = false, label }: { face?: MascotFace; fill?: boolean; label?: boolean }) {
   // 한 화면에 여럿 그려도 그라데이션·흐림 ID가 겹치지 않게 한다.
   const id = "m3b" + useId().replace(/[^A-Za-z0-9_-]/g, "");
+  const grow = (y: number) => fill ? `translate(100 ${y}) scale(${sheepScale}) translate(-100 -${y})` : undefined;
+  const box = fill ? sheepFillBox : { x: 40, y: 50, w: 120, h: 140 };
   return (
-    <span aria-hidden="true" className="sheep" data-face={face}>
-      <svg xmlns="http://www.w3.org/2000/svg" viewBox={mascotViewBox} width="120" height="140">
+    <span aria-hidden={label ? undefined : true} role={label ? "img" : undefined} aria-label={label ? faceLabel[face] : undefined}
+      className="sheep" data-face={face}>
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox={fill ? `${box.x} ${box.y} ${box.w} ${box.h}` : mascotViewBox} width={box.w} height={box.h} aria-hidden="true">
         <defs>
           <radialGradient id={id + "-g"} cx="0.38" cy="0.3" r="0.82">
             <stop offset="0" stopColor="#FFFFFF" /><stop offset="0.42" stopColor="#F1EAFB" />
@@ -60,11 +68,13 @@ export function Sheep({ face = "normal" }: { face?: MascotFace }) {
         </defs>
         <circle className="sheep-pings" cx="100" cy="112" r="56" fill="none" stroke="#76E7C4" strokeWidth="4" opacity="0" />
         <g className="sheep-sheep">
-          <ellipse cx="100" cy="176" rx="44" ry="7" fill="#261B40" opacity="0.26" filter={`url(#${id}-b)`} />
-          <path d={body} fill={`url(#${id}-g)`} />
-          <ellipse cx="78" cy="84" rx="10" ry="16" fill="#FFFFFF" opacity="0.85" filter={`url(#${id}-b)`} />
-          <g fill="#FFFFFF" opacity="0.3"><circle cx="120" cy="88" r="9" /><circle cx="124" cy="138" r="10" /><circle cx="78" cy="144" r="9" /></g>
-          <Eyes face={face} />
+          <ellipse cx="100" cy="176" rx="44" ry="7" fill="#261B40" opacity="0.26" filter={`url(#${id}-b)`} transform={grow(sheepShadowY)} />
+          <g transform={grow(sheepFootY)}>
+            <path d={body} fill={`url(#${id}-g)`} />
+            <ellipse cx="78" cy="84" rx="10" ry="16" fill="#FFFFFF" opacity="0.85" filter={`url(#${id}-b)`} />
+            <g fill="#FFFFFF" opacity="0.3"><circle cx="120" cy="88" r="9" /><circle cx="124" cy="138" r="10" /><circle cx="78" cy="144" r="9" /></g>
+            <Eyes face={face} />
+          </g>
         </g>
       </svg>
     </span>

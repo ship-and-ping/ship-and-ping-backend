@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { MemoryRouter, useLocation } from "react-router-dom";
 import { App } from "./App";
@@ -78,6 +78,27 @@ describe("페이지마다 주소가 따로 있다", () => {
     expect(await screen.findByRole("heading", { level: 1, name: "내 앱" })).toBeTruthy();
     expect((await screen.findByRole("link", { name: /모임모아/ })).getAttribute("href")).toBe("/apps/a");
   });
+  it("내 앱 줄 오른쪽 끝은 열린 문제가 있을 때만 '문제 N개'를 보이고 낭독기 이름에는 열린 문제 수를 남긴다(T172 수정 4)", async () => {
+    open("/apps");
+    const row = await screen.findByRole("link", { name: /모임모아/ });
+    const end = row.querySelector(".mine-end")!;
+    expect(end.textContent).toBe("문제 1개");
+    expect(end.querySelector("svg")).toBeTruthy();
+    expect(row.textContent).not.toContain("열린 문제");
+    expect(row.getAttribute("aria-label")).toBe("모임모아, 문제 있어요, 마지막 기록 1분 전, 열린 문제 1개");
+  });
+  it("열린 문제가 0개인 앱 줄은 오른쪽 끝에 화살표만 두고 낭독기 이름에는 '열린 문제 0개'를 남긴다(T172 수정 4)", async () => {
+    const api = fake();
+    vi.mocked(api.apps).mockResolvedValue([{ ...app, issues: 0 }]);
+    open("/apps", api);
+    const row = await screen.findByRole("link", { name: /모임모아/ });
+    const end = row.querySelector(".mine-end")!;
+    expect(end.textContent).toBe("");
+    expect(end.querySelector("svg")).toBeTruthy();
+    expect(row.textContent).not.toContain("문제");
+    expect(row.textContent).toContain("괜찮아요");
+    expect(row.getAttribute("aria-label")).toBe("모임모아, 괜찮아요, 마지막 기록 1분 전, 열린 문제 0개");
+  });
 });
 
 describe("옛 주소는 새 주소로 이어진다", () => {
@@ -156,6 +177,31 @@ describe("왼쪽 메뉴와 아래 탭", () => {
     open("/apps/a/issues/old");
     await screen.findByRole("heading", { name: "지금까지 흐름" });
     expect(document.querySelector(".issue-dock")).toBeNull();
+  });
+  it("아래 고정 복사 판은 흐림을 쓰는 본문 판 밖에 그려 화면 기준으로 붙는다(T172, 디자인 시스템 0.5.4)", async () => {
+    open("/apps/a/issues/i");
+    await screen.findByRole("heading", { name: "고쳐졌는지 확인" });
+    await waitFor(() => expect(document.querySelector(".sp-dock-slot > .issue-dock")).not.toBeNull());
+    expect(document.querySelector(".sp-main .issue-dock")).toBeNull();
+  });
+  it("아래 고정 판에서 자동 복사가 막히면 판을 내리고 본문(main) 안 복사 칸에서 전문 칸을 연다(T172 수정 1)", async () => {
+    const before = Object.getOwnPropertyDescriptor(navigator, "clipboard");
+    const writeText = vi.fn(async () => { throw new DOMException("Denied", "NotAllowedError"); });
+    Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText } });
+    onTestFinished(() => { if (before) Object.defineProperty(navigator, "clipboard", before); else delete (navigator as { clipboard?: unknown }).clipboard; });
+    open("/apps/a/issues/i");
+    await screen.findByRole("heading", { name: "고쳐졌는지 확인" });
+    const dock = await waitFor(() => { const el = document.querySelector<HTMLElement>(".sp-dock-slot > .issue-dock"); expect(el).not.toBeNull(); return el!; });
+    fireEvent.click(within(dock).getByRole("button"));
+    const area = await waitFor(() => { const el = document.querySelector("main .issue-copy textarea"); expect(el).not.toBeNull(); return el!; });
+    expect(document.querySelector(".issue-dock")).toBeNull();
+    expect(document.querySelector(".sp-dock-slot textarea")).toBeNull();
+    await waitFor(() => expect(document.activeElement).toBe(area));
+    expect(within(document.querySelector<HTMLElement>("main .issue-copy")!).getByRole("button").textContent).toBe("다시 복사");
+    // 처음부터 글을 가진 status는 낭독기가 놓칠 수 있어, 초점을 받은 전문 칸의 설명으로 막힌 안내가 읽힌다(T172 수정 2).
+    const notice = document.getElementById(area.getAttribute("aria-describedby") ?? "");
+    expect(notice?.getAttribute("role")).toBe("status");
+    expect(notice?.textContent).toMatch(/^자동 복사가 막혔어요/);
   });
   it("휴대폰 상세 화면의 머리말은 목록으로 돌아가는 링크를 둔다", async () => {
     open("/apps/a/issues/i");

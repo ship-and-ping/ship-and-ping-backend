@@ -49,6 +49,8 @@
   --app-bad-soft: var(--sp-bad-soft);
   --app-ok: var(--sp-ok-ink);
   --app-ok-soft: var(--sp-ok-soft);
+  --app-on-ok: var(--sp-on-ok);              /* 끝난 단계 표시(초록 채움) 위 체크 */
+  --app-step: var(--sp-accent);              /* 지금 단계 표시 고리(T172 B4) */
   --app-wait: var(--sp-wait-ink);
   --app-wait-soft: var(--sp-wait-soft);
   --app-badge: var(--sp-bad);

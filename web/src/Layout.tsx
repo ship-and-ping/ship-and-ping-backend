@@ -18,6 +18,11 @@ type AppHeading = { id: string; name: string; issues?: number };
 export const CurrentAppName = createContext<(heading: AppHeading) => void>(
   () => {},
 );
+/**
+ * 본문 판 밖의 고정 요소 자리(T172). 본문 판은 흐림(backdrop-filter)을 써서 그 안의 position: fixed가 화면이 아니라
+ * 판 기준으로 붙는다(디자인 시스템 0.5.4). 문제 상세의 아래 복사 판처럼 화면에 고정할 것은 이 자리로 옮겨 그린다.
+ */
+export const DockSlot = createContext<HTMLElement | null>(null);
 
 export function LoadingRows({ children }: { children: ReactNode }) {
   return <section className="sp-loading monitor-loading" role="status" aria-busy="true">
@@ -102,6 +107,7 @@ export function Shell({
 }) {
   const { pathname } = useLocation();
   const [heading, setHeading] = useState<AppHeading>();
+  const [dock, setDock] = useState<HTMLDivElement | null>(null);
   // 설정처럼 문제 수를 모르는 페이지가 이름만 알려 와도 메뉴의 문제 수 배지는 유지한다.
   const report = useCallback((next: AppHeading) => setHeading(previous =>
     next.issues == null && previous?.id === next.id ? { ...next, issues: previous.issues } : next), []);
@@ -139,7 +145,7 @@ export function Shell({
             aria-label={(detail === "issues" ? "문제" : "기능") + " 목록으로 돌아가기"}><Icon name="back" size={22} /></Link>
           <span className="sp-phead-title">{detail === "issues" ? "문제 상세" : "기능 상세"}</span>
         </> : appId ? <Link className="sp-phead-app" to="/apps" title={name || undefined} aria-label={"앱 바꾸기, 지금 " + (name || "앱")}>
-          <img src={mark} alt="" width="28" height="28" /><span>{name || "앱"}</span><Icon name="down" size={16} />
+          <img src={mark} alt="" width="28" height="28" /><span>{name || "앱"}</span><Icon name="updown" size={18} />
         </Link> : <Brand />}
         {!appId && <Link className="sp-iconbtn sp-phead-bell" to="/apps/notifications" aria-label="전체 알림 설정"
           aria-current={pathname === "/apps/notifications" ? "page" : undefined}><Icon name="bell" size={22} /></Link>}
@@ -150,8 +156,8 @@ export function Shell({
         {appId && <Link className="sp-switch" to="/apps" title={name || undefined} aria-label={"앱 바꾸기, 지금 " + (name || "앱")}>
           <span className={"sp-dot" + (issues ? " is-bad" : "")} aria-hidden="true" />
           <span className="sp-switch-text"><strong>{name || "앱"}</strong>
-            {issues != null && <small>{issues ? "문제 " + issues + "건 열림" : "열린 문제 없음"}</small>}</span>
-          <Icon name="down" size={16} />
+            {issues != null && <small className={issues ? "is-bad" : "is-ok"}>{issues ? "문제 " + issues + "건 열림" : "열린 문제 없음"}</small>}</span>
+          <Icon name="updown" size={16} />
         </Link>}
         {appId ? <nav className="sp-nav" aria-label={(name || "앱") + " 메뉴"}>
           {appPages.slice(0, 5).map(page => item(page))}
@@ -169,10 +175,11 @@ export function Shell({
       <main id="main" className="workspace sp-main">
         <ShellApp.Provider value={shellApp}>
           <CurrentAppName.Provider value={report}>
-            {children}
+            <DockSlot.Provider value={dock}>{children}</DockSlot.Provider>
           </CurrentAppName.Provider>
         </ShellApp.Provider>
       </main>
+      <div ref={setDock} className="sp-dock-slot" />
       {appId && <nav className="sp-tabbar" aria-label="아래 메뉴">
         {appPages.slice(0, 3).map(page => item(page))}
         <Link to={base + "/more"} aria-current={more ? "page" : undefined}><Icon name="more" />더보기</Link>

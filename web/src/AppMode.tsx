@@ -15,7 +15,8 @@ import { aiCategory, aiConfidence, AiPending, AiReportDetails, useAiReport } fro
 import { stripBidi, type AiReportApi } from "./ai-report-api";
 import { CurrentAppName } from "./Layout";
 import { LogoutButton } from "./LogoutButton";
-import { mascotFace, Sheep, SheepImage } from "./Sheep";
+import { mascotFace, Sheep } from "./Sheep";
+import { sheepSize, sheepVars } from "./sheep-size";
 import { status as statusName } from "./IncidentSummary";
 import { buildIssuePrompt, displayVersion, externalRecoveryRule, heartbeatResolution, saturationRecoveryRule, volumeUnverifiedMessage } from "./issue-prompt";
 import { closedAt, details, dismissAsk, dismissWarn, heartbeat, issueContext, recoveryKind, recoveryText, title } from "./incident-view";
@@ -456,8 +457,8 @@ export function AppHome({ api }: { api: Gateway }) {
   const account = <Link className="ax-iconbtn" to="/account" aria-label="내 계정"><Icon name="user" size={24} /></Link>;
   let body: ReactNode;
   if (!data) body = error ? <LoadFailed title="앱 목록을 불러오지 못했어요" detail={reason} retry={() => void run()} /> : <Loading />;
-  else if (!data.apps.length) body = <div className="ax-empty">
-    <Sheep /><h2>아직 등록한 앱이 없어요</h2>
+  else if (!data.apps.length) body = <div className="ax-empty" style={sheepVars(sheepSize.mineFirstPc, sheepSize.mineFirstPhone)}>
+    <Sheep fill /><h2>아직 등록한 앱이 없어요</h2>
     <p>앱을 등록하면 느려지거나 실패할 때 바로 알려 드릴게요. 연결은 PC에서 하면 더 편해요.</p>
     <Link className="ax-btn" to="/apps/new">앱 등록하기</Link>
   </div>;
@@ -470,8 +471,8 @@ export function AppHome({ api }: { api: Gateway }) {
       {open.length ? <div className="ax-sum">
         <p>앱 {apps.length}개 중 {troubled.size}개</p>
         <strong>{troubled.size === 1 ? displayText(open[0].app.name) : "앱 " + troubled.size + "개"}에 <em>문제 {open.length}개</em>가 열려 있어요</strong>
-      </div> : <div className="ax-ok">
-        <Sheep />
+      </div> : <div className="ax-ok" style={sheepVars(sheepSize.mineOkPc, sheepSize.mineOkPhone)}>
+        <Sheep fill />
         <div><strong>{waiting === apps.length ? "첫 기록을 기다려요" : "다 괜찮아요"}</strong>
           {/* 두 사실은 줄을 나눠 쓴다. 한 줄로 이으면 360폭에서 가운뎃점만 줄 끝에 남는다(T127 10장). */}
           <span>{waiting === apps.length ? "연결한 앱을 한 번 써 보면 기록이 와요"
@@ -509,7 +510,7 @@ export function AppMine({ api }: { api: Gateway }) {
         {data.length ? <>
           <div className="ax-sec"><h2>등록한 앱 {data.length}개 / 3개</h2></div>
           <AppRows apps={data} label="등록한 앱" />
-        </> : <div className="ax-empty"><Sheep /><h2>아직 등록한 앱이 없어요</h2>
+        </> : <div className="ax-empty" style={sheepVars(sheepSize.mineFirstPc, sheepSize.mineFirstPhone)}><Sheep fill /><h2>아직 등록한 앱이 없어요</h2>
           <p>앱을 등록하면 코딩 AI에 붙여 넣을 연결 요청문을 드려요.</p></div>}
         {/* 앱이 이미 있으면 등록 단추는 회색: 화면에서 가장 센 요소가 목록이 되게(T127 L2). */}
         <div className="ax-block">
@@ -607,8 +608,9 @@ export function ResolveSteps({ stage }: { stage: number }) {
   return <ol className="ax-steps" aria-label="해결까지 5단계">
     {stepNames.map((name, n) => {
       const state = n < stage ? "done" : n === stage ? "now" : "todo";
+      // B4 단계 표시(T172): 끝남 = 초록 채움 + 체크, 지금 = 강조색 고리, 남음 = 점선 고리. 모양이 달라 색만으로 나누지 않는다
       return <li key={name} className={state} aria-current={state === "now" ? "step" : undefined}>
-        <span className="ax-bar" aria-hidden="true" />{name}
+        <span className="ax-mark" aria-hidden="true">{state === "done" && <Icon name="check" size={12} />}</span>{name}
         <span className="sp-vh">{state === "done" ? " 끝남" : state === "now" ? " 지금 단계" : " 남음"}</span>
       </li>;
     })}
@@ -861,7 +863,8 @@ export function AppIssue({ api }: { api: Gateway }) {
     body = <>
       <section className="ax-dhead" aria-labelledby="ax-issue-title">
         {/* 표정이 '조사 중'처럼 상태 표시에 없는 사실도 전하므로 장식이 아니라 대체 문구를 단다(T163). */}
-        <SheepImage face={face} size={48} label />
+        {/* 양 크기 '라'(몸 1.3배)는 그림 안쪽을 키워야 해 PNG 대신 그림(한 화면에 한 번)으로 그린다(T172) */}
+        <span className="ax-dhead-sheep" style={sheepVars(sheepSize.issuePc, sheepSize.issuePhone)}><Sheep face={face} fill label /></span>
         <div className="ax-meta">
           <span className={"ax-live" + tone}><Icon name={open ? "alert" : incident.status === "resolved" ? "ok" : "minus"} size={16} />{statusName[incident.status]}</span>
           <span className="ax-num">{open ? elapsed(incident.opened_at) + "째 · " : ""}{clock(incident.opened_at)}부터</span>
