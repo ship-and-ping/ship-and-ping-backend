@@ -34,7 +34,8 @@ it("H1·H3: 개요는 휴대폰·PC 모두 문서 순서(열린 문제 → 숫�
   expect(overview.filter(rule => rule.decls.has("order"))).toEqual([]);
   // 읽기 도구가 다른 선택자 사이에 낀 규칙도 잡는지(예전 정규식이 놓치던 모양).
   expect(plainRules(".a, .sp-main .open-issues { color: red; order: 1 }")[0].decls.get("order")).toBe("1");
-  expect(phone).toMatch(/\.sp-main:has\(\.issue-dock\) \.issue-copy \{ display: none; \}/);
+  // T172: 고정 판은 본문 판 밖 자리(.sp-dock-slot)에 그린다
+  expect(phone).toMatch(/\.sp-shell:has\(\.sp-dock-slot \.issue-dock\) \.issue-copy \{ display: none; \}/);
 });
 it("L1: 토스트 닫힘은 ease-in을 쓰지 않는다", () => {
   const closing = appCss.split("\n").filter(line => line.includes('.toast[data-closing="true"]'));

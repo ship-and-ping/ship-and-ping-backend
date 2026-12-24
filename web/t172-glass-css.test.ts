@@ -17,6 +17,37 @@ function block(css: string, head: RegExp) {
 }
 const vars = (body: string) => new Map(Array.from(body.matchAll(/(--sp-[\w-]+)\s*:\s*([^;]+);/g), ([, k, v]) => [k, v.trim()] as const));
 
+/** Sheep.tsx 몸 경로의 위·좌·우 끝. 호(A)는 중심을 구해 따라가며 재서 볼록한 부분까지 넣는다. */
+function bodyBounds() {
+  const d = /const body =\s*"([^"]+)"/.exec(readFileSync("src/Sheep.tsx", "utf8"))?.[1];
+  if (!d) throw new Error("몸 경로 없음");
+  const t = d.match(/[MACZ]|-?\d+(?:\.\d+)?/g) ?? [];
+  const xs: number[] = [], ys: number[] = [];
+  const add = (px: number, py: number) => { xs.push(px); ys.push(py); };
+  let i = 0, cmd = "", x = 0, y = 0;
+  const num = () => Number(t[i++]);
+  while (i < t.length) {
+    if (/[MACZ]/.test(t[i])) cmd = t[i++];
+    if (cmd === "Z") continue;
+    if (cmd === "M") { x = num(); y = num(); add(x, y); }
+    else if (cmd === "C") { num(); num(); num(); num(); x = num(); y = num(); add(x, y); }
+    else if (cmd === "A") {
+      const r = num(); num(); num(); const large = num(), sweep = num(); const x1 = num(), y1 = num();
+      // SVG 끝점 표기를 중심 표기로 바꾼다(회전 없음, 두 반지름 같음)
+      const hx = (x - x1) / 2, hy = (y - y1) / 2, h2 = hx * hx + hy * hy;
+      const k = (large !== sweep ? 1 : -1) * Math.sqrt(Math.max(0, (r * r - h2) / h2));
+      const cx = (x + x1) / 2 + k * hy, cy = (y + y1) / 2 - k * hx;
+      const a0 = Math.atan2(y - cy, x - cx);
+      let da = Math.atan2(y1 - cy, x1 - cx) - a0;
+      if (sweep && da < 0) da += 2 * Math.PI;
+      if (!sweep && da > 0) da -= 2 * Math.PI;
+      for (let s = 0; s <= 200; s++) { const a = a0 + da * s / 200; add(cx + r * Math.cos(a), cy + r * Math.sin(a)); }
+      x = x1; y = y1;
+    }
+  }
+  return { top: Math.min(...ys), left: Math.min(...xs), right: Math.max(...xs) };
+}
+
 describe("tokens.css 어두운 모드와 흐림 대체 규칙", () => {
   const dark = vars(block(tokens, /\[data-theme="dark"\]\s*\{/));
   const media = vars(block(block(tokens, /@media \(prefers-color-scheme: dark\)\s*\{/), /:root:not\(\[data-theme="light"\]\)\s*\{/));
@@ -46,21 +77,24 @@ describe("양 크기(B5 양 크기 표의 1.25배 열)", () => {
   it("화면마다 1.25배 열 값을 한곳에 둔다", () => {
     expect(sheepSize).toEqual({ mineFirstPc: 120, mineFirstPhone: 100, mineOkPc: 90, mineOkPhone: 80, mineBadPc: 80, issuePc: 92, issuePhone: 70 });
   });
-  it("시안 200 판 크기를 앱 그림(키운 양의 138×161 창)의 폭으로 바꾼다", () => {
-    expect(sheepWidth(200)).toBe(138);
-    expect(sheepWidth(sheepSize.issuePhone)).toBe(48);
-    expect(sheepVars(sheepSize.mineOkPc, sheepSize.mineOkPhone)).toEqual({ "--sheep-pc": "62px", "--sheep-phone": "55px" });
+  it("시안 200 판 크기를 앱 그림(키운 양의 144×168 창)의 폭으로 바꾼다", () => {
+    expect(sheepWidth(200)).toBe(144);
+    expect(sheepWidth(sheepSize.issuePhone)).toBe(50);
+    expect(sheepVars(sheepSize.mineOkPc, sheepSize.mineOkPhone)).toEqual({ "--sheep-pc": "65px", "--sheep-phone": "58px" });
   });
-  it("양 크기 '라': 몸은 발밑, 그림자는 그 중심 기준 1.3배이고 키운 몸 위 끝이 창 안에 든다", () => {
+  it("양 크기 '라': 몸은 발밑, 그림자는 그 중심 기준 1.3배이고 키운 몸이 호의 볼록한 부분까지 창 안에 든다", () => {
     expect([sheepScale, sheepFootY, sheepShadowY]).toEqual([1.3, 163, 176]);
-    // 몸 위 끝(200판 y 62)을 발밑 기준으로 키운 자리
-    const top = sheepFootY - (sheepFootY - 62) * sheepScale;
-    expect(top).toBeGreaterThanOrEqual(sheepFillBox.y);
-    // 몸 좌우(60~140)도 창 안
-    expect(100 - 40 * sheepScale).toBeGreaterThanOrEqual(sheepFillBox.x);
-    expect(100 + 40 * sheepScale).toBeLessThanOrEqual(sheepFillBox.x + sheepFillBox.w);
-    // 원래 창과 같은 6:7 비율
-    expect(sheepFillBox.w / sheepFillBox.h).toBeCloseTo(120 / 140, 2);
+    const { top, left, right } = bodyBounds();
+    // 윗변 호는 꼭짓점(y 62)보다 약 4 위까지 볼록하다
+    expect(top).toBeCloseTo(58.09, 1);
+    const grow = (v: number, at: number) => at - (at - v) * sheepScale;
+    expect(grow(top, sheepFootY)).toBeGreaterThanOrEqual(sheepFillBox.y);
+    expect(grow(left, 100)).toBeGreaterThanOrEqual(sheepFillBox.x);
+    expect(grow(right, 100)).toBeLessThanOrEqual(sheepFillBox.x + sheepFillBox.w);
+    // 원래 창과 같은 6:7 비율, 가운데 x 100이고 아래 끝 y 191은 고치기 전 창과 같다
+    expect(sheepFillBox.w / sheepFillBox.h).toBeCloseTo(120 / 140, 5);
+    expect(sheepFillBox.x + sheepFillBox.w / 2).toBe(100);
+    expect(sheepFillBox.y + sheepFillBox.h).toBe(191);
   });
   it("화면 쪽 CSS는 그 변수로만 양 폭을 정한다", () => {
     expect(ui).toMatch(/\.mine-sum > \.sheep, \.issue-head > \.sheep \{[^}]*width: var\(--sheep-pc\);/);
@@ -84,5 +118,17 @@ describe("1단계 검수에서 넘어온 배치 문제", () => {
     expect(wide).toMatch(/\.sp-grid-21 \{ grid-template-columns: minmax\(0, 1fr\) minmax\(17\.5rem, 20rem\); \}/);
     expect(wide).toMatch(/\.sp-grid-side \{ grid-template-columns: minmax\(0, 1fr\) 17\.5rem; \}/);
     expect(ui).toMatch(/@media \(max-width: 1199px\) \{\s*\.sp-grid-21, \.sp-grid-side \{ grid-template-columns: minmax\(0, 1fr\); \}/);
+  });
+});
+
+describe("PR #157 검수 수정 1회차", () => {
+  it("복사 판이 본문 밖으로 나가 죽은 옛 규칙(본문 끝 대체 배치·main 기준 여백·main 기준 숨김)을 지웠다", () => {
+    expect(ui).not.toMatch(/\.issue-dock:has\(textarea\)/);
+    expect(ui).not.toMatch(/\.sp-main\.workspace:has\(\.issue-dock\)/);
+    expect(ui).not.toMatch(/\.sp-main:has\(\.issue-dock\)/);
+    expect(ui).toMatch(/\.has-tabs:has\(\.issue-dock\) \.sp-main\.workspace \{ margin-bottom:/);
+  });
+  it("내 앱 줄의 상태와 시각은 각각 한 덩어리라 좁은 폭에서 말 중간에서 갈리지 않는다", () => {
+    expect(ui).toMatch(/\.mine-tx small > span \{ white-space: nowrap; \}/);
   });
 });

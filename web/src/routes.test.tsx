@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { MemoryRouter, useLocation } from "react-router-dom";
 import { App } from "./App";
@@ -162,6 +162,21 @@ describe("왼쪽 메뉴와 아래 탭", () => {
     await screen.findByRole("heading", { name: "고쳐졌는지 확인" });
     await waitFor(() => expect(document.querySelector(".sp-dock-slot > .issue-dock")).not.toBeNull());
     expect(document.querySelector(".sp-main .issue-dock")).toBeNull();
+  });
+  it("아래 고정 판에서 자동 복사가 막히면 판을 내리고 본문(main) 안 복사 칸에서 전문 칸을 연다(T172 수정 1)", async () => {
+    const before = Object.getOwnPropertyDescriptor(navigator, "clipboard");
+    const writeText = vi.fn(async () => { throw new DOMException("Denied", "NotAllowedError"); });
+    Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText } });
+    onTestFinished(() => { if (before) Object.defineProperty(navigator, "clipboard", before); else delete (navigator as { clipboard?: unknown }).clipboard; });
+    open("/apps/a/issues/i");
+    await screen.findByRole("heading", { name: "고쳐졌는지 확인" });
+    const dock = await waitFor(() => { const el = document.querySelector<HTMLElement>(".sp-dock-slot > .issue-dock"); expect(el).not.toBeNull(); return el!; });
+    fireEvent.click(within(dock).getByRole("button"));
+    const area = await waitFor(() => { const el = document.querySelector("main .issue-copy textarea"); expect(el).not.toBeNull(); return el!; });
+    expect(document.querySelector(".issue-dock")).toBeNull();
+    expect(document.querySelector(".sp-dock-slot textarea")).toBeNull();
+    await waitFor(() => expect(document.activeElement).toBe(area));
+    expect(within(document.querySelector<HTMLElement>("main .issue-copy")!).getByRole("button").textContent).toBe("다시 복사");
   });
   it("휴대폰 상세 화면의 머리말은 목록으로 돌아가는 링크를 둔다", async () => {
     open("/apps/a/issues/i");
