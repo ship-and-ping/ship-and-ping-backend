@@ -560,6 +560,9 @@ body { padding-inline: env(safe-area-inset-left, 0px) env(safe-area-inset-right,
 /* 상태와 시각은 낱말 안에서 끊지 않아 각각 덩어리로 읽히고, 칸보다 길면 줄을 바꿔 오른쪽 열린 문제 칸과 겹치지 않는다.
    가운뎃점은 시각 덩어리 앞에 붙어 있어 앞 줄 끝에 혼자 남지 않는다(T172 수정 2) */
 .mine-tx small > span { word-break: keep-all; overflow-wrap: anywhere; }
+/* 가운뎃점과 시각 글은 인라인 블록 한 덩어리라 칸에 들어가는 동안 안의 빈칸에서 끊기지 않고,
+   상태 뒤에 다 들어가지 않으면 덩어리째 다음 줄로 내려간다. 칸보다 길 때만 덩어리 안에서 끊긴다(T172 수정 3) */
+.mine-tx small > .mine-when { display: inline-block; max-width: 100%; }
 .mine-end { display: flex; align-items: center; gap: var(--sp-space-2); flex: none; color: var(--sp-ink-3); white-space: nowrap; }
 .sp-shell .mine-end { font-size: var(--sp-type-sub); }
 @media (hover: hover) and (pointer: fine) { .mine-row:hover { background: var(--sp-hover); } }

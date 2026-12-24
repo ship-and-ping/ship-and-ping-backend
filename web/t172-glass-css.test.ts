@@ -145,3 +145,17 @@ describe("PR #157 검수 수정 1회차", () => {
     for (const text of longest) for (const piece of text.split(" ")) expect(piece.length * em).toBeLessThanOrEqual(cell);
   });
 });
+
+describe("PR #157 검수 수정 3회차", () => {
+  it("가운뎃점과 시각 글은 칸 폭을 넘지 않는 인라인 블록 한 덩어리라 빈칸에서 갈리지 않고 덩어리째 다음 줄로 내려간다(T172 수정 3)", () => {
+    expect(ui).toMatch(/\.mine-tx small > \.mine-when \{ display: inline-block; max-width: 100%; \}/);
+    // 칸보다 긴 덩어리는 안에서 끊겨야 오른쪽 열린 문제 칸을 덮지 않으므로 nowrap을 두지 않고 줄바꿈 규칙을 그대로 받는다.
+    expect(ui).not.toMatch(/\.mine-when \{[^}]*nowrap/);
+    expect(ui).toMatch(/\.mine-tx small > span \{ word-break: keep-all; overflow-wrap: anywhere; \}/);
+    expect(ui).toMatch(/\.mine-tx \{ flex: 1; min-width: 0; display: grid; \}/);
+    expect(ui).toMatch(/\.mine-end \{[^}]*flex: none;/);
+    // 가운뎃점은 덩어리 안 첫머리에 있어 상태 뒤 빈칸에서만 줄이 바뀐다.
+    const app = readFileSync("src/App.tsx", "utf8");
+    expect(app).toMatch(/\{" "\}<span className="mine-when">\{"·\\u00a0"\}/);
+  });
+});
