@@ -101,15 +101,16 @@ export function PushChannel({api, app, settings, reload}: Props) {
       <ol><li>Safari 공유 버튼을 누르세요.</li><li>홈 화면에 추가를 선택하세요.</li>
         <li>홈 화면의 쉽앤핑으로 열고 로그인하세요.</li><li>알림 설정에서 푸시 켜기를 누르세요.</li></ol>
     </> : <>
-      {!home && (installable ? <button disabled={pending} onClick={() => act(install)}>쉽앤핑 설치</button>
+      {/* 알림 설정의 받을 곳 줄은 보조 단추만 둔다. 강조 단추는 화면에 하나(슬랙 시험 알림, T173) */}
+      {!home && (installable ? <button className="secondary" disabled={pending} onClick={() => act(install)}>쉽앤핑 설치</button>
         : <p>브라우저 메뉴에서 ‘앱 설치’ 또는 ‘홈 화면에 추가’를 선택하세요.</p>)}
       {supported ? Notification.permission === "denied" ? <p>{deniedHelp()}</p>
         : stale ? <><p>이 기기에서 다시 알림을 받으려면 푸시를 켜 주세요.</p>
-          <button disabled={pending} onClick={() => act(enable)}>푸시 다시 켜기</button></>
+          <button className="secondary" disabled={pending} onClick={() => act(enable)}>푸시 다시 켜기</button></>
         : current && settings.push ? <>
           <p>이 기기로 {type === "PC" ? "데스크톱" : "홈 화면"} 알림을 받아요.</p>
-          <button disabled={pending} onClick={() => act(() => testPush(current))}>시험 푸시 보내기</button>
-        </> : <button disabled={pending} onClick={() => act(enable)}>푸시 켜기</button>
+          <button className="secondary" disabled={pending} onClick={() => act(() => testPush(current))}>시험 푸시 보내기</button>
+        </> : <button className="secondary" disabled={pending} onClick={() => act(enable)}>푸시 켜기</button>
         : <p>이 브라우저에서는 푸시를 사용할 수 없어요.</p>}
     </>}
     {devices.length > 0 && <>
@@ -126,6 +127,6 @@ export function PushChannel({api, app, settings, reload}: Props) {
       </details>
     </>}
     {message && <p role="status">{message}</p>}
-    {retryCleanup && <button disabled={pending} onClick={() => act(enable)}>다시 시도</button>}
+    {retryCleanup && <button className="secondary" disabled={pending} onClick={() => act(enable)}>다시 시도</button>}
   </section>;
 }

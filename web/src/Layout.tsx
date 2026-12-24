@@ -7,6 +7,7 @@ import {
 } from "react";
 import { Link, useLocation, useMatch } from "react-router-dom";
 import { Sheep, type MascotFace } from "./Sheep";
+import { sheepVars } from "./sheep-size";
 import { LogoutButton } from "./LogoutButton";
 export { Landing } from "./Landing";
 import { displayText } from "./normalize";
@@ -42,6 +43,7 @@ export function Hero({
   showSheep = true,
   badge,
   mood = "neutral",
+  sheep,
 }: {
   title: string;
   detail: string;
@@ -49,11 +51,24 @@ export function Hero({
   showSheep?: boolean;
   badge?: ReactNode;
   mood?: HeroMood;
+  /** 양 크기 [PC, 휴대폰](sheep-size.ts). 주면 카드 대신 상자 없는 한 줄(왼쪽 양 + 오른쪽 글 두 줄, B4 wait-line)로 그린다(T173). */
+  sheep?: readonly [pc: number, phone: number];
 }) {
   const [transition, setTransition] = useState({ arrived, animate: false });
   if (transition.arrived !== arrived) {
     setTransition({ arrived, animate: arrived });
   }
+  if (sheep)
+    return (
+      <section className={"hero-card is-line" + (transition.animate ? " arrived" : "")} data-mood={mood} style={sheepVars(sheep[0], sheep[1])}>
+        <Sheep face={moodFace[mood]} fill />
+        <div>
+          {badge}
+          <h2>{title}</h2>
+          <p role="status">{detail}</p>
+        </div>
+      </section>
+    );
   return (
     <section className={"hero-card" + (transition.animate ? " arrived" : "")} data-mood={mood}>
       {showSheep && <Sheep face={moodFace[mood]} />}

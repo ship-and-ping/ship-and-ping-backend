@@ -7,6 +7,7 @@ import { displayText, sanitizeRoute } from "./normalize";
 import { Hero, CurrentAppName, LoadingRows } from "./Layout";
 import { useToast } from "./Toast";
 import { Icon, PageHead } from "./ui";
+import { sheepSize } from "./sheep-size";
 import { cleanFeatureField } from "./deep";
 import { isStrong } from "./issue-prompt";
 
@@ -328,7 +329,8 @@ export function Connect({
     !arrived &&
     Date.now() - Date.parse(snapshot.app.created_at) >= 1800000;
   return (
-    <>
+    // B4 연결하기(T173): 판 안 상자 없이 기다림 줄(양 + 글) → 구역 제목, 연결 4단계는 PC 오른쪽 칸(선 하나로 나눔)
+    <div className="sp-page sp-flat connect-page">
       <PageHead title="연결하기" app={snapshot ? { id, name: snapshot.app.name } : undefined} trail={[["연결하기"]]} />
       {pollError && (
         <p role="alert">
@@ -348,6 +350,7 @@ export function Connect({
             }
             arrived={arrived}
             mood={arrived ? "relieved" : "waiting"}
+            sheep={[sheepSize.connectPc, sheepSize.connectPhone]}
           />
           {(arrived || labels.length > 0) && (
             <section className="panel">
@@ -402,7 +405,9 @@ export function Connect({
                     </div>
                   ),
               )}
+              {/* 강조 단추는 화면에 하나(연결 요청문 복사). 이름표 저장은 보조 단추(T173) */}
               <button
+                className="secondary"
                 disabled={busy || !changes.length}
                 onClick={saveChanges}
               >
@@ -500,6 +505,6 @@ export function Connect({
       )}
       {!snapshot && !pollError && <LoadingRows>앱을 불러오는 중이에요.</LoadingRows>}
       {error && <p role="alert">{error}</p>}
-    </>
+    </div>
   );
 }

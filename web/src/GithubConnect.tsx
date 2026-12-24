@@ -92,7 +92,8 @@ export function GithubConnect({ app, api }: { app: string; api: GithubApi }) {
         <li><strong>Only select repositories</strong>를 고르고 이 앱의 레포 하나만 선택하세요. All repositories를 골라도 쉽앤핑은 여기서 고른 레포 하나만 읽어요.</li>
         <li>설치를 마치면 이 화면으로 돌아와 레포를 골라요.</li>
       </ol>
-      <button type="button" disabled={busy} onClick={install}>GitHub에 설치하기</button>
+      {/* 앱 설정의 강조 단추는 '앱 정보 저장' 하나라 GitHub 칸의 단추는 보조 단추(T173) */}
+      <button type="button" className="secondary" disabled={busy} onClick={install}>GitHub에 설치하기</button>
     </div>}
     {state && state.installations.length > 0 && !chosen && <div className="key-instructions">
       <h3>2. 조사할 레포 고르기</h3>
@@ -103,7 +104,7 @@ export function GithubConnect({ app, api }: { app: string; api: GithubApi }) {
             {state.repos.map(repo => <option key={repo.repo_id} value={repo.repo_id}>{displayText(repo.full_name)}</option>)}
           </select>
         </label>
-        <button type="button" disabled={busy || !picked}
+        <button type="button" className="secondary" disabled={busy || !picked}
           onClick={() => void change(() => api.choose(app, Number(picked)), "레포를 연결했어요.")}>이 레포로 연결</button>
       </> : <p>고를 수 있는 레포가 없어요. GitHub 설치에서 레포를 추가한 뒤 다시 연결해 주세요.</p>}
       <button type="button" className="secondary" disabled={busy} onClick={install}>레포 목록 다시 받기</button>

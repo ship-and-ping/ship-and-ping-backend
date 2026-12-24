@@ -187,7 +187,8 @@ function MonitorPage({
   const app = { id, name: data.name };
   const stale = error && <p className="refresh-error sp-note is-bad" role="alert">새 기록을 불러오지 못했어요. {error} 아래는 마지막으로 확인한 내용이에요. {issue && <button className="secondary" onClick={retry}>다시 불러오기</button>}</p>;
   return (
-    <div className="monitor sp-page">
+    // 기능·서버 상태 목록은 B4대로 판 안 상자 없이 구역 제목으로 나눈다(T173, ui.css sp-flat)
+    <div className={"monitor sp-page" + (!selected && (view === "features" || view === "server") ? " sp-flat" : "")}>
       {selected && incident ? (
         <Issue
           app={app} base={base} stale={stale}

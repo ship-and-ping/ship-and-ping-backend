@@ -13,6 +13,7 @@ import {
 import { displayText } from "./normalize";
 import { Hero } from "./Layout";
 import { PageHead } from "./ui";
+import { sheepSize } from "./sheep-size";
 
 const empty = { name: "", start: "", success: "" };
 const examples = {
@@ -87,6 +88,7 @@ function Arrival({
           : "첫 결과를 기다리고 있어요"
       }
       detail={detail}
+      sheep={[sheepSize.connectPc, sheepSize.connectPhone]}
     />
     {!result && <section className="panel"><h2>남은 할 일</h2>
       <ol><li>추가 연결 요청 복사</li><li>코딩 AI가 코드 추가</li><li>배포</li><li>{displayText(feature.name)} 한 번 해 보기</li></ol>
@@ -194,13 +196,15 @@ function DeepForm({
     }
   }
   return (
-    <div className="narrow deep-page">
+    // B4 규칙(T173): 판 안 상자 없이 구역 제목으로 나누고 강조 단추는 하나(기능 추가 또는 추가 연결 요청 복사)
+    <div className="narrow deep-page sp-flat">
       <PageHead title={saved ? displayText(saved.name) + " 깊게 보기" : "깊게 볼 기능 추가"}
         trail={[["기능", base + "/features"], [saved ? displayText(saved.name) : "깊게 볼 기능 추가"]]} />
       {error && (
         <p role="alert">
           {error}{" "}
           <button
+            className="secondary"
             onClick={() => {
               setError("");
               retry((n) => n + 1);
@@ -276,12 +280,12 @@ function DeepForm({
                     <p id="copy-reason">{saved ? "기능 내용을 확인해 주세요." : "기능을 추가하면 연결 요청을 복사할 수 있어요."}</p></>
                 )}
               </section>
-              {saved && <section className="panel">
+              {saved && <section className="panel sp-danger">
                 {confirmDelete ? <>
                   <p>{displayText(saved.name)} 기능과 수집한 기록을 삭제할까요?</p>
-                  <button disabled={busy} onClick={() => setConfirmDelete(false)}>취소</button>
-                  <button disabled={busy} aria-busy={busy} onClick={remove}>{busy ? "삭제 중" : "삭제 확인"}</button>
-                </> : <button onClick={() => setConfirmDelete(true)}>기능 삭제</button>}
+                  <button className="secondary" disabled={busy} onClick={() => setConfirmDelete(false)}>취소</button>
+                  <button className="secondary danger" disabled={busy} aria-busy={busy} onClick={remove}>{busy ? "삭제 중" : "삭제 확인"}</button>
+                </> : <button className="secondary danger" onClick={() => setConfirmDelete(true)}>기능 삭제</button>}
               </section>}
             </>
           ) : (

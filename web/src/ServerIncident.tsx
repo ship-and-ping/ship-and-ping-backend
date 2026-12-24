@@ -18,7 +18,8 @@ export function SilentIssue({issue,context,dismiss}:{issue:Incident; context?:Se
     <StatusBadge state={issue.status}/><p>{silentReason(issue.metric_at_open?.silence_basis)}</p>
     <p>감지 시각 · {new Date(issue.opened_at).toLocaleString("ko-KR",{timeZone:"Asia/Seoul"})}</p>
     {issue.status === "resolved" && <p>기록 전송이 재개됐어요.</p>}
-    {issue.status === "open" && <button onClick={() => dismiss().catch(() => setError(true))}>문제 아님으로 닫기</button>}
+    {/* B4: '문제 아님으로 닫기'는 이름이 보이는 보조 단추(T173) */}
+    {issue.status === "open" && <button className="secondary" onClick={() => dismiss().catch(() => setError(true))}>문제 아님으로 닫기</button>}
     {error && <p role="alert">문제를 닫지 못했어요.</p>}
   </section><IncidentServerSummary context={context}/></>;
 }

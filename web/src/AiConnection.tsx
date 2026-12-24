@@ -52,7 +52,8 @@ export function AiConnection({ app, api }: { app: string; api: ReturnType<typeof
       <button type="button" className="secondary danger" disabled={busy} onClick={() => void change(key.id)}>조회 키 폐기</button>
     </li>)}</ul> : <p>사용 중인 조회 키가 없어요.</p>)}
     <div className="actions">
-      <button type="button" disabled={busy || !keys || keys.length >= 3 || !!issued} onClick={() => void change()}>AI 조회 키 발급</button>
+      {/* 앱 설정의 강조 단추는 '앱 정보 저장' 하나라 발급은 보조 단추(T173) */}
+      <button type="button" className="secondary" disabled={busy || !keys || keys.length >= 3 || !!issued} onClick={() => void change()}>AI 조회 키 발급</button>
       <button type="button" className="secondary" disabled={busy} onClick={() => { setError(""); refresh(n => n + 1); }}>키 목록 새로고침</button>
     </div>
     {issued && <div className="key-instructions">

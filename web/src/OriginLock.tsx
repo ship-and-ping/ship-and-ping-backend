@@ -81,7 +81,7 @@ export function OriginLockPanel({ app, api }: { app: string; api: NonNullable<Ga
           <p className="key-notice">{originLockCopy.warning}</p>
           {error && <p role="alert">{error}</p>}
           {notice && <p role="status">{notice}</p>}
-          <button disabled={busy} onClick={() => void save()}>
+          <button className="secondary" disabled={busy} onClick={() => void save()}>
             웹 주소 설정 저장
           </button>
         </>

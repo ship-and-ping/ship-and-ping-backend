@@ -384,3 +384,12 @@ html[data-app-mode] .toast { background: var(--app-raise); }
 [data-app-mode] .ax-card .ax-next { font-weight: 600; }
 [data-app-mode] .ax-ai section h3, [data-app-mode] .ax-ai-wait h4 { font-weight: 600; }
 [data-app-mode] .ax-sheet h2.is-ask { font-weight: 600; }
+
+/* =====================================================================
+   T173 서리 유리 B4 2단계 나: 앱 모드 설정 탭과 앱 틀 안 웹 화면
+   앱 틀 안 웹 화면(.ax-web)은 sp-shell이라 ui.css의 T173 규칙(sp-flat, 구역 제목 19/26/600)을 그대로 받는다.
+   앱 모드만의 화면(설정 탭 등)도 같은 값: 구역 제목 19/26/600 본문색, 줄 보조 글 15(--app-t6), 로그아웃은 선 하나 아래
+   ===================================================================== */
+[data-app-mode] .ax-sec h2 { font-size: 1.1875rem; line-height: calc(26 / 19); font-weight: 600; letter-spacing: -.018em; color: var(--app-ink); }
+[data-app-mode] .ax-sec { padding-top: 28px; }
+[data-app-mode] .ax-block.ax-logout { margin: 24px var(--app-edge) 0; padding: 20px 0 0; border-top: 1px solid var(--app-line); }

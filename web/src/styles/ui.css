@@ -653,3 +653,88 @@ body { padding-inline: env(safe-area-inset-left, 0px) env(safe-area-inset-right,
 /* 앱 바꾸기(PC 메뉴): 상태 글자는 색 + 600으로(B4 appsw). 점과 글자가 함께 상태를 말한다 */
 .sp-shell .sp-switch-text small.is-bad { color: var(--sp-bad-ink); font-weight: var(--sp-weight-bold); }
 .sp-shell .sp-switch-text small.is-ok { color: var(--sp-ok-ink); font-weight: var(--sp-weight-bold); }
+
+/* =====================================================================
+   T173 서리 유리 B4 2단계 나: 기능 · 서버 상태 · 외부 확인 · 알림 설정 · 앱 설정 · 내 계정 · 앱 등록 · 연결하기
+   기준 시안 docs/design/glass-2026-12/b4.html(origin/design/T169-glass-b4)의 같은 이름 화면. 문구·흐름은 그대로, 배치와 모양만.
+   규칙: 구역 제목 19/26/600, 목록 보조 글 PC 14 · 휴대폰 15, 숫자만 700, 강조 단추는 화면에 하나, 판 안 상자 줄이기.
+   화면 감싸개에 sp-flat을 붙인 화면만 판 안 카드(.panel, .sp-card)를 상자 없이 구역 제목으로 나눈다.
+   ===================================================================== */
+
+/* ---------- 구역 제목 19/26/600 (B4 t19). 줄 높이는 글자 크기에 비례해 글자를 키워도 같은 비율 ---------- */
+.sp-shell h2 { line-height: calc(26 / 19); }
+
+/* ---------- 판 안 상자 걷기: 카드 대신 구역 제목과 간격(B4 sec-h 위 40) ---------- */
+.sp-shell .sp-flat { gap: var(--sp-space-8); }
+/* 화면 제목 바로 아래 한 줄 설명(B4 lede)은 제목에 붙인다 */
+.sp-shell .sp-flat > .sp-head + p, .sp-shell .sp-flat > .sp-head + .sp-lead { margin-top: calc(var(--sp-space-2) - var(--sp-space-8)); }
+.sp-shell .sp-flat .panel, .sp-shell .sp-flat .sp-card, .sp-shell .sp-flat .usage-panel.metrics-board,
+.sp-shell .sp-flat > .sp-error, .sp-shell .sp-flat > .sp-loading {
+  padding: 0; background: none; border: 0; border-radius: 0; box-shadow: none;
+}
+.sp-shell .sp-flat .settings-sections { gap: var(--sp-space-10); padding: 0; border: 0; }
+.sp-shell .sp-flat .sp-grid { gap: var(--sp-space-8) var(--sp-space-10); }
+/* 지우기·탈퇴처럼 되돌릴 수 없는 구역은 선 하나 아래 끝에(B4 danger) */
+.sp-shell .sp-flat .sp-danger { padding-top: var(--sp-space-5); border-top: 1px solid var(--sp-line); }
+/* 위험한 보조 단추: 바탕 없이 빨간 글자(B4 btn sec t-bad). 마지막 확인 단추(.danger만)는 옅은 빨강 바탕 그대로 */
+.sp-shell button.secondary.danger { background: transparent; color: var(--sp-bad-ink); border-color: var(--sp-line-2); }
+.sp-shell button.secondary.danger:disabled { color: var(--sp-ink-2); background: var(--sp-surface-2); }
+/* 입력 칸 48, 이름표는 600(예전 .narrow label 700) */
+.sp-shell .sp-flat input:not([type="checkbox"]):not([type="radio"]), .sp-shell .sp-flat select { min-height: 48px; }
+.sp-shell .narrow label:not(.check), .sp-shell .sp-flat label:not(.check) { font-weight: var(--sp-weight-bold); }
+/* 이름표 사이 선 대신 간격으로(예전 .narrow form > label 위 선) */
+.sp-shell .sp-flat form > label:not(:first-child) { border-top: 0; padding-top: 0; margin-top: var(--sp-space-3); }
+
+/* ---------- 거르기 단추: 누른 단추를 진한 채움 대신 옅은 강조색으로(B4 period). 강조 채움은 화면의 주 단추 하나만 ---------- */
+.sp-shell .sp-chip, .sp-chip { background: transparent; border-color: var(--sp-line-2); }
+.sp-shell .sp-chip[aria-pressed="true"], .sp-chip[aria-pressed="true"] { background: var(--sp-accent-soft); color: var(--sp-accent-ink); border-color: transparent; font-weight: var(--sp-weight-bold); }
+
+/* ---------- 기능: 표 위 거르기 → 상자 없는 표. 줄 보조 글은 목록 보조 글 크기(PC 14 · 휴대폰 15) ---------- */
+.sp-shell .sp-flat .sp-feature-table tbody th p, .sp-shell .sp-flat .sp-row-summary { font-size: var(--sp-type-sub); color: var(--sp-ink-2); }
+
+/* ---------- 알림 설정: 받을 곳은 카드 셋 대신 선 하나로 나눈 줄 목록(B4 srow) ---------- */
+.sp-shell .sp-flat .dashboard-channels { grid-template-columns: minmax(0, 1fr); gap: 0; }
+.sp-shell .sp-flat .dashboard-channels > .panel { padding-block: var(--sp-space-5); border-bottom: 1px solid var(--sp-line); }
+.sp-shell .sp-flat .dashboard-channels > .panel:first-child { padding-top: 0; }
+.sp-shell .sp-flat .dashboard-channels > .panel:last-child { border-bottom: 0; }
+.sp-shell .sp-flat .dashboard-channels header small { padding: 0; background: none; color: var(--sp-ink-3); font-size: var(--sp-type-sub); }
+.sp-shell .sp-flat .dashboard-channels .panel p { font-size: var(--sp-type-sub); color: var(--sp-ink-2); }
+
+/* ---------- 외부 확인: 확인 주소 줄의 보조 글 ---------- */
+.sp-shell .sp-flat .external-check p { font-size: var(--sp-type-sub); }
+
+/* ---------- 내 계정: 이름 · 값 줄을 선으로 나눈다(B4 srow) ---------- */
+.sp-shell .sp-flat .sp-kv { gap: 0 var(--sp-space-6); }
+.sp-shell .sp-flat .sp-kv > dt, .sp-shell .sp-flat .sp-kv > dd { padding-block: var(--sp-space-3); border-top: 1px solid var(--sp-line); }
+.sp-shell .sp-flat .sp-kv > dt:first-of-type, .sp-shell .sp-flat .sp-kv > dd:first-of-type { border-top: 0; }
+.sp-shell .sp-flat .sp-kv > dt { font-size: var(--sp-type-sub); color: var(--sp-ink-3); }
+
+/* ---------- 앱 등록: 입력 칸 폭 480(B4 register) ---------- */
+.register-page > form { max-width: 30rem; }
+
+/* ---------- 연결하기: 연결 4단계는 PC 오른쪽 칸, 선 하나로 나눔(B4 props 264) ---------- */
+.sp-shell .sp-flat .cols { grid-template-columns: minmax(0, 1fr) 16.5rem; gap: var(--sp-space-8) var(--sp-space-10); }
+.sp-shell .sp-flat .cols > aside { padding-left: var(--sp-space-6); border-left: 1px solid var(--sp-line); }
+.sp-shell .sp-flat .cols > aside h2 { font-size: var(--sp-type-sub); color: var(--sp-ink-3); }
+
+/* ---------- 기다림 · 도착 줄: 카드 대신 왼쪽 양 + 오른쪽 글 두 줄(B4 wait-line). 양 크기는 sheep-size.ts connectPc · connectPhone ---------- */
+.sp-shell section.hero-card.is-line {
+  display: flex; align-items: center; gap: var(--sp-space-4); width: auto; margin: 0; padding: 0;
+  background: none; border: 0; border-radius: 0; box-shadow: none; color: var(--sp-ink);
+}
+.sp-shell section.hero-card.is-line > .sheep { position: static; flex: none; width: var(--sheep-pc); margin: 0; }
+.sp-shell section.hero-card.is-line > .sheep svg { display: block; width: 100%; height: auto; }
+.sp-shell section.hero-card.is-line > div { display: grid; gap: 2px; min-width: 0; }
+.sp-shell section.hero-card.is-line h2 { font-size: var(--sp-type-card); font-weight: var(--sp-weight-bold); line-height: calc(26 / 19); letter-spacing: -0.02em; }
+.sp-shell section.hero-card.is-line[data-mood="relieved"] h2 { color: var(--sp-ok-ink); }
+.sp-shell section.hero-card.is-line p { margin: 0; font-size: var(--sp-type-sub); color: var(--sp-ink-2); }
+
+@media (max-width: 1023px) {
+  .sp-shell .sp-flat { gap: var(--sp-space-6); }
+  .sp-shell .sp-flat > .sp-head + p, .sp-shell .sp-flat > .sp-head + .sp-lead { margin-top: calc(var(--sp-space-1) - var(--sp-space-6)); }
+  .sp-shell .sp-flat .settings-sections { gap: var(--sp-space-8); }
+  .sp-shell .sp-flat .cols { grid-template-columns: minmax(0, 1fr); }
+  .sp-shell .sp-flat .cols > aside { padding: var(--sp-space-5) 0 0; border-left: 0; border-top: 1px solid var(--sp-line); }
+  .sp-shell section.hero-card.is-line > .sheep { width: var(--sheep-phone); }
+  .sp-shell section.hero-card.is-line { gap: var(--sp-space-3); }
+}

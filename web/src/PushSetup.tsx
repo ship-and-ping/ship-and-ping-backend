@@ -75,7 +75,8 @@ export function PushSetup({api,member}: {api:Gateway;member?:string}) {
           <label>알림 받을 앱<select value={app} disabled={busy} onChange={e=>{setApp(e.target.value);setDevice("");setSent(false);setHelp(false);setError("");}}>
             {apps.map(a=><option key={a.id} value={a.id}>{displayText(a.name)}</option>)}</select></label>
           {!device ? <button disabled={busy} onClick={enable}>알림 켜기</button> :
-            <>{(!sent || help) && <button disabled={busy} onClick={test}>시험 알림 보내기</button>}
+            <>{/* '안 왔어요' 뒤 다시 보내기는 보조 단추라 강조 단추는 '왔어요' 하나(T173) */}
+              {(!sent || help) && <button className={sent ? "secondary" : undefined} disabled={busy} onClick={test}>시험 알림 보내기</button>}
               {sent && <><h2>알림이 왔나요?</h2><div className="actions"><button onClick={finish}>왔어요</button>
                 <button className="secondary" onClick={()=>setHelp(true)}>안 왔어요</button></div></>}
               {help && <p role="status">{deniedHelp()} 집중 모드를 끄고 인터넷 연결을 확인한 뒤 시험 알림을 다시 보내 주세요.</p>}</>}

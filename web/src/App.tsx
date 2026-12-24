@@ -230,7 +230,8 @@ function Register({
     }
   }
   return (
-    <div className="narrow">
+    // B4 앱 등록(T173): 판 안 상자 없이 설명 → 입력 칸 둘(폭 480) → 강조 단추 하나
+    <div className="narrow sp-flat register-page">
       <PageHead title="앱 등록" app={null} trail={[["앱 등록"]]} />
       {/* 앱 모드에서는 '이 휴대폰 알림 켜기'가 양식보다 먼저 보여 주 행동(등록)이 두 번째가 됐다. 양식 아래로 내린다(T148 제안 P2). */}
       {!inApp && <InstallEntry/>}
@@ -314,7 +315,7 @@ function Probes({ api }: { api: Gateway }) {
     }).catch(() => { /* 이름을 못 불러와도 아래 목록은 따로 불러오고 오류도 거기서 알린다. */ });
     return () => { active = false; };
   }, [api, id, setHeading]);
-  return <div className="sp-page">
+  return <div className="sp-page sp-flat probes-page">
     <PageHead title="외부 확인" app={name ? { id, name } : undefined} trail={[["외부 확인"]]} />
     <p className="sp-lead">쉽앤핑이 바깥에서 앱 주소를 직접 불러 봐요. 서버 안에서 잰 시간에는 안 보이는, 사용자가 실제로 기다린 시간을 알 수 있어요.</p>
     {api.probes ? <ExternalChecks key={id} app={id} api={api} probes={api.probes} />
