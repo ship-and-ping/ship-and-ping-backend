@@ -157,6 +157,12 @@ describe("왼쪽 메뉴와 아래 탭", () => {
     await screen.findByRole("heading", { name: "지금까지 흐름" });
     expect(document.querySelector(".issue-dock")).toBeNull();
   });
+  it("아래 고정 복사 판은 흐림을 쓰는 본문 판 밖에 그려 화면 기준으로 붙는다(T172, 디자인 시스템 0.5.4)", async () => {
+    open("/apps/a/issues/i");
+    await screen.findByRole("heading", { name: "고쳐졌는지 확인" });
+    await waitFor(() => expect(document.querySelector(".sp-dock-slot > .issue-dock")).not.toBeNull());
+    expect(document.querySelector(".sp-main .issue-dock")).toBeNull();
+  });
   it("휴대폰 상세 화면의 머리말은 목록으로 돌아가는 링크를 둔다", async () => {
     open("/apps/a/issues/i");
     expect((await screen.findByRole("link", { name: "문제 목록으로 돌아가기" })).getAttribute("href")).toBe("/apps/a/issues");

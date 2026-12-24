@@ -950,16 +950,17 @@ describe("T127 앱 모드 문제 상세: 원인 카드 하나·해결까지 하�
     const head = () => within(document.querySelector<HTMLElement>(".ax-dhead")!);
     open("/apps/a/issues/i", withAi(Promise.resolve({ ...done, status: "calling", report: null })));
     const look = await waitFor(() => head().getByRole("img", { name: "AI가 원인을 조사하는 중이에요" }));
-    expect(look.getAttribute("src")).toContain("m3b-look-");
+    // T172 양 크기 '라': 몸을 그림 안에서 1.3배 키우려고 PNG 대신 그림(<Sheep fill>)으로 그린다. 표정은 data-face로 본다
+    expect(look.getAttribute("data-face")).toBe("look");
     cleanup();
     open("/apps/a/issues/i", withAi(Promise.resolve(done)));
     await screen.findByRole("heading", { level: 3, name: done.report!.summary });
     const alert = head().getByRole("img", { name: "문제 있어요" });
-    expect(alert.getAttribute("src")).toContain("m3b-alert-");
+    expect(alert.getAttribute("data-face")).toBe("alert");
     cleanup();
     open("/apps/a/issues/old", withAi(Promise.resolve(null)));
     const happy = await waitFor(() => head().getByRole("img", { name: "해결됐어요" }));
-    expect(happy.getAttribute("src")).toContain("m3b-happy-");
+    expect(happy.getAttribute("data-face")).toBe("happy");
   });
   it("H1: 보고서를 기다리는 동안·없을 때는 판정이 제목(쉬운 말)이고 AI 조사 상태는 같은 카드 안", async () => {
     open("/apps/a/issues/i", withAi(new Promise(() => {})));
