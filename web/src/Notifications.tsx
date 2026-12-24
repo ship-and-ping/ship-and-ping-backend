@@ -70,7 +70,8 @@ export function Notifications({ api, origin }: Props) {
     if (selected) setHeading(selected);
   }, [selected, setHeading]);
   return (
-    <>
+    // B4 알림 설정(T173): 앱 고르기 → 받을 곳 줄 목록(상자 없이 선 하나로 나눔). 강조 단추는 슬랙 시험 알림 하나
+    <div className="sp-page sp-flat noti-page">
       <PageHead title="알림 설정" app={selected ? { id: selected.id, name: selected.name } : id ? undefined : null} trail={[["알림 설정"]]} />
       <InstallEntry here/>
       {message && <p role="alert">{message}</p>}
@@ -106,7 +107,7 @@ export function Notifications({ api, origin }: Props) {
           )}
         </>
       )}
-    </>
+    </div>
   );
 }
 type NotificationAction = "connect" | "disconnect" | "test" | "email";
@@ -261,7 +262,7 @@ function Settings({ app, api, origin }: Props & { app: string }) {
                       돌아와요.
                     </p>
                   )}
-                  <button disabled={busy} onClick={() => act("connect", connect)}>
+                  <button className="secondary" disabled={busy} onClick={() => act("connect", connect)}>
                     {pending === "connect" ? "슬랙 연결 요청 중" : settings.broken ? "슬랙 다시 연결" : "Slack에 추가"}
                   </button>
                 </>
@@ -288,7 +289,7 @@ function Settings({ app, api, origin }: Props & { app: string }) {
       {loadState === "failed" && settings && (
         <div className="load-state" role="alert">
           최신 상태를 불러오지 못했어요.{" "}
-          <button onClick={reload}>다시 불러오기</button>
+          <button className="secondary" onClick={reload}>다시 불러오기</button>
         </div>
       )}
     </>

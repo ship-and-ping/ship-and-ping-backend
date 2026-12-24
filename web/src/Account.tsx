@@ -127,7 +127,7 @@ export function Account({
   // 이미 계정 화면이 있을 때(비밀번호 저장 뒤 다시 읽기 실패)는 비밀번호 칸 안 한 줄로 둔다.
   const loadError = error && <p role="alert">
     계정 정보를 불러오지 못했어요. {error}{" "}
-    <button onClick={again}>다시 불러오기</button>
+    <button className="secondary" onClick={again}>다시 불러오기</button>
   </p>;
   if (!info)
     return (
@@ -143,7 +143,8 @@ export function Account({
   const count = info.apps.length;
   const action = count ? "모든 앱과 기록을 지우고 탈퇴" : "계정을 지우고 탈퇴";
   return (
-    <div className="sp-body narrow">
+    // B4 내 계정(T173): 판 안 상자 없이 구역 제목(19)으로 나누고, 로그아웃·회원 탈퇴는 선 하나 아래 끝에
+    <div className="sp-body narrow sp-flat account-page">
       <PageHead headingRef={title} title={stage === "account" ? "내 계정" : "회원 탈퇴"} app={null}
         trail={stage === "account" ? [["내 계정"]] : [["내 계정"], ["회원 탈퇴"]]} />
       {stage === "account" ? (
@@ -203,7 +204,7 @@ export function Account({
             ))}
             {!count && <p>등록한 앱이 없어요.</p>}
           </section>
-          <div className="actions">
+          <div className="actions sp-danger">
             <LogoutButton logout={logout} />
             <button
               className="secondary danger"

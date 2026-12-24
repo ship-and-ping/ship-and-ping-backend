@@ -100,7 +100,8 @@ function Settings({ api, id }: { api: Gateway; id: string }) {
   const visible = displayText(snapshot?.app.name ?? "");
   const deleteDisabled = busy || !confirmation || confirmation !== visible;
   return (
-    <div className="sp-body narrow">
+    // B4 앱 설정(T173): 판 안 상자 없이 구역 제목(19)으로 나누고, 강조 단추는 '앱 정보 저장' 하나. 앱 삭제는 선 하나 아래
+    <div className="sp-body narrow sp-flat appset-page">
       <PageHead title="앱 설정" app={snapshot ? { id, name: snapshot.app.name } : undefined} trail={[["앱 설정"]]} />
       {/* 불러오기 실패는 다른 화면과 같은 공통 오류 부품으로(T148 제안 P1). 변경 실패는 양식 위 한 줄 그대로. */}
       {error && !snapshot && (
@@ -291,7 +292,7 @@ function Settings({ api, id }: { api: Gateway; id: string }) {
             <p>AI가 읽은 파일, AI에게 보낸 때, 붙인 보고서를 모두 기록해요. 여기서 AI 조사를 바로 끌 수도 있어요.</p>
             <Link to={"/apps/" + encodeURIComponent(id) + "/ai-activity"}>AI 활동 기록 보기</Link>
           </section>}
-          <section className="panel">
+          <section className="panel sp-danger">
             <h2>앱 삭제</h2>
             <p>모든 기록이 바로 지워지고 되돌릴 수 없어요.</p>
             <p>

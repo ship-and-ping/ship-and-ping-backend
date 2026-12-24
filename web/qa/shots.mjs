@@ -131,10 +131,13 @@ try {
         }
         if (scale===2) await page.addStyleTag({content:"html { font-size: 200% !important }"});
         if (phase === "after" && width === 390 && path === "/account") {
-          const header = page.locator(".compact");
-          if (await header.locator('a[aria-label="내 계정"]').isVisible() !== (scale === 1))
-            throw Error("Account icon visibility at " + scale * 100 + "%");
-          await header.getByRole("button",{name:"메뉴"}).waitFor();
+          // T76 뒤 휴대폰 머리 줄은 header.sp-phead이고 메뉴 단추가 없다. 계정 아이콘은 100%와 200% 모두 머리 줄에 남아야 하므로
+          // 두 배율 모두 보이는지와 화면 오른쪽 밖으로 밀려나지 않는지를 본다.
+          const account = page.locator('header.sp-phead a[aria-label="내 계정"]');
+          if (await account.count() !== 1) throw Error("Account icon selector found no single link");
+          if (!await account.isVisible()) throw Error("Account icon visibility at " + scale * 100 + "%");
+          const box = await account.boundingBox();
+          if (!box || box.x + box.width > width) throw Error("Account icon overflows the header at " + scale * 100 + "%");
         }
         await page.evaluate(()=>window.scrollTo(0,0));
         if (phase === "after" && path === "/") {

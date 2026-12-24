@@ -20,6 +20,9 @@ export const sheepSize = {
   /** 문제 상세 제목 줄 옆 PC(1.15배로 덜 키움) · 휴대폰 */
   issuePc: 92,
   issuePhone: 70,
+  /** 연결하기 기다림·도착 PC · 휴대폰. 제목 줄 왼쪽에 양, 오른쪽에 글 두 줄(B4 wait-line). 깊게 추적의 첫 결과 기다림·도착도 같은 값(T173) */
+  connectPc: 70,
+  connectPhone: 60,
 } as const;
 
 /**

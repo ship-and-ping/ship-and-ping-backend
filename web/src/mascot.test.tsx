@@ -77,3 +77,15 @@ it("여러 개를 그려도 그라데이션·흐림 ID가 겹치지 않는다", 
   expect(new Set(ids).size).toBe(ids.length);
   expect(ids.length).toBeGreaterThan(0);
 });
+
+// T173 수정 1회차: 양 크기를 주면 카드 대신 한 줄(is-line)로 그리지만, 바뀌는 안내 글은 그대로 낭독기가 읽는 status여야 한다.
+it("기다림 한 줄(is-line)에서도 안내 글을 role=status로 그리고 글이 바뀌면 같은 status가 새 글을 읽는다", () => {
+  const props = { title: "첫 기록을 기다리고 있어요", sheep: [70, 60] as const, mood: "waiting" as const };
+  const { container, rerender } = render(<MemoryRouter><Hero {...props} detail="5초마다 확인하고 있어요." /></MemoryRouter>);
+  const status = container.querySelector(".hero-card.is-line [role=status]");
+  expect(status?.textContent).toBe("5초마다 확인하고 있어요.");
+  expect(container.querySelectorAll("[role=status]")).toHaveLength(1);
+  expect(container.querySelector(".hero-card.is-line h2")?.textContent).toBe(props.title);
+  rerender(<MemoryRouter><Hero {...props} detail="첫 기록이 도착했어요." arrived /></MemoryRouter>);
+  expect(container.querySelector(".hero-card.is-line [role=status]")?.textContent).toBe("첫 기록이 도착했어요.");
+});
