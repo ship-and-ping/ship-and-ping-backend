@@ -148,11 +148,27 @@ try {
           await page.evaluate(()=>window.scrollTo(0,0));
         }
         if (phase === "after" && path.endsWith("/issues/example") && state === "failure") {
-          await page.getByRole("heading", {name:"모임 신청 20건 중 6건 실패"}).waitFor();
-          const title = page.getByRole("heading", {level:1,name:"모임 신청 · 실패 문제 상세"});
+          // 기다리기 전에 개수부터 본다. 0이면 화면 구조가 바뀐 것이라 시간 초과 대신 이유를 적고 바로 실패한다(T176 수정 1).
+          await page.waitForFunction(() => !document.querySelector("[aria-busy=true]") && !!document.querySelector("main h1"));
+          const need = async (locator, why) => {
+            if (await locator.count() !== 1) {
+              const h1 = await page.locator("main h1").allInnerTexts();
+              throw Error("10번 문제 상세: " + why + " (" + width + "px, 지금 h1: " + h1.join(" / ") + ")");
+            }
+            return locator;
+          };
+          // 상태 카드 제목(Layout.tsx Hero의 h2). Monitor.tsx summaryTitle이 '기능 이름 + 건수'로 만든다
+          await need(page.getByRole("heading", {name:"모임 신청 20건 중 6건 실패"}), "상태 카드 제목 '모임 신청 20건 중 6건 실패'가 없다");
+          // 서리 유리 개편 뒤 h1은 PageHead title={title(f, i)}이다(incident-view.ts title). 예전 '모임 신청 · 실패 문제 상세'는 없어졌다.
+          // 데모 문제는 연속·급증 규칙이 없는 실패라 '기능 이름 + 에서 실패가 늘었어요'가 된다
+          const title = await need(page.getByRole("heading", {level:1,name:"모임 신청에서 실패가 늘었어요",exact:true}),
+            "h1 '모임 신청에서 실패가 늘었어요'가 하나가 아니다(incident-view.ts title이 바뀌었는지 본다)");
+          // 불러온 뒤 Monitor.tsx가 .monitor h1(tabIndex -1)에 초점을 옮기고, 마우스 초점이라 테두리는 그리지 않는다
           if (!await title.evaluate(el => el === document.activeElement && getComputedStyle(el).outlineStyle === "none"))
             throw Error("Issue heading focus");
-          if (!await page.getByRole("button", {name:"문제 아님으로 닫기"}).evaluate(el => el.classList.contains("secondary")))
+          // '문제 아님으로 닫기'는 확인을 열기 전 단추 하나이고 보조 등급(className secondary, Monitor.tsx)이다
+          const dismiss = await need(page.getByRole("button", {name:"문제 아님으로 닫기",exact:true}), "'문제 아님으로 닫기' 단추가 하나가 아니다");
+          if (!await dismiss.evaluate(el => el.classList.contains("secondary")))
             throw Error("Dismiss action hierarchy");
         }
         const overflow = await page.evaluate(()=>document.documentElement.scrollWidth-innerWidth);
@@ -251,12 +267,17 @@ try {
             "앱 개요에 '열린 문제' 목록의 문제 링크가 없다");
           await tabTo(page,link);
           await page.keyboard.press("Enter");
-          // 문제 상세 복사 단추 이름은 incident-view.ts copyPromptLabel("failure")이다. PC 본문과 휴대폰 고정 단추 중 보이는 첫 단추
+          // 문제 상세 복사 단추 이름은 Monitor.tsx copyTitle이 고른다. 기본은 copyPromptLabel(실패는 'AI 조사 요청문 복사', 신호 끊김은
+          // '요청문 복사')이고, 업데이트 뒤에도 실패하면 '다시 보낼 요청문 복사', 지시처럼 보이는 줄이 있으면 '그 줄 빼고 요청문 복사'다.
+          // 데모 장면이 어느 이름을 내든 받도록 끝말 '요청문 복사'로 찾는다. PC 본문과 휴대폰 고정 단추 중 보이는 첫 단추
           // 문제 상세로 옮겨 가고 기록을 다 받은 뒤에 센다(그 전에 세면 불러오는 중이라 0이다)
           await page.waitForURL(/\/issues\/[^/]+$/);
           await page.waitForFunction(() => !document.querySelector("[aria-busy=true]") && !!document.querySelector("main h1"));
-          const copy = await need(page.getByRole("button",{name:"AI 조사 요청문 복사",exact:true}).first(),
-            "문제 상세에 'AI 조사 요청문 복사' 단추가 없다(incident-view.ts copyPromptLabel 이름이 바뀌었는지 본다)");
+          const copy = page.getByRole("button",{name:/요청문 복사$/}).first();
+          if (!await copy.count()) {
+            const names = await page.locator("main").getByRole("button").evaluateAll(nodes => nodes.map(el => el.getAttribute("aria-label") || el.textContent.trim()));
+            await need(copy, "문제 상세에 '요청문 복사'로 끝나는 단추가 없다. 보이는 단추: " + names.join(", "));
+          }
           await tabTo(page,copy);
           await page.keyboard.press("Enter");
           await page.getByRole("button",{name:"복사했어요",exact:true}).waitFor();
