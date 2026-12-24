@@ -108,6 +108,7 @@ React 구현자(T5·T7·T8)는 이 문서의 CSS 변수 이름과 부품 이름�
 - 색면은 `filter: blur(80px)` 대신 방사형 그라데이션으로 그린다. 큰 filter 층을 만들지 않는다.
 - 흐림 값은 움직이지 않는다. 앱 모드 제목 줄은 흐림을 켜고 끌 뿐 전환 애니메이션은 그림자에만 건다.
 - `@supports not (backdrop-filter: blur(1px))`(웹킷 접두 포함)와 `prefers-reduced-transparency: reduce`에서는 `--sp-glass`·`--sp-float`가 불투명 `--sp-glass-solid`로 물러난다.
+- `backdrop-filter`가 걸린 판 안의 `position: fixed`는 화면이 아니라 판 기준으로 붙는다. 본문 안 고정 요소는 판 밖에 둔다.
 
 ### 0.5.5 2·3단계에서 볼 곳
 

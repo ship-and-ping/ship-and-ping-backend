@@ -131,6 +131,22 @@ it.skipIf(!inRepo)("앱 상태 표시줄·스플래시 색이 웹 manifest와 �
   expect(colors).toContain(`<color name="backgroundcolor">${web.background_color.toLowerCase()}</color>`);
 });
 
+// T171: 설치형 앱의 시작 화면·상태 표시줄도 B4 바탕을 쓴다. 매니페스트는 색을 하나만 받아 밝은 바탕, 안드로이드는 어두운 모드 기기에서 어두운 바탕.
+it.skipIf(!inRepo)("매니페스트와 안드로이드 색이 tokens.css의 --sp-bg와 같다", () => {
+  const web = JSON.parse(readFileSync("public/manifest.webmanifest", "utf8"));
+  const tokens = readFileSync("src/styles/tokens.css", "utf8");
+  const bgs = [...tokens.matchAll(/--sp-bg:\s*(#[0-9a-fA-F]{6});/g)].map((m) => m[1].toLowerCase());
+  const light = bgs[0];
+  const dark = bgs.find((v) => v !== light);
+  expect(light).toBe("#efeeeb");
+  expect(dark).toBe("#121417");
+  expect(web.theme_color.toLowerCase()).toBe(light);
+  expect(web.background_color.toLowerCase()).toBe(light);
+  const night = readFileSync("../android/app/src/main/res/values-night/colors.xml", "utf8").toLowerCase();
+  expect(night).toContain(`<color name="colorprimary">${dark}</color>`);
+  expect(night).toContain(`<color name="backgroundcolor">${dark}</color>`);
+});
+
 // T163: 캐릭터 아이콘 바탕은 연보라 판(기본). 어두운 판을 고르면 @color/iconBackground(#261b40)로 되돌릴 수 있게 색은 남긴다.
 it.skipIf(!inRepo)("적응형 런처 아이콘은 연보라 판·캐릭터 전경·단색 층을 쓰고 상태 표시줄 색과 따로 간다", () => {
   const colors = readFileSync("../android/app/src/main/res/values/colors.xml", "utf8").toLowerCase();

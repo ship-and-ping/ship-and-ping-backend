@@ -37,7 +37,7 @@
 }
 /* 색면 한 장: 화면에 고정, 움직이지 않음 */
 .shell.sp-shell::before { content: ""; position: fixed; inset: 0; z-index: -1; pointer-events: none; background: var(--sp-field-image), var(--sp-bg); }
-.sp-glass, .sp-side, .sp-main.workspace {
+.sp-side, .sp-main.workspace {
   background: var(--sp-glass); -webkit-backdrop-filter: var(--sp-glass-filter); backdrop-filter: var(--sp-glass-filter);
   box-shadow: inset 0 1px 0 var(--sp-glass-hi), 0 0 0 1px var(--sp-glass-line), var(--sp-glass-shadow);
 }

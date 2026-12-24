@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- 어두운 모드 기기의 상태 표시줄·내비게이션 바·시작 화면 색. web/src/styles/tokens.css의 어두운 --sp-bg와 같게 둔다(web/assetlinks.test.ts가 확인). -->
+    <color name="colorPrimary">#121417</color>
+    <color name="backgroundColor">#121417</color>
+</resources>
