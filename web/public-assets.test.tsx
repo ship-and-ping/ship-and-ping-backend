@@ -25,8 +25,16 @@ it("화면·설정이 가리키는 public 그림과 파일이 모두 있다", ()
     ...linked("index.html"), ...linked("public/privacy.html"), ...linked("public/sw.js"),
     ...manifest.icons.map(icon => icon.src), ...mascotFiles(),
   ];
-  expect(paths).toContain("/icon-wordmark-192.png");
+  expect(paths).toContain("/icon-mascot-192.png");
   expect(paths).toContain("/mascot/m3b-look-144.png");
   expect(paths.length).toBeGreaterThan(20);
   expect(paths.filter(path => !existsSync("public" + path))).toEqual([]);
+});
+
+// T177: 푸시 알림 아이콘은 manifest 아이콘과 같은 캐릭터 그림이어야 한다(옛 보라 글자 로고가 다시 들어오지 않게).
+it("서비스 워커 알림 아이콘이 모두 manifest에 있는 그림이다", () => {
+  const manifest = JSON.parse(readFileSync("public/manifest.webmanifest", "utf8")) as {icons: {src: string}[]};
+  const icons = [...readFileSync("public/sw.js", "utf8").matchAll(/icon:\s*"([^"]+)"/g)].map(m => m[1]);
+  expect(icons).toHaveLength(2);
+  expect(icons.filter(icon => !manifest.icons.some(entry => entry.src === icon))).toEqual([]);
 });
