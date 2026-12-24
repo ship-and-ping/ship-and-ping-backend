@@ -82,6 +82,8 @@ export async function mockPage(page, state, member, origin) {
       feature_map_suggestions: [], error_samples: [], attempts: [], app_key_list: [], demo_insights: [],
       notification_settings: { email: true, connected: false, broken: false, channel: null, push:true, subscribed:false },
       list_push_devices: [],
+      // 앱 설정 AI 연결(T56). 목록에는 키 값이 오지 않고 id만 온다. 실제 키 모양이 아닌 가짜 이름표만 쓴다.
+      list_ai_keys: [{ id: "qa-ai-key-label", created_at: at, expires_at: "2027-03-24T00:00:00Z", last_used_at: null }],
       server_series: waiting ? [] : [{slot:0, peaks:{process_cpu_pct:28, mem_used_pct:62, gc_pause_ms:13}}],
       incident_verification: { version: null, consecutive_successes: 0 },
       incident_server_context: {since:at, until:now, peaks:{process_cpu_pct:28}},

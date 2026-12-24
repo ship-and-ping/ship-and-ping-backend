@@ -284,7 +284,7 @@ function DeepForm({
                 {confirmDelete ? <>
                   <p>{displayText(saved.name)} 기능과 수집한 기록을 삭제할까요?</p>
                   <button className="secondary" disabled={busy} onClick={() => setConfirmDelete(false)}>취소</button>
-                  <button className="secondary danger" disabled={busy} aria-busy={busy} onClick={remove}>{busy ? "삭제 중" : "삭제 확인"}</button>
+                  <button className="danger" disabled={busy} aria-busy={busy} onClick={remove}>{busy ? "삭제 중" : "삭제 확인"}</button>
                 </> : <button className="secondary danger" onClick={() => setConfirmDelete(true)}>기능 삭제</button>}
               </section>}
             </>

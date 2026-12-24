@@ -687,7 +687,8 @@ body { padding-inline: env(safe-area-inset-left, 0px) env(safe-area-inset-right,
 
 /* ---------- 거르기 단추: 누른 단추를 진한 채움 대신 옅은 강조색으로(B4 period). 강조 채움은 화면의 주 단추 하나만 ---------- */
 .sp-shell .sp-chip, .sp-chip { background: transparent; border-color: var(--sp-line-2); }
-.sp-shell .sp-chip[aria-pressed="true"], .sp-chip[aria-pressed="true"] { background: var(--sp-accent-soft); color: var(--sp-accent-ink); border-color: transparent; font-weight: var(--sp-weight-bold); }
+/* 옅은 바탕만으로는 바탕 대비가 약 1.1:1이라 누른 단추에 강조 글자색 2px 테두리를 두어 그래픽 3:1을 넘긴다(바탕 대비 밝음 약 6.6:1, 어두움 약 10:1) */
+.sp-shell .sp-chip[aria-pressed="true"], .sp-chip[aria-pressed="true"] { background: var(--sp-accent-soft); color: var(--sp-accent-ink); border-color: var(--sp-accent-ink); box-shadow: inset 0 0 0 1px var(--sp-accent-ink); font-weight: var(--sp-weight-bold); }
 
 /* ---------- 기능: 표 위 거르기 → 상자 없는 표. 줄 보조 글은 목록 보조 글 크기(PC 14 · 휴대폰 15) ---------- */
 .sp-shell .sp-flat .sp-feature-table tbody th p, .sp-shell .sp-flat .sp-row-summary { font-size: var(--sp-type-sub); color: var(--sp-ink-2); }

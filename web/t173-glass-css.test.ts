@@ -99,6 +99,29 @@ describe("T173 판 안 상자 줄이기(sp-flat)", () => {
     const pressed = bodies(ui, ".sp-chip[aria-pressed=\"true\"]").at(-1)!;
     expect(pressed).toMatch(/background: var\(--sp-accent-soft\); color: var\(--sp-accent-ink\);/);
   });
+  it("누른 거르기 단추는 강조 글자색 2px 테두리로 안 누른 단추와 그래픽 3:1 넘게 구별된다(수정 1회차)", () => {
+    const pressed = bodies(ui, ".sp-chip[aria-pressed=\"true\"]").at(-1)!;
+    expect(prop(pressed, "border-color")).toBe("var(--sp-accent-ink)");
+    expect(prop(pressed, "box-shadow")).toBe("inset 0 0 0 1px var(--sp-accent-ink)");
+    expect(pressed).not.toMatch(/gradient|blur/);
+    // 강조 글자색과 바탕(밝음 #EFEEEB, 어두움 #121417) 대비
+    const lum = (hex: string) => {
+      const [r, g, b] = [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16) / 255)
+        .map(c => c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4);
+      return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+    };
+    const ratio = (a: string, b: string) => { const [x, y] = [lum(a), lum(b)].sort((p, q) => q - p); return (x + 0.05) / (y + 0.05); };
+    const inks = Array.from(tokens.matchAll(/--sp-accent-ink:\s*(#[0-9A-Fa-f]{6})/g), m => m[1]);
+    const bgs = Array.from(tokens.matchAll(/--sp-bg:\s*(#[0-9A-Fa-f]{6})/g), m => m[1]);
+    expect(ratio(inks[0], bgs[0])).toBeGreaterThan(3);
+    expect(ratio(inks[1], bgs[1])).toBeGreaterThan(3);
+  });
+  it("깊게 추적 마지막 '삭제 확인'은 .danger만(옅은 빨강 바탕)이라 앞 '기능 삭제' 보조 단추와 모양이 다르다(수정 1회차)", () => {
+    const deep = read("DeepPage.tsx");
+    expect(deep).toMatch(/<button className="danger" disabled=\{busy\} aria-busy=\{busy\} onClick=\{remove\}>\{busy \? "삭제 중" : "삭제 확인"\}/);
+    expect(deep).toMatch(/className="secondary danger" onClick=\{\(\) => setConfirmDelete\(true\)\}>기능 삭제/);
+    expect(read("Account.tsx")).toMatch(/className="danger"/);
+  });
   it("알림 설정의 받을 곳은 한 단 줄 목록이고 줄 사이를 선 하나로 나눈다", () => {
     expect(ui).toMatch(/\.sp-shell \.sp-flat \.dashboard-channels \{ grid-template-columns: minmax\(0, 1fr\); gap: 0; \}/);
     expect(ui).toMatch(/\.sp-shell \.sp-flat \.dashboard-channels > \.panel \{ padding-block: var\(--sp-space-5\); border-bottom: 1px solid var\(--sp-line\); \}/);
