@@ -138,17 +138,22 @@ function Apps({ api }: { api: Gateway }) {
           {apps.length > 0 && <ul className="mine-list" aria-label="등록한 앱">
             {apps.map((app) => {
               const state = app.issues ? "bad" : app.first_record_at ? "ok" : "wait";
+              const stateText = state === "bad" ? "문제 있어요" : state === "ok" ? "괜찮아요" : "기록을 기다려요";
+              const when = app.first_record_at && app.last ? "마지막 기록 " + relative(app.last) : "기록 없음";
               return <li key={app.id}>
-                <Link className="mine-row app-card" to={"/apps/" + app.id + (app.first_record_at ? "" : "/connect")}>
+                {/* 화면 낭독기 이름에는 0개일 때도 열린 문제 수를 그대로 남긴다(T172 수정 4) */}
+                <Link className="mine-row app-card" to={"/apps/" + app.id + (app.first_record_at ? "" : "/connect")}
+                  aria-label={displayText(app.name) + ", " + stateText + ", " + when + ", 열린 문제 " + app.issues + "개"}>
                   <span className={"mine-lead " + state} aria-hidden="true"><Icon name={state === "bad" ? "alert" : state} /></span>
                   <span className="mine-tx">
                     <b>{displayText(app.name)}</b>
                     {/* 첫 기록 전에는 버전 신호 시각(last)이 있어도 "기록 없음"(T120 M10) */}
-                    <small><span className={"is-" + state}>{state === "bad" ? "문제 있어요" : state === "ok" ? "괜찮아요" : "기록을 기다려요"}</span>
+                    <small><span className={"is-" + state}>{stateText}</span>
                       {/* 가운뎃점은 시각 덩어리 앞에 붙여 줄이 바뀌어도 앞 줄 끝에 혼자 남지 않게 한다(T172 수정 2) */}
-                      {" "}<span className="mine-when">{"·\u00a0"}{app.first_record_at && app.last ? "마지막 기록 " + relative(app.last) : "기록 없음"}</span></small>
+                      {" "}<span className="mine-when">{"·\u00a0"}{when}</span></small>
                   </span>
-                  <span className={"mine-end" + (app.issues ? " is-bad" : "")}>열린 문제 {app.issues}개<Icon name="go" size={16} /></span>
+                  {/* B4: 오른쪽 끝은 열린 문제가 있을 때만 '문제 N개', 0개면 화살표만 둬 글 칸을 넓힌다(T172 수정 4) */}
+                  <span className={"mine-end" + (app.issues ? " is-bad" : "")}>{app.issues ? "문제 " + app.issues + "개" : null}<Icon name="go" size={16} /></span>
                 </Link>
               </li>;
             })}
