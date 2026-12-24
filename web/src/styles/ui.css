@@ -557,8 +557,9 @@ body { padding-inline: env(safe-area-inset-left, 0px) env(safe-area-inset-right,
 .mine-tx small .is-bad, .mine-end.is-bad { color: var(--sp-bad-ink); font-weight: var(--sp-weight-bold); }
 .mine-tx small .is-ok { color: var(--sp-ok-ink); font-weight: var(--sp-weight-bold); }
 .mine-tx small .is-wait { color: var(--sp-wait-ink); font-weight: var(--sp-weight-bold); }
-/* 좁은 폭에서 상태와 시각이 말 중간에서 갈리지 않게 각각 한 덩어리로 두고 가운뎃점 뒤에서만 줄을 바꾼다 */
-.mine-tx small > span { white-space: nowrap; }
+/* 상태와 시각은 낱말 안에서 끊지 않아 각각 덩어리로 읽히고, 칸보다 길면 줄을 바꿔 오른쪽 열린 문제 칸과 겹치지 않는다.
+   가운뎃점은 시각 덩어리 앞에 붙어 있어 앞 줄 끝에 혼자 남지 않는다(T172 수정 2) */
+.mine-tx small > span { word-break: keep-all; overflow-wrap: anywhere; }
 .mine-end { display: flex; align-items: center; gap: var(--sp-space-2); flex: none; color: var(--sp-ink-3); white-space: nowrap; }
 .sp-shell .mine-end { font-size: var(--sp-type-sub); }
 @media (hover: hover) and (pointer: fine) { .mine-row:hover { background: var(--sp-hover); } }
