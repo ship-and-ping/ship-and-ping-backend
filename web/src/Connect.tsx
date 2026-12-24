@@ -42,6 +42,7 @@ export function Copy({
   label,
   startFailed = false,
   onFail,
+  look = false,
 }: {
   text: string | (() => Promise<string>);
   title: string;
@@ -59,6 +60,8 @@ export function Copy({
   startFailed?: boolean;
   /** 자동 복사가 막혀 전문 칸을 열 때 부른다. */
   onFail?: () => void;
+  /** 그 화면의 할 일 단추. 포인터가 없을 때 양이 이 단추 쪽을 본다(Sheep.tsx, data-sheep-look). */
+  look?: boolean;
 }) {
   const [state, setState] = useState<"ready" | "busy" | "done" | "fail" | "revealed" | "unavailable">(
     startFailed ? "fail" : "ready",
@@ -126,6 +129,7 @@ export function Copy({
         className={variant === "text" ? "sp-textbtn" : secret ? "secondary" : undefined}
         aria-label={label && state !== "done" ? label : undefined}
         data-state={state}
+        data-sheep-look={look ? "" : undefined}
         aria-busy={state === "busy"}
         aria-disabled={state === "busy" || state === "done"}
         onClick={copy}
@@ -462,7 +466,7 @@ export function Connect({
                   <p className="key-notice">{keyWarning}</p>
                   {kind === "pub" && <p className="stack-help">{publicKeyOriginNotice}</p>}
                   <Copy text={buildConnectPrompt(appKey, ingest, stack)} title="연결 요청문 복사(키 포함)"
-                    previewKey={appKey}
+                    previewKey={appKey} look
                     successMessage={stackChosen ? undefined : "내 앱 종류를 고르지 않아 ‘잘 모르겠어요’로 만들었어요. 그대로 코딩 AI 대화창에 붙여 넣어도 되고, 앱 언어를 알면 위에서 고른 뒤 다시 복사하세요."}
                     onCopy={() => {
                       setCopied(true);

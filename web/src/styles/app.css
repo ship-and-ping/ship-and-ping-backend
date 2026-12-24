@@ -566,7 +566,7 @@ summary {
   background: var(--sp-line);
 }
 @media (prefers-reduced-motion: no-preference) {
-  .monitor .arrived .sheep-sheep { animation: resolved-hop var(--sp-dur-rise) var(--sp-ease-out); }
+  /* 구역 제목 양(.section-heading[data-mood="relieved"])이 쓰는 통통. 예전 도착 통통(.sheep-sheep)은 T175에서 양 반응으로 옮겼다 */
   @keyframes resolved-hop {
     50% { transform: translateY(-6px); }
   }

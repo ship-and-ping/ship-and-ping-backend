@@ -880,7 +880,7 @@ export function AppIssue({ api }: { api: Gateway }) {
     </>;
     bottom = <>
       <div className="ax-actbar">
-        {open ? <Copy compact text={prompt.text} title={copyTitle} onCopy={() => {
+        {open ? <Copy compact look text={prompt.text} title={copyTitle} onCopy={() => {
           copyFeedback();
           rememberCopied(incident.id);
           setCopied(true);

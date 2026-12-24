@@ -49,6 +49,34 @@ it("상표 그림은 m3b 앱 아이콘과 같은 그림이고 예전 보라 워�
   for (const file of ["src/Layout.tsx", "src/Landing.tsx"]) expect(readFileSync(file, "utf8")).not.toMatch(/wordmark/);
 });
 
+it("내 계정 표: PC 100%는 두 칸 그대로, 한 열 쌓기는 글자 크기를 따라가는 좁은 칸에서만이고 내 계정 표가 그 규칙을 받는다(T176)", () => {
+  const app = code(readFileSync("src/styles/app.css", "utf8"));
+  const uiCode = code(ui);
+  // 기본은 이름 auto · 값 나머지 두 칸
+  expect(app).toMatch(/\.sp-kv \{ display: grid; grid-template-columns: auto minmax\(0,1fr\);/);
+  // 한 열로 쌓는 grid-column 1 / -1은 컨테이너 조건 안에만 있다(미디어 밖 상시 규칙이면 PC도 쌓인다)
+  const stack = /\.sp-kv > d[td] \{ grid-column: 1 \/ -1;/g;
+  const at = uiCode.indexOf("@container (max-width: 18em)");
+  expect(at).toBeGreaterThan(-1);
+  expect([...uiCode.matchAll(stack)]).toHaveLength(2);
+  expect([...block(uiCode, at).matchAll(stack)]).toHaveLength(2);
+  // 경계는 px가 아니라 em이라 휴대폰 글자 200%(약 576px)면 쌓이고, 보통 글자 PC(표 폭 600 이상)는 두 칸
+  expect(uiCode).not.toMatch(/@container \(max-width: \d+px\)[^{]*\{[^}]*\.sp-kv/);
+  const account = readFileSync("src/Account.tsx", "utf8");
+  expect(account).toMatch(/className="sp-body narrow sp-flat account-page"/);
+  expect(account).toMatch(/<dl className="sp-kv">/);
+  // 값 칸은 쌓인 뒤에도 낱말 중간이 아니라 칸 끝에서만 끊긴다
+  expect(block(uiCode, at)).toMatch(/\.sp-kv > dd \{[^}]*overflow-wrap: anywhere;/);
+});
+
+/** 여는 괄호부터 짝이 맞는 닫는 괄호까지의 본문 */
+function block(css: string, from: number) {
+  let i = css.indexOf("{", from) + 1, depth = 1;
+  const start = i;
+  for (; i < css.length && depth; i++) depth += css[i] === "{" ? 1 : css[i] === "}" ? -1 : 0;
+  return css.slice(start, i - 1);
+}
+
 it("내 계정 정보 표는 좁은 칸에서 이름과 값을 위아래로 쌓는다", () => {
   expect(ui).toMatch(/\.sp-shell \.sp-flat \.sp-kv \{ container-type: inline-size; \}/);
   expect(ui).toMatch(/@container \(max-width: 18em\) \{\s*\.sp-shell \.sp-flat \.sp-kv > dt \{ grid-column: 1 \/ -1;[^}]*\}\s*\.sp-shell \.sp-flat \.sp-kv > dd \{ grid-column: 1 \/ -1;/);

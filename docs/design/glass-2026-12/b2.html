@@ -1,0 +1,584 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>쉽앤핑 서리 유리 B2 시안</title>
+<style>
+/* T166 서리 유리 B2. 바깥 틀(색면 바탕, 큰 서리 유리 판, 왼쪽 메뉴 판)은 T165 B 값 그대로, 판 안쪽만 다시 그렸다.
+   외부 글꼴·이미지·스크립트 없음. 캐릭터는 docs/design/mascot-2026-12/m3b-clay*.svg를 그대로 인라인. */
+*{box-sizing:border-box;margin:0;padding:0}
+:root{--font:-apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo",Pretendard,"Noto Sans KR","Malgun Gothic",system-ui,sans-serif}
+html{background:#E9E9EC}
+body{font-family:var(--font);color:#18171C;font-size:15px;line-height:1.6;word-break:keep-all;-webkit-font-smoothing:antialiased}
+button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
+.sprite{position:absolute;width:0;height:0;overflow:hidden}
+
+/* ---------- 문서 틀(시안 바깥) ---------- */
+.doc-top{position:sticky;top:0;z-index:50;display:flex;align-items:center;gap:16px;padding:12px 32px;background:rgba(233,233,236,.94);border-bottom:1px solid #D6D6DB}
+.doc-top h1{font-size:16px;font-weight:700;letter-spacing:-.01em;margin-right:auto}
+.seg{display:inline-flex;padding:3px;border-radius:10px;background:#DCDCE1}
+.seg button{height:32px;padding:0 14px;border-radius:8px;font-size:14px;font-weight:600;color:#45444D}
+.seg button[aria-pressed="true"]{background:#fff;color:#18171C;box-shadow:0 1px 2px rgba(0,0,0,.08),0 1px 1px rgba(0,0,0,.04)}
+.doc{max-width:1520px;margin:0 auto;padding:32px 32px 96px}
+.doc-intro h2{font-size:28px;line-height:1.25;letter-spacing:-.025em;margin-bottom:8px}
+.doc-intro>p{color:#45444D;max-width:80ch}
+.stage-title{display:flex;align-items:baseline;gap:12px;margin:48px 0 14px;font-size:20px;letter-spacing:-.02em}
+.stage-title small{font-size:13px;color:#55545C;font-weight:500;letter-spacing:0}
+.cap{font-size:13px;color:#4A4952;margin:10px 0 28px;max-width:110ch}
+.cap b{color:#18171C}
+.fit{position:relative;width:100%;overflow:hidden}
+.fit>.browser{transform-origin:0 0;position:absolute;left:0;top:0}
+.phones{display:flex;gap:40px;flex-wrap:wrap;align-items:flex-start}
+.phones figure{display:flex;flex-direction:column;gap:12px}
+.phones figcaption{font-size:13px;color:#4A4952;max-width:390px}
+.specs{display:grid;grid-template-columns:1fr 1fr;gap:24px;margin-top:40px}
+.box{background:#fff;border-radius:12px;padding:20px 24px;box-shadow:0 1px 2px rgba(0,0,0,.05),0 4px 12px -6px rgba(0,0,0,.08)}
+.box.wide{grid-column:1/-1}
+.box h3{font-size:16px;margin-bottom:10px;letter-spacing:-.01em}
+.box p,.box li{font-size:14px;color:#2C2B33}
+.box ul{padding-left:20px;display:grid;gap:4px}
+.tbl{width:100%;border-collapse:collapse;font-size:13px}
+.tbl th,.tbl td{text-align:left;padding:8px 10px;border-bottom:1px solid #ECECEF;vertical-align:top}
+.tbl th{font-weight:600;color:#55545C;font-size:12px;white-space:nowrap}
+.tbl td:first-child{font-weight:600;white-space:nowrap}
+.doc-intro .box{margin-top:24px}
+
+/* ---------- 기기 틀 (T165와 같음) ---------- */
+.browser{width:1440px;border-radius:12px;overflow:hidden;background:#fff;box-shadow:0 1px 2px rgba(0,0,0,.08),0 12px 32px -12px rgba(0,0,0,.22)}
+.bbar{height:44px;display:flex;align-items:center;gap:8px;padding:0 16px;background:#EDEDF0;border-bottom:1px solid #DADADF}
+.bbar i{width:12px;height:12px;border-radius:50%;background:#C9C9CF}
+.bbar .addr{margin:0 auto;width:520px;height:28px;border-radius:8px;background:#fff;display:flex;align-items:center;justify-content:center;gap:6px;font-size:13px;color:#4A4952}
+[data-mode="dark"] .browser{background:#1A1A1D}
+[data-mode="dark"] .bbar{background:#2A2A2E;border-color:#38383D}
+[data-mode="dark"] .bbar i{background:#4A4A50}
+[data-mode="dark"] .bbar .addr{background:#1C1C1F;color:#B5B5BC}
+.vp{position:relative;width:1440px;overflow:hidden}
+.phone{position:relative;width:390px;height:844px;border-radius:48px;overflow:hidden;box-shadow:0 0 0 10px #1C1C1F,0 0 0 11px #3A3A3F,0 20px 40px -16px rgba(0,0,0,.35);margin:11px}
+.sbar{position:absolute;z-index:30;top:0;left:0;right:0;height:40px;display:flex;align-items:center;justify-content:space-between;padding:0 28px;font-size:14px;font-weight:600;color:var(--ink)}
+.sbar .cam{position:absolute;left:50%;top:12px;width:12px;height:12px;margin-left:-6px;border-radius:50%;background:#0A0A0C}
+.sbar .r{display:flex;gap:5px;align-items:center}
+.home-ind{position:absolute;z-index:31;bottom:8px;left:50%;width:120px;height:4px;margin-left:-60px;border-radius:2px;background:var(--ink);opacity:.5}
+
+/* ---------- B 틀: 값은 T165 B 그대로 ---------- */
+.scr{position:relative;height:100%;font-family:var(--font);background:var(--bg);color:var(--ink);font-size:15px;line-height:24px;letter-spacing:-.005em;overflow:hidden;font-feature-settings:"tnum"}
+.scr{--bg:#E7E4DD;--f1:#C6D1C1;--f2:#E5D0B6;--f3:#CDD3DA;--sf2:#EFEDE8;--ink:#16151A;--ink2:#4F4C57;--line:rgba(22,21,26,.09);
+  --acc:#2E5E8C;--acc-ink:#2A5682;--on-acc:#FFFFFF;--acc-soft:rgba(46,94,140,.12);
+  --glass:rgba(250,250,247,.66);--glass-line:rgba(255,255,255,.55);--glass-hi:rgba(255,255,255,.75);--blur:32px;
+  --sh-glass:0 1px 2px rgba(40,36,28,.06),0 12px 28px -14px rgba(40,36,28,.22);
+  --bad:#B3261E;--bad-soft:#FBE3DF;--ok:#0B6B50;--ok-soft:#D9F2E8;--wait:#5D5673;--wait-soft:#ECE9F1;
+  /* B2에서 새로 둔 값 두 개 */
+  --group:rgba(255,255,255,.5);      /* 묶은 목록 하나에만 쓰는 아주 옅은 바탕 차이 */
+  --float:rgba(250,250,247,.86)}     /* 유리 판 위에 뜨는 단추·탭: 판보다 진하게 */
+[data-mode="dark"] .scr{--bg:#121417;--f1:#1E2C25;--f2:#2E261D;--f3:#1B2129;--sf2:#262A2F;--ink:#EEF0EC;--ink2:#B4B9B2;--line:rgba(255,255,255,.08);
+  --acc:#8FB8E3;--acc-ink:#9DC2EA;--on-acc:#0E1620;--acc-soft:rgba(143,184,227,.14);
+  --glass:rgba(30,33,37,.68);--glass-line:rgba(255,255,255,.07);--glass-hi:rgba(255,255,255,.05);
+  --sh-glass:0 16px 32px -14px rgba(0,0,0,.6);
+  --bad:#FF8A65;--bad-soft:rgba(255,138,101,.14);--ok:#76E7C4;--ok-soft:rgba(118,231,196,.12);--wait:#B8AED0;--wait-soft:rgba(184,174,208,.14);
+  --group:rgba(255,255,255,.04);--float:rgba(30,33,37,.88)}
+.field{position:absolute;inset:0;z-index:0;overflow:hidden;background:var(--bg)}
+.field i{position:absolute;border-radius:50%;filter:blur(60px)}
+.field i:nth-child(1){width:62%;height:70%;left:-12%;top:-18%;background:var(--f1)}
+.field i:nth-child(2){width:55%;height:60%;right:-10%;top:22%;background:var(--f2)}
+.field i:nth-child(3){width:50%;height:46%;left:22%;bottom:-24%;background:var(--f3)}
+.glass{background:var(--glass);-webkit-backdrop-filter:blur(var(--blur)) saturate(160%);backdrop-filter:blur(var(--blur)) saturate(160%);box-shadow:inset 0 1px 0 var(--glass-hi),0 0 0 1px var(--glass-line),var(--sh-glass)}
+.float{background:var(--float);-webkit-backdrop-filter:blur(var(--blur)) saturate(160%);backdrop-filter:blur(var(--blur)) saturate(160%);box-shadow:inset 0 1px 0 var(--glass-hi),0 0 0 1px var(--glass-line),var(--sh-glass)}
+@media (prefers-reduced-transparency:reduce){.glass,.float{background:#F7F6F2!important;-webkit-backdrop-filter:none!important;backdrop-filter:none!important}
+  [data-mode="dark"] .glass,[data-mode="dark"] .float{background:#1E2125!important}}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+.side{position:absolute;z-index:10;top:16px;left:16px;bottom:16px;width:240px;border-radius:20px}
+.main{position:absolute;inset:0 0 0 272px;overflow:hidden}
+.topbar{position:absolute;z-index:8;left:0;right:0;top:0;height:64px;display:flex;align-items:center;padding:16px 40px 0 8px}
+.content{position:relative;z-index:1;padding:80px 16px 24px 8px}
+
+/* ---------- 판 안쪽: 글자 단계 12 · 13 · 15 · 17 · 22, 숫자 32 · 40 · 44 ---------- */
+.scr .ic{flex:none;display:inline-block;vertical-align:middle}
+.t12{font-size:12px;line-height:16px;font-weight:600;color:var(--ink2);letter-spacing:0}
+.t13{font-size:13px;line-height:20px}
+.t15{font-size:15px;line-height:24px}
+.t17{font-size:17px;line-height:24px;font-weight:600;letter-spacing:-.015em}
+.t22{font-size:22px;line-height:30px;font-weight:700;letter-spacing:-.025em}
+.n{font-weight:700;letter-spacing:-.035em;line-height:1;font-variant-numeric:tabular-nums}
+.sub{color:var(--ink2)}
+.t-bad{color:var(--bad)}.t-ok{color:var(--ok)}.t-wait{color:var(--wait)}.t-acc{color:var(--acc-ink)}
+.brand{display:flex;align-items:center;gap:8px;font-weight:700;font-size:15px;letter-spacing:-.01em;color:var(--ink)}
+.brand svg{border-radius:7px}
+/* 단추: 주 단추 하나, 보조 단추 하나 */
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;height:40px;padding:0 16px;border-radius:10px;background:var(--acc);color:var(--on-acc);font-size:15px;font-weight:600;white-space:nowrap}
+.btn.wide{height:52px;width:100%;border-radius:14px;font-size:17px}
+.btn.off{background:var(--sf2);color:var(--ink2);cursor:not-allowed}
+.btn.quiet{background:transparent;color:var(--ink);width:40px;padding:0}
+.btn.wide.quiet{width:52px;flex:none}
+/* 알약은 문제 상세 맨 위 한 곳만 */
+.pill{display:inline-flex;align-items:center;gap:4px;height:24px;padding:0 10px 0 8px;border-radius:12px;font-size:13px;font-weight:600;background:var(--bad-soft);color:var(--bad)}
+/* 상태 표시: 모양이 다른 작은 아이콘 + 색 글자 */
+.st{display:inline-flex;align-items:center;gap:4px;font-weight:600}
+/* 토스식 목록 줄 */
+.row{display:flex;align-items:center;gap:16px;min-height:72px;padding:12px 0}
+.lead{width:40px;height:40px;border-radius:12px;display:inline-flex;align-items:center;justify-content:center;flex:none}
+.lead.bad{background:var(--bad-soft);color:var(--bad)}.lead.ok{background:var(--ok-soft);color:var(--ok)}.lead.wait{background:var(--wait-soft);color:var(--wait)}
+.row .txt{flex:1;min-width:0;display:grid}
+.row .end{display:flex;align-items:center;gap:8px;color:var(--ink2)}
+/* 묶은 목록: 판 안 박스는 이것 한 겹뿐. 그림자 없음 */
+.group{background:var(--group);border-radius:14px;box-shadow:0 0 0 1px var(--line)}
+
+/* ---------- 왼쪽 메뉴 판 안쪽 (Linear 왼쪽 메뉴 기준) ---------- */
+.side{display:flex;flex-direction:column;gap:2px;padding:16px 12px}
+.side .brand{padding:4px 8px 20px}
+.side a{display:flex;align-items:center;gap:10px;height:28px;padding:0 8px;border-radius:8px;font-size:13px;font-weight:500;color:var(--ink);text-decoration:none}
+.side a .ic{color:var(--ink2)}
+.side a[aria-current]{background:var(--acc-soft);color:var(--acc-ink);font-weight:600}
+.side a[aria-current] .ic{color:inherit}
+.side .cnt{margin-left:auto;font-size:12px;font-weight:700;color:var(--bad)}
+.side .ttl{padding:16px 8px 4px}
+.side .foot{margin-top:auto;display:grid;gap:2px}
+.appsw{display:grid;grid-template-columns:1fr auto;align-items:center;padding:0 8px 12px;row-gap:0}
+.appsw b{font-size:13px;line-height:20px;font-weight:600}
+.appsw .st{font-size:12px;line-height:16px}
+.appsw>.ic{grid-row:1/3;grid-column:2;color:var(--ink2)}
+
+/* ---------- 오른쪽 속성 칸 (Linear 속성 칸 기준) ---------- */
+.props{display:grid;gap:4px;align-content:start}
+.props .t12{padding:16px 0 4px}
+.props .t12:first-child{padding-top:0}
+.prow{display:grid;grid-template-columns:72px 1fr;align-items:center;min-height:28px;font-size:13px;line-height:20px}
+.prow>span:first-child{color:var(--ink2)}
+.prow>span:last-child{display:flex;align-items:center;gap:6px;font-weight:500}
+.prow .ic{color:var(--ink2)}
+
+/* ---------- 내 앱 PC ---------- */
+.apps-pc .panel{border-radius:20px;padding:32px 40px;display:grid;grid-template-columns:1fr 240px;gap:56px;min-height:796px}
+.lead-sum{display:flex;align-items:flex-end;justify-content:space-between;gap:24px;margin-top:28px}
+.big-line{font-size:22px;line-height:40px;font-weight:700;letter-spacing:-.025em}
+.big-line em{font-style:normal;color:var(--bad);font-size:32px;letter-spacing:-.035em}
+.list-head{display:flex;justify-content:space-between;align-items:baseline;margin-top:48px;padding-bottom:4px}
+.apps-list{list-style:none}
+.apps-list .end .n{font-size:22px;color:var(--ink);min-width:24px;text-align:right}
+.apps-list .end .n.bad{color:var(--bad)}
+.apps-pc .props{border-left:1px solid var(--line);padding-left:24px}
+.props .reg{margin-top:20px;display:grid;gap:8px}
+.props .reg .btn{width:100%}
+
+/* ---------- 문제 상세 PC (Linear 배치) ---------- */
+.issue-pc .content{display:grid;grid-template-columns:1fr 280px;gap:16px}
+.issue-pc .body{border-radius:20px;padding:32px 48px 120px;min-height:896px}
+.issue-pc .aside{border-radius:20px;padding:24px 20px;align-self:start}
+.ihead{display:flex;align-items:center;gap:12px}
+.ititle{margin:12px 0 4px}
+.nums{display:flex;gap:56px;margin-top:28px}
+.nums dt{font-size:13px;line-height:20px;color:var(--ink2)}
+.nums dd{margin-top:4px;font-size:40px}
+.nums dd small{font-size:17px;font-weight:600;letter-spacing:-.01em;margin-left:2px}
+.blk{margin-top:44px}
+.blk h2{display:flex;align-items:center;gap:8px}
+.blk ul{margin:12px 0 0;padding-left:20px;display:grid;gap:4px}
+.ai-line{display:flex;gap:8px;align-items:flex-start;margin-top:16px;color:var(--ink2)}
+.ai-line b{color:var(--wait);font-weight:600}
+.ai-line .ic{margin-top:4px}
+.steps{list-style:none;display:flex;flex-wrap:wrap;gap:4px 20px;margin-top:16px}
+.steps li{display:flex;align-items:center;gap:6px;font-size:13px;line-height:20px;color:var(--ink2)}
+.steps li.done{color:var(--ink)}
+.steps li.now{color:var(--ink);font-weight:700}
+.steps .ic{color:var(--ink2)}
+.steps li.done .ic{color:var(--ok)}
+.steps li.now .ic{color:var(--acc)}
+.next{margin-top:16px;font-weight:600}
+.note{display:flex;gap:6px;align-items:center;margin-top:4px;color:var(--ink2)}
+.disclose{display:flex;align-items:center;gap:8px;margin-top:16px;font-weight:600;color:var(--acc-ink)}
+.disclose span{color:var(--ink2);font-weight:500}
+.activity{margin-top:44px;border-top:1px solid var(--line);padding-top:20px}
+.activity ul{list-style:none;margin-top:8px}
+.activity li{display:flex;align-items:center;gap:10px;min-height:28px;font-size:13px;line-height:20px}
+.activity li .ic{color:var(--ink2)}
+.activity li time{color:var(--ink2)}
+.copybar{position:absolute;z-index:9;left:8px;right:312px;bottom:28px;display:flex;justify-content:center}
+.copybar>div{display:flex;gap:4px;padding:6px;border-radius:18px}
+.copybar .btn{height:44px;border-radius:12px;font-size:15px;padding:0 20px}
+.copybar .btn.quiet{width:44px;padding:0}
+.aside .face{display:flex;align-items:center;gap:12px;padding:4px 0}
+.aside .face div{display:grid}
+
+/* ---------- 소개 페이지 PC ---------- */
+.lp-nav{position:absolute;z-index:10;top:20px;left:48px;right:48px;height:60px;border-radius:16px;display:flex;align-items:center;gap:8px;padding:0 12px 0 20px}
+.lp-nav .brand{margin-right:auto}
+.lp-nav a{font-size:15px;font-weight:600;color:var(--ink);text-decoration:none;padding:0 12px;height:40px;display:inline-flex;align-items:center}
+.lp-wrap{position:relative;z-index:1}
+.lp-hero{margin:96px 48px 0;padding:56px 56px;min-height:600px;border-radius:24px;display:grid;grid-template-columns:1.1fr 1fr;align-items:center;gap:40px}
+.kick{font-size:13px;line-height:20px;font-weight:600;color:var(--acc-ink)}
+.lp-title{font-size:44px;line-height:56px;font-weight:700;letter-spacing:-.035em;margin:12px 0 16px}
+.lp-title em{font-style:normal;color:var(--acc-ink)}
+.lp-lede{font-size:17px;line-height:28px;color:var(--ink2);margin-bottom:32px}
+.lp-cta{height:52px;border-radius:14px;padding:0 24px;font-size:17px}
+.scene{display:flex;flex-direction:column;align-items:center;gap:8px}
+.scene .t13{display:flex;align-items:center;gap:6px}
+.strip{margin:16px 48px 0;border-radius:20px;padding:20px 32px;display:flex;align-items:center;gap:40px}
+.strip>span{display:flex;align-items:center;gap:8px}
+.lp-prev{margin:16px 48px 48px;padding:48px 56px;border-radius:24px;display:grid;grid-template-columns:.8fr 1.2fr;gap:56px;align-items:start}
+.lp-h2{font-size:32px;line-height:40px;font-weight:700;letter-spacing:-.03em;margin:8px 0 16px}
+.ex{padding:24px 28px 12px}
+.ex-tabs{display:flex;gap:16px;font-size:13px;line-height:20px;color:var(--ink2);margin-bottom:20px}
+.ex-tabs b{color:var(--ink);font-weight:600}
+.ex .row{min-height:64px}
+
+/* ---------- 휴대폰 (토스 배치) ---------- */
+.m .mtop{position:absolute;z-index:8;top:0;left:0;right:0;padding:40px 8px 0 20px;height:96px;display:flex;align-items:center;gap:4px}
+.m .mtop.back{padding-left:8px}
+.iconbtn{width:44px;height:44px;display:inline-flex;align-items:center;justify-content:center;color:var(--ink)}
+.m .mbody{position:absolute;inset:0;z-index:1;padding:104px 12px 112px;overflow:hidden}
+.m .grp{border-radius:22px;padding:24px 20px;min-height:100%}
+.m .big-line{font-size:22px;line-height:36px}
+.m .big-line em{font-size:32px}
+.m .row{min-height:64px;padding:8px 0;gap:14px}
+.m .after{margin-top:24px;display:grid;gap:8px;text-align:center}
+.tabbar{position:absolute;z-index:9;left:12px;right:12px;bottom:22px;height:66px;border-radius:22px;display:grid;grid-template-columns:repeat(3,1fr)}
+.tabbar a{display:flex;flex-direction:column;align-items:center;gap:2px;font-size:12px;line-height:16px;font-weight:600;color:var(--ink2);text-decoration:none;position:relative;padding-top:8px}
+.tabbar a[aria-current]{color:var(--acc-ink)}
+.tabbar .pillx{width:56px;height:30px;border-radius:15px;display:flex;align-items:center;justify-content:center}
+.tabbar a[aria-current] .pillx{background:var(--acc-soft)}
+.tabbar .badge{position:absolute;top:6px;left:calc(50% + 10px);width:8px;height:8px;border-radius:4px;background:var(--bad)}
+.m .nums{gap:40px;margin-top:20px}
+.m .nums dd{font-size:32px}
+.m .nums dd small{font-size:15px}
+.m .blk{margin-top:32px}
+.m .steps{gap:4px 14px}
+.m .ai-line .face{flex:none;margin-top:-6px}
+.m .actbar{position:absolute;z-index:9;left:12px;right:12px;bottom:22px;border-radius:22px;padding:8px;display:flex;gap:4px}
+.m .meta{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.lp.m .lp-nav{top:48px;left:12px;right:12px;height:52px;padding:0 8px 0 12px}
+.lp.m .lp-hero{display:block;margin:0;padding:24px 20px;min-height:0;border-radius:20px}
+.lp.m .lp-title{font-size:32px;line-height:42px;margin:8px 0 12px}
+.lp.m .lp-lede{font-size:15px;line-height:24px;margin-bottom:8px}
+.lp.m .scene{margin-top:8px}
+.lp.m .strip{margin:16px 0 0;flex-direction:column;align-items:flex-start;gap:12px;padding:20px}
+.mstart{position:absolute;z-index:10;left:12px;right:12px;bottom:24px;border-radius:20px;padding:8px}
+</style>
+</head>
+<body>
+
+<!-- 캐릭터와 아이콘. 캐릭터 몸·색·눈 값은 docs/design/mascot-2026-12/m3b-clay*.svg와 같다. -->
+<svg class="sprite" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+  <defs>
+    <radialGradient id="m3bc-g" cx="0.38" cy="0.3" r="0.82"><stop offset="0" stop-color="#FFFFFF"/><stop offset="0.42" stop-color="#F1EAFB"/><stop offset="0.8" stop-color="#C8B6EA"/><stop offset="1" stop-color="#A28DD3"/></radialGradient>
+    <linearGradient id="m3bci-bg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#F6F1FD"/><stop offset="1" stop-color="#E2D7F4"/></linearGradient>
+    <filter id="m3bc-b" x="-50%" y="-80%" width="200%" height="260%"><feGaussianBlur stdDeviation="4"/></filter>
+  </defs>
+  <symbol id="s-body" viewBox="0 0 200 200">
+    <ellipse cx="100" cy="176" rx="44" ry="7" fill="#261B40" opacity="0.26" filter="url(#m3bc-b)"/>
+    <path d="M68 67 A9.5 9.5 0 0 1 84 63 A9.5 9.5 0 0 1 100 62 A9.5 9.5 0 0 1 116 63 A9.5 9.5 0 0 1 132 67 A9.5 9.5 0 0 1 139 80 A9.5 9.5 0 0 1 140 96 A9.5 9.5 0 0 1 140 112 A9.5 9.5 0 0 1 140 128 A9.5 9.5 0 0 1 139 144 A9.5 9.5 0 0 1 132 157 C122 165 78 165 68 157 A9.5 9.5 0 0 1 61 144 A9.5 9.5 0 0 1 60 128 A9.5 9.5 0 0 1 60 112 A9.5 9.5 0 0 1 60 96 A9.5 9.5 0 0 1 61 80 A9.5 9.5 0 0 1 68 67 Z" fill="url(#m3bc-g)"/>
+    <ellipse cx="78" cy="84" rx="10" ry="16" fill="#FFFFFF" opacity="0.85" filter="url(#m3bc-b)"/>
+    <g fill="#FFFFFF" opacity="0.3"><circle cx="120" cy="88" r="9"/><circle cx="124" cy="138" r="10"/><circle cx="78" cy="144" r="9"/></g>
+  </symbol>
+  <symbol id="s-normal" viewBox="0 0 200 200"><use href="#s-body"/><g fill="#2E2347"><ellipse cx="88" cy="110" rx="5.5" ry="8.5"/><ellipse cx="112" cy="110" rx="5.5" ry="8.5"/></g></symbol>
+  <symbol id="s-look" viewBox="0 0 200 200"><use href="#s-body"/><g fill="#2E2347"><ellipse cx="93" cy="102" rx="5.5" ry="8"/><ellipse cx="117" cy="102" rx="5.5" ry="8"/></g></symbol>
+  <symbol id="mark" viewBox="0 0 512 512"><rect width="512" height="512" rx="114" fill="url(#m3bci-bg)"/><g transform="translate(36 -3.6) scale(2.2)"><use href="#s-normal" width="200" height="200"/></g></symbol>
+
+  <symbol id="i-alert" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10.3 4.2 2.6 17.6A2 2 0 0 0 4.3 20.6h15.4a2 2 0 0 0 1.7-3L13.7 4.2a2 2 0 0 0-3.4 0Z"/><path d="M12 9.5v4"/><circle cx="12" cy="17" r=".6" fill="currentColor"/></symbol>
+  <symbol id="i-ok" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="m8 12.4 2.7 2.7L16 9.6"/></symbol>
+  <symbol id="i-wait" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7.5V12l3 2"/></symbol>
+  <symbol id="i-done" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" fill="currentColor"/><path d="m8 12.4 2.7 2.7L16 9.6" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-now" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="3.5" fill="currentColor" stroke="none"/></symbol>
+  <symbol id="i-todo" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-dasharray="3 3"><circle cx="12" cy="12" r="8.5"/></symbol>
+  <symbol id="i-home" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M4 10.5 12 4l8 6.5V20h-5.5v-5.5h-5V20H4Z"/></symbol>
+  <symbol id="i-apps" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="4" y="4" width="6.5" height="6.5" rx="1.5"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="1.5"/><rect x="4" y="13.5" width="6.5" height="6.5" rx="1.5"/><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.5"/></symbol>
+  <symbol id="i-bell" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><path d="M6 16v-5a6 6 0 0 1 12 0v5l1.5 2h-15Z"/><path d="M10 20.5a2 2 0 0 0 4 0"/></symbol>
+  <symbol id="i-user" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="8.5" r="3.8"/><path d="M4.8 20a7.2 7.2 0 0 1 14.4 0"/></symbol>
+  <symbol id="i-logout" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M10 4H5v16h5"/><path d="m15 8 4 4-4 4"/><path d="M19 12H9"/></symbol>
+  <symbol id="i-list" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M9 6h11M9 12h11M9 18h11"/><circle cx="4.5" cy="6" r=".8" fill="currentColor"/><circle cx="4.5" cy="12" r=".8" fill="currentColor"/><circle cx="4.5" cy="18" r=".8" fill="currentColor"/></symbol>
+  <symbol id="i-server" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="4" y="4.5" width="16" height="6" rx="1.5"/><rect x="4" y="13.5" width="16" height="6" rx="1.5"/><circle cx="8" cy="7.5" r=".8" fill="currentColor"/><circle cx="8" cy="16.5" r=".8" fill="currentColor"/></symbol>
+  <symbol id="i-globe" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="8.5"/><ellipse cx="12" cy="12" rx="3.6" ry="8.5"/><path d="M3.5 12h17"/></symbol>
+  <symbol id="i-tune" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></symbol>
+  <symbol id="i-cog" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="3"/><path d="M12 3v2.5M12 18.5V21M3 12h2.5M18.5 12H21M5.6 5.6l1.8 1.8M16.6 16.6l1.8 1.8M5.6 18.4l1.8-1.8M16.6 7.4l1.8-1.8"/></symbol>
+  <symbol id="i-back" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5 8 12l7 7"/></symbol>
+  <symbol id="i-go" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 5 7 7-7 7"/></symbol>
+  <symbol id="i-down" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></symbol>
+  <symbol id="i-more" viewBox="0 0 24 24" fill="currentColor"><circle cx="5.5" cy="12" r="1.7"/><circle cx="12" cy="12" r="1.7"/><circle cx="18.5" cy="12" r="1.7"/></symbol>
+  <symbol id="i-lock" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><rect x="5" y="10.5" width="14" height="9.5" rx="2"/><path d="M8.5 10.5V8a3.5 3.5 0 0 1 7 0v2.5"/></symbol>
+  <symbol id="i-refresh" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M19.5 12a7.5 7.5 0 1 1-2.2-5.3"/><path d="M19.5 4.5v4.2h-4.2"/></symbol>
+  <symbol id="i-copy" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><rect x="8.5" y="8.5" width="11" height="11" rx="2"/><path d="M15.5 8.5V6a1.5 1.5 0 0 0-1.5-1.5H6A1.5 1.5 0 0 0 4.5 6v8A1.5 1.5 0 0 0 6 15.5h2.5"/></symbol>
+  <symbol id="i-arrow" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 17 17 7M9 7h8v8"/></symbol>
+  <symbol id="i-signal" viewBox="0 0 16 16" fill="currentColor"><rect x="1" y="10" width="2.5" height="4" rx=".6"/><rect x="5" y="7.5" width="2.5" height="6.5" rx=".6"/><rect x="9" y="5" width="2.5" height="9" rx=".6"/><rect x="13" y="2" width="2.5" height="12" rx=".6" opacity=".35"/></symbol>
+  <symbol id="i-wifi" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M1.8 6.2a9 9 0 0 1 12.4 0M4 8.6a5.8 5.8 0 0 1 8 0M6.2 11a2.6 2.6 0 0 1 3.6 0"/></symbol>
+  <symbol id="i-batt" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.2"><rect x="1" y="4" width="12.5" height="8" rx="2"/><rect x="2.6" y="5.6" width="8" height="4.8" rx="1" fill="currentColor" stroke="none"/><path d="M15 7v2" stroke-linecap="round"/></symbol>
+  <symbol id="i-lockmini" viewBox="0 0 24 24" fill="currentColor"><path d="M7 10V8a5 5 0 0 1 10 0v2h1a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1v-9a1 1 0 0 1 1-1Zm2 0h6V8a3 3 0 0 0-6 0Z"/></symbol>
+</svg>
+
+<header class="doc-top">
+  <h1>쉽앤핑 서리 유리 B2 · T166</h1>
+  <div class="seg" role="group" aria-label="화면 모드">
+    <button type="button" data-mode-btn="light" aria-pressed="true">밝은 모드</button>
+    <button type="button" data-mode-btn="dark" aria-pressed="false">어두운 모드</button>
+  </div>
+</header>
+
+<div class="doc" id="doc" data-mode="light">
+  <section class="doc-intro">
+    <h2>틀은 B 그대로, 판 안은 다시</h2>
+    <p>T165에서 고른 B 서리 유리 패널의 바깥 틀(흐린 색면 바탕, 큰 서리 유리 판, 왼쪽 메뉴 판, 판 모서리·흐림·그림자 값)은 한 값도 바꾸지 않았습니다. 판 안쪽은 Linear 이슈 상세의 '박스 없는 본문 + 오른쪽 속성 칸', 토스의 '큰 숫자 하나 + 대화체 문장 + 선 없는 목록 줄 + 넓은 단추 하나', Apple Liquid Glass의 '유리는 떠 있는 층에만'을 섞어 다시 그렸습니다. 문구는 지금 앱(web/src) 문구를 그대로 썼습니다.</p>
+    <div class="box">
+      <h3>T165 B와 달라진 점</h3>
+      <table class="tbl">
+        <thead><tr><th>화면</th><th>없앤 것</th><th>바꾼 방식</th><th>가져온 곳</th></tr></thead>
+        <tbody>
+          <tr><td>왼쪽 메뉴 판 안</td><td>앱 전환 흰 상자, 빨간 숫자 알약, 40px 메뉴 줄</td><td>상자 없는 앱 이름 두 줄(이름 + 세모 아이콘 "문제 1건 열림"), 문제 수는 빨간 글자만, 메뉴 글자 13px · 줄 28px · 아이콘 14px</td><td>Linear 왼쪽 메뉴</td></tr>
+          <tr><td>소개 PC</td><td>'정상 신호 수신' 흰 칩 상자, 미리보기 안의 탭 상자와 문제 줄 상자, 미리보기 위 알약, 68px 제목</td><td>캐릭터 아래 아이콘 + 글자 한 줄. 미리보기는 묶은 판 한 겹 안에 문장 + 토스식 목록 줄 하나. 제목 44px</td><td>토스 목록 줄, Apple 묶은 목록</td></tr>
+          <tr><td>내 앱 PC</td><td>판 안 흰 카드 3장, 카드마다 알약, 카드 안 숫자 칸, 양 + 3/3개 머리 상자, 단추 줄</td><td>맨 위 짧은 문장 + 큰 숫자("문제 1개" 32px). 아래 선 없는 목록 줄 3개(왼쪽 40px 상태 타일, 오른쪽 열린 문제 수 22px가 줄에서 가장 큼). 오른쪽 240px 속성 칸에 등록 수·알림·마지막 기록·등록 단추</td><td>토스 첫 화면·목록, Linear 속성 칸</td></tr>
+          <tr><td>문제 상세 PC</td><td>원인 흰 카드, 숫자 비교 테두리 상자, 미리보기 회색 상자, AI 조사 알약, 5칸 막대, 판 안 단추 줄, 머리 옆 큰 양</td><td>박스 없는 본문(알약 하나 → 제목 → 한 줄 요약 → 큰 숫자 두 개 → 원인 → 해결까지 → 활동). 단계는 모양이 다른 작은 아이콘 다섯 개. 오른쪽 280px 속성 칸(상태, 시작, 경과, 앱, 기능, AI 조사 + 조사 중 양). 복사는 떠 있는 유리 단추 하나</td><td>Linear 이슈 상세, 토스 큰 숫자, Apple 떠 있는 단추</td></tr>
+          <tr><td>소개 휴대폰</td><td>흰 칩 상자, 판 안 단추</td><td>판 안은 글자와 캐릭터만, 회원 가입은 아래 떠 있는 넓은 단추 하나(52px)</td><td>토스 넓은 단추, Apple</td></tr>
+          <tr><td>내 앱 휴대폰</td><td>판 안 흰 묶음 목록(그림자 있음), 상태 줄 머리</td><td>맨 위 문장 + 큰 숫자, 선 없는 목록 줄, 아래 넓은 단추(이번엔 3개 한도라 꺼짐), 아래 탭은 떠 있는 유리</td><td>토스</td></tr>
+          <tr><td>문제 상세 휴대폰</td><td>판 안 흰 카드 2장, 숫자 칸 상자, 미리보기 상자, 조사 중 알약</td><td>맨 위 알약 + 제목 + 큰 숫자 두 개, 아래는 글자 크기와 여백으로만 나눔. 넓은 복사 단추가 든 떠 있는 유리 막대</td><td>토스, Apple</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <h3 class="stage-title">PC 브라우저 1440px <small>소개 페이지 · 내 앱 목록 · 문제 상세(문제 있어요, 조사 중 표정)</small></h3>
+  <div class="fit" id="pc1"></div><p class="cap"><b>소개 페이지.</b> 판 세 장(소개, 알림 예시 띠, 앱 홈 미리보기)은 B 그대로. 판 안 상자는 미리보기 묶음 한 겹뿐이고 칩·탭 상자·알약을 뺐습니다.</p>
+  <div class="fit" id="pc2"></div><p class="cap"><b>내 앱 목록.</b> 카드 3장 대신 토스식 목록 줄. 판 하나 안을 Linear처럼 넓은 본문과 오른쪽 속성 칸으로 나누고, 둘 사이는 선 한 줄.</p>
+  <div class="fit" id="pc3"></div><p class="cap"><b>문제 상세.</b> 왼쪽 판은 박스 없는 본문, 오른쪽 판은 좁은 속성 칸(B의 두 판을 1.25 : 1에서 본문 : 280px로). 복사 단추만 판 위에 떠 있는 유리이고, 활동 기록이 그 밑으로 지나갑니다.</p>
+
+  <h3 class="stage-title">휴대폰 390px <small>안드로이드 앱(TWA)도 같은 화면</small></h3>
+  <div class="phones" id="phones"></div>
+
+  <div class="specs">
+    <div class="box wide">
+      <h3>디자인 값 (판 안쪽만. 틀 값은 T165 B와 같음)</h3>
+      <table class="tbl">
+        <thead><tr><th>항목</th><th>값</th><th>쓰는 곳</th></tr></thead>
+        <tbody>
+          <tr><td>글자 단계</td><td>12 · 13 · 15 · 17 · 22 다섯 단계, 숫자와 소개 제목만 32 · 40 · 44</td><td>12 머리글(굵기 600), 13 보조·속성·활동, 15 본문, 17 구역 머리·목록 제목(600), 22 화면 제목(700). 숫자 40은 문제 상세 PC, 32는 휴대폰 숫자와 '문제 1개', 44는 소개 제목</td></tr>
+          <tr><td>줄 높이</td><td>12/16 · 13/20 · 15/24 · 17/24 · 22/30, 숫자는 1</td><td>모두 4px 배수</td></tr>
+          <tr><td>간격</td><td>4px 단위: 4 · 8 · 12 · 16 · 20 · 24 · 28 · 32 · 40 · 44 · 48 · 56</td><td>구역 사이 44(휴대폰 32), 숫자 위 28, 줄 안 아이콘과 글자 사이 6~16</td></tr>
+          <tr><td>목록 줄</td><td>토스식 72px(휴대폰 64px), 선 없음. 속성 줄·메뉴 줄·활동 줄 28px</td><td>내 앱 목록, 미리보기 / 속성 칸, 왼쪽 메뉴, 활동</td></tr>
+          <tr><td>아이콘</td><td>목록 앞 타일 40px(모서리 12px) 안에 20px, 상태·단계 16px, 메뉴·속성·활동 14px, 아래 탭 24px</td><td>상태는 세모(문제) · 동그라미 체크(괜찮음) · 시계(기다림) 모양이 다름</td></tr>
+          <tr><td>선</td><td>1px, 밝은 rgba(22,21,26,.09) · 어두운 흰색 8%</td><td>내 앱 본문과 속성 칸 사이, 활동 위, 묶은 판 가장자리 세 곳뿐</td></tr>
+          <tr><td>단추</td><td>주 단추 강철 파랑 #2E5E8C(어두운 #8FB8E3). PC 40px 모서리 10px, 떠 있는 복사 44px 모서리 12px, 휴대폰 넓은 단추 52px 모서리 14px</td><td>화면마다 주 단추 하나. 꺼진 단추는 #EFEDE8 바탕 + 보조 글자</td></tr>
+          <tr><td>알약</td><td>24px, 모서리 12px, 문제 옅은 바탕</td><td>문제 상세 맨 위 "문제 있어요" 한 곳만</td></tr>
+          <tr><td>묶은 판</td><td>흰색 50%(어두운 흰색 4%) + 1px 선, 모서리 14px, 그림자 없음</td><td>소개 페이지 미리보기 한 곳만</td></tr>
+          <tr><td>떠 있는 유리</td><td>판 66% 대신 86%(어두운 88%), 흐림 32px는 판과 같음, 모서리 18~22px</td><td>PC 복사 단추, 휴대폰 아래 탭·복사 막대·회원 가입</td></tr>
+          <tr><td>강조색</td><td>#2E5E8C 하나(글자는 #2A5682), 어두운 #8FB8E3</td><td>주 단추, 지금 메뉴, 지금 단계, 미리 보기 열기, 소개 제목 뒷줄</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <div class="box">
+      <h3>글자 대비 최악 값 (WCAG 2.x 공식 손 계산, 화면 측정 아님)</h3>
+      <table class="tbl">
+        <thead><tr><th>글자 / 바탕</th><th>대비</th></tr></thead>
+        <tbody>
+          <tr><td>문제 #B3261E / 알약 #FBE3DF</td><td>5.3:1 (밝은 모드 최악)</td></tr>
+          <tr><td>괜찮음 #0B6B50 / 서리 판</td><td>5.4:1</td></tr>
+          <tr><td>문제 #B3261E / 서리 판</td><td>5.5:1</td></tr>
+          <tr><td>강조 #2E5E8C / 서리 판</td><td>5.7:1</td></tr>
+          <tr><td>기다림 #5D5673 / 서리 판</td><td>5.8:1</td></tr>
+          <tr><td>보조 #4F4C57 / 서리 판 (12·13px 머리글 포함)</td><td>7.0:1</td></tr>
+          <tr><td>흰 글자 / 단추 #2E5E8C</td><td>6.8:1</td></tr>
+          <tr><td>어두운 문제 #FF8A65 / 어두운 판</td><td>6.8:1 (어두운 모드 최악)</td></tr>
+          <tr><td>어두운 기다림 #B8AED0 / 어두운 판</td><td>7.5:1</td></tr>
+          <tr><td>어두운 보조 #B4B9B2 / 어두운 판</td><td>7.9:1</td></tr>
+          <tr><td>#0E1620 / 어두운 단추 #8FB8E3</td><td>8.8:1</td></tr>
+        </tbody>
+      </table>
+      <p style="margin-top:10px;font-size:13px;color:#4A4952">서리 판은 66%를 가장 진한 세이지 색면(#C6D1C1) 위에 얹은 #E8ECE5로, 어두운 판은 68%를 가장 밝은 모래 색면(#2E261D) 위에 얹은 #232323으로 계산했습니다. 떠 있는 유리(86%) 위에는 불투명 단추와 진한 글자만 올라가 판보다 대비가 높습니다.</p>
+    </div>
+    <div class="box">
+      <h3>AI가 만든 느낌 피하기 점검</h3>
+      <ul>
+        <li>판 안 박스는 최대 한 겹(소개 미리보기 묶음 하나). 내 앱·문제 상세 판 안에는 박스가 없습니다.</li>
+        <li>알약은 문제 상세 맨 위 한 곳. 나머지 상태는 모양이 다른 아이콘 + 색 글자.</li>
+        <li>카드 3장 나열 없음. 소개의 알림 예시 띠도 칸 나눔 없이 한 줄.</li>
+        <li>정보마다 무게가 다름: 숫자(40·32) → 제목(22) → 구역 머리(17) → 본문(15) → 속성·활동(13).</li>
+        <li>보라·파랑 그라데이션, 발광, 네온, 이모지 없음. 흐림은 B 틀 판과 떠 있는 층에만.</li>
+        <li>판 안 모서리는 10~14px, 24px은 B 틀의 소개 판 두 장뿐.</li>
+        <li>새 꾸밈 문구 없음. 활동 기록 세 줄만 예시 문장이며 지금 앱 단계 이름(찾음·원인·요청문)과 확인 문구를 그대로 씀.</li>
+      </ul>
+    </div>
+    <div class="box wide">
+      <h3>쓴 스킬과 바뀐 결정</h3>
+      <ul>
+        <li><b>apple-design</b>(썼음): "밝은 반투명 판 위에 또 밝은 반투명 판을 겹치지 않는다" 규칙 때문에, 서리 판 위에 뜨는 단추·탭은 판(66%)과 같은 값이 아니라 86%로 더 진하게 두고 그 안에는 불투명 단추만 넣었습니다. "유리 위 글자는 회색 대신 더 진하고 굵게" 규칙으로 판 위 머리글을 12px 굵기 600으로 하고 보조 글자는 회색 단계를 하나만(#4F4C57) 썼습니다. 판 안 내용은 유리가 아니라 판 위에 바로 쓴 글자로 두었습니다(Liquid Glass의 '창과 그 위 내용').</li>
+        <li><b>frontend-design</b>, <b>impeccable</b>: 쓰지 않았습니다. 방향은 매니저가 정리한 세 레퍼런스 기준을 그대로 따랐고, 마무리 검토는 위 점검 목록으로 손으로 했습니다.</li>
+        <li>바뀐 결정: T165 B의 PC 문제 상세는 판 두 장이 1.25 : 1이었는데, 판 두 장은 그대로 두고 비율만 본문 : 280px 속성 칸으로 바꿨습니다. T165 B 소개 상단바는 모서리 값이 없어 휴대폰 B 값(16px)을 PC에도 썼습니다.</li>
+        <li>브라우저 캡처와 node 실행은 하지 않았습니다(지시대로). 대비는 손 계산입니다.</li>
+        <li>로그인·연결·설정 화면과 불러오는 중·오류·빈 화면·완료 상태는 이 방향이 확정된 뒤 다음 작업에서 그립니다.</li>
+      </ul>
+    </div>
+  </div>
+</div>
+
+<script>
+(function(){
+  const ic = (n, s = 20, cls = "") => `<svg class="ic ${cls}" width="${s}" height="${s}" aria-hidden="true"><use href="#i-${n}"/></svg>`;
+  const faceName = {normal:"평소", look:"조사 중"};
+  const sheep = (f, s) => `<svg width="${s}" height="${s}" role="img" aria-label="쉽앤핑 양, ${faceName[f]} 표정"><use href="#s-${f}"/></svg>`;
+  const mark = s => `<svg width="${s}" height="${s}" aria-hidden="true"><use href="#mark"/></svg>`;
+  const brand = (s = 28) => `<span class="brand">${mark(s)}쉽앤핑</span>`;
+  const field = `<div class="field" aria-hidden="true"><i></i><i></i><i></i></div>`;
+  const stIcon = {bad:"alert", ok:"ok", wait:"wait"};
+  const st = (k, t, s = 14) => `<span class="st t-${k}">${ic(stIcon[k], s)}${t}</span>`;
+
+  const apps = [
+    {name:"모임모아", st:"bad", text:"문제 있어요", issues:1, last:"마지막 기록 1분 전"},
+    {name:"메모장", st:"ok", text:"괜찮아요", issues:0, last:"마지막 기록 12분 전"},
+    {name:"여행일지", st:"wait", text:"기록을 기다려요", issues:0, last:"기록 없음"},
+  ];
+  const signals = [["alert","bad","로그인에서 실패가 늘었어요"],["wait","wait","결제가 느려졌어요"],["ok","ok","업데이트 후 해결됐어요"]];
+
+  const browser = (path, h, inner) => `<div class="browser"><div class="bbar"><i></i><i></i><i></i><div class="addr">${ic("lockmini",12)}ship-and-ping.pages.dev${path}</div></div><div class="vp" style="height:${h}px">${inner}</div></div>`;
+  const sbar = `<div class="sbar"><span>18:10</span><span class="cam"></span><span class="r">${ic("signal",16)}${ic("wifi",16)}${ic("batt",18)}</span></div><div class="home-ind"></div>`;
+
+  /* 목록 줄 하나(토스식) */
+  const appRow = a => `<li class="row"><span class="lead ${a.st}">${ic(stIcon[a.st],20)}</span>
+    <span class="txt"><b class="t17">${a.name}</b><span class="t13"><span class="t-${a.st}" style="font-weight:600">${a.text}</span><span class="sub"> · ${a.last}</span></span></span>
+    <span class="end"><span class="n ${a.issues ? "bad" : ""}" aria-label="열린 문제 ${a.issues}개">${a.issues}</span>${ic("go",16)}</span></li>`;
+  const summary = `<p class="t13 sub">앱 3개 중 1개</p><p class="big-line">모임모아에 <em>문제 1개</em>가 열려 있어요</p>`;
+
+  /* ---------- 소개 페이지 ---------- */
+  const strip = signals.map(([i, k, t]) => `<span class="t15">${ic(i,16,"t-"+k)}${t}</span>`).join("");
+  const scene = s => `<div class="scene">${sheep("normal", s)}<p class="t13">${ic("ok",16,"t-ok")}<b style="font-weight:600">정상 신호 수신</b><span class="sub">· 예시</span></p></div>`;
+  const hero = m => `<div><p class="kick">웹앱 모니터링</p>
+      <h1 class="lp-title">내 앱의 이상 신호,<br><em>양이 알려드려요.</em></h1>
+      <p class="lp-lede">로그인이 막히거나 결제가 느려질 때,<br>쉽앤핑이 슬랙이나 메일로 알려드려요.</p>
+      ${m ? "" : `<span class="btn lp-cta">회원 가입 ${ic("arrow",18)}</span>`}</div>`;
+  const example = `<div class="group ex" role="region" aria-label="예시 화면">
+      <div class="ex-tabs"><b>앱 홈</b><span>문제 상세</span></div>
+      ${summary}
+      <p class="t12" style="margin-top:24px">열린 문제</p>
+      <div class="row"><span class="lead bad">${ic("alert",20)}</span><span class="txt"><b class="t17">모임 신청에서 실패가 늘었어요</b><span class="t13 sub">최근 30분 20건 중 실패 6건</span></span><span class="end t13">10분째${ic("go",16)}</span></div>
+    </div>`;
+  function landing(m){
+    if (!m) return `<div class="scr lp">${field}
+      <header class="lp-nav glass">${brand(32)}<a>로그인</a><span class="btn">회원 가입</span></header>
+      <div class="lp-wrap">
+        <section class="lp-hero glass">${hero(false)}${scene(300)}</section>
+        <div class="strip glass" aria-label="알림 예시">${strip}</div>
+        <section class="lp-prev glass"><div><p class="kick">앱 홈 미리보기</p><h2 class="lp-h2">어디서 막혔는지<br>한눈에 보여요.</h2><p class="t15 sub">사용자 리뷰를 기다리는 동안에도 쉽앤핑은 기록을 살펴요. 예시에서 문제를 열어 어떤 일이 있었는지 확인해 보세요.</p></div>${example}</section>
+      </div></div>`;
+    return `<div class="scr lp m">${field}${sbar}
+      <header class="lp-nav glass">${brand(28)}<a>로그인</a></header>
+      <div style="position:absolute;left:12px;right:12px;top:112px;z-index:1">
+        <section class="lp-hero glass">${hero(true)}${scene(150)}</section>
+        <div class="strip glass" aria-label="알림 예시">${strip}</div>
+      </div>
+      <div class="mstart float"><span class="btn wide">회원 가입 ${ic("arrow",18)}</span></div></div>`;
+  }
+
+  /* ---------- PC 왼쪽 메뉴 ---------- */
+  function side(withApp){
+    const nav = withApp
+      ? `<div class="appsw"><b>모임모아</b>${ic("down",14)}${st("bad","문제 1건 열림",12)}</div>
+        <a>${ic("home",14)}개요</a><a aria-current="page">${ic("alert",14)}문제<span class="cnt">1</span></a><a>${ic("list",14)}기능</a><a>${ic("server",14)}서버 상태</a><a>${ic("globe",14)}외부 확인</a>
+        <p class="ttl t12">설정</p><a>${ic("bell",14)}알림 설정</a><a>${ic("tune",14)}앱 설정</a>`
+      : `<a aria-current="page">${ic("apps",14)}내 앱</a><a>${ic("bell",14)}알림 설정</a>`;
+    return `<aside class="side glass">${brand(28)}${nav}<div class="foot"><a>${ic("user",14)}내 계정</a><a>${ic("logout",14)}로그아웃</a></div></aside>`;
+  }
+
+  /* ---------- 내 앱 PC ---------- */
+  function pcApps(){
+    const body = `<div>
+        <h1 class="t22">내 앱</h1>
+        <div class="lead-sum"><div>${summary}</div>${sheep("look", 64)}</div>
+        <div class="list-head"><h2 class="t17">등록한 앱</h2><span class="t12">열린 문제</span></div>
+        <ul class="apps-list" aria-label="등록한 앱">${apps.map(appRow).join("")}</ul>
+      </div>
+      <aside class="props" aria-label="내 앱 정보">
+        <p class="t12">등록</p>
+        <div class="prow"><span>앱</span><span>${ic("apps",14)}3개 / 3개</span></div>
+        <div class="prow"><span>요금</span><span>무료 베타</span></div>
+        <p class="t12">알림</p>
+        <div class="prow"><span>받는 곳</span><span>${ic("bell",14)}이 휴대폰 · 슬랙 · 이메일</span></div>
+        <p class="t12">기록</p>
+        <div class="prow"><span>마지막</span><span>${ic("refresh",14)}1분 전</span></div>
+        <div class="reg"><span class="btn off" aria-disabled="true">앱 등록하기</span><p class="t13 sub">무료 베타는 회원당 앱 3개까지예요.</p></div>
+      </aside>`;
+    return `<div class="scr apps-pc">${field}${side(false)}<div class="main"><div class="content"><div class="panel glass">${body}</div></div></div></div>`;
+  }
+
+  /* ---------- 문제 상세 조각 ---------- */
+  const nums = `<dl class="nums"><div><dt>최근 30분 사용</dt><dd class="n">20<small>건</small></dd></div><div><dt>실패</dt><dd class="n t-bad">6<small>건</small></dd></div></dl>`;
+  const cause = m => `<section class="blk"><h2 class="t17">${ic("alert",18,"t-bad")}원인을 아직 가리지 못했어요</h2>
+    <p class="t13 sub" style="margin-top:4px">아직 확실하지 않아요 · 근거 2개</p>
+    <ul class="t15"><li>현재 기록만으로 원인을 가릴 수 없어요.</li><li>서버 CPU·메모리·DB 시간 확인이 필요해요.</li></ul>
+    <p class="ai-line t15">${m ? `<span class="face">${sheep("look",40)}</span>` : ic("wait",16,"t-wait")}<span><b>AI 조사</b> · AI가 원인을 조사하는 중이에요. 보통 몇 분 안에 끝나요.</span></p></section>`;
+  const steps = m => `<section class="blk"><h2 class="t17">해결까지</h2>
+    <ol class="steps" aria-label="해결까지 5단계"><li class="done">${ic("done",16)}찾음</li><li class="done">${ic("done",16)}원인</li><li class="now" aria-current="step">${ic("now",16)}요청문</li><li>${ic("todo",16)}배포</li><li>${ic("todo",16)}확인</li></ol>
+    <p class="next t15">아래 단추로 요청문을 복사해 코딩 AI에 붙여 넣으세요.</p>
+    <p class="note t13">${ic("lock",14)}비밀 키는 빠지고, 이메일·전화번호는 가린 뒤 복사돼요.</p>
+    <p class="note t13">${ic("refresh",14)}오후 6:10에 확인했어요${m ? " · 당기면 다시 확인해요" : ""}</p>
+    <p class="disclose t15">보낼 내용 미리 보기 <span class="t13">26줄</span>${ic("down",16)}</p></section>`;
+  const activity = `<section class="activity"><h2 class="t12">활동</h2><ul>
+    <li>${ic("alert",14)}<span>문제를 찾았어요</span><time>오후 6:00</time></li>
+    <li>${ic("wait",14)}<span>AI 조사를 시작했어요</span><time>오후 6:01</time></li>
+    <li>${ic("refresh",14)}<span>오후 6:10에 확인했어요</span><time>방금</time></li></ul></section>`;
+  const head = `<div class="ihead"><span class="pill">${ic("alert",14)}문제 있어요</span><span class="t13 sub">10분째 · 오후 6:00부터</span></div>`;
+
+  function pcIssue(){
+    const top = `<header class="topbar"><span class="t13 sub" style="display:flex;align-items:center;gap:6px">내 앱 ${ic("go",14)} 모임모아 ${ic("go",14)} <b style="color:var(--ink);font-weight:600">문제 상세</b></span></header>`;
+    const body = `<article class="body glass">${head}
+      <h1 class="t22 ititle">모임 신청에서 실패가 늘었어요</h1>
+      <p class="t15 sub">최근 30분 동안 실패가 6건 있었어요.</p>
+      ${nums}${cause(false)}${steps(false)}${activity}</article>`;
+    const aside = `<aside class="aside glass props" aria-label="문제 속성">
+      <p class="t12">속성</p>
+      <div class="prow"><span>상태</span><span class="t-bad">${ic("alert",14,"t-bad")}열림</span></div>
+      <div class="prow"><span>시작</span><span>${ic("wait",14)}오후 6:00</span></div>
+      <div class="prow"><span>경과</span><span>10분째</span></div>
+      <div class="prow"><span>앱</span><span>${mark(14)}모임모아</span></div>
+      <div class="prow"><span>기능</span><span>${ic("list",14)}모임 신청</span></div>
+      <p class="t12">AI 조사</p>
+      <div class="face">${sheep("look",48)}<div><span class="t13 t-wait" style="font-weight:600">조사 중</span><span class="t13 sub">보통 몇 분 안에 끝나요.</span></div></div>
+      <p class="t12">해결까지</p>
+      <div class="prow"><span>지금</span><span>${ic("now",14,"t-acc")}요청문 · 3 / 5</span></div>
+    </aside>`;
+    const copy = `<div class="copybar"><div class="float"><span class="btn">${ic("copy",18)}AI에 보낼 요청문 복사</span><span class="btn quiet" aria-label="더 보기">${ic("more",20)}</span></div></div>`;
+    return `<div class="scr issue-pc">${field}${side(true)}<div class="main">${top}<div class="content">${body}${aside}</div>${copy}</div></div>`;
+  }
+
+  /* ---------- 휴대폰 ---------- */
+  const tabbar = `<nav class="tabbar float" aria-label="아래 탭">
+    <a><span class="pillx">${ic("home",24)}</span>홈<span class="badge" aria-label="열린 문제 있음"></span></a>
+    <a aria-current="page"><span class="pillx">${ic("apps",24)}</span>내 앱</a>
+    <a><span class="pillx">${ic("cog",24)}</span>설정</a></nav>`;
+  function mApps(){
+    const body = `${summary}
+      <div class="list-head" style="margin-top:32px"><h2 class="t17">등록한 앱</h2><span class="t13 sub">3개 / 3개</span></div>
+      <ul class="apps-list" aria-label="등록한 앱">${apps.map(appRow).join("")}</ul>
+      <div class="after"><span class="btn wide off" aria-disabled="true">앱 등록하기</span><p class="t13 sub">무료 베타는 회원당 앱 3개까지예요.</p></div>`;
+    return `<div class="scr m">${field}${sbar}<header class="mtop"><h1 class="t22">내 앱</h1></header>
+      <main class="mbody"><div class="grp glass">${body}</div></main>${tabbar}</div>`;
+  }
+  function mIssue(){
+    const top = `<header class="mtop back"><span class="iconbtn">${ic("back",24)}</span><h1 class="t17">모임모아</h1></header>`;
+    const body = `<div class="meta">${head}</div>
+      <h1 class="t22 ititle">모임 신청에서 실패가 늘었어요</h1>
+      ${nums}${cause(true)}${steps(true)}`;
+    const bar = `<div class="actbar float"><span class="btn wide">${ic("copy",20)}AI에 보낼 요청문 복사</span><span class="btn wide quiet" aria-label="더 보기">${ic("more",22)}</span></div>`;
+    return `<div class="scr m">${field}${sbar}${top}<main class="mbody"><div class="grp glass">${body}</div></main>${bar}</div>`;
+  }
+
+  document.getElementById("pc1").innerHTML = browser("/", 1240, landing(false));
+  document.getElementById("pc2").innerHTML = browser("/apps", 900, pcApps());
+  document.getElementById("pc3").innerHTML = browser("/apps/moim/issues/42", 1000, pcIssue());
+  const phone = (inner, cap) => `<figure><div class="phone">${inner}</div><figcaption>${cap}</figcaption></figure>`;
+  document.getElementById("phones").innerHTML =
+    phone(landing(true), "<b>소개 페이지.</b> 판 안은 글자와 캐릭터만. 회원 가입은 아래 떠 있는 넓은 단추 하나.") +
+    phone(mApps(), "<b>내 앱.</b> 맨 위 문장과 큰 숫자, 선 없는 목록 줄, 넓은 단추. 아래 탭은 떠 있는 유리.") +
+    phone(mIssue(), "<b>문제 상세.</b> 알약 하나와 큰 숫자 두 개 아래는 상자 없이 글자 크기와 여백으로만. 조사 중 양은 AI 조사 줄 앞에.");
+
+  function fit(){
+    document.querySelectorAll(".fit").forEach(box => {
+      const b = box.firstElementChild;
+      const s = Math.min(1, box.clientWidth / 1440);
+      b.style.transform = `scale(${s})`;
+      box.style.height = Math.ceil(b.offsetHeight * s) + "px";
+    });
+  }
+  window.addEventListener("resize", fit);
+  const doc = document.getElementById("doc");
+  document.querySelectorAll("[data-mode-btn]").forEach(btn => btn.addEventListener("click", () => {
+    document.querySelectorAll("[data-mode-btn]").forEach(x => x.setAttribute("aria-pressed", x === btn));
+    doc.dataset.mode = btn.dataset.modeBtn;
+  }));
+  fit();
+})();
+</script>
+</body>
+</html>

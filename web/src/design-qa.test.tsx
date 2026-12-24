@@ -37,6 +37,24 @@ it.each([[{ secret: true }, "배포 설정에 넣으세요."], [{ successMessage
     await waitFor(() => expect(toasts(view)).toHaveLength(1));
     expect(view.container.querySelector(".toast-region")?.textContent).toContain(detail);
   });
+it("전문 칸은 처음·복사한 뒤·막혔다 닫은 뒤처럼 막히지 않은 동안 aria-describedby가 없다(T176, Connect.tsx 전문 칸)", async () => {
+  const { writeText } = copyWith({ previewKey: "sp_pub_x", text: "키 sp_pub_x 요청문", title: "연결 요청문 복사(키 포함)" });
+  const area = () => screen.getByRole("textbox", { name: "연결 요청문 복사(키 포함) 전문" });
+  expect(area().hasAttribute("aria-describedby")).toBe(false);
+  fireEvent.click(screen.getByRole("button", { name: "연결 요청문 복사(키 포함)" }));
+  expect(await screen.findByRole("button", { name: "복사했어요" })).toBeTruthy();
+  expect(area().hasAttribute("aria-describedby")).toBe(false);
+  cleanup();
+  // 막히면 안내를 잇고, 닫아서 처음 상태로 돌아가면 다시 뗀다
+  copyWith({ previewKey: "sp_pub_x", text: "키 sp_pub_x 요청문", title: "연결 요청문 복사(키 포함)" });
+  vi.mocked(navigator.clipboard.writeText).mockRejectedValue(new DOMException("Denied", "NotAllowedError"));
+  fireEvent.click(screen.getByRole("button", { name: "연결 요청문 복사(키 포함)" }));
+  await screen.findByRole("button", { name: "다시 복사" });
+  expect(area().getAttribute("aria-describedby")).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "닫기" }));
+  expect(area().hasAttribute("aria-describedby")).toBe(false);
+  expect(writeText).toHaveBeenCalledTimes(1);
+});
 it("글자 단추 복사는 화면 낭독기용 이름을 따로 가진다", () => {
   copyWith({ compact: true, variant: "text", title: "요청문 복사", label: "신청 실패 AI 조사 요청문 복사" });
   const button = screen.getByRole("button", { name: "신청 실패 AI 조사 요청문 복사" });

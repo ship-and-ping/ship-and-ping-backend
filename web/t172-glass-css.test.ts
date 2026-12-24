@@ -138,15 +138,13 @@ describe("PR #157 검수 수정 1회차", () => {
     expect(ui).toMatch(/\.mine-tx \{ flex: 1; min-width: 0; display: grid; \}/);
     expect(ui).toMatch(/\.mine-end \{[^}]*flex: none;/);
   });
-  it("문제 있음과 가장 긴 시각 글도 휴대폰 390 폭의 글 칸(약 131px) 안에서 덩어리째 줄이 바뀌고 가운뎃점은 시각 앞에 붙는다(T172 수정 2)", () => {
+  it("가운뎃점은 시각 앞에 끊기지 않는 빈칸으로 붙는다(T172 수정 2)", () => {
     const app = readFileSync("src/App.tsx", "utf8");
     // 가운뎃점은 상태 칸 밖 앞 줄 끝이 아니라 시각 덩어리 첫머리에 끊기지 않는 빈칸으로 붙는다.
     expect(app).not.toMatch(/\{" · "\}<span className="mine-when">/);
     expect(app).toMatch(/\{" "\}<span className="mine-when">\{"·\\u00a0"\}/);
-    // keep-all이라 줄은 빈칸에서만 바뀐다. 휴대폰 글자 15px로 한 글자를 1em로 넉넉히 잡아도 끊기지 않는 마디가 칸보다 좁다.
-    const cell = 131, em = 15;
-    const longest = ["문제 있어요", "·\u00a0마지막 기록 2026. 12. 20.", "·\u00a0마지막 기록 23시간 전"];
-    for (const text of longest) for (const piece of text.split(" ")) expect(piece.length * em).toBeLessThanOrEqual(cell);
+    // 예전에는 여기서 상수 글과 어림 폭(131px)끼리 곱셈 비교를 했는데, 둘 다 코드와 이어지지 않아 늘 통과했다(T176에서 지움).
+    // 실제 줄바꿈은 jsdom이 글꼴 폭을 재지 못해 휴대폰 390 캡처(qa:shots의 짧은 끝줄 검사)로 본다.
   });
 });
 

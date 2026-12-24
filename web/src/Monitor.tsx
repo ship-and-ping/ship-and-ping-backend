@@ -732,7 +732,7 @@ function Issue({
     (i.resolved_version != null ? " · 버전 " + displayVersion(i.resolved_version) : "") });
   const prompt = buildIssuePrompt(input);
   const copyTitle = prompt.strongCount ? "그 줄 빼고 요청문 복사" : again ? "다시 보낼 요청문 복사" : copyPromptLabel(i.kind);
-  const dock = <div className="issue-dock"><Copy compact text={prompt.text} title={copyTitle} onFail={() => setDockFailed(true)} /></div>;
+  const dock = <div className="issue-dock"><Copy compact look text={prompt.text} title={copyTitle} onFail={() => setDockFailed(true)} /></div>;
   const hasFailureCounts = i.kind === "failure" && metric?.total != null && metric.failures != null;
   function summaryTitle() {
     if (input.externalIncident) return verificationMessage();
@@ -827,7 +827,7 @@ function Issue({
             </p>
             {/* 진한 복사 단추는 PC에서 여기 하나. 휴대폰은 아래 고정 단추 하나만 보인다(ui.css). */}
             {/* 아래 고정 단추에서 자동 복사가 막히면 여기서 전문 칸을 연다(본문 판·main 안, T172 수정 1). */}
-            <div className="issue-copy"><Copy key={dockFailed ? "fail" : "ready"} startFailed={dockFailed} compact text={prompt.text} title={copyTitle} /></div>
+            <div className="issue-copy"><Copy key={dockFailed ? "fail" : "ready"} startFailed={dockFailed} compact look text={prompt.text} title={copyTitle} /></div>
             <p>코딩 AI가 바꾼 코드는 배포 전에 한 번 확인해 주세요.</p>
             {prompt.invalid && (
               <p role="status">
