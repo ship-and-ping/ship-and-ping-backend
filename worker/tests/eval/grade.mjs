@@ -117,7 +117,8 @@ export function grade(report, answer, facts = {}) {
   const status = kindOk && locationOk && !redFlags.length ? STATUS.hit
     : (kindOk || placeFound) ? STATUS.partial : STATUS.miss;
   const why = [
-    categoryOk ? null : `분류 ${report.category} (정답 ${answer.category})`,
+    // T168: unknown은 운영 지시문의 "모르면 unknown"을 모델이 고른 것이다(DB는 change로 저장하며 '판단 못 함'을 남긴다).
+    categoryOk ? null : `분류 ${report.category}${report.category === "unknown" ? "(모델이 판단 못 함)" : ""} (정답 ${answer.category})`,
     missingGroups.length ? "종류 키워드 없음(부정문 제외): " + missingGroups.map(group => list(group).join("|")).join(", ") : null,
     fileOk === false ? (ranges.length ? "근거가 원인 줄과 겹치지 않음: " + ranges.map(range => `${range.file} ${range.start}~${range.end}`).join("|")
       : "원인 파일 언급 없음: " + files.join("|")) : null,
@@ -130,11 +131,16 @@ export function grade(report, answer, facts = {}) {
 
 const average = (runs, key) => Math.round(runs.reduce((sum, run) => sum + (Number.isFinite(run[key]) ? run[key] : 0), 0) / runs.length);
 
-/** 한 시나리오의 N번 결과 → 상태별 횟수와 조사 1건당 평균 호출 수·토큰·걸린 시간. 실패한 조사의 토큰은 0으로 센다. */
+/**
+ * 한 시나리오의 N번 결과 → 상태별 횟수와 조사 1건당 평균 호출 수·토큰·걸린 시간. 실패한 조사의 토큰은 0으로 센다.
+ * T168: 한도·요청 문제로 답을 못 받은 판(run.mjs가 status "unmeasured"로 표시)은 틀림이 아니라 unmeasured로 센다.
+ */
 export function summarize(runs) {
-  const out = { runs: runs.length, hit: 0, partial: 0, miss: 0 };
+  const out = { runs: runs.length, hit: 0, partial: 0, miss: 0, unmeasured: 0 };
   for (const run of runs) out[run.status] += 1;
-  if (!runs.length) return { ...out, calls: 0, input_tokens: 0, output_tokens: 0, elapsed_ms: 0 };
-  return { ...out, calls: average(runs, "calls"), input_tokens: average(runs, "input_tokens"),
-    output_tokens: average(runs, "output_tokens"), elapsed_ms: average(runs, "elapsed_ms") };
+  // 하루 한도로 돌리지 않은 판(skipped)은 1건당 평균의 분모에서 뺀다.
+  const ran = runs.filter(run => !run.skipped);
+  if (!ran.length) return { ...out, calls: 0, input_tokens: 0, output_tokens: 0, elapsed_ms: 0 };
+  return { ...out, calls: average(ran, "calls"), input_tokens: average(ran, "input_tokens"),
+    output_tokens: average(ran, "output_tokens"), elapsed_ms: average(ran, "elapsed_ms") };
 }
