@@ -1,0 +1,107 @@
+/* =====================================================================
+   로그인 · 회원 가입 · 비밀번호 찾기 · 새 비밀번호 · 로그인 승인 카드. T174 서리 유리 B4 적용 3단계 가.
+   기준 시안: docs/design/glass-2026-12/b4.html(origin/design/T169-glass-b4)의 auth(PC) · auth-m(휴대폰).
+   - 바탕은 소개와 같은 색면 한 장(landing.css .pub-page::before), 머리 줄은 뜨는 유리(.pub-nav).
+   - 카드는 흐림 없는 유리 판 하나(흐림은 머리 줄 하나). 모서리 24(PC) · 22(휴대폰).
+   - 강조 채움 단추는 카드마다 하나(제출). 나머지는 보조 단추.
+   - 같은 입력 부품(AuthForm)이 앱 안 내 계정에도 들어가므로 규칙은 모두 .pub-page 아래에만 둔다.
+   ===================================================================== */
+main.pub-page {
+  position: relative;
+  isolation: isolate;
+  max-width: none;
+  min-height: calc(100vh - 80px);
+  min-height: calc(100dvh - 80px);
+  margin: 0;
+  padding: 72px var(--sp-space-6) 96px;
+}
+.pub-page :is(.auth-card, .login-approval) {
+  background: var(--sp-glass);
+  box-shadow: inset 0 1px 0 var(--sp-glass-hi), 0 0 0 1px var(--sp-glass-line), var(--sp-glass-shadow);
+  border: 0;
+  border-radius: var(--sp-radius-xl);
+}
+
+/* ---------- 로그인 카드(B4 auth): 왼쪽 소개 칸 · 오른쪽 400 입력 칸 ---------- */
+.auth-card {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 25rem);
+  gap: 72px;
+  align-items: center;
+  width: min(100%, 62.5rem);
+  margin: 0 auto;
+  padding: 56px 64px;
+}
+.auth-intro { display: grid; justify-items: start; gap: var(--sp-space-2); min-width: 0; }
+/* 양 크기는 sheep-size.ts authPc · authPhone */
+.auth-intro > .sheep { width: var(--sheep-pc); max-width: 100%; margin: 0 0 var(--sp-space-2); }
+.auth-intro > .sheep svg { display: block; width: 100%; height: auto; }
+.auth-intro h2 { font-size: 1.0625rem; line-height: 1.41; font-weight: var(--sp-weight-bold); letter-spacing: -.015em; }
+.auth-intro p { margin: 0; color: var(--sp-ink-2); }
+.auth-body { display: grid; gap: var(--sp-space-4); min-width: 0; }
+.pub-page h1 { margin: 0; font-size: var(--sp-type-page); line-height: 1.33; font-weight: var(--sp-weight-bold); letter-spacing: -.022em; }
+.auth-body h2 { font-size: var(--sp-type-card); line-height: 1.37; font-weight: var(--sp-weight-bold); letter-spacing: -.018em; }
+.auth-body > p, .login-approval > p { margin: 0; color: var(--sp-ink-2); }
+.auth-body > p[role="alert"] { color: var(--sp-bad-ink); }
+
+/* ---------- 입력(B4 inp): 높이 48 · 모서리 12, 이름표 600 ---------- */
+.pub-page form, .pub-page .auth-form { display: grid; gap: var(--sp-space-3); }
+.pub-page label { display: grid; gap: 6px; font-weight: var(--sp-weight-bold); }
+.pub-page input:not([type="checkbox"]):not([type="radio"]) { min-height: 48px; padding-inline: 14px; }
+.pub-page input:focus { border-color: var(--sp-focus); }
+.pub-page form small { color: var(--sp-ink-2); }
+.pub-page .password-label { font-weight: var(--sp-weight-bold); }
+.pub-page .password-label a { color: var(--sp-accent-ink); font-weight: var(--sp-weight-bold); text-decoration: none; }
+/* 제출 단추(B4 btn wide): 폭 전체 · 높이 52 · 모서리 14. 보조 단추도 같은 크기로 줄을 맞춘다 */
+.pub-page .auth-form > button, .pub-page .otp-login > button, .pub-page .login-approval > button, .pub-page .login-approval > .button {
+  width: 100%;
+  min-height: 52px;
+  border-radius: 14px;
+  font-size: 1.0625rem;
+}
+.pub-page .auth-form > button:not(.secondary):first-of-type { margin-top: var(--sp-space-3); }
+/* 설치한 앱에서 메일 코드 로그인이 위에 있으면 그 단추가 강조 하나다. 아래 비밀번호 로그인 단추는 보조로 */
+.auth-body:has(.otp-login) .auth-form > button:not(.secondary):not(:disabled) {
+  background: transparent;
+  color: var(--sp-ink);
+  border-color: var(--sp-line-2);
+}
+.pub-page .otp-login { justify-items: stretch; margin-bottom: var(--sp-space-2); padding-bottom: var(--sp-space-5); }
+.pub-page .otp-login h2 { font-size: var(--sp-type-card); }
+.pub-page .otp-login p { margin: 0; color: var(--sp-ink-2); }
+.pub-page .auth-divider { color: var(--sp-ink-3); }
+.pub-page .auth-form p[role="status"]:empty { display: none; }
+
+/* 아래 줄(B4 fine): 왼쪽 돌아가기 링크, 오른쪽 개인정보처리방침 */
+.auth-fine { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 0 var(--sp-space-4); margin-top: var(--sp-space-1); }
+.auth-fine a { display: inline-flex; align-items: center; min-height: 44px; font-size: var(--sp-type-sub); }
+.auth-fine > a:first-child { color: var(--sp-accent-ink); font-weight: var(--sp-weight-bold); text-decoration: none; }
+.auth-fine .privacy-link { color: var(--sp-ink-2); }
+.auth-body > p > a { color: var(--sp-accent-ink); font-weight: var(--sp-weight-bold); }
+
+/* ---------- 로그인 승인 · 승인 완료: 한 칸 카드(양 없음, 문구 그대로) ---------- */
+.pub-page .login-approval {
+  display: grid;
+  gap: var(--sp-space-4);
+  width: min(100%, 30rem);
+  max-width: none;
+  margin: 0 auto;
+  padding: 48px;
+}
+.pub-page .login-approval > a:not(.button) { justify-self: start; display: inline-flex; align-items: center; min-height: 44px; color: var(--sp-accent-ink); font-weight: var(--sp-weight-bold); text-decoration: none; }
+.pub-page :is(.match-code, .request-info) { background: var(--sp-group); box-shadow: 0 0 0 1px var(--sp-line); border-radius: var(--sp-radius-lg); }
+.pub-page .login-number { font-size: 2.5rem; font-weight: var(--sp-weight-num); }
+
+/* ---------- 휴대폰(B4 auth-m): 맨 위 한 줄(양 + 설명) 아래로 제목과 입력을 쌓는다 ---------- */
+@media (max-width: 1023px) {
+  main.pub-page { padding: var(--sp-space-4) var(--sp-space-3) var(--sp-space-10); min-height: 0; }
+  .auth-card { grid-template-columns: minmax(0, 1fr); gap: var(--sp-space-5); padding: var(--sp-space-6) var(--sp-space-5); max-width: 36rem; }
+  .pub-page :is(.auth-card, .login-approval) { border-radius: var(--sp-radius-panel-m); }
+  .auth-intro { grid-template-columns: auto minmax(0, 1fr); align-items: center; column-gap: var(--sp-space-3); }
+  .auth-intro > .sheep { width: var(--sheep-phone); margin: 0; grid-row: span 2; }
+  /* B4 휴대폰은 설명 한 줄만 둔다. 제목은 화면 낭독기에만 남긴다 */
+  .auth-intro h2 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .auth-intro p { grid-row: span 2; }
+  .pub-page h1 { font-size: 1.375rem; line-height: 1.36; }
+  .pub-page .login-approval { padding: var(--sp-space-6) var(--sp-space-5); }
+}

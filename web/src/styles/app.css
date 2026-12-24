@@ -925,29 +925,12 @@ h1[tabindex="-1"]:focus { outline: none; }
 .login-page .auth-form input:focus { border-color: var(--sp-focus); }
 .password-label { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-space-2); }
 .password-label a { display: inline-flex; align-items: center; min-height: var(--sp-touch); color: var(--sp-ink-2); font-size: var(--sp-text-sm); }
-@media (max-width: 639px) {
-  .auth-page { padding-block: var(--sp-space-4); }
-  .auth-page > h1 { margin-bottom: var(--sp-space-3); }
-  .auth-page .even { gap: var(--sp-space-3); }
-  .auth-page .even > .hero-card {
-    display: flex;
-    align-items: center;
-    gap: var(--sp-space-3);
-    margin: 0;
-    padding: var(--sp-space-2) var(--sp-space-4);
-    border-radius: var(--sp-radius-md);
-    box-shadow: none;
-  }
-  .auth-page .hero-card > .sheep { position: static; flex: 0 0 var(--sp-space-8); width: var(--sp-space-8); }
-  .auth-page .hero-card h2 { font-size: 1rem; }
-  .auth-page .hero-card p { display: none; }
-}
+/* 로그인 · 회원 가입 카드 배치는 styles/auth.css(T174 B4 로그인 카드) */
 @media (prefers-reduced-motion: no-preference) {
-  .login-page .even > .hero-card, .login-page .even > .panel {
+  .login-page .auth-card {
     animation: toast-in var(--sp-dur-rise) var(--sp-ease-out) backwards;
   }
-  .login-page .even > .panel { animation-delay: 72ms; }
-  .login-page .even > .panel:focus-within { animation: none; }
+  .login-page .auth-card:focus-within { animation: none; }
   .login-page .sheep-eye {
     transform-box: fill-box;
     transform-origin: center;
@@ -955,9 +938,6 @@ h1[tabindex="-1"]:focus { outline: none; }
   }
   .login-page .auth-form input { transition: border-color var(--sp-dur-press) ease-out; }
   .login-page .auth-form { --press-scale: .98; }
-}
-@media (max-width: 639px) {
-  .login-page .even > .panel { animation: none; }
 }
 @media (prefers-reduced-motion: reduce) {
   .toast-entry { animation: toast-fade-in var(--sp-dur-swap) ease-out both !important; }

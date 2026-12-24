@@ -23,6 +23,12 @@ export const sheepSize = {
   /** 연결하기 기다림·도착 PC · 휴대폰. 제목 줄 왼쪽에 양, 오른쪽에 글 두 줄(B4 wait-line). 깊게 추적의 첫 결과 기다림·도착도 같은 값(T173) */
   connectPc: 70,
   connectPhone: 60,
+  /** 소개 첫 판 오른쪽 장면 PC · 휴대폰(T174). B4 장면 양 300 · 150의 1.25배 열 */
+  landingPc: 375,
+  landingPhone: 176,
+  /** 로그인 · 회원 가입 · 비밀번호 찾기 · 로그인 승인 카드 PC · 휴대폰(T174). PC는 카드 왼쪽 소개 칸 위, 휴대폰은 카드 맨 위 한 줄 왼쪽 */
+  authPc: 210,
+  authPhone: 64,
 } as const;
 
 /**

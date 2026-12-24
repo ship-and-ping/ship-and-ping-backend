@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <defs>
+    <linearGradient id="m3bci-bg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#F6F1FD"/><stop offset="1" stop-color="#E2D7F4"/></linearGradient>
+    <radialGradient id="m3bc-g" cx="0.38" cy="0.3" r="0.82"><stop offset="0" stop-color="#FFFFFF"/><stop offset="0.42" stop-color="#F1EAFB"/><stop offset="0.8" stop-color="#C8B6EA"/><stop offset="1" stop-color="#A28DD3"/></radialGradient>
+    <filter id="m3bc-b" x="-50%" y="-80%" width="200%" height="260%"><feGaussianBlur stdDeviation="4"/></filter>
+  </defs>
+  <rect width="512" height="512" rx="114" fill="url(#m3bci-bg)"/>
+  <g transform="translate(36 -3.6) scale(2.2)">
+    <ellipse cx="100" cy="176" rx="44" ry="7" fill="#261B40" opacity="0.26" filter="url(#m3bc-b)"/>
+    <path d="M68 67 A9.5 9.5 0 0 1 84 63 A9.5 9.5 0 0 1 100 62 A9.5 9.5 0 0 1 116 63 A9.5 9.5 0 0 1 132 67 A9.5 9.5 0 0 1 139 80 A9.5 9.5 0 0 1 140 96 A9.5 9.5 0 0 1 140 112 A9.5 9.5 0 0 1 140 128 A9.5 9.5 0 0 1 139 144 A9.5 9.5 0 0 1 132 157 C122 165 78 165 68 157 A9.5 9.5 0 0 1 61 144 A9.5 9.5 0 0 1 60 128 A9.5 9.5 0 0 1 60 112 A9.5 9.5 0 0 1 60 96 A9.5 9.5 0 0 1 61 80 A9.5 9.5 0 0 1 68 67 Z" fill="url(#m3bc-g)"/>
+    <ellipse cx="78" cy="84" rx="10" ry="16" fill="#FFFFFF" opacity="0.85" filter="url(#m3bc-b)"/>
+    <g fill="#FFFFFF" opacity="0.3"><circle cx="120" cy="88" r="9"/><circle cx="124" cy="138" r="10"/><circle cx="78" cy="144" r="9"/></g>
+    <g fill="#2E2347"><ellipse cx="88" cy="110" rx="5.5" ry="8.5"/><ellipse cx="112" cy="110" rx="5.5" ry="8.5"/></g>
+  </g>
+</svg>

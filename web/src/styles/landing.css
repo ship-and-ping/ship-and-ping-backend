@@ -1,248 +1,314 @@
+/* =====================================================================
+   소개(Landing)와 로그인 전 머리 줄. T174 서리 유리 B4 적용 3단계 가.
+   기준 시안: docs/design/glass-2026-12/b4.html(origin/design/T169-glass-b4)의 lp-nav · lp-hero · strip · lp-prev.
+   - 바탕은 앱 안과 같은 색면 한 장(--sp-field-image) 위 --sp-bg. 예전 보라·파랑 그라데이션 덩어리, 레이더, 별 장식은 걷었다.
+   - 흐림은 한 화면에 둘만(디자인 시스템 0.5.4): 머리 줄(뜨는 유리)과 휴대폰 아래 회원 가입 판. 구역 판은 흐림 없이 유리 색만.
+   - 모서리는 판 20(첫 판 24, B4 lp-hero), 판 안 카드 14. 24px 넘는 모서리는 쓰지 않는다.
+   ===================================================================== */
 .lp {
-  --scene-sky: color-mix(in srgb, var(--sp-hero-btn) 32%, var(--sp-surface));
-  --scene-edge: color-mix(in srgb, var(--sp-chart) 25%, transparent);
-  background: var(--sp-surface);
+  position: relative;
+  isolation: isolate;
+  min-height: 100vh;
+  min-height: 100dvh;
+  background: var(--sp-bg);
+  color: var(--sp-ink);
   overflow-wrap: anywhere;
 }
-.lp-header {
-  position: sticky;
-  top: 0;
-  z-index: 4;
-  background: var(--sp-surface);
-  border-bottom: 1px solid var(--sp-line);
+/* 색면 한 장: 화면에 고정, 움직이지 않음(앱 안 .shell.sp-shell::before와 같은 값) */
+.lp::before, .pub-page::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background: var(--sp-field-image), var(--sp-bg);
 }
-.lp-header nav, .lp-footer {
-  width: min(100% - 2rem, 78rem);
-  min-height: 4rem;
-  margin-inline: auto;
+/* 흐림 없는 유리 판(구역) */
+.lp .lp-hero, .lp .lp-strip, .lp .lp-section, .lp-footer {
+  background: var(--sp-glass);
+  box-shadow: inset 0 1px 0 var(--sp-glass-hi), 0 0 0 1px var(--sp-glass-line), var(--sp-glass-shadow);
+}
+
+/* ---------- 머리 줄(B4 lp-nav): 뜨는 유리 한 줄, 화면 위에 붙어 따라온다 ---------- */
+.lp-header, .pub-nav {
+  position: sticky;
+  top: var(--sp-space-5);
+  z-index: 4;
+  margin: var(--sp-space-5) auto 0;
+  width: min(100% - 6rem, 84rem);
+  border-radius: 16px;
+  background: var(--sp-float);
+  -webkit-backdrop-filter: var(--sp-glass-filter);
+  backdrop-filter: var(--sp-glass-filter);
+  box-shadow: inset 0 1px 0 var(--sp-glass-hi), 0 0 0 1px var(--sp-glass-line), var(--sp-glass-shadow);
+}
+.lp-header nav, .pub-nav {
+  min-height: 60px;
   display: flex;
   align-items: center;
-  gap: clamp(.75rem, 2vw, 2rem);
+  gap: var(--sp-space-2);
+  padding: 0 var(--sp-space-3) 0 var(--sp-space-5);
 }
-.lp-header a, .lp-start { font-weight: 700; text-decoration: none; }
-.lp-header nav a { min-width: 44px; justify-content: center; white-space: nowrap; }
-/* T148: 아래쪽 개인정보처리방침 링크도 44px 터치 영역(전에는 글자 높이 26px) */
-.lp-footer .privacy-link { display: inline-flex; align-items: center; min-height: 44px; }
-.lp-header .lp-brand {
-  margin-right: auto;
-  gap: .6rem;
-  letter-spacing: -.06em;
-  font-size: 1.35rem;
-}
-.lp-brand img { border-radius: 8px; }
-.lp-header .lp-nav-start, .lp-start {
+.pub-nav { justify-content: flex-start; border-bottom: 0; }
+.pub-nav nav { margin-left: auto; gap: var(--sp-space-2); }
+.lp-header a, .pub-nav a {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  background: var(--sp-btn);
-  color: var(--sp-on-btn);
-  border-radius: 12px;
-  padding-inline: 1.1rem;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0 var(--sp-space-3);
+  border-radius: 10px;
+  color: var(--sp-ink);
+  font-weight: var(--sp-weight-bold);
+  text-decoration: none;
+  white-space: nowrap;
 }
-.lp-start { gap: 1.2rem; min-height: 54px; width: fit-content; }
-.lp-start span { font-size: 1.25em; }
-.lp .lp-hero {
-  isolation: isolate;
-  position: relative;
-  overflow: hidden;
-  display: grid;
-  grid-template-columns: 1.05fr 1fr;
+/* 상표: 양 얼굴 앱 아이콘 32 + "쉽앤핑" 600. 글자는 본문색(유리 위 13.3:1), 그림의 눈은 타일 바탕과 12:1 */
+.lp-header .lp-brand, .pub-nav .brand {
+  margin-right: auto;
+  gap: var(--sp-space-2);
+  padding: 0;
+  font-size: var(--sp-type-body);
+  font-weight: var(--sp-weight-bold);
+  letter-spacing: -.01em;
+}
+.lp-brand img, .pub-nav .brand img { display: block; border-radius: 7px; }
+
+/* ---------- 주 단추(회원 가입): 화면마다 강조 채움은 첫 판의 이것 하나 ---------- */
+.lp-start {
+  display: inline-flex;
   align-items: center;
-  min-height: calc(100svh - 5rem);
-  margin: 0 1rem 1rem;
-  padding: clamp(2rem, 6vw, 7rem);
-  border-radius: 40px;
-  background:
-    radial-gradient(ellipse at 95% 10%, color-mix(in srgb, var(--sp-ok) 34%, transparent), transparent 48%),
-    linear-gradient(132deg, var(--sp-surface-2), var(--scene-sky) 55%, color-mix(in srgb, var(--sp-hero-btn) 60%, var(--sp-surface)));
+  justify-content: center;
+  gap: var(--sp-space-2);
+  min-height: 52px;
+  width: fit-content;
+  padding: 0 var(--sp-space-6);
+  border-radius: 14px;
+  background: var(--sp-accent);
+  color: var(--sp-on-accent);
+  font-size: 1.0625rem;
+  font-weight: var(--sp-weight-bold);
+  text-decoration: none;
 }
-.lp-hero::before {
-  content: "";
-  position: absolute;
-  inset: 0;
-  z-index: -1;
-  background: radial-gradient(var(--scene-edge) 1px, transparent 1.5px) 0 0 / 20px 20px;
-  mask-image: linear-gradient(110deg, transparent 20%, black);
+.lp-start span { font-size: 1.1em; }
+
+/* ---------- 첫 판(B4 lp-hero): 왼쪽 글, 오른쪽 양 하나 ---------- */
+.lp .lp-hero {
+  display: grid;
+  grid-template-columns: 1.1fr 1fr;
+  align-items: center;
+  gap: var(--sp-space-10);
+  width: min(100% - 6rem, 84rem);
+  min-height: min(600px, calc(100svh - 7rem));
+  margin: var(--sp-space-4) auto 0;
+  padding: 56px;
+  border-radius: 24px;
 }
-.lp .lp-hero-copy { position: relative; z-index: 2; display: grid; justify-items: start; gap: 1.6rem; }
+.lp .lp-hero-copy { display: grid; justify-items: start; gap: var(--sp-space-4); }
 .lp .lp-kicker {
   display: flex;
-  gap: .55rem;
   align-items: center;
-  color: var(--sp-focus);
-  font-size: .94rem;
-  font-weight: 800;
-  letter-spacing: -.02em;
+  gap: var(--sp-space-2);
   margin: 0;
+  color: var(--sp-accent-ink);
+  font-size: var(--sp-type-caption);
+  font-weight: var(--sp-weight-bold);
+  letter-spacing: 0;
 }
-.lp-kicker i, .lp-reading i {
-  width: .6rem; height: .6rem; border-radius: 50%;
-  background: var(--sp-ok-ink);
-  box-shadow: 0 0 0 4px var(--sp-ok-soft);
-}
-.lp .lp-hero .lp-kicker {
-  background: var(--sp-surface);
-  border-radius: var(--sp-radius-pill);
-  padding: .2rem .75rem;
-}
+.lp-kicker i { width: 8px; height: 8px; border-radius: 50%; background: var(--sp-ok); }
 .lp .lp-title {
-  font-size: clamp(3rem, 5.55vw, 5rem);
-  line-height: 1.18;
-  letter-spacing: -.082em;
-  font-weight: 900;
+  font-size: 2.75rem;
+  line-height: 1.27;
+  font-weight: var(--sp-weight-headline);
+  letter-spacing: -.035em;
 }
-.lp-title em { font-style: normal; color: var(--sp-focus); }
-.lp-lede { font-size: clamp(1rem, 1.48vw, 1.32rem); color: var(--sp-ink); }
-.lp .lp-scene {
-  position: relative;
-  aspect-ratio: 1 / 1;
-  display: grid;
-  place-items: center;
-  min-width: 0;
+.lp-title em { font-style: normal; color: var(--sp-accent-ink); }
+.lp-lede { margin: 0; font-size: 1.0625rem; line-height: 1.65; color: var(--sp-ink-2); }
+.lp .lp-hero-start { margin-top: var(--sp-space-4); }
+/* 장면: 양(sheep-size.ts landingPc · landingPhone) + 아래 한 줄 */
+.lp .lp-scene { display: flex; flex-direction: column; align-items: center; gap: var(--sp-space-2); min-width: 0; }
+.lp-scene > .sheep { width: var(--sheep-pc); max-width: 100%; margin: 0; }
+.lp-scene > .sheep svg { display: block; width: 100%; height: auto; }
+.lp .lp-reading {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  color: var(--sp-ink-2);
+  font-size: var(--sp-type-caption);
 }
-.lp-radar {
-  position: absolute;
-  width: 110%;
-  aspect-ratio: 1;
-  border-radius: 50%;
-  border: 1px dashed var(--scene-edge);
-  background: repeating-radial-gradient(circle, transparent 0 calc(12% - 1px), var(--scene-edge) 12%, transparent calc(12% + 1px) 24%),
-    linear-gradient(to right, transparent calc(50% - .5px), var(--scene-edge) 50%, transparent calc(50% + .5px)),
-    linear-gradient(transparent calc(50% - .5px), var(--scene-edge) 50%, transparent calc(50% + .5px));
+.lp-reading .sp-icon { color: var(--sp-ok-ink); }
+.lp-reading span { color: var(--sp-ink-3); }
+
+/* ---------- 알림 예시 띠(B4 strip): 흐르지 않는 유리 줄 ---------- */
+.lp .lp-strip {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-space-3) var(--sp-space-10);
+  width: min(100% - 6rem, 84rem);
+  margin: var(--sp-space-4) auto 0;
+  padding: var(--sp-space-5) var(--sp-space-8);
+  border-radius: var(--sp-radius-panel);
+  list-style: none;
 }
-.lp-radar i { position: absolute; width: .6rem; height: .6rem; border-radius: 50%; background: var(--sp-chart); }
-.lp-radar i:nth-child(1) { top: 14.4%; left: 14.4%; }
-.lp-radar i:nth-child(2) { top: 49%; right: 7%; background: var(--sp-ok-ink); }
-.lp-radar i:nth-child(3) { bottom: 18%; left: 33%; }
-.lp-radar b {
-  position: absolute; inset: 17%; border-radius: 50%;
-  background: conic-gradient(from 32deg, transparent 72%, color-mix(in srgb, var(--sp-ok) 38%, transparent));
-}
-.lp-mascot { width: 62%; position: relative; transform: rotate(-6deg); }
-.lp-mascot::before {
-  content: ""; position: absolute; bottom: -2%; left: 5%; width: 92%; height: 9%;
-  background: var(--scene-edge); border-radius: 50%; transform: rotate(6deg);
-}
-.lp-mascot .sheep { width: 100%; margin: 0; position: relative; }
-.lp-star { position: absolute; color: var(--sp-focus); line-height: 1; }
-.lp-star-one { left: 9%; top: 24%; font-size: 2rem; }
-.lp-star-two { right: 10%; bottom: 32%; font-size: 1.6rem; }
-.lp-reading {
-  position: absolute; right: 1%; top: 15%;
-  display: flex; align-items: center; gap: .65rem;
-  padding: .58rem 1rem; border: 1px solid var(--sp-line);
-  border-radius: 20px 20px 20px 3px; background: var(--sp-surface);
-  font-weight: 750; font-size: .86rem;
-  box-shadow: 0 4px 12px var(--scene-edge);
-}
-.lp-reading span { color: var(--sp-ink-2); font-weight: 500; }
-.lp-strip { display: flex; background: var(--sp-hero); color: var(--sp-hero-ink); align-items: center; }
-.lp-ticker { overflow: hidden; flex: 1; min-width: 0; }
-.lp-track, .lp-run { display: flex; width: max-content; }
-.lp-run { min-width: calc(100vw - 4rem); justify-content: space-around; }
-.lp-run > span { display: flex; align-items: center; padding: 1rem 2rem; gap: 1rem; }
-.lp-run i { color: var(--sp-ok); font-weight: 800; font-style: normal; }
-.lp .lp-pause { background: transparent; color: var(--sp-hero-ink); min-width: 48px; }
-.lp .lp-pause:focus-visible { outline-color: var(--sp-hero-focus); outline-offset: -4px; }
+.lp-strip li { display: flex; align-items: center; gap: var(--sp-space-2); max-width: none; }
+.lp-strip li > span { display: inline-flex; }
+.lp-strip .is-bad { color: var(--sp-bad-ink); }
+.lp-strip .is-wait { color: var(--sp-wait-ink); }
+.lp-strip .is-ok { color: var(--sp-ok-ink); }
+
+/* ---------- 구역 판(B4 lp-prev): 왼쪽 글 · 오른쪽 예시 ---------- */
 .lp .lp-section {
-  width: min(100% - 3rem, 73rem);
-  margin-inline: auto;
-  padding-block: clamp(4rem, 8vw, 8rem);
-  border-bottom: 1px solid var(--sp-line);
-  scroll-margin-top: 4.25rem;
+  width: min(100% - 6rem, 84rem);
+  margin: var(--sp-space-4) auto 0;
+  padding: 48px 56px;
+  border-radius: 24px;
+  scroll-margin-top: 6rem;
 }
-.lp-split { display: grid; grid-template-columns: 4fr 6fr; gap: clamp(24px, 6vw, 100px); align-items: center; }
-.lp-copy { display: grid; align-content: start; gap: 1.15rem; }
-.lp .lp-copy h2 { font-size: clamp(2rem, 3.4vw, 3.25rem); line-height: 1.2; letter-spacing: -.065em; }
-.lp .lp-copy > p:last-child:not(.lp-kicker) { margin: 0; font-size: 1.08rem; color: var(--sp-ink-2); max-width: 33ch; }
+.lp-split { display: grid; grid-template-columns: .8fr 1.2fr; gap: 56px; align-items: start; }
+.lp-copy { display: grid; align-content: start; gap: var(--sp-space-3); }
+.lp .lp-copy h2 { font-size: 2rem; line-height: 1.25; font-weight: var(--sp-weight-bold); letter-spacing: -.03em; }
+.lp .lp-copy > p:last-child:not(.lp-kicker) { margin: 0; color: var(--sp-ink-2); max-width: 36ch; }
+/* 판 안 예시: 묶은 목록 한 겹(B4 group ex). 그림자 없음 */
 .lp .product-example, .lp-window {
-  min-width: 0; width: 100%; background: var(--sp-bg);
-  border: 1px solid var(--sp-line); border-radius: 20px;
-  box-shadow: 0 4px 6px -1px var(--scene-edge), 0 2px 4px -2px var(--scene-edge);
+  min-width: 0;
+  width: 100%;
+  background: var(--sp-group);
+  border: 1px solid var(--sp-line);
+  border-radius: var(--sp-radius-lg);
 }
-.lp .product-example { padding: clamp(16px, 3vw, 32px); }
-.lp .product-example .hero-card { margin-top: 16px; padding: 24px; }
-.lp .product-example .hero-card h2 { font-size: clamp(1.55rem, 3vw, 2.4rem); }
-.lp-window { padding: .75rem; }
-.lp-tabs { display: flex; gap: .35rem; margin-bottom: .75rem; }
-.lp-tabs button { background: transparent; color: var(--sp-ink-2); }
-.lp-tabs [aria-selected="true"] { background: var(--sp-btn); color: var(--sp-on-btn); }
-.lp-message { background: var(--sp-surface); border-radius: 12px; border: 1px solid var(--sp-line); padding: clamp(20px, 3vw, 32px); }
-.lp-envelope { font-size: .9rem; font-weight: 700; padding-bottom: 1rem; border-bottom: 1px solid var(--sp-line); }
-.lp-sender { display: flex; gap: .65rem; align-items: center; margin: 1rem 0; }
+.lp .product-example { padding: var(--sp-space-6) 28px; }
+.lp .product-example .hero-card { margin-top: var(--sp-space-4); padding: var(--sp-space-5); border-radius: var(--sp-radius-lg); box-shadow: none; }
+.lp .product-example .hero-card h2, .lp .lp-message .hero-card h2 { font-size: 1.1875rem; font-weight: var(--sp-weight-bold); line-height: 1.37; letter-spacing: -.018em; }
+.lp .example-row h3 { font-size: var(--sp-type-caption); color: var(--sp-ink-3); margin-top: var(--sp-space-6); }
+/* 예시 화면 고르기: 누른 단추는 옅은 강조 바탕 + 강조 글자(T173 거르기 단추와 같은 말투) */
+.lp .example-tabs button, .lp-tabs button {
+  background: transparent;
+  color: var(--sp-ink-2);
+  font-weight: var(--sp-weight-medium);
+  border-radius: 10px;
+  padding-inline: var(--sp-space-3);
+}
+.lp .example-tabs [aria-pressed="true"], .lp-tabs [aria-selected="true"] {
+  background: var(--sp-accent-soft);
+  color: var(--sp-accent-ink);
+  font-weight: var(--sp-weight-bold);
+}
+.lp-window { padding: var(--sp-space-3); }
+.lp-tabs { display: flex; gap: var(--sp-space-1); margin-bottom: var(--sp-space-3); }
+.lp-message { background: var(--sp-surface); border-radius: 12px; border: 1px solid var(--sp-line); padding: var(--sp-space-6); }
+.lp-envelope { font-size: var(--sp-type-caption); font-weight: var(--sp-weight-bold); color: var(--sp-ink-2); padding-bottom: var(--sp-space-3); border-bottom: 1px solid var(--sp-line); }
+.lp-sender { display: flex; gap: var(--sp-space-3); align-items: center; margin: var(--sp-space-4) 0; }
 .lp-sender .sheep { width: 2.25rem; height: auto; margin: 0; }
-.lp-sender small { display: block; }
-.lp-excerpt { border-left: 3px solid var(--sp-bad); padding-left: 1rem; }
-.lp-excerpt h3 { margin-bottom: .5rem; }
-.lp-alert-detail { margin-top: .6rem; }
-.lp-alert-detail summary { width: fit-content; min-height: 44px; align-content: center; cursor: pointer; color: var(--sp-focus); font-weight: 700; }
-.lp-setup ol { padding: 0; margin: 2.5rem 0 0; display: grid; grid-template-columns: repeat(3, 1fr); gap: 1rem; list-style: none; }
-.lp-setup li { padding: 1.6rem; background: var(--sp-surface-2); border-radius: 20px; }
-.lp-setup li span { color: var(--sp-focus); font-weight: 800; font-variant-numeric: tabular-nums; }
-.lp-setup h3 { margin: 1.5rem 0 .5rem; font-size: 1.3rem; }
+.lp-sender small { display: block; color: var(--sp-ink-3); }
+.lp-excerpt { border-left: 3px solid var(--sp-bad); padding-left: var(--sp-space-4); }
+.lp-excerpt h3 { margin-bottom: var(--sp-space-2); font-weight: var(--sp-weight-bold); }
+.lp-excerpt p { margin: 0; }
+.lp-excerpt small { color: var(--sp-ink-3); }
+.lp-alert-detail { margin-top: var(--sp-space-2); }
+.lp-alert-detail summary { width: fit-content; min-height: 44px; align-content: center; cursor: pointer; color: var(--sp-accent-ink); font-weight: var(--sp-weight-bold); }
+/* 연결 방법 세 단계: 상자 없이 번호 + 제목 + 설명, 사이를 선 하나로 */
+.lp-setup ol { padding: 0; margin: var(--sp-space-6) 0 0; display: grid; grid-template-columns: repeat(3, 1fr); gap: var(--sp-space-8); list-style: none; }
+.lp-setup li { padding-top: var(--sp-space-4); border-top: 1px solid var(--sp-line); max-width: none; }
+.lp-setup li span { color: var(--sp-accent-ink); font-weight: var(--sp-weight-num); font-variant-numeric: tabular-nums; }
+.lp-setup h3 { margin: var(--sp-space-3) 0 var(--sp-space-1); font-size: 1.0625rem; font-weight: var(--sp-weight-bold); }
 .lp-setup li p, .lp-faq details p { color: var(--sp-ink-2); }
 .lp .answers { align-items: start; }
-.lp .answers .section-heading { display: grid; gap: .65rem; }
+.lp .answers .section-heading { display: grid; gap: var(--sp-space-3); }
 .lp-faq details { border-bottom: 1px solid var(--sp-line); }
-.lp-faq summary { display: flex; justify-content: space-between; gap: 1rem; padding-block: 1.15rem; font-weight: 700; cursor: pointer; list-style: none; }
+.lp-faq details:last-child { border-bottom: 0; }
+.lp-faq summary { display: flex; justify-content: space-between; gap: var(--sp-space-4); padding-block: var(--sp-space-4); font-weight: var(--sp-weight-bold); cursor: pointer; list-style: none; }
 .lp-faq summary::-webkit-details-marker { display: none; }
-.lp-faq summary::after { content: ""; width: .55rem; height: .55rem; flex-shrink: 0; margin: 0 .5rem; border: solid currentColor; border-width: 0 2px 2px 0; transform: rotate(45deg); }
+.lp-faq summary::after { content: ""; width: .5rem; height: .5rem; flex-shrink: 0; margin: .4rem .5rem 0; border: solid var(--sp-ink-2); border-width: 0 2px 2px 0; transform: rotate(45deg); }
 .lp-faq [open] summary::after { transform: rotate(225deg); }
-.lp-faq details p { padding: 0 1.5rem 1.25rem 0; }
-.lp-footer { padding-block: 2rem; flex-wrap: wrap; }
-.lp-footer .lp-start { margin-left: auto; }
+.lp-faq details p { padding: 0 var(--sp-space-6) var(--sp-space-4) 0; }
+
+/* ---------- 바닥 줄: 유리 판 하나. 회원 가입은 보조 단추(강조 채움은 첫 판 하나) ---------- */
+.lp-footer {
+  width: min(100% - 6rem, 84rem);
+  min-height: 4rem;
+  margin: var(--sp-space-4) auto 48px;
+  padding: var(--sp-space-4) var(--sp-space-8);
+  border-radius: var(--sp-radius-panel);
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--sp-space-2) var(--sp-space-6);
+}
+.lp-footer small { color: var(--sp-ink-3); }
+/* T148: 아래쪽 개인정보처리방침 링크도 44px 터치 영역(전에는 글자 높이 26px) */
+.lp-footer .privacy-link { display: inline-flex; align-items: center; min-height: 44px; color: var(--sp-ink-2); }
+.lp-footer .lp-start {
+  margin-left: auto;
+  min-height: 44px;
+  padding: 0 var(--sp-space-4);
+  border-radius: 10px;
+  background: transparent;
+  color: var(--sp-ink);
+  box-shadow: inset 0 0 0 1px var(--sp-line-2);
+  font-size: 1rem;
+}
 .lp .lp-mobile-start { display: none; }
-.lp :is(a, button, summary, [tabindex="0"]) { scroll-margin-block: 5rem; }
-@media (hover:hover) and (pointer:fine) {
-  .lp-start:hover, .lp-nav-start:hover { filter: brightness(1.18); }
-  .lp-faq summary:hover, .lp-header a:not(.lp-nav-start):hover { color: var(--sp-focus); }
-  .lp-setup li:hover { background: color-mix(in srgb, var(--sp-hero-btn) 22%, var(--sp-surface-2)); }
+.lp :is(a, button, summary, [tabindex="0"]) { scroll-margin-block: 6rem; }
+@media (hover: hover) and (pointer: fine) {
+  .lp-start:hover { filter: brightness(1.12); }
+  .lp-footer .lp-start:hover { filter: none; background: var(--sp-hover); }
+  .lp-header a:hover, .pub-nav nav a:hover { background: var(--sp-hover); }
+  .lp-header .lp-brand:hover, .pub-nav .brand:hover { background: none; }
+  .lp-faq summary:hover { color: var(--sp-accent-ink); }
 }
-@media (prefers-reduced-motion:no-preference) {
+/* 들어올 때 움직임은 예전 그대로 둔다(양 움직임은 T175에서 따로) */
+@media (prefers-reduced-motion: no-preference) {
   .lp-title, .lp-enter { animation: lp-rise 280ms var(--sp-ease-out) both; }
-  .lp-track { animation: lp-marquee 26s linear infinite; }
-  .lp-track[data-paused="true"] { animation-play-state: paused; }
   @keyframes lp-rise { from { opacity: .4; transform: translateY(8px); } }
-  @keyframes lp-marquee { to { transform: translateX(-50%); } }
 }
-@media (max-width: 800px) {
-  .lp-split { grid-template-columns: 1fr; }
-  .lp .lp-hero { grid-template-columns: 1fr; align-content: center; justify-items: center; padding: 2rem 1.4rem; }
-  .lp .lp-hero-copy { justify-items: center; text-align: center; gap: 1rem; }
-  .lp-scene { width: min(56vw, 16rem); margin-top: 1.5rem; }
-  .lp .lp-title { font-size: clamp(2.5rem, 6.5vw, 3.7rem); }
-  .lp-reading { top: -6%; right: -8%; }
-}
-@media (max-width: 639px) {
-  .lp[data-mobile-signup="true"] { padding-bottom: calc(4.5rem + env(safe-area-inset-bottom)); }
-  .lp-header nav { min-height: 3.5rem; gap: .8rem; }
-  .lp-header .lp-brand { font-size: 1.16rem; }
-  .lp-brand img { width: 30px; height: 30px; }
-  .lp-header .lp-nav-start { font-size: .88rem; padding-inline: .75rem; }
-  .lp .lp-hero {
-    min-height: calc(100svh - 4.5rem); margin: 0 1rem 1rem; border-radius: 30px;
-    row-gap: 1.2rem;
-  }
-  .lp .lp-hero-start, .lp-footer .lp-start { display: none; }
-  .lp[data-mobile-signup="true"]::after {
-    content: ""; position: fixed; inset: auto 0 0; height: calc(4.4rem + env(safe-area-inset-bottom));
-    background: var(--sp-surface); border-top: 1px solid var(--sp-line); z-index: 3; pointer-events: none;
-  }
-  .lp[data-mobile-signup="true"] .lp-mobile-start {
-    display: flex; position: fixed; z-index: 4; inset: auto 1rem calc(.75rem + env(safe-area-inset-bottom));
-    width: auto; border: 1px solid var(--sp-line); box-shadow: 0 4px 16px var(--scene-edge);
-  }
-  .lp .lp-section { width: calc(100% - 2rem); }
-  .lp-setup ol { grid-template-columns: 1fr; }
-  .lp-setup li { display: grid; grid-template-columns: auto 1fr; gap: .4rem 1rem; }
+
+/* ---------- 좁은 화면(앱 안과 같은 1023px 경계): 한 단, 양은 휴대폰 크기 ---------- */
+@media (max-width: 1023px) {
+  .lp-header, .pub-nav, .lp .lp-hero, .lp .lp-strip, .lp .lp-section, .lp-footer { width: calc(100% - 1.5rem); }
+  .lp-header, .pub-nav { top: var(--sp-space-3); margin-top: var(--sp-space-3); }
+  .lp-header nav, .pub-nav { min-height: 52px; padding: 0 var(--sp-space-2) 0 var(--sp-space-3); }
+  .lp-split { grid-template-columns: 1fr; gap: var(--sp-space-6); }
+  .lp .lp-hero { display: block; min-height: 0; padding: var(--sp-space-6) var(--sp-space-5); border-radius: var(--sp-radius-panel-m); }
+  .lp .lp-title { font-size: 2rem; line-height: 1.31; }
+  .lp-lede { font-size: 1rem; }
+  .lp .lp-scene { margin-top: var(--sp-space-4); }
+  .lp-scene > .sheep { width: var(--sheep-phone); }
+  .lp .lp-strip { flex-direction: column; align-items: flex-start; gap: var(--sp-space-3); padding: var(--sp-space-5); border-radius: var(--sp-radius-panel-m); }
+  .lp .lp-section { padding: var(--sp-space-6) var(--sp-space-5); border-radius: var(--sp-radius-panel-m); }
+  .lp .lp-copy h2 { font-size: 1.5rem; }
+  .lp .product-example { padding: var(--sp-space-4); }
+  .lp-setup ol { grid-template-columns: 1fr; gap: var(--sp-space-4); }
+  .lp-setup li { display: grid; grid-template-columns: auto 1fr; gap: var(--sp-space-1) var(--sp-space-4); }
   .lp-setup li span { grid-row: span 2; }
   .lp-setup li h3 { margin: 0; }
-  .lp-footer { justify-content: space-between; }
+  .lp-footer { padding: var(--sp-space-4) var(--sp-space-5); border-radius: var(--sp-radius-panel-m); }
 }
-@media (prefers-reduced-motion:reduce) {
-  .lp *, .lp *::before, .lp *::after { animation: none !important; transition: none !important; }
-  .lp-run[aria-hidden], .lp .lp-pause { display: none; }
-  .lp-track, .lp-run { width: 100%; min-width: 0; }
-  .lp-run { flex-wrap: wrap; }
-  .lp-run > span { padding: .4rem 1rem; }
+/* 휴대폰: 첫 판·바닥 줄의 회원 가입 대신 아래에 뜨는 판 하나(B4 bar) */
+@media (max-width: 639px) {
+  .lp[data-mobile-signup="true"] { padding-bottom: calc(6rem + env(safe-area-inset-bottom)); }
+  .lp .lp-hero-start, .lp-footer .lp-start { display: none; }
+  .lp-footer { justify-content: space-between; }
+  .lp[data-mobile-signup="true"]::after {
+    content: "";
+    position: fixed;
+    z-index: 3;
+    inset: auto var(--sp-space-3) calc(var(--sp-space-3) + env(safe-area-inset-bottom));
+    height: 68px;
+    border-radius: var(--sp-radius-panel);
+    background: var(--sp-float);
+    -webkit-backdrop-filter: var(--sp-glass-filter);
+    backdrop-filter: var(--sp-glass-filter);
+    box-shadow: inset 0 1px 0 var(--sp-glass-hi), 0 0 0 1px var(--sp-glass-line), var(--sp-glass-shadow);
+    pointer-events: none;
+  }
+  .lp[data-mobile-signup="true"] .lp-mobile-start {
+    display: flex;
+    position: fixed;
+    z-index: 4;
+    inset: auto calc(var(--sp-space-3) + var(--sp-space-2)) calc(var(--sp-space-3) + var(--sp-space-2) + env(safe-area-inset-bottom));
+    width: auto;
+  }
 }

@@ -35,7 +35,7 @@ const scenes = [
   ["web-apps", "/apps", "normal", ".mine-sum .sheep", false, true, 390, "light"],
   ["web-login", "/login", "normal", ".hero-card", false, false, 1280, "light"],
   ["web-login", "/login", "normal", ".hero-card", false, false, 390, "dark"],
-  ["web-landing", "/", "normal", ".lp-mascot", false, false, 1280, "light"],
+  ["web-landing", "/", "normal", ".lp-scene .sheep", false, false, 1280, "light"],
   ["web-landing-alert", "/", "normal", ".lp-sender", false, false, 1280, "light", undefined, ".lp-sender"],
   ["web-install", "/install", "normal", ".install-brand", false, false, 390, "light"],
 ];

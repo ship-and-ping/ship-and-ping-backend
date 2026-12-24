@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import type { Gateway } from "./data";
 import { PublicBar } from "./Layout";
+import "./styles/auth.css";
 import { notificationIssuePath, remembered, takeRememberedRequest, type Decision, type LoginRequest } from "./login-requests";
 
 const messages: Record<string,string> = {
@@ -94,7 +95,8 @@ export function LoginApproval({api,user}: {api:Gateway; user:string|null}) {
     catch { setStatus("failed"); }
     finally {setBusy(false);}
   }
-  return <><a className="skip" href="#main">본문으로 가기</a><PublicBar/><main id="main" className="public"><section className="panel auth-form login-approval">
+  // B4 로그인 카드와 같은 유리 판 한 칸(T174). 승인 단추 하나만 강조, 거절은 보조.
+  return <><a className="skip" href="#main">본문으로 가기</a><PublicBar/><main id="main" className="public pub-page"><section className="auth-form login-approval">
     <h1>{status==="pending" ? "PC 로그인을 승인할까요?" : status==="loading" ? "PC 로그인 요청 확인" : "PC 로그인 요청 결과"}</h1>
     {details && status==="pending" ? <>
       <p className="request-info">요청 기기 · {details.client_info?.browser} · {details.client_info?.place}<br/>
@@ -116,7 +118,7 @@ export function LoginApproval({api,user}: {api:Gateway; user:string|null}) {
 export function ApprovalComplete() {
   return <>
     <a className="skip" href="#main">본문으로 가기</a><PublicBar showMenu={false}/>
-    <main id="main" className="public"><section className="panel login-approval">
+    <main id="main" className="public pub-page"><section className="login-approval">
       <h1 tabIndex={-1}>승인했어요.</h1>
       <p>로그인을 요청한 기기에서 이어서 보세요.</p>
       <Link className="button" to="/apps" replace>내 앱으로 가기</Link>

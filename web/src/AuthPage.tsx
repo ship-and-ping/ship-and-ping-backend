@@ -1,7 +1,10 @@
 import { useId, useRef, useState, type FormEvent } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import type { Gateway } from "./data";
-import { Hero, PublicBar } from "./Layout";
+import { PublicBar } from "./Layout";
+import { Sheep } from "./Sheep";
+import { sheepSize, sheepVars } from "./sheep-size";
+import "./styles/auth.css";
 import { displayText } from "./normalize";
 import { LoginWaiting } from "./LoginApproval";
 import { remember, remembered } from "./login-requests";
@@ -200,13 +203,18 @@ export function AuthForm({ api, mode, saved, expired, issuePath }: { api: Gatewa
 }
 
 export function AuthPage({ api, mode, recovery = false, expired, issuePath, githubResume = false, resumed = false }: { api: Gateway; mode: Exclude<Mode,"account">; recovery?: boolean; expired?: () => void; issuePath?: string | null; githubResume?: boolean; resumed?: boolean }) {
+  // B4 로그인 카드(T174): 유리 판 하나에 왼쪽 소개 칸(양 + 두 줄), 오른쪽 제목과 입력. 휴대폰은 맨 위 한 줄(양 + 설명) 아래로 쌓는다.
   return <>
     <a className="skip" href="#main">본문으로 가기</a><PublicBar/>
-    <main id="main" className={"public auth-page" + (mode === "login" ? " login-page" : "")}>
-      <h1 tabIndex={-1}>{mode === "login" ? "쉽앤핑 시작하기" : titles[mode]}</h1>
-      <div className="even">
-        <Hero title="내 앱, 지금도 괜찮을까요?" detail="앱이 어디서 막혔는지 쉽앤핑이 지켜보고 알려 드려요."/>
-        <section className="panel">
+    <main id="main" className={"public pub-page auth-page" + (mode === "login" ? " login-page" : "")}>
+      <div className="auth-card" style={sheepVars(sheepSize.authPc, sheepSize.authPhone)}>
+        <section className="auth-intro">
+          <Sheep fill/>
+          <h2>내 앱, 지금도 괜찮을까요?</h2>
+          <p>앱이 어디서 막혔는지 쉽앤핑이 지켜보고 알려 드려요.</p>
+        </section>
+        <section className="auth-body">
+          <h1 tabIndex={-1}>{mode === "login" ? "쉽앤핑 시작하기" : titles[mode]}</h1>
           {mode === "login" && standalone() && <OtpLogin api={api}/>}
           {mode === "login" && <h2>로그인</h2>}
           {mode === "login" && issuePath && <p>알림에서 온 문제를 열려면 로그인해 주세요.</p>}
@@ -215,8 +223,10 @@ export function AuthPage({ api, mode, recovery = false, expired, issuePath, gith
           {mode === "reset" && !recovery ? <p role="alert">링크가 만료됐거나 이미 사용됐어요. 새 링크를 받아 주세요.</p>
             : <AuthForm key={mode} api={api} mode={mode} expired={expired} issuePath={issuePath}/>}
           {mode === "reset" && <p><Link to="/forgot-password">재설정 메일 다시 받기</Link></p>}
-          <Link to={mode === "login" ? "/" : "/login"}>{mode === "login" ? "쉽앤핑 소개로 돌아가기" : "로그인으로 돌아가기"}</Link>
-          {(mode === "login" || mode === "signup") && <p><a className="privacy-link" href="/privacy">개인정보처리방침</a></p>}
+          <div className="auth-fine">
+            <Link to={mode === "login" ? "/" : "/login"}>{mode === "login" ? "쉽앤핑 소개로 돌아가기" : "로그인으로 돌아가기"}</Link>
+            {(mode === "login" || mode === "signup") && <a className="privacy-link" href="/privacy">개인정보처리방침</a>}
+          </div>
         </section>
       </div>
     </main>

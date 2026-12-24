@@ -709,6 +709,13 @@ body { padding-inline: env(safe-area-inset-left, 0px) env(safe-area-inset-right,
 .sp-shell .sp-flat .sp-kv > dt, .sp-shell .sp-flat .sp-kv > dd { padding-block: var(--sp-space-3); border-top: 1px solid var(--sp-line); }
 .sp-shell .sp-flat .sp-kv > dt:first-of-type, .sp-shell .sp-flat .sp-kv > dd:first-of-type { border-top: 0; }
 .sp-shell .sp-flat .sp-kv > dt { font-size: var(--sp-type-sub); color: var(--sp-ink-3); }
+/* 좁은 칸(휴대폰 글자 200% 등)에서는 값 칸이 몇 글자 폭으로 줄어 음절마다 끊긴다(T173 검수 낮음). 표 폭이 글자 18자보다 좁으면
+   이름 위 · 값 아래로 쌓는다(T174). em은 표 글자 크기 기준이라 글자를 키우면 경계도 같이 넓어진다: 보통 글자 휴대폰(약 326px)은 두 칸 그대로 */
+.sp-shell .sp-flat .sp-kv { container-type: inline-size; }
+@container (max-width: 18em) {
+  .sp-shell .sp-flat .sp-kv > dt { grid-column: 1 / -1; padding-bottom: 0; }
+  .sp-shell .sp-flat .sp-kv > dd { grid-column: 1 / -1; padding-top: 2px; border-top: 0; overflow-wrap: anywhere; }
+}
 
 /* ---------- 앱 등록: 입력 칸 폭 480(B4 register) ---------- */
 .register-page > form { max-width: 30rem; }

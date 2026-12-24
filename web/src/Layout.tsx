@@ -12,7 +12,7 @@ import { LogoutButton } from "./LogoutButton";
 export { Landing } from "./Landing";
 import { displayText } from "./normalize";
 import { Icon, ShellApp, type IconName } from "./ui";
-import mark from "./assets/wordmark.png";
+import mark from "./assets/mark.svg";
 import "./styles/layout.css";
 
 type AppHeading = { id: string; name: string; issues?: number };
@@ -78,19 +78,25 @@ export function Hero({
     </section>
   );
 }
-function Brand() {
+/**
+ * 상표: 양 얼굴 앱 아이콘 + "쉽앤핑"(B4 brand, T174). 크기는 B4대로 옆 메뉴·휴대폰 머리 28, 로그인 전 머리 줄 32.
+ * 그림(assets/mark.svg)은 docs/design/mascot-2026-12/m3b-clay-icon.svg와 같다(파비콘 favicon-m3b-*, apple-touch-icon-v3.png의 원본).
+ * 작은 SVG라 Vite가 data URI로 넣는다. 글자는 본문색(유리 위 13.3:1), 그림의 눈은 타일 바탕과 약 12:1.
+ */
+export function Brand({ size = 28, className = "brand" }: { size?: number; className?: string }) {
   return (
-    <Link className="brand" to="/">
-      <img src={mark} alt="" width="36" height="36" />
+    <Link className={className} to="/">
+      <img src={mark} alt="" width={size} height={size} />
       쉽앤핑
     </Link>
   );
 }
+/** 로그인 전 화면(로그인·회원 가입·승인)의 머리 줄. 소개와 같은 뜨는 유리 줄(B4 lp-nav). */
 export function PublicBar({ showMenu = true }: { showMenu?: boolean } = {}) {
   const login = useMatch("/login");
   return (
-    <header className="bar">
-      <Brand />
+    <header className="pub-nav">
+      <Brand size={32} />
       {showMenu && <nav aria-label="시작 메뉴">
         {login
           ? <Link to="/signup">회원 가입</Link>
