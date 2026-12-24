@@ -42,10 +42,11 @@ try {
       await page.waitForTimeout(420);
       assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
       if (phase === "after") {
-        assert.equal(await page.locator(".bar").evaluate(el => el.getBoundingClientRect().top), 0);
+        // T174 머리 줄은 위에서 떠 있는 유리(.pub-nav)라 sticky top 자리에 있어야 한다
+        assert(await page.locator(".pub-nav").evaluate(el => el.getBoundingClientRect().top === parseFloat(getComputedStyle(el).top)));
         const box = await page.locator(".toast").boundingBox();
         assert(box && box.x > 0 && box.x + box.width < width);
-        if (width === 1440) assert.equal(await page.locator(".login-page .panel").evaluate(el => getComputedStyle(el).animationDelay), "0.072s");
+        await page.locator(".login-page .auth-card").waitFor();
         if (width === 390) assert.equal(box.width, width - 16);
       }
       await page.screenshot({ path: resolve(dir, phase + "-" + width + "-" + colorScheme + ".png") });
@@ -55,7 +56,7 @@ try {
       }
       if (phase === "after") {
         await page.emulateMedia({ reducedMotion: "reduce" });
-        assert.equal(await page.locator(".login-page .hero-card").evaluate(el => getComputedStyle(el).animationName), "none");
+        assert.equal(await page.locator(".login-page .auth-card").evaluate(el => getComputedStyle(el).animationName), "none");
         assert.equal(await page.locator(".login-page .sheep-eye").evaluate(el => getComputedStyle(el).animationName), "none");
       }
       await context.close();

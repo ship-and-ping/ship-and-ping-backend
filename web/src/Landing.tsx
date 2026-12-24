@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import { Link } from "react-router-dom";
 import { Sheep } from "./Sheep";
-import { Hero } from "./Layout";
+import { Brand, Hero } from "./Layout";
 import { StatusBadge, Timeline, IssueListItem } from "./IncidentSummary";
-import mark from "./assets/wordmark.png";
+import { sheepSize, sheepVars } from "./sheep-size";
+import { Icon, type IconName } from "./ui";
 import "./styles/landing.css";
 
 const questions = [
@@ -25,19 +26,14 @@ function SignupLink({ className = "" }: { className?: string }) {
   return <Link to="/signup" className={"lp-start " + className}>회원 가입 <span aria-hidden="true">↗</span></Link>;
 }
 
+/** 알림 예시 띠(B4 strip): 흐르지 않는 유리 줄 하나. 상태마다 모양이 다른 아이콘 + 색 글자. 움직임이 없어 멈춤 단추도 없다(T174). */
+const signalTone: readonly (readonly [IconName, string])[] = [["alert", "is-bad"], ["wait", "is-wait"], ["ok", "is-ok"]];
 function SignalStrip() {
-  const [paused, setPaused] = useState(false);
-  return <div className="lp-strip">
-    <div className="lp-ticker">
-      <div className="lp-track" data-paused={paused}>
-        {[0, 1].map(copy => <div key={copy} className="lp-run" aria-hidden={copy === 1 || undefined}>
-          {signals.map((signal, i) => <span key={signal}><i aria-hidden="true">{["!", "◷", "✓"][i]}</i>{signal}</span>)}
-        </div>)}
-      </div>
-    </div>
-    <button className="lp-pause" aria-label={paused ? "알림 예시 띠 재생" : "알림 예시 띠 일시정지"}
-      onClick={() => setPaused(!paused)}>{paused ? "▶" : "Ⅱ"}</button>
-  </div>;
+  return <ul className="lp-strip" aria-label="알림 예시">
+    {signals.map((signal, i) => <li key={signal}>
+      <span className={signalTone[i][1]}><Icon name={signalTone[i][0]} size={16} /></span>{signal}
+    </li>)}
+  </ul>;
 }
 
 function Alerts() {
@@ -126,7 +122,7 @@ export function Landing() {
   return <div className="lp" data-mobile-signup={showMobileSignup}>
     <a className="skip" href="#main">본문으로 가기</a>
     <header className="lp-header"><nav aria-label="시작 메뉴">
-      <Link className="lp-brand" to="/"><img src={mark} alt="" width="34" height="34"/>쉽앤핑</Link>
+      <Brand size={32} className="lp-brand"/>
       <Link to="/login">로그인</Link>
       <Link className="lp-nav-start" to="/signup" ref={navSignup}>회원 가입</Link>
     </nav></header>
@@ -138,11 +134,10 @@ export function Landing() {
           <p className="lp-lede">로그인이 막히거나 결제가 느려질 때,<br/>쉽앤핑이 슬랙이나 메일로 알려드려요.</p>
           <SignupLink className="lp-hero-start"/>
         </div>
-        <div className="lp-scene" aria-hidden="true">
-          <div className="lp-radar"><i/><i/><i/><b/></div>
-          <div className="lp-star lp-star-one">✦</div><div className="lp-star lp-star-two">✦</div>
-          <div className="lp-mascot"><Sheep/></div>
-          <div className="lp-reading"><i/>정상 신호 수신 <span>· 예시</span></div>
+        {/* B4 scene: 양 하나와 아래 한 줄. 예전 레이더·별·그라데이션 장식은 걷었다(T174) */}
+        <div className="lp-scene" aria-hidden="true" style={sheepVars(sheepSize.landingPc, sheepSize.landingPhone)}>
+          <Sheep fill/>
+          <p className="lp-reading"><Icon name="ok" size={16}/>정상 신호 수신 <span>· 예시</span></p>
         </div>
       </section>
       <SignalStrip/>

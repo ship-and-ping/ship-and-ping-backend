@@ -70,12 +70,30 @@ it("다섯 질문의 답을 각각 열고 다시 닫을 수 있다", () => {
   }
 });
 
-it("알림 사례 띠를 멈추고 다시 재생한다", () => {
+// T174: B4 strip. 흐르던 띠를 걷고 세 알림을 한 번씩만 보여 준다. 움직임이 없으니 멈춤 단추도 없다.
+it("알림 사례 띠는 흐르지 않는 목록 하나로 세 알림을 한 번씩 보여 준다", () => {
+  visit();
+  const strip = screen.getByRole("list", {name:"알림 예시"});
+  expect(within(strip).getAllByRole("listitem").map(item => item.textContent))
+    .toEqual(["로그인에서 실패가 늘었어요", "결제가 느려졌어요", "업데이트 후 해결됐어요"]);
+  expect(strip.querySelectorAll(".sp-icon")).toHaveLength(3);
+  expect(screen.queryByRole("button", {name:/알림 예시 띠/})).toBeNull();
+});
+
+// T174: 상표는 양 얼굴 앱 아이콘 + 글자, 첫 판 양은 sheep-size.ts 소개 크기(PC 375 · 휴대폰 176 → 그림 폭 270 · 127)
+it("머리 줄 상표는 양 얼굴 아이콘 32이고 첫 판 양은 소개 크기를 쓴다", () => {
   const {container} = visit();
-  fireEvent.click(screen.getByRole("button", {name:"알림 예시 띠 일시정지"}));
-  expect(container.querySelector(".lp-track")?.getAttribute("data-paused")).toBe("true");
-  fireEvent.click(screen.getByRole("button", {name:"알림 예시 띠 재생"}));
-  expect(container.querySelector(".lp-track")?.getAttribute("data-paused")).toBe("false");
+  const brand = container.querySelector<HTMLAnchorElement>(".lp-header .lp-brand")!;
+  expect(brand.textContent).toBe("쉽앤핑");
+  const img = brand.querySelector("img")!;
+  // 작은 SVG라 Vite가 data URI로 넣는다: 파일 이름 또는 그림 안 그라데이션 이름으로 확인
+  expect(img.getAttribute("src")).toMatch(/mark\.svg|m3bci-bg/);
+  expect(img.getAttribute("width")).toBe("32");
+  const scene = container.querySelector<HTMLElement>(".lp-scene")!;
+  expect(scene.style.getPropertyValue("--sheep-pc")).toBe("270px");
+  expect(scene.style.getPropertyValue("--sheep-phone")).toBe("127px");
+  expect(scene.querySelector(".sheep")).not.toBeNull();
+  expect(container.querySelector(".lp-radar, .lp-star")).toBeNull();
 });
 
 // T163 수정 1: 소개 화면이 보이면 알림 예시 보낸 사람 둘레에 핑 고리가 한 번 퍼진다(app.css announce-ping).
