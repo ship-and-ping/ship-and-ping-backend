@@ -177,6 +177,10 @@ describe("왼쪽 메뉴와 아래 탭", () => {
     expect(document.querySelector(".sp-dock-slot textarea")).toBeNull();
     await waitFor(() => expect(document.activeElement).toBe(area));
     expect(within(document.querySelector<HTMLElement>("main .issue-copy")!).getByRole("button").textContent).toBe("다시 복사");
+    // 처음부터 글을 가진 status는 낭독기가 놓칠 수 있어, 초점을 받은 전문 칸의 설명으로 막힌 안내가 읽힌다(T172 수정 2).
+    const notice = document.getElementById(area.getAttribute("aria-describedby") ?? "");
+    expect(notice?.getAttribute("role")).toBe("status");
+    expect(notice?.textContent).toMatch(/^자동 복사가 막혔어요/);
   });
   it("휴대폰 상세 화면의 머리말은 목록으로 돌아가는 링크를 둔다", async () => {
     open("/apps/a/issues/i");

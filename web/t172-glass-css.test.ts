@@ -128,7 +128,20 @@ describe("PR #157 검수 수정 1회차", () => {
     expect(ui).not.toMatch(/\.sp-main:has\(\.issue-dock\)/);
     expect(ui).toMatch(/\.has-tabs:has\(\.issue-dock\) \.sp-main\.workspace \{ margin-bottom:/);
   });
-  it("내 앱 줄의 상태와 시각은 각각 한 덩어리라 좁은 폭에서 말 중간에서 갈리지 않는다", () => {
-    expect(ui).toMatch(/\.mine-tx small > span \{ white-space: nowrap; \}/);
+  it("내 앱 줄의 상태와 시각은 낱말 안에서 끊지 않되 칸이 좁으면 줄을 바꿔 오른쪽 열린 문제 칸과 겹치지 않는다(T172 수정 2)", () => {
+    expect(ui).toMatch(/\.mine-tx small > span \{ word-break: keep-all; overflow-wrap: anywhere; \}/);
+    expect(ui).not.toMatch(/\.mine-tx small > span \{[^}]*nowrap/);
+    expect(ui).toMatch(/\.mine-tx \{ flex: 1; min-width: 0; display: grid; \}/);
+    expect(ui).toMatch(/\.mine-end \{[^}]*flex: none;/);
+  });
+  it("문제 있음과 가장 긴 시각 글도 휴대폰 390 폭의 글 칸(약 131px) 안에서 덩어리째 줄이 바뀌고 가운뎃점은 시각 앞에 붙는다(T172 수정 2)", () => {
+    const app = readFileSync("src/App.tsx", "utf8");
+    // 가운뎃점은 상태 칸 밖 앞 줄 끝이 아니라 시각 덩어리 첫머리에 끊기지 않는 빈칸으로 붙는다.
+    expect(app).not.toMatch(/\{" · "\}<span className="mine-when">/);
+    expect(app).toMatch(/\{" "\}<span className="mine-when">\{"·\\u00a0"\}/);
+    // keep-all이라 줄은 빈칸에서만 바뀐다. 휴대폰 글자 15px로 한 글자를 1em로 넉넉히 잡아도 끊기지 않는 마디가 칸보다 좁다.
+    const cell = 131, em = 15;
+    const longest = ["문제 있어요", "·\u00a0마지막 기록 2026. 12. 20.", "·\u00a0마지막 기록 23시간 전"];
+    for (const text of longest) for (const piece of text.split(" ")) expect(piece.length * em).toBeLessThanOrEqual(cell);
   });
 });
