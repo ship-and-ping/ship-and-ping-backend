@@ -90,7 +90,7 @@
 .stat-panel:nth-child(2) { color:var(--sp-chart-failure); }
 .stat-panel:nth-child(3) { color:var(--sp-chart-time); }
 .stat-panel:nth-child(4) { color:var(--sp-ok-ink); }
-.stat-panel header h3, .metrics-board figcaption { font-size:var(--sp-text-sm); font-weight:700; color:var(--sp-ink-2); margin:0; }
+.stat-panel header h3, .metrics-board figcaption { font-size:var(--sp-text-sm); font-weight:var(--sp-weight-bold); color:var(--sp-ink-2); margin:0; }
 .stat-value { display:block; font-size:var(--sp-type-num); letter-spacing:-.04em; line-height:1.2; color:var(--sp-ink); }
 .stat-value, .flow-tip, .flow-y, .flow-x { font-variant-numeric:tabular-nums; }
 .spark-plot { position:relative; margin-top:var(--sp-space-1); height:calc(var(--sp-touch) + var(--sp-space-4)); }

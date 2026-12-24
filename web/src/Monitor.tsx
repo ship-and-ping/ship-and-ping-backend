@@ -7,7 +7,10 @@ import { status, StatusBadge, Timeline } from "./IncidentSummary";
 import { AiReport, VerdictCard } from "./AiReport";
 import type { AiReportApi } from "./ai-report-api";
 import type { Gateway } from "./data";
-import { Hero, CurrentAppName } from "./Layout";
+import { createPortal } from "react-dom";
+import { Hero, CurrentAppName, DockSlot } from "./Layout";
+import { mascotFace, Sheep } from "./Sheep";
+import { sheepSize, sheepVars } from "./sheep-size";
 import { Chart } from "./Chart";
 import { IncidentServerSummary } from "./ServerIncident";
 import { MonitorToolbar, periodName } from "./MonitorToolbar";
@@ -680,6 +683,7 @@ function Issue({
     [dismissed, setDismissed] = useState(false),
     [asking, setAsking] = useState(false);
   const cancelAsk = useRef<HTMLButtonElement>(null);
+  const dockSlot = useContext(DockSlot);
   const openAsk = useRef<HTMLButtonElement>(null);
   // 확인을 열면 취소로, 취소로 닫으면 다시 '문제 아님으로 닫기' 단추로 초점을 돌린다(초점이 사라지지 않게, T127).
   const wasAsking = useRef(false);
@@ -796,8 +800,12 @@ function Issue({
   const volume = !input.externalIncident && !input.saturation && input.openingRpm != null ? volumeComparison(input.openingRpm, input.currentRpm) : "";
   return (
     <>
-      <PageHead title={heading} app={app}
-        trail={[["문제", base + "/issues"], [displayText(f.name)]]} />
+      {/* B4 제목 줄: 문제 문장 옆에 양 한 번(T172). 크기는 sheep-size.ts 한곳에서 */}
+      <div className="issue-head" style={sheepVars(sheepSize.issuePc, sheepSize.issuePhone)}>
+        <PageHead title={heading} app={app}
+          trail={[["문제", base + "/issues"], [displayText(f.name)]]} />
+        <Sheep face={mascotFace({ incident: i.status })} fill />
+      </div>
       {stale}
       <div className="sp-grid sp-grid-side">
         <div className="sp-stack">
@@ -914,7 +922,10 @@ function Issue({
         </div>
       </div>
       {/* 휴대폰에서만 보이는 아래 고정 복사 단추. 아래 탭 바로 위에 붙고, 본문 아래 여백을 그만큼 늘린다. */}
-      {i.status === "open" && !dismissed && <div className="issue-dock"><Copy compact text={prompt.text} title={copyTitle} /></div>}
+      {/* 본문 판(흐림) 밖 자리로 옮겨 그려 화면 아래에 붙인다(DockSlot, T172). 자리가 없으면(시험 등) 제자리에 */}
+      {i.status === "open" && !dismissed && (dockSlot
+        ? createPortal(<div className="issue-dock"><Copy compact text={prompt.text} title={copyTitle} /></div>, dockSlot)
+        : <div className="issue-dock"><Copy compact text={prompt.text} title={copyTitle} /></div>)}
     </>
   );
 }

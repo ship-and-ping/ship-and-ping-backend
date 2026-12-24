@@ -174,7 +174,7 @@
 .sp-shell .metrics-board .flow-y, .sp-shell .metrics-board .flow-x, .sp-shell .flow-plots .flow-x span,
 .sp-shell .metrics-board .flow-key, .sp-shell .flow-summary, .sp-shell .flow-note, .sp-shell .flow-range,
 .sp-shell .flow-tip, .sp-shell .isolated-value, .sp-shell .stat-grid::after, .sp-shell .panel-help > span { font-size: var(--sp-type-caption); }
-.sp-shell .usage-panel.metrics-board { display: grid; gap: var(--sp-space-2); padding: var(--sp-card-pad); background: var(--sp-surface); border: 1px solid var(--sp-line); border-radius: var(--sp-radius-md); }
+.sp-shell .usage-panel.metrics-board { display: grid; gap: var(--sp-space-2); padding: var(--sp-card-pad); background: var(--sp-group); border: 1px solid var(--sp-line); border-radius: var(--sp-radius-lg); }
 /* 카드 안에 또 카드를 넣지 않는다: 숫자 칸은 바탕·테두리 없이 간격으로만 나눈다 */
 .sp-shell .metrics-board .stat-panel { border: 0; background: none; border-radius: 0; padding-inline: 0; }
 .sp-shell .metrics-board .stat-grid { gap: var(--sp-space-2) var(--sp-section-gap); }
@@ -410,8 +410,9 @@ body { padding-inline: env(safe-area-inset-left, 0px) env(safe-area-inset-right,
   .sp-shell .monitor-toolbar select, .sp-shell .board-heading select { font-size: var(--sp-type-body); }
 }
 
-/* 본문이 좁은 PC 폭: 2단을 한 단으로 풀어 표의 숫자 열과 긴 이름이 눌리지 않게 한다 */
-@media (max-width: 1359px) {
+/* 본문이 좁은 PC 폭: 2단을 한 단으로 풀어 표의 숫자 열과 긴 이름이 눌리지 않게 한다.
+   T172: 오른쪽 칸을 17.5rem 이상으로 묶어(아래 T172 절) 본문 판이 960에 가까운 1200px부터 2단으로 둔다 */
+@media (max-width: 1199px) {
   .sp-grid-21, .sp-grid-side { grid-template-columns: minmax(0, 1fr); }
 }
 .sp-card:has(> .sp-table) { overflow-x: auto; }
@@ -522,3 +523,131 @@ body { padding-inline: env(safe-area-inset-left, 0px) env(safe-area-inset-right,
   .sp-loading div { animation: loading-pulse 1.6s ease-in-out infinite alternate; }
   .sp-nav a, .sp-tabbar a, .sp-chip { transition: background-color var(--sp-dur-press) var(--sp-ease-out), color var(--sp-dur-press) var(--sp-ease-out); }
 }
+
+/* =====================================================================
+   T172 서리 유리 B4 2단계 가: 내 앱 · 앱 개요 · 문제 상세 배치
+   기준 시안 docs/design/glass-2026-12/b4.html(origin/design/T169-glass-b4). 문구·흐름은 그대로, 배치와 모양만.
+   굵기는 숫자 700, 그 밖은 600 이하. 판 안 박스는 한 겹(--sp-group)까지.
+   양 크기는 sheep-size.ts 한곳에서 CSS 변수(--sheep-pc, --sheep-phone)로 넘어온다.
+   ===================================================================== */
+
+/* ---------- 양 크기: PC는 --sheep-pc, 휴대폰은 --sheep-phone ---------- */
+.mine-sum > .sheep, .issue-head > .sheep { flex: none; width: var(--sheep-pc); margin: 0; }
+.mine-sum > .sheep svg, .issue-head > .sheep svg { display: block; width: 100%; height: auto; }
+
+/* ---------- 내 앱: 요약 줄 → 등록한 앱 줄 목록, 등록 단추는 PC 오른쪽 칸 ---------- */
+.mine {
+  display: grid; grid-template-columns: minmax(0, 1fr) 16.5rem; grid-template-areas: "sum side" "list side";
+  column-gap: var(--sp-space-10); align-items: start;
+}
+.mine-sum { grid-area: sum; display: flex; align-items: center; gap: var(--sp-space-5); min-width: 0; }
+/* 문제 있음: 문장이 먼저, 양은 오른쪽 빈 곳(B4 lead-sum) */
+.mine-sum.is-bad { flex-direction: row-reverse; justify-content: space-between; }
+.mine-sum > div { display: grid; gap: var(--sp-space-1); min-width: 0; }
+.sp-shell .mine-sum h2 { font-size: var(--sp-type-page); font-weight: var(--sp-weight-bold); line-height: var(--sp-lh-headline); overflow-wrap: anywhere; }
+.sp-shell .mine-sum p { margin: 0; font-size: var(--sp-type-sub); color: var(--sp-ink-2); }
+.mine-list { grid-area: list; list-style: none; margin: var(--sp-space-6) 0 0; padding: 0; display: grid; }
+.sp-shell .mine-list > li { max-width: none; }
+.mine-row {
+  display: flex; align-items: center; gap: var(--sp-space-4); min-height: 72px; padding: var(--sp-space-3) var(--sp-space-2); margin-inline: calc(-1 * var(--sp-space-2));
+  border-radius: var(--sp-radius-md); color: var(--sp-ink); text-decoration: none;
+}
+.mine-lead { width: 40px; height: 40px; border-radius: var(--sp-radius-md); display: grid; place-items: center; flex: none; }
+.mine-lead.bad { background: var(--sp-bad-soft); color: var(--sp-bad-ink); }
+.mine-lead.ok { background: var(--sp-ok-soft); color: var(--sp-ok-ink); }
+.mine-lead.wait { background: var(--sp-wait-soft); color: var(--sp-wait-ink); }
+.mine-tx { flex: 1; min-width: 0; display: grid; }
+.mine-tx b { font-weight: var(--sp-weight-bold); overflow-wrap: anywhere; }
+.sp-shell .mine-tx small { font-size: var(--sp-type-sub); color: var(--sp-ink-2); }
+.mine-tx small .is-bad, .mine-end.is-bad { color: var(--sp-bad-ink); font-weight: var(--sp-weight-bold); }
+.mine-tx small .is-ok { color: var(--sp-ok-ink); font-weight: var(--sp-weight-bold); }
+.mine-tx small .is-wait { color: var(--sp-wait-ink); font-weight: var(--sp-weight-bold); }
+.mine-end { display: flex; align-items: center; gap: var(--sp-space-2); flex: none; color: var(--sp-ink-3); white-space: nowrap; }
+.sp-shell .mine-end { font-size: var(--sp-type-sub); }
+@media (hover: hover) and (pointer: fine) { .mine-row:hover { background: var(--sp-hover); } }
+.mine-row:active { background: var(--sp-hover); }
+/* 오른쪽 칸: 선 하나로 나누고 단추는 칸 폭 */
+.sp-shell .mine-side { grid-area: side; display: grid; gap: var(--sp-space-2); align-content: start; padding: 0 0 0 var(--sp-space-6); border-left: 1px solid var(--sp-line); }
+.mine-side > .button, .mine-side > button { width: 100%; }
+.sp-shell .mine-side small { color: var(--sp-ink-2); }
+/* 처음: 양 아래에 문장이 오는 세로 배치, 단추는 문장 아래 */
+.mine.is-first { grid-template-columns: minmax(0, 1fr); grid-template-areas: "sum" "side"; }
+.mine.is-first .mine-sum { flex-direction: column; align-items: flex-start; gap: var(--sp-space-2); }
+.sp-shell .mine.is-first .mine-side { padding: 0; margin-top: var(--sp-space-6); border-left: 0; justify-items: start; }
+.mine.is-first .mine-side > .button { width: min(100%, 20rem); }
+
+/* ---------- 불러오는 중 · 오류: 판 안이라 상자 없이 글과 뼈대만(B4 skel · errbox) ---------- */
+.sp-shell .sp-main > .sp-error, .sp-shell .sp-main > .sp-loading, .sp-shell .sp-main > .load-state,
+.sp-shell .sp-page > .sp-error, .sp-shell .sp-page > .sp-loading { padding: 0; background: none; border: 0; border-radius: 0; }
+.sp-shell .sp-error .sp-empty-icon { border-radius: var(--sp-radius-md); }
+
+/* ---------- 앱 개요: 상태 문장은 카드가 아니라 요약 줄, 숫자 카드는 상자 없이 숫자만 ---------- */
+.sp-shell .status-overview > .sp-state { padding: 0; background: none; border: 0; border-radius: 0; box-shadow: none; }
+.sp-shell .status-overview > .sp-state.is-bad { border: 0; }
+.sp-shell .status-overview > .sp-state p { color: var(--sp-ink-2); }
+.sp-kpis { gap: var(--sp-space-5) var(--sp-space-10); padding-top: var(--sp-space-5); border-top: 1px solid var(--sp-line); }
+.sp-kpi { padding: 0; background: none; border: 0; border-radius: 0; }
+.sp-kpi dt { color: var(--sp-ink-3); }
+.sp-shell .sp-kpi dt { font-size: var(--sp-type-caption); }
+.sp-shell .sp-kpi-value, .sp-kpi-value { letter-spacing: -0.035em; line-height: 1.15; }
+.sp-shell .sp-kpi-note, .sp-kpi-note { color: var(--sp-ink-3); }
+.sp-kpi-tile { display: none; }
+@media (hover: hover) and (pointer: fine) { .sp-kpi:has(a:hover) .sp-kpi-note a { text-decoration: underline; text-underline-offset: .2em; } }
+
+/* ---------- 960 폭 2단: 오른쪽 칸을 B4 속성 칸 폭(280)으로 묶어 값이 줄바꿈되지 않게 ----------
+   본문 판 안쪽 폭은 880이다. 2fr/1fr이면 오른쪽이 288로 좁아 표 숫자·속성 값이 꺾였다. 왼쪽을 넓히고 오른쪽은 17.5~20rem */
+@media (min-width: 1200px) {
+  .sp-grid-21 { grid-template-columns: minmax(0, 1fr) minmax(17.5rem, 20rem); }
+  .sp-grid-side { grid-template-columns: minmax(0, 1fr) 17.5rem; }
+}
+.sp-grid-21 > :last-child .sp-table th, .sp-grid-21 > :last-child .sp-table td,
+.sp-grid-side > :last-child .sp-steps small, .sp-grid-side > :last-child .timeline time { overflow-wrap: normal; word-break: keep-all; }
+
+/* ---------- 문제 상세: 제목 줄 + 양, 상태 숫자, 원인, 해결까지, 활동 기록, 오른쪽 칸 ---------- */
+.issue-head { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: var(--sp-space-6); }
+.issue-head > .sp-head { min-width: 0; }
+/* 상태 칸: 상자 없이 알약 → 문장 → 보조 줄(B4 nums2 자리) */
+.sp-shell .issue-overview { padding: 0 0 var(--sp-space-6); background: none; border: 0; border-bottom: 1px solid var(--sp-line); border-radius: 0; }
+.sp-shell .issue-overview.is-bad { border-color: var(--sp-line); }
+.sp-shell .issue-overview .hero-card h2 { font-size: var(--sp-type-card); }
+.sp-shell .issue-overview .hero-card p { font-size: var(--sp-type-sub); color: var(--sp-ink-3); }
+/* 해결까지(고쳐졌는지 확인) 단계 표시: 끝남 = 초록 채움, 지금 = 강조색 고리, 남음 = 점선 고리(B4 steps) */
+.sp-steps [data-state="done"] .sp-step-mark { background: var(--sp-ok); color: var(--sp-on-ok); }
+.sp-steps [data-state="now"] .sp-step-mark { background: none; border: 2px solid var(--sp-accent); color: var(--sp-accent-ink); }
+.sp-steps [data-state="todo"] .sp-step-mark { border-style: dashed; border-color: var(--sp-line-strong); }
+/* 활동 기록(지금까지 흐름): 세로 선 없이 줄마다 시각은 셋째 회색(B4 activity) */
+.sp-shell .timeline li { padding: 0 0 var(--sp-space-3) var(--sp-space-5); }
+.sp-shell .timeline li::before { top: .55rem; width: 8px; height: 8px; background: var(--sp-ink-3); }
+.sp-shell .timeline li:last-child::before { background: var(--sp-accent); }
+.sp-shell .timeline li:not(:last-child)::after { left: 3.5px; border-left-color: var(--sp-line); }
+.sp-shell .timeline time { color: var(--sp-ink-3); }
+/* 오른쪽 칸 카드: 속성 칸처럼 안쪽을 줄이고 제목은 이름표 크기 */
+.sp-grid-side > .sp-stack:last-child > .sp-card { padding: var(--sp-space-5); }
+.sp-shell .sp-grid-side > .sp-stack:last-child > .sp-card > .sp-card-head h2 { font-size: var(--sp-type-sub); color: var(--sp-ink-3); }
+
+/* ---------- 휴대폰 아래 복사 판: 본문 판 밖 자리(DockSlot)에서 화면에 고정 ----------
+   판과 아래 탭 사이 8px 틈으로 본문 글자가 비쳐 보였다. 판 뒤에 바탕색 바닥을 깔아 틈을 메운다 */
+.sp-dock-slot { display: contents; }
+@media (max-width: 1023px) {
+  .issue-dock::before {
+    content: ""; position: absolute; z-index: -1; left: calc(-1 * var(--sp-shell-gap) - 1px); right: calc(-1 * var(--sp-shell-gap) - 1px);
+    top: calc(-1 * var(--sp-space-3)); bottom: calc(-1 * (var(--sp-tabbar) + 2 * var(--sp-shell-gap) + var(--sp-space-2) + env(safe-area-inset-bottom, 0px)));
+    background: linear-gradient(to bottom, transparent, var(--sp-bg) var(--sp-space-3)); pointer-events: none;
+  }
+  .has-tabs:has(.issue-dock) .sp-main.workspace { margin-bottom: calc(var(--sp-tabbar) + var(--sp-dock) + 3 * var(--sp-shell-gap) + env(safe-area-inset-bottom, 0px)); }
+  .has-tabs:has(.issue-dock) .sp-main :focus-visible { scroll-margin-bottom: calc(var(--sp-tabbar) + var(--sp-dock) + 2 * var(--sp-shell-gap) + env(safe-area-inset-bottom, 0px) + var(--sp-space-4)); }
+  .sp-shell:has(.sp-dock-slot .issue-dock) .issue-copy { display: none; }
+  .mine { grid-template-columns: minmax(0, 1fr); grid-template-areas: "sum" "list" "side"; }
+  .mine-sum > .sheep, .issue-head > .sheep { width: var(--sheep-phone); }
+  .mine-sum.is-bad { flex-direction: row; }
+  .mine-sum.is-bad > .sheep { display: none; }
+  .sp-shell .mine-side { padding: 0; margin-top: var(--sp-space-4); border-left: 0; }
+  .mine-row { min-height: 64px; gap: var(--sp-space-3); }
+  .sp-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--sp-space-4); }
+  .sp-grid-21, .sp-grid-side { grid-template-columns: minmax(0, 1fr); }
+  .issue-head { gap: var(--sp-space-3); align-items: start; }
+}
+
+/* 앱 바꾸기(PC 메뉴): 상태 글자는 색 + 600으로(B4 appsw). 점과 글자가 함께 상태를 말한다 */
+.sp-shell .sp-switch-text small.is-bad { color: var(--sp-bad-ink); font-weight: var(--sp-weight-bold); }
+.sp-shell .sp-switch-text small.is-ok { color: var(--sp-ok-ink); font-weight: var(--sp-weight-bold); }

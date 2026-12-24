@@ -30,7 +30,7 @@
   border-top: 1px solid var(--sp-line);
   border-radius: 0;
 }
-.flow-figure figcaption { font-size: var(--sp-text-lg); font-weight: 700; }
+.flow-figure figcaption { font-size: var(--sp-text-lg); font-weight: var(--sp-weight-bold); }
 .flow-summary { margin: var(--sp-space-1) 0; font-size: var(--sp-text-sm); }
 .flow-key { display: flex; flex-wrap: wrap; gap: var(--sp-space-3); margin: var(--sp-space-2) 0 var(--sp-space-5); }
 .flow-key span { display: inline-flex; align-items: center; gap: var(--sp-space-1); }
@@ -69,13 +69,16 @@
   width: fit-content;
   max-width: 100%;
   margin-inline: auto;
-  padding: var(--sp-space-2);
-  border-radius: var(--sp-radius-sm);
-  color: var(--sp-hero-ink);
-  background: var(--sp-hero);
+  /* B4 말풍선(T172): 그래프 위에 뜨는 불투명 면 + 얇은 선 + 판 그림자. 글자는 본문색, 굵기 600 */
+  padding: var(--sp-space-2) var(--sp-space-3);
+  border-radius: 10px;
+  color: var(--sp-ink);
+  background: var(--sp-surface);
+  box-shadow: 0 0 0 1px var(--sp-line), var(--sp-glass-shadow);
   font-size: var(--sp-text-sm);
   pointer-events: none;
 }
+.flow-tip strong { font-weight: var(--sp-weight-bold); }
 .isolated-value {
   position: absolute;
   transform: translate(6px, -50%);

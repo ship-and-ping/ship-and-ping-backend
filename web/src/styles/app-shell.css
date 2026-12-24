@@ -219,17 +219,15 @@ html[data-app-mode] .toast { background: var(--app-raise); }
 [data-app-mode] .ax-ai-wait { margin-top: 12px; padding-top: 12px; box-shadow: inset 0 1px 0 var(--app-line); }
 [data-app-mode] .ax-ai-wait p { margin: 0; color: var(--app-ink-2); }
 
-/* 해결까지 5단계(찾음 → 원인 → 요청문 → 배포 → 확인). 시안 C의 막대를 A 카드 안에 */
-[data-app-mode] .ax-steps { list-style: none; margin: 8px 0 12px; padding: 0; display: grid; grid-template-columns: repeat(5, 1fr); gap: 4px; }
-[data-app-mode] .ax-steps li { font-size: var(--app-t7); line-height: var(--app-t7-lh); color: var(--app-ink-2); }
-[data-app-mode] .ax-bar { display: block; position: relative; height: 4px; margin-bottom: 8px; border-radius: 2px; background: var(--app-line); overflow: hidden; }
-[data-app-mode] .ax-bar::after {
-  content: ""; position: absolute; inset: 0; border-radius: inherit; background: var(--app-ok);
-  transform: scaleX(0); transform-origin: left; transition: transform var(--sp-dur-fill) var(--app-ease-out);
-}
-[data-app-mode] .ax-steps li.done .ax-bar::after { transform: scaleX(1); }
-[data-app-mode] .ax-steps li.now { color: var(--app-ink); font-weight: 700; }
-[data-app-mode] .ax-steps li.now .ax-bar::after { background: var(--app-bad); transform: scaleX(.5); }
+/* 해결까지 5단계(찾음 → 원인 → 요청문 → 배포 → 확인). B4(T172): 막대 대신 단계마다 모양이 다른 작은 표시 + 이름을 한 줄로 */
+[data-app-mode] .ax-steps { list-style: none; margin: 8px 0 12px; padding: 0; display: flex; flex-wrap: wrap; gap: 4px 14px; }
+[data-app-mode] .ax-steps li { display: inline-flex; align-items: center; gap: 6px; font-size: var(--app-t7); line-height: var(--app-t7-lh); color: var(--app-ink-2); }
+[data-app-mode] .ax-mark { width: 16px; height: 16px; flex: none; border-radius: 50%; display: grid; place-items: center; box-shadow: inset 0 0 0 1.5px var(--app-line-strong); }
+[data-app-mode] .ax-steps li.todo .ax-mark { box-shadow: none; border: 1.5px dashed var(--app-line-strong); }
+[data-app-mode] .ax-steps li.done { color: var(--app-ink); }
+[data-app-mode] .ax-steps li.done .ax-mark { background: var(--app-ok); color: var(--app-on-ok); box-shadow: none; }
+[data-app-mode] .ax-steps li.now { color: var(--app-ink); font-weight: 600; }
+[data-app-mode] .ax-steps li.now .ax-mark { box-shadow: inset 0 0 0 1.5px var(--app-step); background: radial-gradient(circle, var(--app-step) 3.5px, transparent 4px); }
 
 /* 상태 화면 */
 [data-app-mode] .ax-empty { padding: 48px 28px 24px; text-align: center; }
@@ -336,7 +334,6 @@ html[data-app-mode] .toast { background: var(--app-raise); }
   [data-app-mode] .ax-skel { animation: none; }
   [data-app-mode] .ax-ptr.spin svg { animation-duration: 1.6s; }
   [data-app-mode] .ax-ptr.settle, [data-app-mode] .ax-body.settle { transition: opacity 150ms linear; }
-  [data-app-mode] .ax-bar::after { transition: opacity 150ms linear; }
   [data-app-mode] .ax-sheet { animation: ax-fade 150ms linear; }
   [data-app-mode] .ax-nav .ax-pill { transition: none; }
   [data-app-mode] .ax-card details.ax-preview summary svg { transition: none; }
@@ -348,3 +345,42 @@ html[data-app-mode] .toast { background: var(--app-raise); }
   [data-app-mode] .ax { width: 100%; max-width: 480px; margin-inline: auto; }
   [data-app-mode] :is(.ax-nav, .ax-actbar, .ax-sheet) { left: calc(50% - 240px); right: calc(50% - 240px); }
 }
+
+/* =====================================================================
+   T172 서리 유리 B4 2단계 가: 앱 모드 내 앱 · 홈 요약 · 앱 개요 · 문제 상세
+   굵기는 숫자 700, 그 밖은 600 이하(B4). 줄 앞 표시는 둥근 사각(12). 양 크기는 sheep-size.ts → --sheep-phone
+   ===================================================================== */
+[data-app-mode] .ax-top :is(h1, .ax-title) { font-weight: 600; }
+[data-app-mode] .ax-sec h2 { font-weight: 600; }
+[data-app-mode] .ax-tx b { font-weight: 600; }
+[data-app-mode] .ax .ax-actbar .sp-copy > button,
+[data-app-mode] .ax .ax-btn { font-weight: 600; }
+[data-app-mode] .ax-nav a[aria-current="page"] { font-weight: 600; }
+[data-app-mode] .ax-lead { border-radius: 12px; }
+/* 요약 줄(B4 big-line): 문장은 600, 문제 수만 숫자 굵기 700 */
+[data-app-mode] .ax-sum strong { font-weight: 600; letter-spacing: -.022em; }
+[data-app-mode] .ax-sum em { font-weight: 700; }
+[data-app-mode] .ax-ok strong { font-weight: 600; letter-spacing: -.022em; }
+[data-app-mode] .ax-ok .sheep { width: var(--sheep-phone, 72px); height: auto; margin: 0; }
+[data-app-mode] .ax-ok .sheep svg { height: auto; }
+/* 처음(앱 없음): 양 아래에 문장이 오는 세로 배치, 왼쪽 맞춤(B4 first) */
+[data-app-mode] .ax-empty:has(> .sheep) { text-align: start; padding: 32px var(--app-edge) 16px; }
+[data-app-mode] .ax-empty > .sheep { display: block; width: var(--sheep-phone, 72px); height: auto; margin: 0; }
+[data-app-mode] .ax-empty > .sheep svg { height: auto; }
+[data-app-mode] .ax-empty:has(> .sheep) p { margin-inline: 0; max-width: 36ch; }
+[data-app-mode] .ax-empty h2 { font-weight: 600; }
+/* 문제 상세 머리: 제목 22/600, 알약 600, 숫자 두 칸은 상자 없이 큰 숫자만(B4 nums2) */
+[data-app-mode] .ax-dhead-sheep { float: right; width: var(--sheep-phone); margin: 2px 0 4px 12px; }
+[data-app-mode] .ax-dhead-sheep .sheep { display: block; width: 100%; margin: 0; }
+[data-app-mode] .ax-dhead-sheep svg { display: block; width: 100%; height: auto; }
+[data-app-mode] .ax-live { font-weight: 600; }
+[data-app-mode] .ax-dhead h2 { font-size: var(--app-t3); line-height: var(--app-t3-lh); font-weight: 600; letter-spacing: -.022em; }
+[data-app-mode] .ax-cmp { gap: 32px; margin-top: 20px; background: none; box-shadow: none; border-radius: 0; }
+[data-app-mode] .ax-cmp > div { flex: 0 1 auto; padding: 0; }
+[data-app-mode] .ax-cmp > div + div { box-shadow: none; }
+[data-app-mode] .ax-cmp dd { font-size: var(--app-t2); line-height: var(--app-t2-lh); letter-spacing: -.035em; }
+/* 카드 제목·할 일 문장: 600 */
+[data-app-mode] .ax-card > h3 { font-weight: 600; }
+[data-app-mode] .ax-card .ax-next { font-weight: 600; }
+[data-app-mode] .ax-ai section h3, [data-app-mode] .ax-ai-wait h4 { font-weight: 600; }
+[data-app-mode] .ax-sheet h2.is-ask { font-weight: 600; }
