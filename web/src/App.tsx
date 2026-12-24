@@ -145,7 +145,7 @@ function Apps({ api }: { api: Gateway }) {
                     <b>{displayText(app.name)}</b>
                     {/* 첫 기록 전에는 버전 신호 시각(last)이 있어도 "기록 없음"(T120 M10) */}
                     <small><span className={"is-" + state}>{state === "bad" ? "문제 있어요" : state === "ok" ? "괜찮아요" : "기록을 기다려요"}</span>
-                      {" · "}{app.first_record_at && app.last ? "마지막 기록 " + relative(app.last) : "기록 없음"}</small>
+                      {" · "}<span className="mine-when">{app.first_record_at && app.last ? "마지막 기록 " + relative(app.last) : "기록 없음"}</span></small>
                   </span>
                   <span className={"mine-end" + (app.issues ? " is-bad" : "")}>열린 문제 {app.issues}개<Icon name="go" size={16} /></span>
                 </Link>

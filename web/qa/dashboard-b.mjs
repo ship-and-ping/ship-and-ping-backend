@@ -133,7 +133,8 @@ try {
               document.execCommand = () => false;
             });
             await page.locator(".issue-dock").getByRole("button",{name:/요청문 복사/}).click();
-            await page.locator(".issue-dock textarea").waitFor();
+            // 막히면 고정 판이 내려가고 본문 판(main) 안 복사 칸이 전문 칸을 연다(T172 수정 1)
+            await page.locator("main .issue-copy textarea").waitFor();
             await checkLastAction(page,close);
             await capture("copy-denied");
             await close.click({trial:true});

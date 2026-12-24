@@ -39,6 +39,8 @@ export function Copy({
   successMessage,
   variant,
   label,
+  startFailed = false,
+  onFail,
 }: {
   text: string | (() => Promise<string>);
   title: string;
@@ -52,9 +54,13 @@ export function Copy({
   variant?: "text";
   /** 같은 글자의 단추가 여러 개일 때 화면 낭독기가 구분할 이름. */
   label?: string;
+  /** 다른 자리의 같은 단추에서 자동 복사가 막혔을 때, 막힌 상태(전문 칸 열림)로 시작한다. */
+  startFailed?: boolean;
+  /** 자동 복사가 막혀 전문 칸을 열 때 부른다. */
+  onFail?: () => void;
 }) {
   const [state, setState] = useState<"ready" | "busy" | "done" | "fail" | "revealed" | "unavailable">(
-    "ready",
+    startFailed ? "fail" : "ready",
   );
   const showToast = useToast();
   const area = useRef<HTMLTextAreaElement>(null);
@@ -101,6 +107,7 @@ export function Copy({
       if (!copyWithEvent(value)) {
         locked.current = false;
         setState("fail");
+        onFail?.();
         return;
       }
     }

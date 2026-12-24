@@ -456,10 +456,7 @@ body { padding-inline: env(safe-area-inset-left, 0px) env(safe-area-inset-right,
   }
   .issue-dock .sp-copy, .issue-dock .sp-copy button { width: 100%; }
   .issue-dock .sp-copy button { min-height: 48px; }
-  /* 클립보드가 막혀 전문 칸이 열리면 고정을 풀어 본문 끝에 둔다 */
-  .issue-dock:has(textarea) { position: static; margin-top: var(--sp-space-4); border-top: 0; padding-inline: 0; background: none; box-shadow: none; }
-  .has-tabs .sp-main.workspace:has(.issue-dock) { margin-bottom: calc(var(--sp-tabbar) + var(--sp-dock) + 3 * var(--sp-shell-gap) + env(safe-area-inset-bottom, 0px)); }
-  .has-tabs .sp-main:has(.issue-dock) :focus-visible { scroll-margin-bottom: calc(var(--sp-tabbar) + var(--sp-dock) + 2 * var(--sp-shell-gap) + env(safe-area-inset-bottom, 0px) + var(--sp-space-4)); }
+  /* 클립보드가 막히면 이 판은 내려가고 본문 안 복사 칸(.issue-copy)이 전문 칸을 연다(Monitor.tsx). 본문 아래 여백은 T172 칸에서 정한다 */
   .sp-phead .brand { font-size: var(--sp-type-card); }
   .sp-phead .brand img, .sp-phead-app img { width: 28px; height: 28px; border-radius: var(--sp-radius-sm); }
   .sp-phead-app { flex: 1; min-width: 0; min-height: var(--sp-touch); display: flex; align-items: center; gap: var(--sp-space-2); color: var(--sp-ink); font-weight: var(--sp-weight-bold); text-decoration: none; }
@@ -510,8 +507,6 @@ body { padding-inline: env(safe-area-inset-left, 0px) env(safe-area-inset-right,
   .sp-shell .sp-table th, .sp-shell .sp-table td { padding-right: var(--sp-space-2); }
   /* 휴대폰 개요 순서는 문서 순서 그대로: 상태 문장 → 열린 문제 → 숫자 카드 2×2(M8). 줄 안 복사 글자 단추는 숨기고 문제 상세 아래 고정 단추로 복사한다. */
   .sp-irow .sp-copy { display: none; }
-  /* 열린 문제 상세: 진한 복사 단추는 아래 고정 단추 하나만(H3). 클립보드가 막혀 고정 단추가 본문으로 내려오면 그대로 쓴다. */
-  .sp-main:has(.issue-dock) .issue-copy { display: none; }
   .sp-irow { grid-template-columns: auto minmax(0, 1fr) auto; }
   .sp-irow > .sp-pill { grid-column: 2; grid-row: 2; justify-self: start; }
   .sp-irow > .sp-icon:last-child { grid-column: 3; grid-row: 1 / span 2; }
@@ -562,6 +557,8 @@ body { padding-inline: env(safe-area-inset-left, 0px) env(safe-area-inset-right,
 .mine-tx small .is-bad, .mine-end.is-bad { color: var(--sp-bad-ink); font-weight: var(--sp-weight-bold); }
 .mine-tx small .is-ok { color: var(--sp-ok-ink); font-weight: var(--sp-weight-bold); }
 .mine-tx small .is-wait { color: var(--sp-wait-ink); font-weight: var(--sp-weight-bold); }
+/* 좁은 폭에서 상태와 시각이 말 중간에서 갈리지 않게 각각 한 덩어리로 두고 가운뎃점 뒤에서만 줄을 바꾼다 */
+.mine-tx small > span { white-space: nowrap; }
 .mine-end { display: flex; align-items: center; gap: var(--sp-space-2); flex: none; color: var(--sp-ink-3); white-space: nowrap; }
 .sp-shell .mine-end { font-size: var(--sp-type-sub); }
 @media (hover: hover) and (pointer: fine) { .mine-row:hover { background: var(--sp-hover); } }
@@ -636,6 +633,7 @@ body { padding-inline: env(safe-area-inset-left, 0px) env(safe-area-inset-right,
   }
   .has-tabs:has(.issue-dock) .sp-main.workspace { margin-bottom: calc(var(--sp-tabbar) + var(--sp-dock) + 3 * var(--sp-shell-gap) + env(safe-area-inset-bottom, 0px)); }
   .has-tabs:has(.issue-dock) .sp-main :focus-visible { scroll-margin-bottom: calc(var(--sp-tabbar) + var(--sp-dock) + 2 * var(--sp-shell-gap) + env(safe-area-inset-bottom, 0px) + var(--sp-space-4)); }
+  /* 열린 문제 상세: 진한 복사 단추는 아래 고정 단추 하나만(H3). 클립보드가 막혀 고정 판이 내려가면 본문 안 단추와 전문 칸이 보인다 */
   .sp-shell:has(.sp-dock-slot .issue-dock) .issue-copy { display: none; }
   .mine { grid-template-columns: minmax(0, 1fr); grid-template-areas: "sum" "list" "side"; }
   .mine-sum > .sheep, .issue-head > .sheep { width: var(--sheep-phone); }

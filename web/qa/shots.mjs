@@ -17,7 +17,7 @@ const dir = gallery ? resolve("../docs/design/screens") : resolve("../docs/desig
 await mkdir(dir, { recursive: true });
 const cases = [
   ["소개","/","normal",".intro"], ["로그인","/login","normal","input"],
-  ["내 앱","/apps","normal",".app-card"], ["빈 앱 목록","/apps","empty",".hero-card"],
+  ["내 앱","/apps","normal",".app-card"], ["빈 앱 목록","/apps","empty",".mine.is-first .mine-sum"],
   ["앱 등록","/apps/new","normal","#app-name"], ["연결 대기","/apps/demo/connect","waiting",".hero-card"],
   ["앱 홈","/apps/demo","normal",".monitor"], ["첫 기록 대기","/apps/demo","waiting",".monitor"],
   ["문제 있는 홈","/apps/demo","failure",".monitor"], ["기능 상세","/apps/demo/features/apply","normal",".monitor"],
