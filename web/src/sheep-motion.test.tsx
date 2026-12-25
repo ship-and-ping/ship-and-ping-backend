@@ -93,10 +93,42 @@ describe("T175 양 움직임 겹 구조", () => {
     rerender(<Sheep face="alert" />);
     expect(root().getAttribute("data-react")).toBe("back");
     expect(react().style.getPropertyValue("--sheep-react-from")).toBe(now);
-    // 같은 반응으로 다시 바뀌어도 이어서 처음부터 다시 돈다
+    // 물러남 도중 통통으로 바뀌어도 그 순간 모양에서 이어 시작한다
     rerender(<Sheep face="happy" />);
     expect(root().getAttribute("data-react")).toBe("happy");
     expect(react().style.getPropertyValue("--sheep-react-from")).toBe(now);
+  });
+
+  it("같은 반응이 다시 시작되면 data-react를 한 번 떼고 스타일을 다시 읽은 뒤 다시 붙인다(T179)", () => {
+    // jsdom은 애니메이션을 돌리지 않으므로 재생 자체 대신 떼고, 읽고, 붙이는 순서까지만 본다
+    const reads: string[] = [];
+    const real = window.getComputedStyle.bind(window);
+    vi.spyOn(window, "getComputedStyle").mockImplementation((el, pseudo) => {
+      if (!(el as Element).classList?.contains("sh-react")) return real(el, pseudo);
+      const host = (el as Element).closest<HTMLElement>(".sheep")!;
+      return {
+        get transform() { return "none"; },
+        get animationName() { reads.push(host.dataset.react ?? "absent"); return "none"; },
+      } as CSSStyleDeclaration;
+    });
+    const { container, rerender } = render(<Sheep face="normal" />);
+    const root = container.querySelector<HTMLElement>(".sheep")!;
+    rerender(<Sheep face="happy" />);
+    expect(root.dataset.react).toBe("happy");
+    // 통통이 끝나기 전에 평소를 거쳐 다시 해결로: data-react 값은 happy 그대로라 떼지 않으면 처음부터 다시 돌지 않는다
+    rerender(<Sheep face="normal" />);
+    expect(root.dataset.react).toBe("happy");
+    const seen = new MutationObserver(() => {});
+    seen.observe(root, { attributes: true, attributeFilter: ["data-react"], attributeOldValue: true });
+    reads.length = 0;
+    rerender(<Sheep face="happy" />);
+    const before = seen.takeRecords().map(r => r.oldValue);
+    seen.disconnect();
+    // 첫 기록은 happy를 뗀 것(이전 값 happy), 둘째는 비어 있던 자리에 다시 붙인 것(이전 값 없음)
+    expect(before).toEqual(["happy", null]);
+    expect(root.dataset.react).toBe("happy");
+    // 스타일을 다시 읽은 때는 떼어 둔 사이다
+    expect(reads).toEqual(["absent"]);
   });
 });
 
@@ -203,6 +235,70 @@ describe("T176 양 움직임 등록·멈춤·시작 시점·시선", () => {
     act(() => { vi.advanceTimersByTime(1200); });
     flush();
     expect(eyes()).toMatch(/^translate\(8\.00px,/);
+  });
+
+  it("양이 먼저 그려지고 할 일 단추가 나중에 생기면 스크롤이나 포인터 없이도 그 단추를 본다(T179)", async () => {
+    boxes();
+    const { container, rerender } = render(<><Sheep /><button type="button">요청문 복사</button></>);
+    flush();
+    const eyes = () => container.querySelector<SVGGElement>(".sh-eyes")!.style.transform;
+    expect(eyes()).toBe("");
+    // 키 발급이 끝나 단추가 새로 생긴다
+    rerender(<><Sheep /><button type="button">요청문 복사</button><button type="button" data-sheep-look="">복사</button></>);
+    await act(async () => {});
+    flush();
+    expect(eyes()).toMatch(/^translate\(8\.00px,/);
+    // 단추가 빠지면 정면으로
+    rerender(<><Sheep /><button type="button">요청문 복사</button></>);
+    await act(async () => {});
+    flush();
+    expect(eyes()).toBe("");
+    // 있던 단추에 표시만 붙어도 다시 본다
+    rerender(<><Sheep /><button type="button" data-sheep-look="">요청문 복사</button></>);
+    await act(async () => {});
+    flush();
+    expect(eyes()).toMatch(/^translate\(8\.00px,/);
+  });
+
+  it("할 일 단추와 상관없는 DOM 변화로는 다시 계산하지 않고, 한 프레임에 여러 번 불려도 한 번만 계산한다", async () => {
+    boxes();
+    const { rerender } = render(<><Sheep /><p>가</p></>);
+    flush();
+    rerender(<><Sheep /><p>가</p><p>나</p></>);
+    await act(async () => {});
+    expect(frames).toHaveLength(0);
+    act(() => { window.dispatchEvent(new Event("resize")); window.dispatchEvent(new Event("resize")); window.dispatchEvent(new Event("scroll")); });
+    expect(frames).toHaveLength(1);
+  });
+
+  it("창 크기가 바뀌면 그려진 단추를 다시 찾는다(PC 단추와 휴대폰 고정 단추가 뒤바뀔 때)", () => {
+    let wide = true;
+    vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (this: Element) {
+      const zero = { left: 0, top: 0, width: 0, height: 0, right: 0, bottom: 0, x: 0, y: 0, toJSON() {} } as DOMRect;
+      if (this.id === "pc") return wide ? { ...zero, left: 600, top: 40, width: 40, height: 20 } : zero;
+      if (this.id === "phone") return wide ? zero : { ...zero, left: -500, top: 40, width: 40, height: 20 };
+      return { ...zero, width: 100, height: 100, right: 100, bottom: 100 };
+    });
+    const { container } = render(<><Sheep /><button id="pc" type="button" data-sheep-look="">PC</button><button id="phone" type="button" data-sheep-look="">휴대폰</button></>);
+    flush();
+    const eyes = () => container.querySelector<SVGGElement>(".sh-eyes")!.style.transform;
+    expect(eyes()).toMatch(/^translate\(8\.00px,/);
+    wide = false;
+    act(() => { window.dispatchEvent(new Event("resize")); });
+    flush();
+    expect(eyes()).toMatch(/^translate\(-8\.00px,/);
+  });
+
+  it("양이 모두 빠지면 resize 구독과 단추 관찰을 끊는다", () => {
+    const off = vi.spyOn(window, "removeEventListener");
+    const disconnect = vi.spyOn(MutationObserver.prototype, "disconnect");
+    const a = render(<Sheep />), b = render(<Sheep />);
+    a.unmount();
+    expect(off.mock.calls.some(c => c[0] === "resize")).toBe(false);
+    expect(disconnect).not.toHaveBeenCalled();
+    b.unmount();
+    expect(off.mock.calls.filter(c => c[0] === "resize")).toHaveLength(1);
+    expect(disconnect).toHaveBeenCalledTimes(1);
   });
 
   it("동작 줄이기면 할 일 단추가 있어도 정면", () => {
