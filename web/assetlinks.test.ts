@@ -164,16 +164,21 @@ it.skipIf(!inRepo)("적응형 런처 아이콘은 연보라 판·캐릭터 전�
 // T178: XML 주석 안에는 "--"를 쓸 수 없고 "-"로 끝나도 안 된다. T171이 colors.xml 주석에 CSS 변수 이름을 적어
 // release 빌드의 mergeReleaseResources가 멈췄다. 맥에는 안드로이드 빌드가 없으니 android/ 아래 XML을 모두 훑어
 // 여기서 막는다. 빌드 산출물 폴더(build, .gradle)는 건너뛴다.
+// 로컬 생성 폴더(android/.gitignore의 .idea·.gradle·.cxx·captures·build·app/release)는 레포와 상관없으니 훑지 않는다.
+// git ls-files 대신 이름으로 거르는 것은 git이 없는 환경에서도 시험이 돌게 하려는 것이다(T179)
+const skipDir = (name: string) => name.startsWith(".") || ["build", "captures", "release"].includes(name);
 const listXml = (dir: string): string[] =>
   readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
     const path = join(dir, entry.name);
-    if (entry.isDirectory()) return entry.name === "build" || entry.name === ".gradle" ? [] : listXml(path);
+    if (entry.isDirectory()) return skipDir(entry.name) ? [] : listXml(path);
     return entry.name.endsWith(".xml") ? [path] : [];
   });
 
 it.skipIf(!inRepo)("android/ 아래 XML 주석에는 '--'가 없다", () => {
   const files = listXml("../android");
   expect(files).toContain(join("../android", "app/src/main/res/values/colors.xml"));
+  expect(files).toContain(join("../android", "app/src/main/res/values-night/colors.xml"));
+  expect(files.filter((f) => /[\\/](\.[^\\/]+|build|captures|release)[\\/]/.test(f))).toEqual([]);
   const bad = files.flatMap((file) =>
     [...readFileSync(file, "utf8").matchAll(/<!--([\s\S]*?)-->/g)]
       .filter((m) => m[1].includes("--") || m[1].endsWith("-"))

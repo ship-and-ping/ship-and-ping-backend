@@ -64,6 +64,7 @@ let pointer: { x: number; y: number } | null = null;
 let frame = 0;
 let touchTimer = 0;
 let observer: IntersectionObserver | null = null;
+let goals: MutationObserver | null = null;
 
 const reducedMotion = () => typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
 
@@ -120,6 +121,11 @@ function setPaused(el: HTMLElement, outOfView = el.dataset.out === "1") {
   else delete el.dataset.paused;
 }
 function onVisibility() { live.forEach((_, el) => setPaused(el)); }
+/** 할 일 단추가 늦게 생기거나 빠지거나 표시가 바뀔 때(연결하기의 키 발급 뒤 등). 다른 DOM 변화로는 다시 계산하지 않는다 */
+const hasGoal = (n: Node) => n instanceof Element && (n.matches("[data-sheep-look]") || !!n.querySelector("[data-sheep-look]"));
+function onGoals(records: MutationRecord[]) {
+  if (records.some(r => r.type === "attributes" || [...r.addedNodes].some(hasGoal) || [...r.removedNodes].some(hasGoal))) queueGaze();
+}
 
 function register(el: HTMLElement, parts: SheepParts) {
   if (!live.size) {
@@ -127,6 +133,12 @@ function register(el: HTMLElement, parts: SheepParts) {
     window.addEventListener("pointerdown", onDown, { passive: true });
     document.documentElement.addEventListener("pointerleave", onLeave);
     window.addEventListener("scroll", queueGaze, { passive: true });
+    // 창 크기가 바뀌면 PC 단추와 휴대폰 고정 단추 중 그려진 쪽이 뒤바뀔 수 있다
+    window.addEventListener("resize", queueGaze, { passive: true });
+    if (typeof MutationObserver === "function") {
+      goals = new MutationObserver(onGoals);
+      goals.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ["data-sheep-look"] });
+    }
     document.addEventListener("visibilitychange", onVisibility);
     if (typeof IntersectionObserver === "function")
       observer = new IntersectionObserver(entries => entries.forEach(e => setPaused(e.target as HTMLElement, !e.isIntersecting)));
@@ -149,6 +161,9 @@ function unregister(el: HTMLElement) {
   window.removeEventListener("pointerdown", onDown);
   document.documentElement.removeEventListener("pointerleave", onLeave);
   window.removeEventListener("scroll", queueGaze);
+  window.removeEventListener("resize", queueGaze);
+  goals?.disconnect();
+  goals = null;
   document.removeEventListener("visibilitychange", onVisibility);
   observer?.disconnect();
   observer = null;
