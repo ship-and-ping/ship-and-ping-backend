@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <!-- web/public/manifest.webmanifest의 theme_color·background_color와 같게 둔다(web/assetlinks.test.ts가 확인).
-         T171부터 B4 밝은 바탕(web/src/styles/tokens.css의 밝은 --sp-bg)이다. 어두운 모드 기기는 values-night/colors.xml을 쓴다.
+         T171부터 B4 밝은 바탕(web/src/styles/tokens.css의 밝은 sp-bg 변수)이다. 어두운 모드 기기는 values-night/colors.xml을 쓴다.
          상태 표시줄·내비게이션 바 아이콘은 android-browser-helper와 Chrome이 바탕 밝기를 보고 어두운 아이콘으로 바꾼다. -->
     <color name="colorPrimary">#efeeeb</color>
     <color name="backgroundColor">#efeeeb</color>
