@@ -1,4 +1,5 @@
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { join } from "node:path";
 import { expect, it } from "vitest";
 import { ASSETLINKS_PACKAGE as PACKAGE, ASSETLINKS_PLACEHOLDERS as PLACEHOLDERS, checkAssetLinks } from "./assetlinks";
 
@@ -158,4 +159,25 @@ it.skipIf(!inRepo)("적응형 런처 아이콘은 연보라 판·캐릭터 전�
   expect(icon).toContain('<monochrome android:drawable="@drawable/ic_launcher_monochrome" />');
   expect(board).toContain("#FFF6F1FD");
   expect(board).toContain("#FFE2D7F4");
+});
+
+// T178: XML 주석 안에는 "--"를 쓸 수 없고 "-"로 끝나도 안 된다. T171이 colors.xml 주석에 CSS 변수 이름을 적어
+// release 빌드의 mergeReleaseResources가 멈췄다. 맥에는 안드로이드 빌드가 없으니 android/ 아래 XML을 모두 훑어
+// 여기서 막는다. 빌드 산출물 폴더(build, .gradle)는 건너뛴다.
+const listXml = (dir: string): string[] =>
+  readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
+    const path = join(dir, entry.name);
+    if (entry.isDirectory()) return entry.name === "build" || entry.name === ".gradle" ? [] : listXml(path);
+    return entry.name.endsWith(".xml") ? [path] : [];
+  });
+
+it.skipIf(!inRepo)("android/ 아래 XML 주석에는 '--'가 없다", () => {
+  const files = listXml("../android");
+  expect(files).toContain(join("../android", "app/src/main/res/values/colors.xml"));
+  const bad = files.flatMap((file) =>
+    [...readFileSync(file, "utf8").matchAll(/<!--([\s\S]*?)-->/g)]
+      .filter((m) => m[1].includes("--") || m[1].endsWith("-"))
+      .map((m) => `${file}: ${m[0].slice(0, 80)}`),
+  );
+  expect(bad).toEqual([]);
 });
