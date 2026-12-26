@@ -12,7 +12,7 @@ import { clauses, grade, hasKeyword, hasWord, isNegated, overlaps, summarize, ST
 import { JUDGE_PROMPT_VERSION, JUDGE_SCHEMA, JUDGE_SYSTEM, calibrate, judgePrompt, labeledExamples, modelJudge, parseVerdict, renderCalibration,
   ruleEchoJudge, scriptedJudge } from "./judge.mjs";
 import { BUDGET_LINE, DAILY_QUOTA_LINE, DEFAULT_BUDGET, DEFAULT_RPM, MAX_DEFER_WAIT_S, createGate, dailyExhausted, exitCodeFor, fakeModel,
-  guideLine, inspectError, loadScenarios, main, makeJudge, nextCommand, paced, parseArgs, quotaResetKst, readPrevious, realModelSetup,
+  guideLine, inspectError, loadScenarios, main, makeJudge, nextCommand, paced, parseArgs, quotaResetKst, readPrevious, realModelSetup, rescorePrevious,
   renderMarkdown, runAll, runScenario, shellWord, totals, writeFileAtomic } from "./run.mjs";
 
 // 시나리오는 시험 안에서 읽는다(모양이 틀려도 이 파일을 불러온 investigate.test.mjs 전체가 멈추지 않게).
@@ -490,12 +490,29 @@ test("T162 replay: N runs per scenario, a varying fake gives mixed counts, and t
   assert.equal(json.runs, 3);
 });
 
-test("T162 replay: a model that keeps timing out is retried like production and ends as a miss with the reason", async () => {
+test("T187 replay: a model that keeps timing out is retried like production and the run is unmeasured, not a miss", async () => {
   const run = await runScenario(byKind("external_delay"), { model: fakeModel([{ fail: "timeout" }]) });
-  assert.equal(run.status, STATUS.miss);
+  // T187: 보고서 없이 시간 초과로 끝난 판은 모델 답이 없으므로 틀림이 아니라 측정 못 함이다(전에는 틀림으로 셌다).
+  assert.equal(run.status, "unmeasured");
   assert.equal(run.calls, 4, "DB allows four calls (T138)");
   assert.equal(run.failure, "timeout");
-  assert.match(run.why, /보고서 없음\(timeout\)/);
+  assert.equal(run.report, null);
+  assert.match(run.why, /^측정 못 함\(timeout\)$/);
+});
+
+test("T187 replay: a malformed reply is still a miss, because the model did answer", async () => {
+  const run = await runScenario(byKind("external_delay"), { model: fakeModel([{ fail: "bad_response" }]) });
+  assert.equal(run.status, STATUS.miss);
+  assert.equal(run.failure, "bad_response");
+  assert.match(run.why, /보고서 없음\(bad_response\)/);
+});
+
+test("T187 replay: timeouts then an answer is graded on the answer", async () => {
+  const scenario = byKind("external_delay");
+  const run = await runScenario(scenario, { model: fakeModel([{ fail: "timeout" }, { fail: "timeout" }, scenario.fake.responses[0]]) });
+  assert.equal(run.status, STATUS.hit);
+  assert.equal(run.calls, 3);
+  assert.deepEqual(run.model_errors, ["timeout", "timeout"]);
 });
 
 test("T162 replay: a 400 from the model ends at once without retry", async () => {
@@ -776,13 +793,15 @@ test("T168 ③: no files are sent by design, and an unknown category is shown as
 
 /**
  * 2026-12-26 01:51 실제 실행 결과와 같은 모양(T181 전 형식: ran_at·sessions 없음)의 이전 결과.
- * ① 틀림(timeout)·측정 못 함(503)·맞음, ② 맞음·맞음(심사자 측정 못 함)·측정 못 함(하루 한도), ③④⑤ 돌리지 않음.
+ * ① 틀림·측정 못 함(503)·맞음, ② 맞음·맞음(심사자 측정 못 함)·측정 못 함(하루 한도), ③④⑤ 돌리지 않음.
+ * 실제 결과의 ① 틀림은 시간 초과였지만 T187부터 시간 초과는 측정 못 함이라, 여기서는 그대로 남는 틀림(bad_response)으로 둔다.
+ * 시간 초과 틀림을 다시 세는 것은 T187 시험이 따로 본다.
  */
 function earlierResult({ model = "fake-fixed", judge = null, prompt = PROMPT_VERSION } = {}) {
   const list = scenarios();
   const ran = (name, run, status, extra = {}) => ({ scenario: name, run, status, kind_ok: status === "hit", location_ok: status === "hit",
     red_flags: [], why: "이전 판 " + status, calls: 1, input_tokens: 100, output_tokens: 10, thoughts: 0, elapsed_ms: 1000, wait_ms: 0,
-    wall_ms: 1000, rate_retries: 0, failure: status === "unmeasured" ? "ai_http" : status === "miss" ? "timeout" : null,
+    wall_ms: 1000, rate_retries: 0, failure: status === "unmeasured" ? "ai_http" : status === "miss" ? "bad_response" : null,
     model_errors: [], model_error_facts: [], sent_files: ["main.py"], excluded_files: [], payload_bytes: 0, redactions: 0,
     report: status === "hit" ? { summary: "이전 보고서" } : null, logs: [],
     ...(judge ? { judge: status === "hit" ? "hit" : null, judge_reason: null, needs_human: false, judge_unmeasured: false } : {}), ...extra });
@@ -1175,6 +1194,79 @@ test("T162 real model: never in CI, never without the local key file, and the ke
     assert.equal(setup.key, placeholder);
     assert.equal(setup.label, "gemini/gemini-2.5-flash");
     assert.ok(!setup.label.includes(placeholder));
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+// ---------------------------------------------------------------- 시간 초과 판 다시 세기(T187)
+
+/** 2026-12-25·26 실제 결과의 틀림 판 모양: 보고서 없음, 호출 4번이 503·시간 초과, 판정 이유 "보고서 없음(timeout)". */
+function timedOutMiss(name, run) {
+  return { scenario: name, run, status: STATUS.miss, kind_ok: false, location_ok: false, red_flags: [], why: "보고서 없음(timeout)",
+    calls: 4, input_tokens: 0, output_tokens: 0, thoughts: 0, elapsed_ms: 273434, wait_ms: 0, wall_ms: 1301228, rate_retries: 0,
+    defer_wait_ms: 1020000, failure: "timeout", model_errors: ["timeout", "timeout", "ai_http", "timeout"],
+    model_error_facts: [{ reason: "timeout", status: null, error_status: null, message: null }],
+    sent_files: ["main.py"], excluded_files: [], payload_bytes: 12599, redactions: 2, report: null, logs: [],
+    ran_at: "2026-12-26T10:14:13.952Z" };
+}
+
+function withTimedOutMiss(previous, index = 0) {
+  const scenarios = previous.scenarios.map((item, at) => {
+    if (at !== index) return item;
+    const runs = item.runs.map((run, i) => (i === 0 ? timedOutMiss(item.name, 0) : run));
+    return { ...item, summary: summarize(runs), runs };
+  });
+  return { ...previous, scenarios };
+}
+
+test("T187 rescore: an earlier timeout miss becomes unmeasured, a miss with a reply or a malformed reply stays", () => {
+  const previous = withTimedOutMiss(earlierResult());
+  const frozen = JSON.stringify(previous);
+  const { value, changed } = rescorePrevious(previous);
+  assert.equal(changed, 1);
+  assert.equal(JSON.stringify(previous), frozen, "the given result is not changed");
+  const [one] = value.scenarios;
+  assert.deepEqual([one.runs[0].status, one.runs[0].why, one.runs[0].rescored], ["unmeasured", "측정 못 함(timeout)", "T187"]);
+  assert.deepEqual([one.summary.miss, one.summary.unmeasured, one.summary.hit], [0, 2, 1]);
+  assert.equal(value.scenarios[1], previous.scenarios[1], "untouched scenarios are passed through");
+  // 다시 불러도 같다.
+  assert.equal(rescorePrevious(value).changed, 0);
+  // bad_response 틀림(모델이 답한 것)과 보고서가 있는 틀림은 그대로다.
+  assert.equal(rescorePrevious(earlierResult()).changed, 0);
+  const answered = withTimedOutMiss(earlierResult());
+  answered.scenarios[0].runs[0] = { ...answered.scenarios[0].runs[0], report: { summary: "답" } };
+  assert.equal(rescorePrevious(answered).changed, 0);
+  assert.deepEqual(rescorePrevious(null), { value: null, changed: 0 });
+});
+
+test("T187 resume: an earlier timeout miss is run again and the table counts timeouts apart", async () => {
+  const previous = withTimedOutMiss(earlierResult());
+  const clock = fakeClock();
+  const gate = createGate({ spacing: false, budget: 100, now: clock.now, sleep: clock.sleep });
+  const result = await runAll(scenarios(), { runs: 3, gate, previous });
+  const [one] = result.scenarios;
+  assert.equal(one.runs.filter(run => !run.rescored && run.why === "이전 판 hit").length, 1, "the measured hit is kept");
+  assert.ok(one.runs.every(run => run.status === STATUS.hit), "the timeout run and the 503 run are both run again");
+  assert.equal(gate.stats.requests, 12, "one more request than T181 resume: the rescored timeout run");
+  assert.deepEqual(totals(result), { hit: 15, measured: 15, unmeasured: 0, runs: 15, judge_unmeasured: 0 });
+  // 시간 초과가 남아 있으면 표 아래에 따로 센다.
+  const table = renderMarkdown({ ...previous, scenarios: rescorePrevious(previous).value.scenarios });
+  assert.match(table, /측정 못 함 중 시간 초과 1판/);
+  assert.doesNotMatch(renderMarkdown(result), /시간 초과 \d+판/);
+});
+
+test("T187 main: resuming a result made before T187 warns that its timeout misses are run again", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "t187-"));
+  try {
+    const json = join(dir, "eval-real.json");
+    writeFileSync(json, JSON.stringify(withTimedOutMiss(earlierResult())));
+    const warned = [];
+    const result = await main(["--runs", "3", "--resume", json, "--json", json], { out: () => {}, warn: text => warned.push(text) });
+    assert.ok(warned.some(line => line.includes("틀림 1판을 측정 못 함으로 다시 세어")), warned.join(""));
+    assert.equal(totals(result).unmeasured, 0);
+    const saved = JSON.parse(readFileSync(json, "utf8"));
+    assert.equal(saved.scenarios[0].runs.filter(run => run.failure === "timeout").length, 0);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
