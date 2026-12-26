@@ -309,6 +309,17 @@ describe("연결하기 이름 고치기", () => {
     expect(api.editApp).not.toHaveBeenCalled();
   });
 
+  it("키 없이 연 연결하기에서 브라우저만을 고르면 재발급 단추는 켜져 있고 눌러 요청문이 나온다(캡처 준비 단계와 같은 흐름)", async () => {
+    const api = fake();
+    open("/apps/a/connect", api);
+    fireEvent.click(await screen.findByRole("button", { name: "브라우저만" }));
+    const reissue = screen.getByRole("button", { name: /키 재발급$/ }) as HTMLButtonElement;
+    expect(reissue.disabled).toBe(false);
+    expect(reissue.closest("[aria-disabled=true], fieldset:disabled, [inert]")).toBeNull();
+    fireEvent.click(reissue);
+    expect(await screen.findByRole("button", { name: "연결 요청문 복사(키 포함)" })).toBeTruthy();
+  });
+
   it("Esc를 누르면 저장하지 않고 이전 이름으로 닫고 이름 고치기 단추로 돌아간다", async () => {
     const api = fake();
     const input = await startEditing(api);
