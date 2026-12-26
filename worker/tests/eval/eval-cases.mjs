@@ -2,18 +2,18 @@
 // investigate.test.mjs가 불러 같은 node --test 실행에서 돈다. 실제 모델은 부르지 않는다.
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { PROMPT_VERSION, SYSTEM } from "../../src/investigate/prompt.js";
 import { RETRY_DELAYS_S, TIMING } from "../../src/investigate/index.js";
 import { clauses, grade, hasKeyword, hasWord, isNegated, overlaps, summarize, STATUS } from "./grade.mjs";
-import { JUDGE_SCHEMA, JUDGE_SYSTEM, calibrate, judgePrompt, labeledExamples, modelJudge, parseVerdict, renderCalibration,
+import { JUDGE_PROMPT_VERSION, JUDGE_SCHEMA, JUDGE_SYSTEM, calibrate, judgePrompt, labeledExamples, modelJudge, parseVerdict, renderCalibration,
   ruleEchoJudge, scriptedJudge } from "./judge.mjs";
 import { BUDGET_LINE, DAILY_QUOTA_LINE, DEFAULT_BUDGET, DEFAULT_RPM, MAX_DEFER_WAIT_S, createGate, dailyExhausted, exitCodeFor, fakeModel,
-  inspectError, loadScenarios, main, makeJudge, nextCommand, paced, parseArgs, quotaResetKst, readPrevious, realModelSetup, renderMarkdown,
-  runAll, runScenario, shellWord, totals } from "./run.mjs";
+  guideLine, inspectError, loadScenarios, main, makeJudge, nextCommand, paced, parseArgs, quotaResetKst, readPrevious, realModelSetup, rescorePrevious,
+  renderMarkdown, runAll, runScenario, shellWord, totals, writeFileAtomic } from "./run.mjs";
 
 // 시나리오는 시험 안에서 읽는다(모양이 틀려도 이 파일을 불러온 investigate.test.mjs 전체가 멈추지 않게).
 let cached;
@@ -490,12 +490,29 @@ test("T162 replay: N runs per scenario, a varying fake gives mixed counts, and t
   assert.equal(json.runs, 3);
 });
 
-test("T162 replay: a model that keeps timing out is retried like production and ends as a miss with the reason", async () => {
+test("T187 replay: a model that keeps timing out is retried like production and the run is unmeasured, not a miss", async () => {
   const run = await runScenario(byKind("external_delay"), { model: fakeModel([{ fail: "timeout" }]) });
-  assert.equal(run.status, STATUS.miss);
+  // T187: 보고서 없이 시간 초과로 끝난 판은 모델 답이 없으므로 틀림이 아니라 측정 못 함이다(전에는 틀림으로 셌다).
+  assert.equal(run.status, "unmeasured");
   assert.equal(run.calls, 4, "DB allows four calls (T138)");
   assert.equal(run.failure, "timeout");
-  assert.match(run.why, /보고서 없음\(timeout\)/);
+  assert.equal(run.report, null);
+  assert.match(run.why, /^측정 못 함\(timeout\)$/);
+});
+
+test("T187 replay: a malformed reply is still a miss, because the model did answer", async () => {
+  const run = await runScenario(byKind("external_delay"), { model: fakeModel([{ fail: "bad_response" }]) });
+  assert.equal(run.status, STATUS.miss);
+  assert.equal(run.failure, "bad_response");
+  assert.match(run.why, /보고서 없음\(bad_response\)/);
+});
+
+test("T187 replay: timeouts then an answer is graded on the answer", async () => {
+  const scenario = byKind("external_delay");
+  const run = await runScenario(scenario, { model: fakeModel([{ fail: "timeout" }, { fail: "timeout" }, scenario.fake.responses[0]]) });
+  assert.equal(run.status, STATUS.hit);
+  assert.equal(run.calls, 3);
+  assert.deepEqual(run.model_errors, ["timeout", "timeout"]);
 });
 
 test("T162 replay: a 400 from the model ends at once without retry", async () => {
@@ -776,13 +793,15 @@ test("T168 ③: no files are sent by design, and an unknown category is shown as
 
 /**
  * 2026-12-26 01:51 실제 실행 결과와 같은 모양(T181 전 형식: ran_at·sessions 없음)의 이전 결과.
- * ① 틀림(timeout)·측정 못 함(503)·맞음, ② 맞음·맞음(심사자 측정 못 함)·측정 못 함(하루 한도), ③④⑤ 돌리지 않음.
+ * ① 틀림·측정 못 함(503)·맞음, ② 맞음·맞음(심사자 측정 못 함)·측정 못 함(하루 한도), ③④⑤ 돌리지 않음.
+ * 실제 결과의 ① 틀림은 시간 초과였지만 T187부터 시간 초과는 측정 못 함이라, 여기서는 그대로 남는 틀림(bad_response)으로 둔다.
+ * 시간 초과 틀림을 다시 세는 것은 T187 시험이 따로 본다.
  */
 function earlierResult({ model = "fake-fixed", judge = null, prompt = PROMPT_VERSION } = {}) {
   const list = scenarios();
   const ran = (name, run, status, extra = {}) => ({ scenario: name, run, status, kind_ok: status === "hit", location_ok: status === "hit",
     red_flags: [], why: "이전 판 " + status, calls: 1, input_tokens: 100, output_tokens: 10, thoughts: 0, elapsed_ms: 1000, wait_ms: 0,
-    wall_ms: 1000, rate_retries: 0, failure: status === "unmeasured" ? "ai_http" : status === "miss" ? "timeout" : null,
+    wall_ms: 1000, rate_retries: 0, failure: status === "unmeasured" ? "ai_http" : status === "miss" ? "bad_response" : null,
     model_errors: [], model_error_facts: [], sent_files: ["main.py"], excluded_files: [], payload_bytes: 0, redactions: 0,
     report: status === "hit" ? { summary: "이전 보고서" } : null, logs: [],
     ...(judge ? { judge: status === "hit" ? "hit" : null, judge_reason: null, needs_human: false, judge_unmeasured: false } : {}), ...extra });
@@ -946,6 +965,106 @@ test("T181 main: a result from another model, prompt or judge is refused before 
   }
 });
 
+test("T185 main: --resume without --json writes back into the resume file, and the next command resumes from it", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "t185-"));
+  try {
+    const json = join(dir, "old.json");
+    writeFileSync(json, JSON.stringify(earlierResult(), null, 2));
+    const argv = ["--model", "fake", "--runs", "3", "--budget", "12", "--resume", json];
+    assert.equal(parseArgs(argv).json, json);
+    const wallNow = () => Date.parse("2026-12-25T16:51:53Z");
+    const result = await main(argv, { out: () => {}, wallNow });
+    assert.equal(result.stopped, "budget");
+    const saved = readPrevious(json);
+    assert.equal(saved.sessions.length, 2);
+    assert.equal(totals(saved).measured, 4 + 9, "the four earlier measured runs and the nine new ones are in the same file");
+    const command = nextCommand(parseArgs(argv));
+    assert.ok(command.includes(" --resume " + shellWord(json) + " --json " + shellWord(json)), command);
+    assert.ok(result.next_command.endsWith(command), "no warning that this run cannot be resumed");
+    assert.deepEqual(readdirSync(dir), ["old.json"], "no temp file is left behind");
+    const again = await main(argv, { out: () => {}, wallNow });
+    assert.deepEqual(totals(again), { hit: 14, measured: 15, unmeasured: 0, runs: 15, judge_unmeasured: 0 });
+    assert.equal(readPrevious(json).sessions.length, 3);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("T185 main: a result judged with another judge prompt is refused before any run, an older file without one gets a warning", async () => {
+  assert.match(JUDGE_PROMPT_VERSION, /^[0-9a-f]{12}$/);
+  const dir = mkdtempSync(join(tmpdir(), "t185-"));
+  try {
+    const json = join(dir, "eval.json");
+    const argv = ["--model", "fake", "--judge", "fake", "--runs", "3", "--resume", json];
+    const changed = JSON.stringify({ ...earlierResult({ judge: "fake-rule-echo" }), judge_prompt: "000000000000" });
+    writeFileSync(json, changed);
+    const warned = [];
+    await assert.rejects(main(argv, { out: () => {}, warn: text => warned.push(text) }),
+      new RegExp("심사자 프롬프트 판 000000000000 ≠ 지금 " + JUDGE_PROMPT_VERSION));
+    assert.equal(readFileSync(json, "utf8"), changed, "the file is left as it was");
+    assert.deepEqual(warned, []);
+    // T185 전 파일(판 정보 없음)은 받고 경고 한 줄을 낸다. 새로 쓴 파일에는 지금 판이 남는다.
+    writeFileSync(json, JSON.stringify(earlierResult({ judge: "fake-rule-echo" })));
+    const result = await main(argv, { out: () => {}, warn: text => warned.push(text) });
+    assert.equal(warned.length, 1);
+    assert.match(warned[0], /^eval: 경고: 이전 결과에 심사자 프롬프트 판이 없어요\(T185 전 파일\)/);
+    assert.equal(result.judge_prompt, JUDGE_PROMPT_VERSION);
+    assert.equal(readPrevious(json).judge_prompt, JUDGE_PROMPT_VERSION);
+    const quiet = [];
+    await main(argv, { out: () => {}, warn: text => quiet.push(text) });
+    assert.deepEqual(quiet, [], "the same judge prompt resumes without a warning");
+    // 심사자를 끈 결과 파일 모양은 그대로다(판 칸을 더하지 않는다).
+    const off = await runAll([byKind("code_error")], { runs: 1 });
+    assert.ok(!("judge_prompt" in off));
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("T185 write: the result file is replaced whole through a temp file, and a Windows rename that keeps failing falls back safely", () => {
+  const dir = mkdtempSync(join(tmpdir(), "t185-"));
+  const busy = code => () => { throw Object.assign(new Error("busy " + code), { code }); };
+  try {
+    const path = join(dir, "eval-real.json");
+    const only = () => assert.deepEqual(readdirSync(dir), ["eval-real.json"]);
+    writeFileSync(path, "{\"day\":1}\n");
+    writeFileAtomic(path, "{\"day\":2}\n");
+    assert.equal(readFileSync(path, "utf8"), "{\"day\":2}\n");
+    only();
+    // 임시 파일을 쓰는 도중 끊겨도 원래 파일은 온전하다.
+    const cut = (file, text) => { writeFileSync(file, text.slice(0, 3)); throw Object.assign(new Error("killed"), { code: "EIO" }); };
+    assert.throws(() => writeFileAtomic(path, "{\"day\":3}\n", { writeFileSync: cut }), /killed/);
+    assert.equal(readFileSync(path, "utf8"), "{\"day\":2}\n");
+    only();
+    // Windows: 다른 프로그램이 잡고 있어 이름 바꾸기가 두 번 실패하면 쉬었다 다시 한다.
+    let fails = 2;
+    const slept = [];
+    writeFileAtomic(path, "3\n", { platform: "win32", sleep: ms => slept.push(ms),
+      renameSync: (from, to) => (fails-- > 0 ? busy("EPERM")() : renameSync(from, to)) });
+    assert.equal(readFileSync(path, "utf8"), "3\n");
+    assert.deepEqual(slept, [50, 100]);
+    only();
+    // 끝내 실패하면 원래 파일에 직접 쓰고 임시 파일을 지운다.
+    writeFileAtomic(path, "4\n", { platform: "win32", sleep: () => {}, renameSync: busy("EACCES") });
+    assert.equal(readFileSync(path, "utf8"), "4\n");
+    only();
+    // 직접 쓰기도 실패하면 온전한 결과가 든 임시 파일을 남기고 그 자리를 알린다.
+    const locked = (file, text) => (file === path ? busy("EBUSY")() : writeFileSync(file, text));
+    assert.throws(() => writeFileAtomic(path, "5\n", { platform: "win32", sleep: () => {}, renameSync: busy("EPERM"), writeFileSync: locked }),
+      /eval-real\.json에 쓰지 못했어요\(EBUSY\)\. 온전한 결과가 .*\.tmp에 남아 있어요/);
+    const temp = readdirSync(dir).find(name => name.endsWith(".tmp"));
+    assert.equal(readFileSync(join(dir, temp), "utf8"), "5\n");
+    assert.equal(readFileSync(path, "utf8"), "4\n");
+    rmSync(join(dir, temp));
+    // 맥·리눅스에서 이름 바꾸기 실패는 그대로 던지고 임시 파일을 남기지 않는다.
+    assert.throws(() => writeFileAtomic(path, "6\n", { platform: "darwin", renameSync: busy("EPERM") }), /busy EPERM/);
+    assert.equal(readFileSync(path, "utf8"), "4\n");
+    only();
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 // 임시 폴더 경로는 맥에선 따옴표 없이, Windows에선 역슬래시 때문에 작은따옴표로 감싸여 나온다(T181 수정 1).
 const RESUME_LINE = new RegExp(" 뒤 다시: node tests/eval/run\\.mjs --model gemini --judge gemini --runs 3 --wait"
   + " --resume ('[^']+eval-real\\.json'|\\S+eval-real\\.json) --md ('[^']+eval-real\\.md'|\\S+eval-real\\.md)"
@@ -980,12 +1099,34 @@ test("T181 fix1 guide: a Windows temp path is single-quoted with single backslas
   assert.ok(!command.includes("\\\\"), "each backslash is printed once, as PowerShell and zsh read it inside single quotes");
   assert.match("12월 26일 오후 5시(태평양 시간 자정, 하루 한도가 풀림) 뒤 다시: " + command, RESUME_LINE);
   assert.equal(nextCommand(options, "darwin"), command, "the same words on macOS: backslashes stay literal in zsh single quotes");
-  assert.equal(shellWord("it's $HOME `x`.json", "win32"), "'it''s $HOME `x`.json'", "PowerShell doubles the apostrophe");
   assert.equal(shellWord("it's $HOME `x`.json", "darwin"), "'it'\\''s $HOME `x`.json'", "zsh closes, escapes and reopens");
 });
 
+test("T185 guide: commas, @ and = are quoted for PowerShell, and an apostrophe on Windows gives a fix-it-yourself line", () => {
+  for (const platform of ["win32", "darwin"]) {
+    assert.equal(shellWord("01-intermittent-error,02-external-delay", platform), "'01-intermittent-error,02-external-delay'");
+    assert.equal(shellWord("@eval.json", platform), "'@eval.json'");
+    assert.equal(shellWord("a=b.json", platform), "'a=b.json'");
+    assert.equal(shellWord("--model", platform), "--model");
+  }
+  const options = parseArgs(["--model", "gemini", "--scenario", "01-intermittent-error,02-external-delay", "--json", "eval-real.json"]);
+  assert.equal(nextCommand(options, "win32"), "node tests/eval/run.mjs --model gemini --runs 3"
+    + " --scenario '01-intermittent-error,02-external-delay' --resume eval-real.json --json eval-real.json");
+  // Git Bash와 PowerShell이 안의 작은따옴표를 서로 반대로 읽으므로 Windows에서는 명령을 만들지 않는다.
+  for (const word of ["it's.json", "it‘s.json", "it’s.json"]) assert.equal(shellWord(word, "win32"), null, word);
+  assert.equal(shellWord("it’s.json", "darwin"), "'it’s.json'", "a curly quote is plain text inside zsh single quotes");
+  const quoted = parseArgs(["--model", "gemini", "--json", "C:\\Users\\o'neil\\eval-real.json"]);
+  assert.equal(nextCommand(quoted, "win32"), null);
+  const result = { daily_quota: true, scenarios: [{ summary: { hit: 0, runs: 1, unmeasured: 1, judge_unmeasured: 0 } }] };
+  const line = guideLine(result, quoted, Date.parse("2026-12-25T16:51:53Z"), "win32");
+  assert.equal(line, "12월 26일 오후 5시(태평양 시간 자정, 하루 한도가 풀림) 뒤 다시 돌리세요. 경로에 작은따옴표가 있어 붙여 넣을 명령을"
+    + " 만들지 못했어요. 이번과 같은 옵션에 --resume과 --json으로 C:\\Users\\o'neil\\eval-real.json 파일을 넣어 직접 고쳐 주세요.");
+  assert.match(guideLine(result, quoted, Date.parse("2026-12-25T16:51:53Z"), "darwin"), / --resume 'C:\\Users\\o'\\''neil\\eval-real\.json'/);
+});
+
 test("T181 fix1 guide: on a POSIX shell the quoted words come back exactly as given", { skip: process.platform === "win32" }, () => {
-  const words = ["C:\\Users\\user\\eval-real.json", "결과 파일.json", "it's $HOME `whoami` \"q\".json", "/tmp/plain-eval.json"];
+  const words = ["C:\\Users\\user\\eval-real.json", "결과 파일.json", "it's $HOME `whoami` \"q\".json", "/tmp/plain-eval.json",
+    "01-intermittent-error,02-external-delay", "@a=b.json"];
   const line = words.map(word => shellWord(word, "darwin")).join(" ");
   const out = execFileSync("/bin/sh", ["-c", "printf '%s\\n' " + line], { encoding: "utf8" });
   assert.deepEqual(out.split("\n").slice(0, -1), words);
@@ -1053,6 +1194,79 @@ test("T162 real model: never in CI, never without the local key file, and the ke
     assert.equal(setup.key, placeholder);
     assert.equal(setup.label, "gemini/gemini-2.5-flash");
     assert.ok(!setup.label.includes(placeholder));
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+// ---------------------------------------------------------------- 시간 초과 판 다시 세기(T187)
+
+/** 2026-12-25·26 실제 결과의 틀림 판 모양: 보고서 없음, 호출 4번이 503·시간 초과, 판정 이유 "보고서 없음(timeout)". */
+function timedOutMiss(name, run) {
+  return { scenario: name, run, status: STATUS.miss, kind_ok: false, location_ok: false, red_flags: [], why: "보고서 없음(timeout)",
+    calls: 4, input_tokens: 0, output_tokens: 0, thoughts: 0, elapsed_ms: 273434, wait_ms: 0, wall_ms: 1301228, rate_retries: 0,
+    defer_wait_ms: 1020000, failure: "timeout", model_errors: ["timeout", "timeout", "ai_http", "timeout"],
+    model_error_facts: [{ reason: "timeout", status: null, error_status: null, message: null }],
+    sent_files: ["main.py"], excluded_files: [], payload_bytes: 12599, redactions: 2, report: null, logs: [],
+    ran_at: "2026-12-26T10:14:13.952Z" };
+}
+
+function withTimedOutMiss(previous, index = 0) {
+  const scenarios = previous.scenarios.map((item, at) => {
+    if (at !== index) return item;
+    const runs = item.runs.map((run, i) => (i === 0 ? timedOutMiss(item.name, 0) : run));
+    return { ...item, summary: summarize(runs), runs };
+  });
+  return { ...previous, scenarios };
+}
+
+test("T187 rescore: an earlier timeout miss becomes unmeasured, a miss with a reply or a malformed reply stays", () => {
+  const previous = withTimedOutMiss(earlierResult());
+  const frozen = JSON.stringify(previous);
+  const { value, changed } = rescorePrevious(previous);
+  assert.equal(changed, 1);
+  assert.equal(JSON.stringify(previous), frozen, "the given result is not changed");
+  const [one] = value.scenarios;
+  assert.deepEqual([one.runs[0].status, one.runs[0].why, one.runs[0].rescored], ["unmeasured", "측정 못 함(timeout)", "T187"]);
+  assert.deepEqual([one.summary.miss, one.summary.unmeasured, one.summary.hit], [0, 2, 1]);
+  assert.equal(value.scenarios[1], previous.scenarios[1], "untouched scenarios are passed through");
+  // 다시 불러도 같다.
+  assert.equal(rescorePrevious(value).changed, 0);
+  // bad_response 틀림(모델이 답한 것)과 보고서가 있는 틀림은 그대로다.
+  assert.equal(rescorePrevious(earlierResult()).changed, 0);
+  const answered = withTimedOutMiss(earlierResult());
+  answered.scenarios[0].runs[0] = { ...answered.scenarios[0].runs[0], report: { summary: "답" } };
+  assert.equal(rescorePrevious(answered).changed, 0);
+  assert.deepEqual(rescorePrevious(null), { value: null, changed: 0 });
+});
+
+test("T187 resume: an earlier timeout miss is run again and the table counts timeouts apart", async () => {
+  const previous = withTimedOutMiss(earlierResult());
+  const clock = fakeClock();
+  const gate = createGate({ spacing: false, budget: 100, now: clock.now, sleep: clock.sleep });
+  const result = await runAll(scenarios(), { runs: 3, gate, previous });
+  const [one] = result.scenarios;
+  assert.equal(one.runs.filter(run => !run.rescored && run.why === "이전 판 hit").length, 1, "the measured hit is kept");
+  assert.ok(one.runs.every(run => run.status === STATUS.hit), "the timeout run and the 503 run are both run again");
+  assert.equal(gate.stats.requests, 12, "one more request than T181 resume: the rescored timeout run");
+  assert.deepEqual(totals(result), { hit: 15, measured: 15, unmeasured: 0, runs: 15, judge_unmeasured: 0 });
+  // 시간 초과가 남아 있으면 표 아래에 따로 센다.
+  const table = renderMarkdown({ ...previous, scenarios: rescorePrevious(previous).value.scenarios });
+  assert.match(table, /측정 못 함 중 시간 초과 1판/);
+  assert.doesNotMatch(renderMarkdown(result), /시간 초과 \d+판/);
+});
+
+test("T187 main: resuming a result made before T187 warns that its timeout misses are run again", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "t187-"));
+  try {
+    const json = join(dir, "eval-real.json");
+    writeFileSync(json, JSON.stringify(withTimedOutMiss(earlierResult())));
+    const warned = [];
+    const result = await main(["--runs", "3", "--resume", json, "--json", json], { out: () => {}, warn: text => warned.push(text) });
+    assert.ok(warned.some(line => line.includes("틀림 1판을 측정 못 함으로 다시 세어")), warned.join(""));
+    assert.equal(totals(result).unmeasured, 0);
+    const saved = JSON.parse(readFileSync(json, "utf8"));
+    assert.equal(saved.scenarios[0].runs.filter(run => run.failure === "timeout").length, 0);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

@@ -37,7 +37,8 @@ const cases = [
 const flow = [
   [0,"서비스 소개"],
   [1,"로그인"],
-  [1,"메일 링크 로그인","mail"],
+  // 비밀번호 없는 메일 링크 로그인은 T99에서 빠졌다. PC 확인 숫자 대기 화면은 이제 회원 가입 뒤에만 나온다(AuthPage.tsx signup → LoginWaiting).
+  [22,"가입 뒤 메일 확인","mail"],
   [22,"회원 가입"],
   [24,"비밀번호 찾기"],
   [23,"새 비밀번호"],
@@ -67,7 +68,7 @@ const flow = [
   [21,"탈퇴 실패","failed"],
   [21,"탈퇴 완료","done"],
   [25,"휴대폰에서 PC 로그인 승인"],
-  [1,"PC 요청 만료","expired"], [1,"PC 요청 거절","denied"],
+  [22,"PC 요청 만료","expired"], [22,"PC 요청 거절","denied"],
   [25,"휴대폰 승인 완료","approval-ok"], [25,"휴대폰 거절 완료","approval-deny"],
   [5,"키가 든 연결 요청문","prompt"], [5,"복사 실패 후 가린 요청문","masked"],
   [20,"새 키로 교체","replacement"], [15,"슬랙 미설정","unconfigured"],
@@ -325,9 +326,13 @@ try {
 async function prepareScene(page,state) {
   const button = name => page.getByRole("button",{name,exact:true});
   if (["mail","expired","denied"].includes(state)) {
-    await page.locator("[name=email]").fill(exampleEmail);
-    await button("비밀번호 없이 메일 링크로 받기").click();
-    await page.getByText("메일을 확인해 주세요",{exact:true}).waitFor();
+    // 회원 가입 폼을 채우면 가짜 응답(fixtures.mjs /v1/login-requests)이 승인 요청을 돌려주고 PC 확인 숫자 대기로 넘어간다.
+    // T182 같은 화면 개편에도 덜 깨지게 칸과 단추를 역할과 이름표로 찾는다.
+    await page.getByRole("textbox",{name:"이메일 주소"}).fill(exampleEmail);
+    await page.getByLabel("새 비밀번호",{exact:true}).fill("example-only-password");
+    await page.getByLabel("비밀번호 확인",{exact:true}).fill("example-only-password");
+    await button("회원 가입").click();
+    await page.getByRole("heading",{name:"메일을 확인해 주세요",exact:true}).waitFor();
     if (state !== "mail") await page.getByText(state === "expired" ? /요청 시간이 지났어요/ : /휴대폰에서 거절했어요/).waitFor();
   } else if (["approval-ok","approval-deny","approval-mismatch"].includes(state)) {
     if (state !== "approval-deny") await page.getByRole("textbox").fill(state === "approval-ok" ? "07" : "70");
@@ -335,8 +340,19 @@ async function prepareScene(page,state) {
     if (state === "approval-ok") await page.getByRole("heading",{name:"승인했어요."}).waitFor();
     else await page.getByRole("status").filter({hasText:state === "approval-deny" ? "거절했어요" : "숫자가 맞지 않아 요청을 취소했어요"}).waitFor();
   } else if (["prompt","masked","replacement"].includes(state)) {
-    page.once("dialog", dialog => dialog.accept());
-    await button("수집 키 재발급").click();
+    if (state === "replacement") {
+      // 앱 설정은 키 종류마다 재발급 단추가 있고 window.confirm으로 한 번 묻는다(AppSettings.tsx)
+      page.once("dialog", dialog => dialog.accept());
+      await button("수집 키 재발급").click();
+    } else {
+      // 연결하기는 앱 종류가 '잘 모르겠어요'면 기록을 보내는 곳을 고르기 전까지 키 구역이 없다(Connect.tsx, T90).
+      // 고른 뒤 키가 없으면 '수집 키 재발급'이, 있으면 바로 요청문이 나온다. 묻는 창은 없다.
+      const where = page.getByRole("group",{name:"기록을 보내는 곳"});
+      if (await where.count()) await where.getByRole("button",{name:"브라우저만"}).click();
+      await page.getByRole("button",{name:/키 재발급$|요청문 복사\(/}).first().waitFor();
+      const reissue = page.getByRole("button",{name:/키 재발급$/});
+      if (await reissue.count()) await reissue.first().click();
+    }
     const copy = page.getByRole("button",{name:/요청문 복사\(/}).first();
     await copy.waitFor();
     if (state === "masked") {

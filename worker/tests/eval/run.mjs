@@ -11,16 +11,17 @@
 // --judge: 규칙 채점 위에 AI 심사자를 더한다(T164, 기본 off). --calibrate: 조사 대신 사람 판정 예시로 규칙·심사자를 맞대 본다.
 // --resume·--budget(T181): 하루 한도 안에서 나눠 돌린다. 이전 결과의 측정한 판은 두고 나머지만 돌리며, 이번 실행의
 // 모델 요청 수(조사·심사자·다시 시도)를 예산 안에 묶는다. 멈추면 다음에 돌릴 명령을 그대로 출력한다.
+// T185: --resume만 주면 결과를 그 파일에 이어 쓴다. 결과 파일은 임시 파일에 쓰고 이름을 바꿔 끼운다.
 // 키·토큰은 출력하지 않는다. 실행기 로그에도 원래 코드·키를 남기지 않는다(index.js 규칙).
-import { existsSync, readFileSync, readdirSync, statSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { existsSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { basename, dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { RETRY_DELAYS_S, runInvestigation } from "../../src/investigate/index.js";
 import { PROMPT_VERSION } from "../../src/investigate/prompt.js";
 import { chooseModel } from "../../src/investigate/model/index.js";
 import { byteLength } from "../../src/investigate/select.js";
 import { STATUS_LABEL, grade, summarize } from "./grade.mjs";
-import { VERDICTS, calibrate, modelJudge, renderCalibration, ruleEchoJudge } from "./judge.mjs";
+import { JUDGE_PROMPT_VERSION, VERDICTS, calibrate, modelJudge, renderCalibration, ruleEchoJudge } from "./judge.mjs";
 
 const here = fileURLToPath(new URL(".", import.meta.url));
 export const SCENARIO_DIR = join(here, "scenarios");
@@ -175,7 +176,10 @@ const RATE_FALLBACK_S = [30, 60, 120];
 const MAX_RATE_WAIT_S = 300;
 // 이 실패로 끝난 판은 모델 품질이 아니라 한도·요청 문제라 '측정 못 함'으로 센다(daily_quota는 하루 한도 소진).
 // budget(T181)은 이번 실행의 요청 예산을 다 써서 멈춘 판이다.
-export const UNMEASURED = new Set(["rate_limited", "ai_http", "ai_unavailable", "daily_quota", "budget"]);
+// T187: timeout도 넣는다. 2026-12-25·26 실제 채점의 틀림 3판은 모두 호출 4번이 503·시간 초과로 끝나 보고서가 없었다.
+// 시간 초과는 503과 같은 과부하 구간에 몰렸고 입력 크기와 상관이 없었다(1738바이트도 90초를 넘었다, docs/ai-eval.md 3절).
+// 모델이 답을 내지 않았으니 답의 품질로 셀 수 없다. 대신 표 아래에 시간 초과 판 수를 따로 남긴다.
+export const UNMEASURED = new Set(["rate_limited", "ai_http", "ai_unavailable", "daily_quota", "budget", "timeout"]);
 export const DAILY_QUOTA_LINE = "하루 한도 소진, 내일 다시(태평양 시간 자정, 한국 시간 오후 4~5시에 풀린다)";
 
 // T181: 한 번 실행에서 보낼 실제 모델 요청 수의 기본 상한. 2026-12-26 01:51 사용자 PC 실행에서 이 무료 프로젝트의
@@ -189,6 +193,29 @@ export const BUDGET_LINE = "이번 실행의 모델 요청 예산을 다 써서 
 export const MAX_DEFER_WAIT_S = Math.max(...RETRY_DELAYS_S);
 // 측정한 판: 이어 돌릴 때 그대로 두는 판.
 const MEASURED = new Set(["hit", "partial", "miss"]);
+
+/**
+ * T187: 이전 결과 파일의 판을 지금 규칙으로 다시 센다. 보고서 없이 측정 못 함 사유로 끝났는데 틀림으로 적힌 판
+ * (T187 전 결과의 시간 초과 판)을 측정 못 함으로 바꾸고 그 시나리오의 요약을 다시 낸다. 바꾼 판은 이어 돌릴 때 다시 돈다.
+ * 받은 값은 건드리지 않고 새 값을 돌려준다. 여러 번 불러도 결과가 같다.
+ * @returns { value, changed } changed는 바꾼 판 수
+ */
+export function rescorePrevious(previous) {
+  if (!previous) return { value: previous, changed: 0 };
+  let changed = 0;
+  const scenarios = previous.scenarios.map(item => {
+    let touched = false;
+    const runs = item.runs.map(run => {
+      if (run.status !== "miss" || run.report || !UNMEASURED.has(run.failure)) return run;
+      touched = true;
+      changed += 1;
+      return { ...run, status: "unmeasured", why: "측정 못 함(" + failureDetail(run.failure, run.model_error_facts ?? []) + ")",
+        rescored: "T187" };
+    });
+    return touched ? { ...item, summary: { ...item.summary, ...summarize(runs) }, runs } : item;
+  });
+  return { value: changed ? { ...previous, scenarios } : previous, changed };
+}
 
 /**
  * 하루 한도 소진인가. Google 오류 본문 QuotaFailure의 quotaId에 PerDay가 있으면(예: GenerateRequestsPerDayPerProjectPerModel-FreeTier)
@@ -516,7 +543,9 @@ export async function runScenario(scenario, { model, run = 0, key, aiModel, wait
  * @param options.paceModel 조사 모델도 문지기를 지나는지(실제 조사 모델일 때 참). 거짓이면 조사는 간격 없이 돈다.
  */
 export async function runAll(scenarios, { runs = 3, makeModel, key, aiModel, waitRetry = false, modelLabel, judge, gate,
-  paceModel = true, previous = null, judgeCost = 0, onProgress } = {}) {
+  paceModel = true, previous: given = null, judgeCost = 0, onProgress } = {}) {
+  // T187: T187 전 결과의 시간 초과 판(틀림으로 적힘)은 측정 못 함으로 바꿔 다시 돌린다.
+  const previous = rescorePrevious(given).value;
   const startedAt = new Date().toISOString();
   // T181: 한 판이 쓸 수 있는 가장 많은 요청 수(운영 호출 4번 + 심사자 1번). 남은 예산이 이보다 적으면 그 판을 시작하지 않는다.
   // 429 다시 시도는 미리 셀 수 없어 문지기가 예산에서 막는다(그 판은 측정 못 함으로 남아 다음에 다시 돈다).
@@ -549,7 +578,7 @@ export async function runAll(scenarios, { runs = 3, makeModel, key, aiModel, wai
     const session = { started_at: startedAt, finished_at: new Date().toISOString(), requests: gate?.stats.requests ?? null,
       budget: gate?.budget ?? null, ran: plans.reduce((sum, plan) => sum + plan.fresh.length, 0), stopped: stop };
     return { generated_at: session.finished_at, prompt_version: PROMPT_VERSION, model: modelLabel ?? "fake-fixed",
-      judge: judge?.label ?? null, runs, daily_quota: Boolean(gate?.exhausted), stopped: stop,
+      judge: judge?.label ?? null, ...(judge ? { judge_prompt: JUDGE_PROMPT_VERSION } : {}), runs, daily_quota: Boolean(gate?.exhausted), stopped: stop,
       ...(gate ? { pacing: { rpm: gate.rpm, interval_ms: gate.interval_ms, budget: gate.budget, ...gate.stats } } : {}),
       sessions: [...previousSessions(previous), session],
       scenarios: [...out, ...carried].sort((a, b) => a.name.localeCompare(b.name)) };
@@ -634,13 +663,68 @@ export function readPrevious(path) {
   return value;
 }
 
-/** T181: 프롬프트 판·조사 모델·심사자가 다른 결과는 섞지 않는다. */
-export function checkPrevious(previous, { model, judge }) {
-  const differ = [];
+/**
+ * T181: 프롬프트 판·조사 모델·심사자가 다른 결과는 섞지 않는다. T185: 심사자 프롬프트 판(judge_prompt)도 본다.
+ * 심사자 프롬프트 판이 없는 이전 파일(T185 전)은 받되 경고 줄을 돌려준다.
+ * @returns 경고 줄 목록(없으면 빈 배열)
+ */
+export function checkPrevious(previous, { model, judge, judgePrompt = JUDGE_PROMPT_VERSION }) {
+  const differ = [], warnings = [];
   if (previous.prompt_version !== PROMPT_VERSION) differ.push(`프롬프트 판 ${previous.prompt_version} ≠ 지금 ${PROMPT_VERSION}`);
   if (previous.model !== model) differ.push(`모델 ${previous.model} ≠ 지금 ${model}`);
   if ((previous.judge ?? null) !== (judge ?? null)) differ.push(`심사자 ${previous.judge ?? "꺼짐"} ≠ 지금 ${judge ?? "꺼짐"}`);
+  else if (judge && previous.judge_prompt === undefined) {
+    warnings.push(`이전 결과에 심사자 프롬프트 판이 없어요(T185 전 파일). 지금 판 ${judgePrompt}과 같다고 보고 이어 붙여요.`);
+  } else if (judge && previous.judge_prompt !== judgePrompt) {
+    differ.push(`심사자 프롬프트 판 ${previous.judge_prompt} ≠ 지금 ${judgePrompt}`);
+  }
   if (differ.length) throw new Error("--resume 결과와 섞을 수 없어요(" + differ.join(", ") + "). 새 결과 파일로 처음부터 돌리세요.");
+  return warnings;
+}
+
+/**
+ * T185: 결과 파일을 같은 폴더의 임시 파일에 다 쓴 뒤 이름을 바꿔 끼운다. 쓰는 도중 창이 닫혀도 원래 파일은 온전히 남아
+ * 다음 --resume이 앞선 날의 판을 잃지 않는다. Windows에서 이름 바꾸기가 다른 프로그램(백신·편집기)이 파일을 잡고 있어
+ * 실패하면(EPERM·EACCES·EBUSY) 잠시 쉬고 몇 번 더 해 보고, 그래도 안 되면 원래 파일에 직접 쓴 뒤에야 임시 파일을 지운다
+ * (직접 쓰는 도중 끊겨도 임시 파일에 온전한 결과가 남는다).
+ * @param io 시험용: { writeFileSync, renameSync, rmSync, sleep(ms), platform, retries }
+ */
+export function writeFileAtomic(path, text, io = {}) {
+  const fs = { writeFileSync, renameSync, rmSync, sleep: sleepSync, platform: process.platform, retries: 4, ...io };
+  const temp = join(dirname(path), "." + basename(path) + "." + process.pid + ".tmp");
+  try {
+    fs.writeFileSync(temp, text);
+  } catch (error) {
+    fs.rmSync(temp, { force: true });
+    throw error;
+  }
+  for (let attempt = 0; ; attempt++) {
+    try {
+      fs.renameSync(temp, path);
+      return;
+    } catch (error) {
+      const busy = fs.platform === "win32" && ["EPERM", "EACCES", "EBUSY"].includes(error.code);
+      if (!busy) {
+        fs.rmSync(temp, { force: true });
+        throw error;
+      }
+      if (attempt < fs.retries) {
+        fs.sleep(50 * (attempt + 1));
+        continue;
+      }
+      try {
+        fs.writeFileSync(path, text);
+      } catch (direct) {
+        throw new Error(`결과를 ${path}에 쓰지 못했어요(${direct.code ?? direct.message}). 온전한 결과가 ${temp}에 남아 있어요.`);
+      }
+      fs.rmSync(temp, { force: true });
+      return;
+    }
+  }
+}
+
+function sleepSync(ms) {
+  Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
 }
 
 /** 전체 집계: 맞음, 측정한 판(측정 못 함을 뺀 판), 측정 못 함, 심사자 호출이 실패한 판(judge_unmeasured). */
@@ -663,7 +747,7 @@ export function renderMarkdown(result) {
     ...(result.pacing ? [`- 요청 간격: 분당 ${result.pacing.rpm}번(${result.pacing.interval_ms}ms), 모델 요청 ${result.pacing.requests}번, ` +
       `429 다시 시도 ${result.pacing.rate_retries}번` +
       (Number.isSafeInteger(result.pacing.budget) ? `, 이번 실행 예산 ${result.pacing.budget}번` : "") +
-      `. 측정 못 함은 한도·요청 문제(rate_limited·ai_http·ai_unavailable·하루 한도·예산)로 답을 못 받은 판이다.`] : []),
+      `. 측정 못 함은 한도·요청 문제(rate_limited·ai_http·ai_unavailable·timeout·하루 한도·예산)로 답을 못 받은 판이다.`] : []),
     // T181: 여러 번에 나눠 돌린 결과면 실행마다 시각과 돌린 판 수를 남긴다.
     ...((result.sessions?.length ?? 0) > 1 ? [`- 나눠 돌림 ${result.sessions.length}번: ` + result.sessions.map(session =>
       `${session.finished_at ?? "시각 모름"} ${session.ran}판` + (session.requests === null ? "" : `(요청 ${session.requests}번)`)).join(", ")] : []),
@@ -689,6 +773,10 @@ export function renderMarkdown(result) {
   const sum = totals(result);
   if (result.daily_quota) lines.push("", DAILY_QUOTA_LINE);
   if (result.stopped === "budget") lines.push("", BUDGET_LINE);
+  // T187: 시간 초과는 측정 못 함으로 세지만 운영에서도 답 없이 끝날 판이라 따로 보인다.
+  const timeouts = result.scenarios.reduce((total, item) =>
+    total + item.runs.filter(run => run.status === "unmeasured" && run.failure === "timeout").length, 0);
+  if (timeouts) lines.push("", `측정 못 함 중 시간 초과 ${timeouts}판(보고서 없이 끝남, 운영이었다면 답 없이 끝났을 판이다)`);
   if (sum.judge_unmeasured) lines.push("", `심사자 측정 못 함 ${sum.judge_unmeasured}판(심사자 모델 호출 실패, 사람 확인 필요에도 센다)`);
   lines.push("", `맞음 ${sum.hit} / 측정한 판 ${sum.measured} (측정 못 함 ${sum.unmeasured})`);
   if (result.next_command) lines.push("", result.next_command);
@@ -722,6 +810,10 @@ export function parseArgs(argv) {
     throw new Error("--budget은 1~10000 사이 정수");
   }
   if (options.resume !== null && options.calibrate) throw new Error("--resume은 --calibrate와 함께 쓰지 않아요");
+  // T185: --resume만 주면 결과를 그 파일에 이어 쓴다. --json이 없으면 이번에 잰 판이 어디에도 남지 않고, 안내 줄도
+  // 이어 받을 파일이 없어 처음부터 다시 재는 명령이 되어 하루 한도를 낭비했다. 이전 결과의 측정한 판은 새 결과에 모두
+  // 들어가므로(그대로 두고 남은 판만 더함) 같은 파일에 덮어써도 잃는 판이 없다.
+  if (options.resume !== null && options.json === null) options.json = options.resume;
   if (!Number.isFinite(options.rpm) || options.rpm <= 0 || options.rpm > 1000) throw new Error("--rpm은 0보다 크고 1000 이하");
   if (!Number.isSafeInteger(options.runs) || options.runs < 1 || options.runs > 20) throw new Error("--runs는 1~20");
   if (!["fake", "gemini"].includes(options.model)) throw new Error("--model은 fake 또는 gemini");
@@ -755,16 +847,22 @@ export function realModelSetup(env = process.env, keyFile = KEY_FILE) {
 /**
  * T181 수정 1: 명령 한 낱말을 셸에 그대로 붙여 넣을 수 있게 쓴다. 안전한 글자만 있으면 그대로, 아니면 작은따옴표로 감싼다.
  * 작은따옴표 안은 zsh·bash·PowerShell 모두 글자 그대로라 Windows 경로의 역슬래시를 한 번만 쓴다(예전 큰따옴표 방식은
- * 역슬래시를 두 번 찍었고, PowerShell 큰따옴표는 $·`를 풀어 버린다). 안의 작은따옴표만 셸마다 달라 PowerShell은 '', 그 밖은 '\''.
+ * 역슬래시를 두 번 찍었고, PowerShell 큰따옴표는 $·`를 풀어 버린다).
+ * T185: 쉼표·@·=는 안전 글자에서 뺐다. PowerShell 인자 모드에서 따옴표 없는 a,b는 배열이라 외부 명령에 두 낱말로 넘어가고
+ * @는 낱말 앞에서 펼치기로 읽힌다. 안의 작은따옴표는 Windows에서 Git Bash('\'')와 PowerShell('')이 서로 반대로 읽고
+ * 어느 셸인지 알 수 없으며, PowerShell은 굽은 작은따옴표(‘’‚‛)도 작은따옴표로 본다. 그래서 Windows에서 작은따옴표가 든
+ * 낱말은 null을 돌려주고 안내 줄 대신 직접 고쳐 달라는 줄을 낸다. 맥·리눅스 셸은 '\''로 쓴다.
  */
 export function shellWord(word, platform = process.platform) {
-  if (/^[\w./:@,=-]+$/.test(word)) return word;
-  return "'" + word.replaceAll("'", platform === "win32" ? "''" : "'\\''") + "'";
+  if (/^[\w./:-]+$/.test(word)) return word;
+  if (platform === "win32" && /['‘’‚‛]/.test(word)) return null;
+  return "'" + word.replaceAll("'", "'\\''") + "'";
 }
 
 /**
  * T181: 다음에 이어 돌릴 명령. 이번과 같은 옵션에 --resume <결과 json>을 붙인다(결과 json이 다음 실행의 입력이자 출력).
- * --json이 없으면 이어 받을 파일이 없으므로 eval-real.json에 남기는 명령을 준다.
+ * --json이 없으면 이어 받을 파일이 없으므로 eval-real.json에 남기는 명령을 준다(T185부터 --resume만 주면 --json도 그 파일이다).
+ * Windows에서 작은따옴표가 든 낱말이 있으면 붙여 넣을 명령을 만들 수 없어 null(shellWord 참고).
  */
 export function nextCommand(options, platform = process.platform) {
   const json = options.json ?? "eval-real.json";
@@ -778,7 +876,8 @@ export function nextCommand(options, platform = process.platform) {
   if (options.json) parts.push("--resume", json);
   if (options.md) parts.push("--md", options.md);
   parts.push("--json", json);
-  return parts.map(word => shellWord(word, platform)).join(" ");
+  const words = parts.map(word => shellWord(word, platform));
+  return words.includes(null) ? null : words.join(" ");
 }
 
 /** 다음 태평양 시간 자정(무료 등급 하루 한도가 풀리는 때)을 한국 시간으로. 예: "12월 26일 오후 5시". */
@@ -799,19 +898,25 @@ export function quotaResetKst(nowMs = Date.now()) {
  * T181: 멈출 때 마지막 안내 줄. 측정 못 함이나 심사자 측정 못 함이 남아 있을 때만 준다. 하루 한도·예산으로 멈췄으면
  * 한도가 풀린 뒤, 그 밖(503·429 다시 시도 소진 등)이면 잠시 뒤 다시 돌리라고 한다.
  */
-export function guideLine(result, options, nowMs = Date.now()) {
+export function guideLine(result, options, nowMs = Date.now(), platform = process.platform) {
   if (!Array.isArray(result?.scenarios) || !result.scenarios.every(item => item.summary)) return null;
   const sum = totals(result);
   if (!sum.unmeasured && !sum.judge_unmeasured) return null;
   const when = result.daily_quota || result.stopped === "budget"
     ? `${quotaResetKst(nowMs)}(태평양 시간 자정, 하루 한도가 풀림) 뒤 다시: ` : "측정 못 함이 남았어요. 잠시 뒤 다시: ";
-  return when + nextCommand(options) + (options.json ? "" : " (이번 결과는 --json이 없어 이어 받지 못해요)");
+  const command = nextCommand(options, platform);
+  // T185: Windows에서 경로에 작은따옴표가 있으면 셸마다 읽는 법이 달라 붙여 넣을 줄을 주지 않는다.
+  if (command === null) {
+    return when.replace(/: $/, "") + " 돌리세요. 경로에 작은따옴표가 있어 붙여 넣을 명령을 만들지 못했어요. 이번과 같은 옵션에 " +
+      `--resume과 --json으로 ${options.json ?? "eval-real.json"} 파일을 넣어 직접 고쳐 주세요.`;
+  }
+  return when + command + (options.json ? "" : " (이번 결과는 --json이 없어 이어 받지 못해요)");
 }
 
 /** 명령줄 실행. 두 번째 인자는 시험용이다: env·keyFile(실제 모델 준비), clock({ now, sleep }, 문지기 시계), out(표 출력),
- * wallNow(안내 줄의 한도 풀리는 시각 계산용 현재 시각). */
+ * wallNow(안내 줄의 한도 풀리는 시각 계산용 현재 시각), warn(경고 줄 출력). */
 export async function main(argv = process.argv.slice(2), { env = process.env, keyFile = KEY_FILE, clock = {},
-  out = text => process.stdout.write(text), wallNow = Date.now } = {}) {
+  out = text => process.stdout.write(text), wallNow = Date.now, warn = text => process.stderr.write(text) } = {}) {
   const options = parseArgs(argv);
   const scenarios = loadScenarios({ only: options.only });
   // 이전 결과는 모델을 부르기 전에 읽고 검사한다(모양이 틀리면 요청 없이 멈춘다).
@@ -829,16 +934,24 @@ export async function main(argv = process.argv.slice(2), { env = process.env, ke
     const result = await calibrate(scenarios, judge);
     if (gate?.exhausted) result.daily_quota = true;
     const markdown = renderCalibration(result) + (gate?.exhausted ? "\n" + DAILY_QUOTA_LINE + "\n" : "");
-    if (options.md) writeFileSync(options.md, markdown);
-    if (options.json) writeFileSync(options.json, JSON.stringify(result, null, 2) + "\n");
+    if (options.md) writeFileAtomic(options.md, markdown);
+    if (options.json) writeFileAtomic(options.json, JSON.stringify(result, null, 2) + "\n");
     out(markdown);
     return result;
   }
   const investigator = options.model === "gemini" ? real : null;
-  if (previous) checkPrevious(previous, { model: investigator?.label ?? "fake-fixed", judge: judge?.label ?? null });
+  if (previous) {
+    for (const line of checkPrevious(previous, { model: investigator?.label ?? "fake-fixed", judge: judge?.label ?? null })) {
+      warn("eval: 경고: " + line + "\n");
+    }
+    // T187: 이전 결과의 시간 초과 판을 측정 못 함으로 다시 세면 그 판은 이번에 다시 돈다.
+    const rescored = rescorePrevious(previous).changed;
+    if (rescored) warn(`eval: 이전 결과에서 보고서 없이 끝난 틀림 ${rescored}판을 측정 못 함으로 다시 세어 이번에 다시 돌려요(T187).\n`);
+  }
+  // T185: 임시 파일에 쓰고 이름을 바꿔 끼운다(쓰는 도중 끊겨도 이어 받을 파일이 잘리지 않는다).
   const write = result => {
-    if (options.md) writeFileSync(options.md, renderMarkdown(result));
-    if (options.json) writeFileSync(options.json, JSON.stringify(result, null, 2) + "\n");
+    if (options.md) writeFileAtomic(options.md, renderMarkdown(result));
+    if (options.json) writeFileAtomic(options.json, JSON.stringify(result, null, 2) + "\n");
   };
   const result = await runAll(scenarios, {
     runs: options.runs, key: investigator?.key, aiModel: investigator?.aiModel, waitRetry: options.wait,
