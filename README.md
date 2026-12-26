@@ -125,7 +125,7 @@ Q1~Q11은 PRD 8장의 제품 결정이고, D1~D4는 조사 후 확정한 구현 
 |---|---|---|
 | **01. 서비스 소개**<br>쉽앤핑이 앱에서 생긴 문제를 어떻게 알려 주는지 살펴봐요. | [<img src="docs/design/screens/01-1440.jpg" width="240" alt="서비스 소개 PC 화면">](docs/design/screens/01-1440.jpg) | [서비스 소개 보기](docs/design/screens/01-390.jpg) |
 | **02. 로그인**<br>이메일과 비밀번호로 로그인해요. | [<img src="docs/design/screens/02-1440.jpg" width="240" alt="로그인 PC 화면">](docs/design/screens/02-1440.jpg) | [로그인 보기](docs/design/screens/02-390.jpg) |
-| **03. 메일 링크 로그인**<br>비밀번호 없이 로그인할 링크를 메일로 받아요. | [<img src="docs/design/screens/03-1440.jpg" width="240" alt="메일 링크 로그인 PC 화면">](docs/design/screens/03-1440.jpg) | [메일 링크 로그인 보기](docs/design/screens/03-390.jpg) |
+| **03. 가입 뒤 메일 확인**<br>가입하면 확인 메일이 와요. 휴대폰에서 메일 링크를 열고 PC에 보이는 숫자를 넣어 승인해요. | [<img src="docs/design/screens/03-1440.jpg" width="240" alt="가입 뒤 메일 확인 PC 화면">](docs/design/screens/03-1440.jpg) | [가입 뒤 메일 확인 보기](docs/design/screens/03-390.jpg) |
 | **04. 회원 가입**<br>이메일과 새 비밀번호로 계정을 만들어요. | [<img src="docs/design/screens/04-1440.jpg" width="240" alt="회원 가입 PC 화면">](docs/design/screens/04-1440.jpg) | [회원 가입 보기](docs/design/screens/04-390.jpg) |
 | **05. 비밀번호 찾기**<br>가입할 때 쓴 이메일로 재설정 메일을 요청해요. | [<img src="docs/design/screens/05-1440.jpg" width="240" alt="비밀번호 찾기 PC 화면">](docs/design/screens/05-1440.jpg) | [비밀번호 찾기 보기](docs/design/screens/05-390.jpg) |
 | **06. 새 비밀번호**<br>메일 링크를 열고 새 비밀번호를 두 번 적어요. | [<img src="docs/design/screens/06-1440.jpg" width="240" alt="새 비밀번호 PC 화면">](docs/design/screens/06-1440.jpg) | [새 비밀번호 보기](docs/design/screens/06-390.jpg) |
@@ -154,8 +154,8 @@ Q1~Q11은 PRD 8장의 제품 결정이고, D1~D4는 조사 후 확정한 구현 
 | **29. 탈퇴 진행**<br>계정과 앱의 기록을 지우는 동안 기다려요. | [<img src="docs/design/screens/29-1440.jpg" width="240" alt="탈퇴 진행 PC 화면">](docs/design/screens/29-1440.jpg) | [탈퇴 진행 보기](docs/design/screens/29-390.jpg) |
 | **30. 탈퇴 실패**<br>계정이 남아 있다는 안내를 읽고 다시 시도할 수 있어요. | [<img src="docs/design/screens/30-1440.jpg" width="240" alt="탈퇴 실패 PC 화면">](docs/design/screens/30-1440.jpg) | [탈퇴 실패 보기](docs/design/screens/30-390.jpg) |
 | **31. 탈퇴 완료**<br>탈퇴를 마쳤다는 안내를 확인해요. | [<img src="docs/design/screens/31-1440.jpg" width="240" alt="탈퇴 완료 PC 화면">](docs/design/screens/31-1440.jpg) | [탈퇴 완료 보기](docs/design/screens/31-390.jpg) |
-| **32. PC 로그인 승인** | [<img src="docs/design/screens/32-1440.jpg" width="240" alt="PC 로그인 승인 PC 화면">](docs/design/screens/32-1440.jpg) | [PC 로그인 승인 보기](docs/design/screens/32-390.jpg) |
-| **33. PC 요청 만료** | [<img src="docs/design/screens/33-1440.jpg" width="240" alt="PC 요청 만료 PC 화면">](docs/design/screens/33-1440.jpg) | [PC 요청 만료 보기](docs/design/screens/33-390.jpg) |
+| **32. 휴대폰에서 PC 로그인 승인**<br>가입 확인 메일 링크를 휴대폰에서 열고, 가입한 PC에 보이는 숫자를 넣어 승인해요. | [<img src="docs/design/screens/32-1440.jpg" width="240" alt="휴대폰에서 PC 로그인 승인 PC 화면">](docs/design/screens/32-1440.jpg) | [휴대폰에서 PC 로그인 승인 보기](docs/design/screens/32-390.jpg) |
+| **33. PC 요청 만료**<br>가입 뒤 10분 안에 승인하지 않으면 요청이 끝나요. 다시 가입해 새 메일을 받거나 비밀번호로 로그인해요. | [<img src="docs/design/screens/33-1440.jpg" width="240" alt="PC 요청 만료 PC 화면">](docs/design/screens/33-1440.jpg) | [PC 요청 만료 보기](docs/design/screens/33-390.jpg) |
 | **34. PC 요청 거절** | [<img src="docs/design/screens/34-1440.jpg" width="240" alt="PC 요청 거절 PC 화면">](docs/design/screens/34-1440.jpg) | [PC 요청 거절 보기](docs/design/screens/34-390.jpg) |
 | **35. 휴대폰 승인 완료** | [<img src="docs/design/screens/35-1440.jpg" width="240" alt="휴대폰 승인 완료 PC 화면">](docs/design/screens/35-1440.jpg) | [휴대폰 승인 완료 보기](docs/design/screens/35-390.jpg) |
 | **36. 휴대폰 거절 완료** | [<img src="docs/design/screens/36-1440.jpg" width="240" alt="휴대폰 거절 완료 PC 화면">](docs/design/screens/36-1440.jpg) | [휴대폰 거절 완료 보기](docs/design/screens/36-390.jpg) |
