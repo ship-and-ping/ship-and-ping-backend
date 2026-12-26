@@ -2,15 +2,23 @@ import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import type { Gateway } from "./data";
 import { TextField } from "./ui";
 
-/** 코드 다시 받기 대기 시간. Worker·DB가 주소마다 1분에 한 통만 보낸다(issue_install_code). */
+/** 코드 다시 받기 대기 시간. Worker·DB가 주소마다 1분에 한 통만 보낸다(issue_login_code). */
 export const resendSeconds = 60;
 /** 한 코드에 틀릴 수 있는 횟수. DB가 다섯 번째 틀림부터 그 코드를 막는다. */
 export const codeAttempts = 5;
 /** 새 주소와 이미 가입한 주소에 똑같이 보여 가입 여부를 드러내지 않는다(기능명세서 S1). */
 export const codeSentText = "적은 주소로 6자리 코드를 보냈어요. 10분 안에 아래 칸에 적어 주세요. 메일이 보이지 않으면 스팸함도 확인해 주세요.";
 
+/** 코드는 맞았지만 계정을 준비하지 못한 경우. 틀림으로 세지 않고 같은 코드로 다시 하게 한다. */
+export const retrySameCodeText = "코드는 맞았어요. 계정을 준비하지 못했으니 잠시 뒤 같은 코드로 다시 확인해 주세요.";
+/** 코드는 맞았지만 로그인을 마치지 못했고 그 코드는 다시 쓸 수 없는 경우. */
+export const retryNewCodeText = "코드는 맞았지만 로그인을 마치지 못했어요. 잠시 뒤 코드 다시 받기로 새 코드를 받아 주세요.";
+
 function statusOf(cause: unknown) {
   return cause && typeof cause === "object" && "status" in cause ? cause.status : undefined;
+}
+function reasonOf(cause: unknown) {
+  return cause && typeof cause === "object" && "reason" in cause ? cause.reason : undefined;
 }
 function offline(cause: unknown) {
   return cause instanceof TypeError || statusOf(cause) === 0;
@@ -88,6 +96,11 @@ export function OtpLogin({api}: {api: Pick<Gateway,"requestLoginCode" | "verifyL
         const answer = statusOf(cause);
         if (answer === 429) fail("code", "시도가 너무 많아요. 잠시 뒤 다시 시도해 주세요.");
         else if (offline(cause)) fail("code", "인터넷 연결을 확인하고 다시 시도해 주세요.");
+        else if (answer === 503 && reasonOf(cause) === "retry same code") fail("code", retrySameCodeText);
+        else if (answer === 503 && reasonOf(cause) === "request a new code") {
+          setCode("");
+          fail("code", retryNewCodeText);
+        }
         else if (typeof answer === "number" && answer >= 500) fail("code", "지금은 코드를 확인하지 못했어요. 잠시 뒤 다시 시도해 주세요.");
         else {
           const next = mistakes + 1;

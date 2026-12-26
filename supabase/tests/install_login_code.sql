@@ -12,9 +12,8 @@ $$;
 create function pg_temp.verify(proof text) returns uuid language sql as $$
  select public.consume_install_code('owner@example.invalid','test-ip',proof)
 $$;
--- T190: 새 주소도 가입 코드를 받는다. 계정은 코드를 맞힌 뒤 Worker가 만들고, 코드를 보낼 때는 만들지 않는다.
-select ok(pg_temp.issue('absent@example.invalid','first') ? 'receipt','unknown addresses get a signup code');
-select is((select count(*) from auth.users where email='absent@example.invalid'),0::bigint,'unknown users are never created by issuing');
+select is(pg_temp.issue('absent@example.invalid','first'),null::jsonb,'unknown users never get mail');
+select is((select count(*) from auth.users where email='absent@example.invalid'),0::bigint,'unknown users are never created');
 select ok(pg_temp.issue('owner@example.invalid','first') is not null,'verified member receives a code');
 select is(pg_temp.issue('owner@example.invalid','new'),null::jsonb,'rapid resend preserves the active challenge');
 select is(pg_temp.verify('wrong'),null::uuid,'wrong code refused') from generate_series(1,5);

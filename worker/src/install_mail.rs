@@ -1,7 +1,8 @@
 use super::{Supabase, error};
 use crate::ingest::key_hash;
 use crate::login::{
-    CodeStep, code_step, confirm_account_body, create_account_body, random_password,
+    CodeStep, account_after, admin_call, code_step, email_hash, random_password, recovery_token,
+    retry_reason, signup_quota_full,
 };
 use crate::mail::{Delivery, Transport, configured, send};
 use crate::notify::{Mail, install_mail, login_code_mail, setting};
@@ -134,75 +135,62 @@ async fn handle(mut req: Request, env: &Env, origin: &str, ctx: Context) -> Resu
     if code.len() != 6 || !code.bytes().all(|b| b.is_ascii_digit()) {
         return error(400, "invalid code");
     }
+    // T190 수정: 주소 해시는 Worker 비밀 키를 섞어 여기서 만든다.
+    let tag = email_hash(&db.key, &email);
+    let checked = proof(&db, &email, code);
     let mut result = rpc(
         &db,
         "consume_login_code",
-        json!({"p_ip":ip,"p_email":email,"p_proof":proof(&db,&email,code)}),
+        json!({"p_ip":ip,"p_email":email,"p_email_hash":tag,"p_proof":checked}),
     )
     .await?;
     let Some(step) = code_step(&result.json::<Value>().await?) else {
         return error(403, "invalid or expired code");
     };
-    // T190: 코드를 맞힌 새 주소는 여기서 계정을 만든다. 메일 주인 확인은 방금 맞힌 코드가 대신한다.
-    let uid = match step {
-        CodeStep::Login(uid) => uid,
-        CodeStep::Create => {
-            let mut created = admin(
-                &db,
-                Method::Post,
-                "/auth/v1/admin/users",
-                create_account_body(&email),
-            )
-            .await?;
-            if created.status_code() != 200 {
-                return error(403, "request a new code");
-            }
-            let user = created.json::<Value>().await?;
-            let Some(uid) = user["id"]
-                .as_str()
-                .and_then(|id| uuid::Uuid::parse_str(id).ok())
-            else {
-                return error(503, "login unavailable");
-            };
-            uid
+    if let Ok(Some(hash)) = sign_in(&db, &email, &step).await {
+        return Response::from_json(&json!({"token_hash":hash}));
+    }
+    // 코드는 맞았으니 틀림(403)과 나눈다. 가입 코드는 다시 열어 잠시 뒤 같은 코드로 하게 한다.
+    let args = json!({"p_email_hash":tag,"p_proof":checked});
+    let reopened = match rpc(&db, "reopen_login_code", args).await {
+        Ok(mut answer) => answer.json::<bool>().await.unwrap_or(false),
+        Err(_) => false,
+    };
+    error(503, retry_reason(reopened))
+}
+
+/// 코드를 맞힌 뒤 계정을 만들거나 확인하고 로그인 일회용 값을 받는다. 어느 단계든 실패하면 None.
+/// 판단은 login.rs의 순수 함수가 하고, 여기서는 Admin API만 부른다.
+async fn sign_in(db: &Supabase, email: &str, step: &CodeStep) -> Result<Option<String>> {
+    // 확인을 마치지 않은 계정의 비밀번호는 메일 주인이 아닌 사람이 정했을 수 있어 임의 값으로 바꾼다.
+    let Some(password) = random_password() else {
+        return Ok(None);
+    };
+    let uid = match admin_call(step, email, &password) {
+        None => account_after(step, 0, &Value::Null),
+        Some(call) => {
+            let method = if call.put { Method::Put } else { Method::Post };
+            let mut answer = admin(db, method, &call.path, call.body).await?;
+            let status = answer.status_code();
+            let body = answer.json::<Value>().await.unwrap_or(Value::Null);
+            account_after(step, status, &body)
         }
-        CodeStep::Confirm(uid) => {
-            let Some(password) = random_password() else {
-                return error(503, "login unavailable");
-            };
-            let confirmed = admin(
-                &db,
-                Method::Put,
-                &format!("/auth/v1/admin/users/{uid}"),
-                confirm_account_body(&password),
-            )
-            .await?;
-            if confirmed.status_code() != 200 {
-                return error(403, "request a new code");
-            }
-            uid
-        }
+    };
+    let Some(uid) = uid else {
+        return Ok(None);
     };
     // Recovery generation requires an existing account, including if it was deleted between calls.
     // Supabase accepts this one-time hash via verifyOtp(type=email) and issues an OTP session.
     let mut reply = admin(
-        &db,
+        db,
         Method::Post,
         "/auth/v1/admin/generate_link",
         json!({"email":email,"type":"recovery"}),
     )
     .await?;
-    if reply.status_code() != 200 {
-        return error(403, "request a new code");
-    }
-    let grant = reply.json::<Value>().await?;
-    if grant["id"].as_str() != Some(&uid.to_string()) {
-        return error(403, "request a new code");
-    }
-    let Some(hash) = grant["hashed_token"].as_str().filter(|s| !s.is_empty()) else {
-        return error(503, "login unavailable");
-    };
-    Response::from_json(&json!({"token_hash":hash}))
+    let status = reply.status_code();
+    let grant = reply.json::<Value>().await.unwrap_or(Value::Null);
+    Ok(recovery_token(&uid, status, &grant))
 }
 
 async fn admin(db: &Supabase, method: Method, path: &str, body: Value) -> Result<Response> {
@@ -234,13 +222,21 @@ async fn issue(db: &Supabase, transport: &Transport, email: &str, ip: &str) -> R
             break n % 1_000_000;
         }
     };
+    let checked = proof(db, email, &format!("{code:06}"));
+    let tag = email_hash(&db.key, email);
     let mut result = rpc(
         db,
-        "issue_install_code",
-        json!({"p_email":email,"p_ip":ip,"p_proof":proof(db,email,&format!("{code:06}"))}),
+        "issue_login_code",
+        json!({"p_email":email,"p_email_hash":tag,"p_ip":ip,"p_proof":checked}),
     )
     .await?;
-    if let Some(ticket) = result.json::<Option<Reservation>>().await? {
+    let answer = result.json::<Value>().await?;
+    if signup_quota_full(&answer) {
+        // 운영자 알림 경로가 아직 없어 Worker 로그에 고정 문구로 남긴다. 주소·접속 주소는 넣지 않는다.
+        console_error!("signup code daily quota reached");
+        return Ok(());
+    }
+    if let Ok(ticket) = serde_json::from_value::<Reservation>(answer) {
         deliver(db, ticket, transport, login_code_mail(code)).await?;
     }
     Ok(())

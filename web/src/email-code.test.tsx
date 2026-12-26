@@ -4,7 +4,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-libra
 import { MemoryRouter } from "react-router-dom";
 import type { Gateway } from "./data";
 import { AuthPage } from "./AuthPage";
-import { OtpLogin, codeSentText, resendSeconds } from "./OtpLogin";
+import { OtpLogin, codeSentText, resendSeconds, retryNewCodeText, retrySameCodeText } from "./OtpLogin";
 
 afterEach(() => { cleanup(); vi.useRealTimers(); });
 
@@ -112,6 +112,26 @@ describe("오류와 틀린 횟수", () => {
     fireEvent.click(screen.getByRole("button", { name: "확인하고 시작" }));
     await waitFor(() => expect(screen.getByRole("alert").textContent).toBe("지금은 코드를 확인하지 못했어요. 잠시 뒤 다시 시도해 주세요."));
     expect(code.value).toBe("123456");
+  });
+
+  it("코드는 맞았지만 계정을 준비하지 못하면 틀림과 다른 안내를 보이고 틀린 횟수로 세지 않는다", async () => {
+    const api = codeApi();
+    api.verifyLoginCode
+      .mockRejectedValueOnce({ status: 503, reason: "retry same code" })
+      .mockRejectedValueOnce({ status: 503, reason: "request a new code" })
+      .mockRejectedValueOnce({ status: 403 });
+    render(<OtpLogin api={api}/>);
+    const code = await requestCode();
+    fireEvent.change(code, { target: { value: "123456" } });
+    await waitFor(() => expect(screen.getByRole("alert").textContent).toBe(retrySameCodeText));
+    expect(code.value).toBe("123456");
+    fireEvent.click(screen.getByRole("button", { name: "확인하고 시작" }));
+    await waitFor(() => expect(screen.getByRole("alert").textContent).toBe(retryNewCodeText));
+    expect(code.value).toBe("");
+    fireEvent.change(code, { target: { value: "000000" } });
+    // 앞의 두 번은 세지 않았으니 이번이 첫 틀림이다.
+    await waitFor(() => expect(screen.getByRole("alert").textContent).toBe("코드가 맞지 않거나 10분이 지났어요. 4번 더 틀리면 새 코드를 받아야 해요."));
+    expect(retrySameCodeText).not.toMatch(/맞지 않/);
   });
 
   it("코드를 보내지 못하면 코드 칸을 열지 않고 다시 받게 안내한다", async () => {

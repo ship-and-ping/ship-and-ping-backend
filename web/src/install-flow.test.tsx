@@ -27,6 +27,17 @@ it("requests an existing member's code and verifies it in the home screen sessio
   await api.verifyLoginCode("member@example.invalid","001234");
   expect(auth.verifyOtp).toHaveBeenCalledWith({type:"email",token_hash:"fixture-hash"});
 });
+it("passes the worker's retry reason so a matched code is not counted as wrong", async () => {
+  const auth = {verifyOtp:vi.fn()};
+  const send = vi.fn()
+    .mockResolvedValueOnce(Response.json({error:"retry same code"},{status:503}))
+    .mockResolvedValueOnce(new Response("not json",{status:502}));
+  vi.stubGlobal("fetch",send);
+  const api = gateway({auth} as unknown as SupabaseClient,"https://worker.example.invalid");
+  await expect(api.verifyLoginCode("new@example.invalid","001234")).rejects.toMatchObject({status:503,reason:"retry same code"});
+  await expect(api.verifyLoginCode("new@example.invalid","001234")).rejects.toMatchObject({status:502,reason:undefined});
+  expect(auth.verifyOtp).not.toHaveBeenCalled();
+});
 it("keeps the dismissed banner closed when returning to the app home", async () => {
   sessionStorage.clear();
   const settings = vi.fn().mockResolvedValue({subscribed:false});

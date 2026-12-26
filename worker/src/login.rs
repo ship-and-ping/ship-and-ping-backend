@@ -48,6 +48,78 @@ pub(crate) fn confirm_account_body(password: &str) -> Value {
     json!({"email_confirm":true,"password":password,"user_metadata":{"ship_ping_password_set":false}})
 }
 
+/// 메일 주소 해시. 코드 proof처럼 Worker 비밀 키를 섞어, DB만 보고는 주소를 맞춰 볼 수 없게 한다.
+pub(crate) fn email_hash(secret: &str, email: &str) -> String {
+    let address = email.trim().to_lowercase();
+    crate::ingest::key_hash(&format!("T190/signup/{secret}/{address}"))
+}
+
+/// issue_login_code가 새 주소 전체 하루 한도를 다 썼다고 알렸는지.
+pub(crate) fn signup_quota_full(answer: &Value) -> bool {
+    answer["limited"] == "signup-daily"
+}
+
+/// 코드를 맞힌 뒤 부를 Admin API. 확인된 회원 로그인은 부를 것이 없다.
+#[derive(Debug, PartialEq)]
+pub(crate) struct AdminCall {
+    pub put: bool,
+    pub path: String,
+    pub body: Value,
+}
+
+pub(crate) fn admin_call(step: &CodeStep, email: &str, password: &str) -> Option<AdminCall> {
+    match step {
+        CodeStep::Login(_) => None,
+        CodeStep::Create => Some(AdminCall {
+            put: false,
+            path: "/auth/v1/admin/users".into(),
+            body: create_account_body(email),
+        }),
+        CodeStep::Confirm(uid) => Some(AdminCall {
+            put: true,
+            path: format!("/auth/v1/admin/users/{uid}"),
+            body: confirm_account_body(password),
+        }),
+    }
+}
+
+/// Admin API 답에서 로그인할 계정을 고른다. 200이 아니거나 id가 맞지 않으면 None.
+/// Login은 부르지 않으므로 답을 보지 않는다.
+pub(crate) fn account_after(step: &CodeStep, status: u16, body: &Value) -> Option<uuid::Uuid> {
+    let answered = || {
+        if status != 200 {
+            return None;
+        }
+        uuid::Uuid::parse_str(body["id"].as_str()?).ok()
+    };
+    match step {
+        CodeStep::Login(uid) => Some(*uid),
+        CodeStep::Create => answered(),
+        CodeStep::Confirm(uid) => answered().filter(|id| id == uid),
+    }
+}
+
+/// generate_link 답에서 일회용 값을 꺼낸다. 다른 계정의 답이면 쓰지 않는다.
+pub(crate) fn recovery_token(uid: &uuid::Uuid, status: u16, body: &Value) -> Option<String> {
+    if status != 200 || body["id"].as_str() != Some(&uid.to_string()) {
+        return None;
+    }
+    body["hashed_token"]
+        .as_str()
+        .filter(|s| !s.is_empty())
+        .map(str::to_owned)
+}
+
+/// 코드를 맞힌 뒤 계정 단계에서 실패했을 때 웹에 줄 이유. 틀림(403)과 다른 503으로 보낸다.
+/// 가입 코드는 다시 열려 같은 코드로, 회원 코드는 이미 지워져 새 코드로 다시 해야 한다.
+pub(crate) fn retry_reason(reopened: bool) -> &'static str {
+    if reopened {
+        "retry same code"
+    } else {
+        "request a new code"
+    }
+}
+
 pub(crate) fn random_password() -> Option<String> {
     let mut bytes = [0u8; 32];
     getrandom::getrandom(&mut bytes).ok()?;
@@ -59,6 +131,8 @@ mod tests {
     use super::*;
 
     const MEMBER: &str = "00000000-0000-4000-8000-000000000190";
+    const OTHER: &str = "00000000-0000-4000-8000-000000000191";
+    const MAIL: &str = "a@b.invalid";
 
     #[test]
     fn only_known_browser_names_leave_the_worker() {
@@ -69,7 +143,10 @@ mod tests {
     #[test]
     fn code_answers_map_to_one_next_step() {
         let uid = uuid::Uuid::parse_str(MEMBER).unwrap();
-        assert_eq!(code_step(&json!({"member": MEMBER})), Some(CodeStep::Login(uid)));
+        assert_eq!(
+            code_step(&json!({"member": MEMBER})),
+            Some(CodeStep::Login(uid))
+        );
         assert_eq!(
             code_step(&json!({"member": MEMBER, "confirm": true})),
             Some(CodeStep::Confirm(uid))
@@ -97,6 +174,73 @@ mod tests {
         assert_eq!(body["email_confirm"], true);
         assert_eq!(body["user_metadata"]["ship_ping_password_set"], false);
         assert!(body.get("password").is_none());
+    }
+
+    #[test]
+    fn email_hash_mixes_the_secret_and_ignores_case() {
+        let first = email_hash("secret-a", " New@Example.invalid ");
+        assert_eq!(first, email_hash("secret-a", "new@example.invalid"));
+        assert_ne!(first, email_hash("secret-b", "new@example.invalid"));
+        assert_eq!(first.len(), 64);
+        assert!(!first.contains("new"));
+    }
+
+    #[test]
+    fn only_the_signup_daily_answer_means_the_quota_is_full() {
+        assert!(signup_quota_full(&json!({"limited": "signup-daily"})));
+        let receipt = json!({"receipt": MEMBER});
+        for answer in [Value::Null, receipt, json!({"limited": true})] {
+            assert!(!signup_quota_full(&answer), "{answer}");
+        }
+    }
+
+    #[test]
+    fn each_step_picks_its_admin_call() {
+        let uid = uuid::Uuid::parse_str(MEMBER).unwrap();
+        assert_eq!(admin_call(&CodeStep::Login(uid), MAIL, "pw"), None);
+        let create = admin_call(&CodeStep::Create, MAIL, "pw").unwrap();
+        assert!(!create.put);
+        assert_eq!(create.path, "/auth/v1/admin/users");
+        assert_eq!(create.body, create_account_body(MAIL));
+        let confirm = admin_call(&CodeStep::Confirm(uid), MAIL, "pw").unwrap();
+        assert!(confirm.put);
+        assert_eq!(confirm.path, format!("/auth/v1/admin/users/{MEMBER}"));
+        assert_eq!(confirm.body, confirm_account_body("pw"));
+    }
+
+    #[test]
+    fn admin_answers_need_200_and_the_right_id() {
+        let uid = uuid::Uuid::parse_str(MEMBER).unwrap();
+        let ok = json!({"id": MEMBER});
+        assert_eq!(account_after(&CodeStep::Create, 200, &ok), Some(uid));
+        assert_eq!(account_after(&CodeStep::Create, 422, &ok), None);
+        assert_eq!(account_after(&CodeStep::Create, 200, &json!({})), None);
+        assert_eq!(account_after(&CodeStep::Confirm(uid), 200, &ok), Some(uid));
+        let odd = json!({"id": OTHER});
+        assert_eq!(account_after(&CodeStep::Confirm(uid), 200, &odd), None);
+        assert_eq!(account_after(&CodeStep::Confirm(uid), 403, &ok), None);
+        assert_eq!(
+            account_after(&CodeStep::Login(uid), 0, &Value::Null),
+            Some(uid)
+        );
+    }
+
+    #[test]
+    fn recovery_token_belongs_to_the_account() {
+        let uid = uuid::Uuid::parse_str(MEMBER).unwrap();
+        let grant = json!({"id": MEMBER, "hashed_token": "t"});
+        assert_eq!(recovery_token(&uid, 200, &grant), Some("t".into()));
+        assert_eq!(recovery_token(&uid, 500, &grant), None);
+        let stranger = json!({"id": OTHER, "hashed_token": "t"});
+        assert_eq!(recovery_token(&uid, 200, &stranger), None);
+        let empty = json!({"id": MEMBER, "hashed_token": ""});
+        assert_eq!(recovery_token(&uid, 200, &empty), None);
+    }
+
+    #[test]
+    fn account_failures_say_whether_the_same_code_works() {
+        assert_eq!(retry_reason(true), "retry same code");
+        assert_eq!(retry_reason(false), "request a new code");
     }
 
     #[test]
