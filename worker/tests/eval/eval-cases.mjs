@@ -8,11 +8,12 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { PROMPT_VERSION, SYSTEM } from "../../src/investigate/prompt.js";
 import { RETRY_DELAYS_S, TIMING } from "../../src/investigate/index.js";
+import { DEFAULT_GEMINI_MODEL, geminiModel } from "../../src/investigate/model/gemini.js";
 import { clauses, grade, hasKeyword, hasWord, isNegated, overlaps, summarize, STATUS } from "./grade.mjs";
 import { JUDGE_PROMPT_VERSION, JUDGE_SCHEMA, JUDGE_SYSTEM, calibrate, judgePrompt, labeledExamples, modelJudge, parseVerdict, renderCalibration,
   ruleEchoJudge, scriptedJudge } from "./judge.mjs";
 import { BUDGET_LINE, DAILY_QUOTA_LINE, DEFAULT_BUDGET, DEFAULT_RPM, MAX_DEFER_WAIT_S, createGate, dailyExhausted, exitCodeFor, fakeModel,
-  guideLine, inspectError, loadScenarios, main, makeJudge, nextCommand, paced, parseArgs, quotaResetKst, readPrevious, realModelSetup, rescorePrevious,
+  guideLine, inspectError, loadScenarios, main, makeJudge, MODEL_NAME, nextCommand, paced, parseArgs, quotaResetKst, readPrevious, realModelSetup, rescorePrevious,
   renderMarkdown, runAll, runScenario, shellWord, totals, writeFileAtomic } from "./run.mjs";
 
 // 시나리오는 시험 안에서 읽는다(모양이 틀려도 이 파일을 불러온 investigate.test.mjs 전체가 멈추지 않게).
@@ -706,11 +707,11 @@ test("T168 inspectError: project numbers and other long numeric ids are hidden w
  * main을 실제 키 파일 모양(자리표시자 키)과 가짜 Google 응답으로 돌린다. 실제 Gemini는 부르지 않는다.
  * reply는 Google 주소로 나간 요청마다 돌려줄 응답, 그 밖의 주소는 시험 실패다.
  */
-async function withFakeGoogle(reply, run) {
+async function withFakeGoogle(reply, run, extraKeyLines = "") {
   const dir = mkdtempSync(join(tmpdir(), "t168-"));
   const keyFile = join(dir, ".dev.vars.eval");
   const key = "placeholder-key-" + crypto.randomUUID();
-  writeFileSync(keyFile, "GEMINI_API_KEY=" + key + "\n");
+  writeFileSync(keyFile, "GEMINI_API_KEY=" + key + "\n" + extraKeyLines);
   const clock = fakeClock();
   const google = [];
   const printed = [];
@@ -1162,7 +1163,7 @@ test("T181 guide: the next command repeats this run's options with --resume, and
 
 test("T162 cli: options are parsed and checked; the default is three runs with the fake model", () => {
   assert.deepEqual(parseArgs([]), { runs: 3, only: [], model: "fake", json: null, md: null, wait: false, judge: "off", calibrate: false, rpm: 5,
-    budget: null, resume: null });
+    budget: null, resume: null, aiModel: null, judgeModel: null });
   assert.equal(parseArgs(["--budget", "12", "--resume", "eval-real.json"]).budget, 12);
   assert.equal(parseArgs(["--resume", "eval-real.json"]).resume, "eval-real.json");
   assert.throws(() => parseArgs(["--budget", "0"]), /--budget/);
@@ -1197,6 +1198,100 @@ test("T162 real model: never in CI, never without the local key file, and the ke
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+});
+
+// ---------------------------------------------------------------- 모델 이름 고르기(T188)
+
+test("T188 cli: --ai-model and --judge-model take only names production's AI_MODEL takes, and only with the real model", () => {
+  const options = parseArgs(["--model", "gemini", "--ai-model", "gemini-flash-lite-latest", "--judge", "gemini", "--judge-model", "gemini-3.5-flash-lite"]);
+  assert.equal(options.aiModel, "gemini-flash-lite-latest");
+  assert.equal(options.judgeModel, "gemini-3.5-flash-lite");
+  for (const name of ["gemini-flash-lite-latest", "gemini-3.5-flash-lite", "gemini-2.5-flash-lite", "a".repeat(63)]) {
+    assert.equal(MODEL_NAME.test(name), true, name);
+    assert.equal(geminiModel({ AI_MODEL: name }), name, "production keeps the same name instead of falling back: " + name);
+  }
+  for (const bad of ["Gemini-Flash", "gemini flash", "gemini/flash", "-gemini", ".gemini", "gemini_flash", "제미나이", "a".repeat(64), "", "gemini;rm"]) {
+    assert.throws(() => parseArgs(["--model", "gemini", "--ai-model", bad]), /--ai-model는 영문 소문자·숫자·-·\.만/, bad);
+    assert.throws(() => parseArgs(["--judge", "gemini", "--judge-model", bad]), /--judge-model는 영문 소문자·숫자·-·\.만/, bad);
+    assert.equal(MODEL_NAME.test(bad), false, bad);
+  }
+  assert.throws(() => parseArgs(["--ai-model", "gemini-flash-lite-latest"]), /--ai-model은 --model gemini와 함께/);
+  assert.throws(() => parseArgs(["--judge", "fake", "--judge-model", "gemini-flash-latest"]), /--judge-model은 --judge gemini와 함께/);
+  assert.throws(() => parseArgs(["--model", "gemini", "--ai-model"]), /--ai-model 뒤에 값이 필요해요/);
+});
+
+test("T188 real model: --ai-model wins over the key file's AI_MODEL, and the judge keeps the key file's model unless --judge-model", () => {
+  const dir = mkdtempSync(join(tmpdir(), "t188-"));
+  try {
+    const file = join(dir, ".dev.vars.eval");
+    writeFileSync(file, "GEMINI_API_KEY=placeholder-" + crypto.randomUUID() + "\nAI_MODEL=gemini-flash-latest\n");
+    assert.equal(realModelSetup({}, file).label, "gemini/gemini-flash-latest");
+    const lite = realModelSetup({}, file, { aiModel: "gemini-flash-lite-latest" });
+    assert.equal(lite.label, "gemini/gemini-flash-lite-latest");
+    assert.equal(lite.aiModel, "gemini-flash-lite-latest");
+    assert.equal(makeJudge("gemini", {}, file).label, "judge gemini/gemini-flash-latest");
+    assert.equal(makeJudge("gemini", {}, file, undefined, "gemini-3.5-flash-lite").label, "judge gemini/gemini-3.5-flash-lite");
+    assert.throws(() => realModelSetup({ CI: "true" }, file, { aiModel: "gemini-flash-lite-latest" }), /CI에서는/);
+    const bare = join(dir, "bare.eval");
+    writeFileSync(bare, "GEMINI_API_KEY=placeholder\n");
+    assert.equal(realModelSetup({}, bare).label, "gemini/" + DEFAULT_GEMINI_MODEL, "no AI_MODEL and no option: production's default");
+    assert.equal(realModelSetup({}, bare, { aiModel: "gemini-2.5-flash-lite" }).label, "gemini/gemini-2.5-flash-lite");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("T188 main: the chosen investigator model is called and recorded, the judge stays on the key file's model", async () => {
+  const name = byKind("code_error").name;
+  await withFakeGoogle(dailyReply, async ({ dir, google, main }) => {
+    const json = join(dir, "eval-lite.json");
+    const result = await main(["--model", "gemini", "--ai-model", "gemini-flash-lite-latest", "--judge", "gemini", "--runs", "1",
+      "--scenario", name, "--json", json]);
+    assert.deepEqual(google, ["/v1beta/models/gemini-flash-lite-latest:generateContent"]);
+    assert.equal(result.model, "gemini/gemini-flash-lite-latest");
+    assert.equal(result.judge, "judge gemini/gemini-flash-latest");
+    const saved = readPrevious(json);
+    assert.equal(saved.model, "gemini/gemini-flash-lite-latest");
+    assert.equal(saved.judge, "judge gemini/gemini-flash-latest");
+    assert.ok(result.next_command.endsWith("node tests/eval/run.mjs --model gemini --ai-model gemini-flash-lite-latest --judge gemini " +
+      "--runs 1 --scenario " + name + " --resume " + shellWord(json) + " --json " + shellWord(json)), result.next_command);
+  }, "AI_MODEL=gemini-flash-latest\n");
+});
+
+test("T188 main: resuming with another investigator or judge model is refused before any call, the same models resume an older file", async () => {
+  const name = byKind("code_error").name;
+  await withFakeGoogle(dailyReply, async ({ dir, google, main }) => {
+    const json = join(dir, "eval-real.json");
+    // T188 전 결과 파일 모양: 모델은 키 파일 AI_MODEL을 비운 운영 기본, 심사자도 같다.
+    const text = JSON.stringify(earlierResult({ model: "gemini/gemini-flash-latest", judge: "judge gemini/gemini-flash-latest" }));
+    const cases = [
+      [["--ai-model", "gemini-flash-lite-latest"], /모델 gemini\/gemini-flash-latest ≠ 지금 gemini\/gemini-flash-lite-latest/],
+      [["--judge-model", "gemini-flash-lite-latest"], /심사자 judge gemini\/gemini-flash-latest ≠ 지금 judge gemini\/gemini-flash-lite-latest/],
+    ];
+    for (const [extra, message] of cases) {
+      writeFileSync(json, text);
+      await assert.rejects(main(["--model", "gemini", "--judge", "gemini", "--runs", "3", ...extra, "--resume", json], { out: () => {} }), message);
+      assert.equal(readFileSync(json, "utf8"), text, "the file is left as it was");
+    }
+    assert.equal(google.length, 0, "nothing goes out before the refusal");
+    for (const extra of [[], ["--ai-model", "gemini-flash-latest", "--judge-model", "gemini-flash-latest"]]) {
+      writeFileSync(json, text);
+      const result = await main(["--model", "gemini", "--judge", "gemini", "--runs", "3", "--scenario", name, ...extra, "--resume", json]);
+      assert.equal(result.model, "gemini/gemini-flash-latest");
+      assert.equal(result.judge, "judge gemini/gemini-flash-latest");
+    }
+  });
+});
+
+test("T188 guide: the next command repeats both model options right after --model and --judge", () => {
+  const options = parseArgs(["--model", "gemini", "--ai-model", "gemini-flash-lite-latest", "--judge", "gemini", "--judge-model", "gemini-flash-latest",
+    "--wait", "--md", "eval-lite.md", "--json", "eval-lite.json"]);
+  const line = "node tests/eval/run.mjs --model gemini --ai-model gemini-flash-lite-latest --judge gemini --judge-model gemini-flash-latest " +
+    "--runs 3 --wait --resume eval-lite.json --md eval-lite.md --json eval-lite.json";
+  assert.equal(nextCommand(options, "darwin"), line);
+  assert.equal(nextCommand(options, "win32"), line, "model names need no quotes in PowerShell either");
+  assert.deepEqual(parseArgs(line.split(" ").slice(2)), { ...options, resume: "eval-lite.json" }, "the line parses back to the same options");
+  assert.ok(!nextCommand(parseArgs(["--model", "gemini"])).includes("-model gemini-"), "no model option when none was given");
 });
 
 // ---------------------------------------------------------------- 시간 초과 판 다시 세기(T187)

@@ -5,7 +5,9 @@
 // - 모델: 가짜(시나리오 fake.json의 고정 응답) 또는 실제(model/index.js의 제공자, 키는 worker/.dev.vars.eval).
 // 사용(worker/에서): node tests/eval/run.mjs [--runs 3] [--scenario 01-intermittent-error] [--model fake|gemini]
 //                    [--judge off|fake|gemini] [--calibrate] [--json 결과.json] [--md 결과.md] [--wait] [--rpm 5]
-//                    [--budget 18] [--resume 이전결과.json]
+//                    [--budget 18] [--resume 이전결과.json] [--ai-model 모델이름] [--judge-model 모델이름]
+// --ai-model·--judge-model(T188): 조사 모델과 심사자 모델 이름을 명령줄로 정한다. 조사 모델은 키 파일 AI_MODEL보다 앞서고
+// 심사자는 따로 주지 않으면 지금처럼 키 파일 AI_MODEL(없으면 운영 기본)을 쓴다. 가벼운 모델 품질 재기용이다(docs/ai-eval.md 6절).
 // --rpm(T168): 실제 모델 요청 사이 최소 간격(분당 횟수, 기본 5). 429는 기다렸다 판마다 3번까지 다시, 하루 한도면 멈춘다.
 // 한도·요청 문제로 답을 못 받은 판은 '측정 못 함'으로 따로 세고, 하나라도 있으면 종료 코드 3.
 // --judge: 규칙 채점 위에 AI 심사자를 더한다(T164, 기본 off). --calibrate: 조사 대신 사람 판정 예시로 규칙·심사자를 맞대 본다.
@@ -343,6 +345,13 @@ export function paced(model, gate, { patchFetch = false } = {}) {
     },
   };
 }
+
+/**
+ * T188: 명령줄 모델 이름이 받을 수 있는 모양. 운영 geminiModel(src/investigate/model/gemini.js)과 같은 식이라 여기서 받은
+ * 이름은 운영 chooseModel이 기본 모델로 바꾸지 않고 그대로 쓴다. 대문자는 운영이 받지 않으므로 거절한다. 조용히 기본 모델로
+ * 재면 결과 파일의 모델 기록을 보고서야 다른 모델로 잰 줄 안다.
+ */
+export const MODEL_NAME = /^[a-z0-9][a-z0-9.-]{0,62}$/;
 
 /**
  * 실제 모델 키: worker/.dev.vars.eval의 GEMINI_API_KEY 한 줄(이 파일은 .gitignore의 .dev.vars.*에 걸린다).
@@ -787,7 +796,7 @@ export function renderMarkdown(result) {
 
 export function parseArgs(argv) {
   const options = { runs: 3, only: [], model: "fake", json: null, md: null, wait: false, judge: "off", calibrate: false, rpm: DEFAULT_RPM,
-    budget: null, resume: null };
+    budget: null, resume: null, aiModel: null, judgeModel: null };
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i], next = () => {
       if (i + 1 >= argv.length) throw new Error(arg + " 뒤에 값이 필요해요");
@@ -804,6 +813,8 @@ export function parseArgs(argv) {
     else if (arg === "--rpm") options.rpm = Number(next());
     else if (arg === "--budget") options.budget = Number(next());
     else if (arg === "--resume") options.resume = next();
+    else if (arg === "--ai-model") options.aiModel = next();
+    else if (arg === "--judge-model") options.judgeModel = next();
     else throw new Error("모르는 옵션 " + arg);
   }
   if (options.budget !== null && (!Number.isSafeInteger(options.budget) || options.budget < 1 || options.budget > 10_000)) {
@@ -819,6 +830,14 @@ export function parseArgs(argv) {
   if (!["fake", "gemini"].includes(options.model)) throw new Error("--model은 fake 또는 gemini");
   if (!["off", "fake", "gemini"].includes(options.judge)) throw new Error("--judge는 off·fake·gemini 중 하나");
   if (options.calibrate && options.judge === "off") throw new Error("--calibrate에는 --judge fake 또는 gemini가 필요해요");
+  for (const [flag, name] of [["--ai-model", options.aiModel], ["--judge-model", options.judgeModel]]) {
+    if (name !== null && !MODEL_NAME.test(name)) {
+      throw new Error(flag + "는 영문 소문자·숫자·-·.만 64글자까지 받아요(운영 AI_MODEL과 같은 모양). 예: gemini-flash-lite-latest");
+    }
+  }
+  // 가짜 모델에는 바꿀 이름이 없다. 받고 무시하면 결과 파일에는 fake-fixed만 남아 그 모델로 잰 줄 착각한다.
+  if (options.aiModel !== null && options.model !== "gemini") throw new Error("--ai-model은 --model gemini와 함께 써요");
+  if (options.judgeModel !== null && options.judge !== "gemini") throw new Error("--judge-model은 --judge gemini와 함께 써요");
   return options;
 }
 
@@ -826,22 +845,28 @@ export function parseArgs(argv) {
  * 심사자 만들기. off면 null, fake면 규칙 따라 하기 가짜, gemini면 운영과 같은 제공자를 로컬 키 파일로 만든다
  * (realModelSetup이 CI와 키 없음을 거부한다).
  */
-export function makeJudge(name, env = process.env, keyFile = KEY_FILE, gate) {
+export function makeJudge(name, env = process.env, keyFile = KEY_FILE, gate, judgeModel = null) {
   if (name === "off") return null;
   if (name === "fake") return ruleEchoJudge();
-  const real = realModelSetup(env, keyFile);
+  // T188: 심사자 모델은 --judge-model이고 없으면 지금처럼 키 파일 AI_MODEL이다. --ai-model은 따르지 않는다.
+  // 조사 모델만 바꿔 잴 때 채점 잣대까지 바뀌면 두 결과의 맞음 수를 견줄 수 없다.
+  const real = realModelSetup(env, keyFile, { aiModel: judgeModel });
   const provider = chooseModel({ GEMINI_API_KEY: real.key, ...(real.aiModel ? { AI_MODEL: real.aiModel } : {}) });
   // T168: 심사자도 조사와 같은 키·프로젝트 한도를 쓰므로 같은 문지기(간격·429 다시 시도·하루 한도)를 지난다.
   return modelJudge(gate ? paced(provider, gate, { patchFetch: true }) : provider, { label: "judge " + real.label });
 }
 
-/** 실제 모델 준비. CI이거나 키 파일이 없으면 부르지 않고 오류를 던진다(키 값은 오류에 넣지 않는다). */
-export function realModelSetup(env = process.env, keyFile = KEY_FILE) {
+/**
+ * 실제 모델 준비. CI이거나 키 파일이 없으면 부르지 않고 오류를 던진다(키 값은 오류에 넣지 않는다).
+ * T188: aiModel을 주면 키 파일 AI_MODEL 대신 그 이름을 쓴다. label에는 운영 chooseModel이 실제로 고른 이름이 남는다.
+ */
+export function realModelSetup(env = process.env, keyFile = KEY_FILE, { aiModel = null } = {}) {
   if (env.CI) throw new Error("CI에서는 실제 모델을 부르지 않아요. --model fake로 돌리세요.");
   const vars = readKeyFile(keyFile);
   if (!vars.GEMINI_API_KEY) throw new Error("실제 모델 키가 없어요. worker/.dev.vars.eval에 GEMINI_API_KEY=... 한 줄을 직접 넣으세요(docs/ai-eval.md 5절).");
-  const model = chooseModel({ GEMINI_API_KEY: vars.GEMINI_API_KEY, ...(vars.AI_MODEL ? { AI_MODEL: vars.AI_MODEL } : {}) });
-  return { key: vars.GEMINI_API_KEY, aiModel: vars.AI_MODEL, label: model.name + "/" + model.model };
+  const chosen = aiModel ?? vars.AI_MODEL;
+  const model = chooseModel({ GEMINI_API_KEY: vars.GEMINI_API_KEY, ...(chosen ? { AI_MODEL: chosen } : {}) });
+  return { key: vars.GEMINI_API_KEY, aiModel: chosen, label: model.name + "/" + model.model };
 }
 
 /**
@@ -867,7 +892,9 @@ export function shellWord(word, platform = process.platform) {
 export function nextCommand(options, platform = process.platform) {
   const json = options.json ?? "eval-real.json";
   const parts = ["node", "tests/eval/run.mjs", "--model", options.model];
+  if (options.aiModel) parts.push("--ai-model", options.aiModel);
   if (options.judge !== "off") parts.push("--judge", options.judge);
+  if (options.judgeModel) parts.push("--judge-model", options.judgeModel);
   parts.push("--runs", String(options.runs));
   if (options.only.length) parts.push("--scenario", options.only.join(","));
   if (options.wait) parts.push("--wait");
@@ -929,7 +956,7 @@ export async function main(argv = process.argv.slice(2), { env = process.env, ke
   const budget = options.calibrate ? options.budget : options.budget ?? (real ? DEFAULT_BUDGET : null);
   const gate = real ? createGate({ rpm: options.rpm, key: real.key, budget, ...clock })
     : budget !== null ? createGate({ rpm: options.rpm, spacing: false, budget, ...clock }) : undefined;
-  const judge = makeJudge(options.judge, env, keyFile, gate);
+  const judge = makeJudge(options.judge, env, keyFile, gate, options.judgeModel);
   if (options.calibrate) {
     const result = await calibrate(scenarios, judge);
     if (gate?.exhausted) result.daily_quota = true;
@@ -939,7 +966,8 @@ export async function main(argv = process.argv.slice(2), { env = process.env, ke
     out(markdown);
     return result;
   }
-  const investigator = options.model === "gemini" ? real : null;
+  // T188: 조사 모델은 --ai-model이 키 파일 AI_MODEL보다 앞선다. 키·CI 검사는 위 realModelSetup과 같다.
+  const investigator = options.model === "gemini" ? realModelSetup(env, keyFile, { aiModel: options.aiModel }) : null;
   if (previous) {
     for (const line of checkPrevious(previous, { model: investigator?.label ?? "fake-fixed", judge: judge?.label ?? null })) {
       warn("eval: 경고: " + line + "\n");
