@@ -137,20 +137,32 @@ const winning = (el: Element, property: string, motion: "reduce" | "no-preferenc
   }
   return best?.value ?? "none";
 };
+// HTML 문자열을 DOM에 넣지 않는다(security.test.ts). 요소를 하나씩 만들어 붙인다
+const h = (tag: string, attrs: Record<string, string> = {}, ...children: (Node | string)[]) => {
+  const el = document.createElement(tag);
+  for (const [name, val] of Object.entries(attrs)) el.setAttribute(name, val);
+  el.append(...children);
+  return el;
+};
 const stage = () => {
-  document.body.innerHTML = `
-    <div class="sp-shell"><div class="sp-page sp-flat sp-clay connect-page">
-      <button id="primary" data-active>주 단추</button>
-      <button id="secondary" class="secondary" data-active>보조 단추</button>
-      <button id="saving" data-state="saving">저장하는 중</button>
-      <button id="sec-busy" class="secondary" data-state="busy">복사하는 중</button>
-      <div class="sp-seg" style="--seg-i: 1"><span class="sp-seg-thumb" data-shown></span>
-        <button aria-pressed="false">고르기</button><button id="seg-on" aria-pressed="true" data-active>고른 쪽</button></div>
-      <div class="connect-name"><form class="connect-name-form sp-form-stack">
-        <div class="sp-input"><div id="name-box" class="sp-input-box"><input class="sp-input-control"></div></div>
-        <div class="sp-form-actions"><button type="button" class="sp-textbtn">취소</button><button id="name-save" class="secondary">이름 저장</button></div>
-      </form></div>
-    </div></div>`;
+  document.body.replaceChildren(
+    h("div", { class: "sp-shell" },
+      h("div", { class: "sp-page sp-flat sp-clay connect-page" },
+        h("button", { id: "primary", "data-active": "" }, "주 단추"),
+        h("button", { id: "secondary", class: "secondary", "data-active": "" }, "보조 단추"),
+        h("button", { id: "saving", "data-state": "saving" }, "저장하는 중"),
+        h("button", { id: "sec-busy", class: "secondary", "data-state": "busy" }, "복사하는 중"),
+        h("div", { class: "sp-seg", style: "--seg-i: 1" },
+          h("span", { class: "sp-seg-thumb", "data-shown": "" }),
+          h("button", { "aria-pressed": "false" }, "고르기"),
+          h("button", { id: "seg-on", "aria-pressed": "true", "data-active": "" }, "고른 쪽")),
+        h("div", { class: "connect-name" },
+          h("form", { class: "connect-name-form sp-form-stack" },
+            h("div", { class: "sp-input" },
+              h("div", { id: "name-box", class: "sp-input-box" }, h("input", { class: "sp-input-control" }))),
+            h("div", { class: "sp-form-actions" },
+              h("button", { type: "button", class: "sp-textbtn" }, "취소"),
+              h("button", { id: "name-save", class: "secondary" }, "이름 저장")))))));
   return (id: string) => document.getElementById(id)!;
 };
 const thumbOf = () => document.querySelector(".sp-seg-thumb")!;
@@ -309,6 +321,30 @@ describe("세부 상태", () => {
     expect(winning(save, "box-shadow", "no-preference")).toBe("var(--sp-clay-sec-press)");
     expect(winning(save, "transform", "no-preference")).toBe("translateY(2px)");
     expect(winning(save, "transform", "reduce")).toBe("none");
+  });
+  it("수정 2: 이름 저장이 저장하는 중(disabled + aria-busy)이면 꺼진 모양이 아니라 눌린 채 머문다", () => {
+    const el = stage();
+    const save = el("name-save");
+    save.setAttribute("disabled", "");
+    expect(winning(save, "box-shadow", "no-preference")).toBe("var(--sp-clay-off)");
+    save.setAttribute("aria-busy", "true");
+    expect(winning(save, "box-shadow", "no-preference")).toBe("var(--sp-clay-sec-press)");
+    expect(winning(save, "background", "no-preference")).toBe("var(--sp-clay-raised)");
+    expect(winning(save, "color", "no-preference")).toBe("var(--sp-accent-ink)");
+    expect(winning(save, "transform", "no-preference")).toBe("translateY(2px)");
+    expect(winning(save, "transform", "reduce")).toBe("none");
+  });
+  it("수정 2: 로그인의 보조 모양 주 단추(--sp-clay-tint)는 누를 때도 테두리를 남긴다", () => {
+    const button = h("button", { "data-active": "" }, "비밀번호로 로그인");
+    document.body.replaceChildren(
+      h("main", { class: "pub-page" },
+        h("div", { class: "auth-card sp-clay" },
+          h("section", { class: "auth-body" },
+            h("div", { class: "otp-login" }),
+            h("form", { class: "auth-form" }, button)))));
+    expect(winning(button, "box-shadow", "no-preference")).toBe("var(--sp-clay-sec-press)");
+    expect(value(blocks.light, "--sp-clay-sec-press")).toMatch(/^0 0 0 1px var\(--sp-clay-sec-ring\)/);
+    expect(winning(button, "transform", "no-preference")).toBe("translateY(2px)");
   });
   it("강제 색 모드: 그림자 대신 테두리를 남긴다(입력칸 · 묶음 목록 · 단추 · 고른 쪽 · 지금 메뉴 줄)", () => {
     const forced = clay.slice(clay.indexOf("@media (forced-colors: active)"));
