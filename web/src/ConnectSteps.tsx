@@ -1,8 +1,8 @@
 // 연결하기의 연결 4단계(T182, 시안 docs/design/inner-2026-12/index.html 추천 탭 보완판 cd2541e).
 // 남음은 점선 동그라미, 지금은 강조색 실선과 굵은 글자, 끝남은 채운 동그라미 안 체크. 하나 하면 다음 단계로 강조가 옮겨 간다.
-// 1단계: 요청문 복사 성공. 2·3단계: 앱이 알 방법이 없어 줄 끝 '했어요'로 사용자가 표시. 4단계: 첫 기록이 들어오면 저절로.
+// 1단계: 요청문 복사 성공(자동 복사가 막혀 키 포함 전문 칸에서 손으로 복사한 것도 포함, T182 수정 2). 2·3단계: 앱이 알 방법이 없어 줄 끝 '했어요'로 사용자가 표시. 4단계: 첫 기록이 들어오면 저절로.
 // 1~3단계 진행은 브라우저 저장소에 앱 id 키로 기억한다(DB 칼럼을 늘리지 않는다). 저장소가 막히면 이 화면 안에서만 기억한다.
-import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from "react";
 
 export const connectSteps = [
   ["연결 요청 복사", "요청문 복사 단추를 누르면 체크돼요"],
@@ -61,6 +61,7 @@ export function ConnectSteps({ progress, arrived, chosen = true, children }: {
   const shown = useRef(now);
   const [live, setLive] = useState("");
   const moveFocus = useRef(false);
+  const titleId = useId();
   useEffect(() => {
     const before = shown.current;
     shown.current = now;
@@ -74,8 +75,9 @@ export function ConnectSteps({ progress, arrived, chosen = true, children }: {
     const next = rail.current?.querySelector<HTMLElement>(".sp-cstep-did") ?? rail.current?.querySelector<HTMLElement>("h2");
     next?.focus();
   }, [now]);
-  return <nav ref={rail} className="sp-csteps-rail" aria-label="연결 4단계">
-    <h2 tabIndex={-1}>연결 4단계</h2>
+  // 이동 링크 묶음이 아닌 진행 목록이라 탐색 랜드마크(nav) 대신 제목으로 이름 붙인 구역으로 둔다(T182 수정 2)
+  return <section ref={rail} className="sp-csteps-rail" aria-labelledby={titleId}>
+    <h2 id={titleId} tabIndex={-1}>연결 4단계</h2>
     <ol className="sp-csteps">
       {connectSteps.map(([name, sub], i) => {
         const state = i < now ? "done" : i === now ? "now" : "todo";
@@ -98,5 +100,5 @@ export function ConnectSteps({ progress, arrived, chosen = true, children }: {
       onClick={() => { moveFocus.current = true; progress.reset(); }}>처음부터</button>}
     <p className="sp-vh" aria-live="polite">{live}</p>
     {children}
-  </nav>;
+  </section>;
 }

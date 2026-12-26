@@ -55,43 +55,96 @@ describe("클레이 재질 토큰", () => {
 });
 
 describe("클레이 판 위 대비(WCAG): 글자 4.5:1, 그래픽 3:1 이상", () => {
-  const hex = (h: string) => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16));
-  const mix = (fg: number[], a: number, bg: number[]) => fg.map((c, i) => c * a + bg[i] * (1 - a));
+  // 손으로 적은 값 없이 tokens.css의 모드별 값과 clay.css가 실제로 쓰는 변수를 읽어 계산한다(T182 수정 2).
+  // 토큰이나 부품의 색 변수가 바뀌면 이 시험도 바뀐 값으로 다시 계산한다.
+  const tokens = strip(tokensCss);
+  const darkAt = tokens.indexOf('[data-theme="dark"] {');
+  const mediaAt = tokens.indexOf("@media (prefers-color-scheme: dark)");
+  const light = tokens.slice(0, darkAt);
+  // 어두운 덩어리에 없는 변수는 밝은 :root 값을 물려받는다
+  const modes: Record<string, string[]> = {
+    light: [light],
+    dark: [tokens.slice(darkAt, mediaAt), light],
+    "시스템 어두운": [tokens.slice(mediaAt, tokens.indexOf("@supports", mediaAt)), light],
+  };
+  const declared = (blocks: string[], name: string) => {
+    for (const block of blocks) {
+      const found = block.match(new RegExp("(?:^|[\\s;{])" + name + ":\\s*([^;]+);"));
+      if (found) return found[1].trim();
+    }
+    throw new Error(name + " 토큰이 없어요");
+  };
+  type Rgba = [number, number, number, number];
+  const color = (blocks: string[], name: string): Rgba => {
+    const value = declared(blocks, name);
+    const ref = value.match(/^var\((--[\w-]+)\)$/);
+    if (ref) return color(blocks, ref[1]);
+    const hexed = value.match(/^#([0-9a-f]{6})$/i);
+    if (hexed) return [...[0, 2, 4].map(i => parseInt(hexed[1].slice(i, i + 2), 16)), 1] as Rgba;
+    const rgba = value.match(/^rgba?\(([^)]+)\)$/);
+    if (rgba) { const [r, g, b, a = 1] = rgba[1].split(",").map(Number); return [r, g, b, a]; }
+    throw new Error(name + " 값을 색으로 읽지 못했어요: " + value);
+  };
+  // clay.css에서 선택자 규칙 안 속성이 쓰는 첫 색 변수
+  const clay = strip(clayCss);
+  const uses = (selector: string, prop: string) => {
+    const at = clay.indexOf(selector + " {");
+    if (at < 0) throw new Error("clay.css에 " + selector + " 규칙이 없어요");
+    const body = clay.slice(clay.indexOf("{", at) + 1, clay.indexOf("}", at));
+    const found = body.match(new RegExp("(?:^|[\\s;])" + prop + ":[^;]*?var\\((--[\\w-]+)\\)"));
+    if (!found) throw new Error(selector + "의 " + prop + "에 색 변수가 없어요");
+    return found[1];
+  };
   const lin = (c: number) => { c /= 255; return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; };
   const lum = (rgb: number[]) => 0.2126 * lin(rgb[0]) + 0.7152 * lin(rgb[1]) + 0.0722 * lin(rgb[2]);
   const ratio = (a: number[], b: number[]) => { const [x, y] = [lum(a), lum(b)].sort((p, q) => q - p); return (x + 0.05) / (y + 0.05); };
-  // tokens.css 값 그대로(밝은 :root, 어두운 [data-theme="dark"]). 반투명 값은 놓이는 바탕과 섞어 계산한다.
-  const modes = {
-    light: { clay: "#F4F2ED", well: "#FBFAF7", trough: "#E9E6DF", thumb: "#FFFFFF", ink: "#26252B", ink2: "#4F4C57", ink3: "#64626B", acc: "#2E5E8C", accInk: "#2A5682", onAcc: "#FFFFFF", soft: [46, 94, 140, .12], bad: "#B3261E", ok: "#0B6B50", onOk: "#FFFFFF", edge: [22, 21, 26, .48], strong: [22, 21, 26, .48] },
-    dark: { clay: "#1E2125", well: "#262A2F", trough: "#16181B", thumb: "#30353B", ink: "#E8EAE6", ink2: "#B4B9B2", ink3: "#9A9E98", acc: "#8FB8E3", accInk: "#9DC2EA", onAcc: "#0E1620", soft: [143, 184, 227, .14], bad: "#FF8A65", ok: "#76E7C4", onOk: "#13372B", edge: [255, 255, 255, .36], strong: [255, 255, 255, .36] },
-  } as const;
-  it.each(Object.entries(modes))("%s 모드", (mode, t) => {
-    const c = (k: keyof typeof t) => hex(t[k] as string);
-    const over = (v: readonly number[], bg: number[]) => mix(v.slice(0, 3), v[3], bg);
-    expect(tokensCss).toContain("--sp-clay: " + t.clay + ";");
-    const rows: [string, number, number][] = [
-      ["본문 글자 / 판", ratio(c("ink"), c("clay")), 4.5],
-      ["설명 글자 / 판", ratio(c("ink2"), c("clay")), 4.5],
-      ["가장 옅은 글자 / 판", ratio(c("ink3"), c("clay")), 4.5],
-      ["이름표·도움말 / 입력칸", ratio(c("ink3"), c("well")), 4.5],
-      ["입력값 / 입력칸", ratio(c("ink"), c("well")), 4.5],
-      ["강조 글자(글자 단추·했어요) / 판", ratio(c("accInk"), c("clay")), 4.5],
-      ["강조 글자 / 묶음 목록", ratio(c("accInk"), c("well")), 4.5],
-      ["보조 단추 글자 / 옅은 강조 바탕", ratio(c("accInk"), over(t.soft, c("clay"))), 4.5],
-      ["주 단추 글자 / 주 단추", ratio(c("onAcc"), c("acc")), 4.5],
-      ["한 줄 선택 글자 / 오목 바탕", ratio(c("ink"), c("trough")), 4.5],
-      ["한 줄 선택 글자 / 고른 쪽", ratio(c("ink"), c("thumb")), 4.5],
-      ["오류 글자 / 판", ratio(c("bad"), c("clay")), 4.5],
-      ["복사했어요 글자 / 초록 단추", ratio(c("onOk"), c("ok")), 4.5],
-      ["도착 상태 줄 초록 글자 / 판", ratio(c("ok"), c("clay")), 4.5],
-      ["오류 테두리 / 입력칸", ratio(c("bad"), c("well")), 3],
-      ["입력칸 테두리 / 판", ratio(over(t.edge, c("clay")), c("clay")), 3],
-      ["지금 단계 고리 / 판", ratio(c("acc"), c("clay")), 3],
-      ["남음 점선 고리 / 판", ratio(over(t.strong, c("clay")), c("clay")), 3],
-      ["끝남 체크 / 채운 동그라미", ratio(c("onAcc"), c("acc")), 3],
-    ];
-    console.log(mode + "\n" + rows.map(([k, v]) => `| ${k} | ${v.toFixed(2)}:1 |`).join("\n"));
-    for (const [name, value, min] of rows) expect(value, name).toBeGreaterThanOrEqual(min);
+  // 반투명 색은 놓이는 바탕과 섞는다. 바탕도 반투명이면 판(--sp-clay) 위에 먼저 놓는다.
+  const over = (fg: Rgba, bg: number[]) => fg.slice(0, 3).map((c, i) => c * fg[3] + bg[i] * (1 - fg[3]));
+
+  const input = { box: uses(".sp-input-box", "background"), label: uses(".sp-shell .sp-input-label", "color"), value: uses(".sp-shell .sp-input .sp-input-box > .sp-input-control.sp-input-control", "color") };
+  const seg = { trough: uses(".sp-seg", "background"), thumb: uses(".sp-seg-thumb", "background"), ink: uses(".sp-shell .sp-clay .sp-seg > button, .sp-shell .sp-seg > button", "color") };
+  const primary = ".sp-shell .sp-clay button:not(.secondary, .sp-textbtn, .sp-cstep-did, .danger), .sp-shell .sp-clay .button:not(.secondary)";
+  const secondary = ".sp-shell .sp-clay button.secondary:not(.danger)";
+  const done = '.sp-shell .sp-clay .sp-copy button[data-state="done"]';
+  const did = ".sp-shell .sp-clay button.sp-cstep-did, .sp-shell button.sp-cstep-did";
+  const rows: [string, string, string, number][] = [
+    ["본문 글자 / 판", "--sp-ink", "--sp-clay", 4.5],
+    ["설명 글자 / 판", "--sp-ink-2", "--sp-clay", 4.5],
+    ["가장 옅은 글자 / 판", "--sp-ink-3", "--sp-clay", 4.5],
+    ["이름표 / 입력칸", input.label, input.box, 4.5],
+    ["도움말 / 판", uses(".sp-shell .sp-input-help", "color"), "--sp-clay", 4.5],
+    ["입력값 / 입력칸", input.value, input.box, 4.5],
+    ["오류 이름표 / 입력칸", uses(".sp-input.is-err .sp-input-label", "color"), input.box, 4.5],
+    ["오류 글자 / 판", uses(".sp-shell .sp-input-help.is-err", "color"), "--sp-clay", 4.5],
+    ["글자 단추 / 판", uses(".sp-shell .sp-clay .sp-textbtn", "color"), "--sp-clay", 4.5],
+    ["했어요 / 판", uses(did, "color"), "--sp-clay", 4.5],
+    ["묶음 목록 값 / 묶음 목록", uses(".sp-row-value", "color"), uses(".sp-group-list", "background"), 4.5],
+    ["보조 단추 글자 / 옅은 강조 바탕", uses(secondary, "color"), uses(secondary, "background"), 4.5],
+    ["주 단추 글자 / 주 단추", uses(primary, "color"), uses(primary, "background"), 4.5],
+    ["한 줄 선택 글자 / 오목 바탕", seg.ink, seg.trough, 4.5],
+    ["한 줄 선택 글자 / 고른 쪽", seg.ink, seg.thumb, 4.5],
+    ["복사했어요 글자 / 초록 단추", uses(done, "color"), uses(done, "background"), 4.5],
+    ["단계 설명 / 판", uses(".sp-shell .sp-cstep-sub", "color"), "--sp-clay", 4.5],
+    ["끝난 단계 이름 / 판", uses('.sp-csteps [data-state="done"] .sp-cstep-name', "color"), "--sp-clay", 4.5],
+    ["도착 상태 줄 초록 글자 / 판", "--sp-ok-ink", "--sp-clay", 4.5],
+    ["오류 테두리 / 입력칸", uses(".sp-input.is-err .sp-input-box", "box-shadow"), input.box, 3],
+    ["오류 칸 초점 고리 / 판", "--sp-accent", "--sp-clay", 3],
+    ["입력칸 테두리 / 판", "--sp-clay-edge", "--sp-clay", 3],
+    ["지금 단계 고리 / 판", uses('.sp-csteps [data-state="now"] .ring', "stroke"), "--sp-clay", 3],
+    ["남음 점선 고리 / 판", uses(".sp-cstep-dot .ring", "stroke"), "--sp-clay", 3],
+    ["끝남 체크 / 채운 동그라미", uses(".sp-cstep-dot .chk", "stroke"), uses('.sp-csteps [data-state="done"] .ring', "fill"), 3],
+  ];
+  it("오류 칸 초점은 오류 테두리 바깥에 판 색 간격을 두고 강조색 고리를 더한다", () => {
+    expect(clay).toMatch(/\.sp-input\.is-err \.sp-input-box:focus-within \{ box-shadow: 0 0 0 2px var\(--sp-bad\), 0 0 0 4px var\(--sp-clay\), 0 0 0 6px var\(--sp-accent\)/);
+    // 초점 없는 오류 칸 규칙에는 강조색 고리가 없다
+    expect(clay).not.toMatch(/\.sp-input\.is-err \.sp-input-box \{[^}]*--sp-accent/);
+  });
+  it.each(Object.entries(modes))("%s 모드", (_mode, blocks) => {
+    const plate = over(color(blocks, "--sp-clay"), [255, 255, 255]);
+    for (const [name, fg, bg, min] of rows) {
+      const back = over(color(blocks, bg), plate);
+      expect(ratio(over(color(blocks, fg), back), back), `${name} (${fg} / ${bg})`).toBeGreaterThanOrEqual(min);
+    }
   });
 });
 
@@ -164,6 +217,14 @@ describe("한 줄 선택", () => {
     expect(pressed()).toEqual(["true", "false", "false"]);
     expect(buttons().map(b => b.tabIndex)).toEqual([0, -1, -1]);
   });
+  it("누르는 단추 자체가 터치 최소 44 이상이다(오목 바탕 여백은 그 바깥)", () => {
+    const css = strip(clayCss);
+    const rule = css.slice(css.indexOf(".sp-shell .sp-clay .sp-seg > button, .sp-shell .sp-seg > button {"));
+    expect(rule.slice(0, rule.indexOf("}"))).toMatch(/min-height: var\(--sp-touch\);/);
+    expect(Number(strip(tokensCss).match(/--sp-touch: (\d+)px;/)![1])).toBeGreaterThanOrEqual(44);
+    // 다른 규칙이 한 줄 선택 단추 높이를 다시 낮추지 않는다
+    expect(css).not.toMatch(/\.sp-seg > button[^{]*\{[^}]*min-height: (?!var\(--sp-touch\))/);
+  });
   it("고른 쪽 바탕은 transform으로 200ms 미끄러지고, 동작 줄이기면 바로 옮겨 간다", () => {
     const css = strip(clayCss);
     expect(css).toMatch(/\.sp-seg-thumb \{[^}]*transform: translateX\(calc\(var\(--seg-i\) \* 100%\)\);[^}]*transition: transform var\(--sp-dur-swap\)/);
@@ -198,13 +259,13 @@ describe("연결 4단계: 하나 하면 바뀌는 형식", () => {
   function show(gateway: Gateway) {
     return render(<MemoryRouter><ToastProvider><Connect api={gateway} id="a" ingest="https://ingest.example" initialKey={pub} /></ToastProvider></MemoryRouter>);
   }
-  const steps = () => within(screen.getByRole("navigation", { name: "연결 4단계" })).getAllByRole("listitem");
+  const steps = () => within(screen.getByRole("region", { name: "연결 4단계" })).getAllByRole("listitem");
   const states = () => steps().map(li => li.getAttribute("data-state"));
   it("복사 성공 → 1단계 끝, 했어요 → 다음 단계, 새로고침 뒤에도 기억한다", async () => {
     const writeText = vi.fn().mockResolvedValue(undefined);
     Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText } });
     const first = show(api(() => false));
-    await screen.findByRole("navigation", { name: "연결 4단계" });
+    await screen.findByRole("region", { name: "연결 4단계" });
     expect(states()).toEqual(["now", "todo", "todo", "todo"]);
     expect(steps()[0].getAttribute("aria-current")).toBe("step");
     // 했어요는 지금 단계가 2·3단계일 때만
@@ -223,7 +284,7 @@ describe("연결 4단계: 하나 하면 바뀌는 형식", () => {
     first.unmount();
     // 새로고침(다시 그리기) 뒤에도 앱 id 키로 기억한다
     show(api(() => false));
-    await screen.findByRole("navigation", { name: "연결 4단계" });
+    await screen.findByRole("region", { name: "연결 4단계" });
     expect(states()).toEqual(["done", "done", "now", "todo"]);
     fireEvent.click(screen.getByRole("button", { name: "3단계 바뀐 코드 확인 후 배포, 했어요" }));
     expect(states()).toEqual(["done", "done", "done", "now"]);
@@ -257,6 +318,63 @@ describe("연결 4단계: 하나 하면 바뀌는 형식", () => {
     fireEvent.click(await screen.findByRole("button", { name: "연결 요청문 복사(키 포함)" }));
     await waitFor(() => expect(states()).toEqual(["done", "now", "todo", "todo"]));
   });
+  it("탐색 랜드마크가 아니라 제목으로 이름 붙인 구역이다", async () => {
+    show(api(() => false));
+    const rail = await screen.findByRole("region", { name: "연결 4단계" });
+    expect(rail.tagName).toBe("SECTION");
+    expect(document.getElementById(rail.getAttribute("aria-labelledby")!)?.tagName).toBe("H2");
+    expect(screen.queryByRole("navigation", { name: /연결 4단계/ })).toBeNull();
+  });
+  it.each([
+    ["깨진 JSON", "{copied:", ["now", "todo", "todo", "todo"]],
+    ["did가 범위 위(5)", JSON.stringify({ copied: true, did: 5 }), ["done", "done", "done", "now"]],
+    ["did가 범위 아래(-1)", JSON.stringify({ copied: true, did: -1 }), ["done", "now", "todo", "todo"]],
+    ["did가 문자열", JSON.stringify({ copied: true, did: "two" }), ["done", "now", "todo", "todo"]],
+    ["copied 없이 did만", JSON.stringify({ did: 2 }), ["now", "todo", "todo", "todo"]],
+    ["copied가 참이 아닌 글자", JSON.stringify({ copied: "true", did: 1 }), ["now", "todo", "todo", "todo"]],
+    ["객체가 아닌 값", "7", ["now", "todo", "todo", "todo"]],
+  ])("저장된 값이 %s여도 화면이 깨지지 않고 안전한 단계로 시작한다", async (_name, saved, expected) => {
+    localStorage.setItem(connectStepsKey("a"), saved);
+    show(api(() => false));
+    await screen.findByRole("region", { name: "연결 4단계" });
+    expect(states()).toEqual(expected);
+    expect(steps().filter(li => li.getAttribute("aria-current") === "step")).toHaveLength(1);
+  });
+  it("저장소 읽기가 던져도 처음부터 시작한다", async () => {
+    vi.spyOn(Storage.prototype, "getItem").mockImplementation(() => { throw new Error("blocked"); });
+    show(api(() => false));
+    await screen.findByRole("region", { name: "연결 4단계" });
+    expect(states()).toEqual(["now", "todo", "todo", "todo"]);
+  });
+  it("다른 앱 id의 진행은 섞이지 않는다", async () => {
+    const other = JSON.stringify({ copied: true, did: 2 });
+    localStorage.setItem(connectStepsKey("b"), other);
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText } });
+    show(api(() => false));
+    await screen.findByRole("region", { name: "연결 4단계" });
+    expect(states()).toEqual(["now", "todo", "todo", "todo"]);
+    fireEvent.click(screen.getByRole("button", { name: "브라우저만" }));
+    fireEvent.click(await screen.findByRole("button", { name: "연결 요청문 복사(키 포함)" }));
+    await waitFor(() => expect(states()).toEqual(["done", "now", "todo", "todo"]));
+    expect(JSON.parse(localStorage.getItem(connectStepsKey("a"))!)).toEqual({ copied: true, did: 0 });
+    expect(localStorage.getItem(connectStepsKey("b"))).toBe(other);
+  });
+  it("자동 복사가 막혀 키 포함 전문 칸에서 손으로 복사하면 1단계가 끝난다. 가려진 미리 보기 복사는 치지 않는다", async () => {
+    Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText: vi.fn().mockRejectedValue(new Error("denied")) } });
+    show(api(() => false));
+    fireEvent.click(await screen.findByRole("button", { name: "브라우저만" }));
+    fireEvent.click(await screen.findByRole("button", { name: "연결 요청문 복사(키 포함)" }));
+    await screen.findByText(/자동 복사가 막혔어요/);
+    const field = screen.getByLabelText("연결 요청문 복사(키 포함) 전문");
+    // 키가 •••• 로 가려진 글은 붙여 넣어도 연결되지 않으니 1단계로 치지 않는다
+    fireEvent.copy(field);
+    expect(states()).toEqual(["now", "todo", "todo", "todo"]);
+    fireEvent.click(screen.getByRole("button", { name: "키 포함해서 보기" }));
+    fireEvent.copy(screen.getByLabelText("연결 요청문 복사(키 포함) 전문"));
+    expect(states()).toEqual(["done", "now", "todo", "todo"]);
+    expect(screen.getByRole("button", { name: "2단계 코딩 AI 대화창에 붙여넣기, 했어요" })).toBeTruthy();
+  });
   it("요청문 복사 단추는 체크와 함께 1.5초 '복사했어요'로 바뀌었다 돌아오고 토스트를 띄우지 않는다", async () => {
     const writeText = vi.fn().mockResolvedValue(undefined);
     Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText } });
@@ -285,7 +403,7 @@ describe("T182 수정 1: 연결하기 고르기 전 안내", () => {
   } as unknown as Gateway;
   it("고르기 전에는 1단계 설명이 고를 일을 말하고, 한 줄 선택은 테두리 강조와 '먼저 골라 주세요' 이름표를 단다", async () => {
     const { container } = render(<MemoryRouter><ToastProvider><Connect api={gateway} id="a" ingest="https://ingest.example" initialKey={pub} /></ToastProvider></MemoryRouter>);
-    const rail = await screen.findByRole("navigation", { name: "연결 4단계" });
+    const rail = await screen.findByRole("region", { name: "연결 4단계" });
     const first = within(rail).getAllByRole("listitem")[0];
     expect(first.textContent).toContain(chooseFirstHint);
     expect(first.textContent).not.toContain("요청문 복사 단추를 누르면 체크돼요");

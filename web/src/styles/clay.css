@@ -63,7 +63,9 @@
 .sp-input-box:focus-within .sp-input-label { color: var(--sp-accent-ink); }
 .sp-input:has(.sp-input-control:disabled) .sp-input-box { background: var(--sp-surface-2); box-shadow: 0 0 0 1px var(--sp-line-2); }
 /* 오류: 칸 테두리와 칸 아래 한 줄. 흔들지 않고 나타나기만 한다 */
-.sp-input.is-err .sp-input-box, .sp-input.is-err .sp-input-box:focus-within { box-shadow: 0 0 0 2px var(--sp-bad), inset 0 1px 0 var(--sp-clay-hi); }
+.sp-input.is-err .sp-input-box { box-shadow: 0 0 0 2px var(--sp-bad), inset 0 1px 0 var(--sp-clay-hi); }
+/* 오류 칸의 초점(T182 수정 2): 오류 테두리는 그대로 두고, 판 색 2px 간격 바깥에 강조색 고리 2px를 더해 초점 없는 오류 칸과 구분한다 */
+.sp-input.is-err .sp-input-box:focus-within { box-shadow: 0 0 0 2px var(--sp-bad), 0 0 0 4px var(--sp-clay), 0 0 0 6px var(--sp-accent), inset 0 1px 0 var(--sp-clay-hi); }
 .sp-input.is-err .sp-input-label { color: var(--sp-bad-ink); }
 :is(.sp-shell, .pub-page, .install-page) .sp-input-help {
   display: flex; align-items: flex-start; gap: 6px; margin: 0 var(--sp-space-4); max-width: none;
@@ -120,7 +122,7 @@
 .sp-shell .sp-clay .connect-copy > .sp-copy { width: 100%; }
 .sp-shell .sp-clay .connect-copy > .sp-copy > button { justify-self: start; }
 
-/* ---------- 애플식 한 줄 선택: 오목한 바탕 위에 고른 쪽 바탕이 미끄러진다(높이 40 + 바탕 2 = 44) ---------- */
+/* ---------- 애플식 한 줄 선택: 오목한 바탕 위에 고른 쪽 바탕이 미끄러진다(누르는 단추 자체가 높이 44, 바탕 여백 2px는 그 바깥) ---------- */
 .sp-shell .sp-seg-label { margin: 0 0 var(--sp-space-2); font-size: var(--sp-type-sub); font-weight: var(--sp-weight-bold); color: var(--sp-ink-2); }
 .sp-seg {
   --seg-pad: 2px;
@@ -145,7 +147,7 @@
   background: var(--sp-accent-soft); color: var(--sp-accent-ink); font-size: var(--sp-type-caption); font-weight: var(--sp-weight-bold);
 }
 .sp-shell .sp-clay .sp-seg > button, .sp-shell .sp-seg > button {
-  position: relative; z-index: 1; min-height: 40px; padding: 0 var(--sp-space-3); border: 0; border-radius: 8px;
+  position: relative; z-index: 1; min-height: var(--sp-touch); padding: 0 var(--sp-space-3); border: 0; border-radius: 8px;
   background: transparent; color: var(--sp-ink); box-shadow: none;
   font-size: var(--sp-type-body); font-weight: var(--sp-weight-medium);
   transition: transform var(--sp-dur-press) var(--sp-ease-out), color var(--sp-dur-press) ease;
