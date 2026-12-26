@@ -894,8 +894,9 @@ it("서버 키 복사는 현재 앱에 한정되고 요청문은 다시 복사�
   fireEvent.click(screen.getByRole("button", { name: "연결 요청문 복사(키 포함)" }));
   expect(writeText).toHaveBeenLastCalledWith(buildConnectPrompt("sp_srv_" + "2".repeat(64), base));
 });
+// T189: 첫 방문이면 앱 등록 대신 '내 첫 앱'을 저절로 만들어 연결하기로 간다(t189-first-app.test.tsx).
 it.each([
-  [true, "앱 등록"],
+  [true, "연결하기"],
   [false, "내 앱"],
 ] as const)("앱이 없는 회원의 첫 방문(%s) 이동", async (first, title) => {
   const api = fake();

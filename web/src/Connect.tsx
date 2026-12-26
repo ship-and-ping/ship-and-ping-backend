@@ -1,12 +1,12 @@
-import { useContext, useEffect, useId, useRef, useState } from "react";
+import { useContext, useEffect, useId, useLayoutEffect, useRef, useState, type FormEvent } from "react";
 import { Link } from "react-router-dom";
 import type { Gateway, Label, Snapshot } from "./data";
-import { buildConnectPrompt, connectRestriction, keyWarning, publicKeyOriginNotice } from "./domain";
+import { buildConnectPrompt, connectRestriction, keyWarning, publicKeyOriginNotice, validateApp } from "./domain";
 import { appStacks, type AppStack } from "./stack-prompt";
 import { displayText, sanitizeRoute } from "./normalize";
 import { Hero, CurrentAppName, LoadingRows } from "./Layout";
 import { useToast } from "./Toast";
-import { DrawCheck, PageHead, Segmented } from "./ui";
+import { DrawCheck, PageHead, Segmented, TextField } from "./ui";
 import { ConnectSteps, useConnectProgress } from "./ConnectSteps";
 import { sheepSize } from "./sheep-size";
 import { cleanFeatureField } from "./deep";
@@ -188,6 +188,89 @@ export function Copy({
   );
 }
 
+/**
+ * 연결하기 머리의 '이름 고치기'(T189). 저절로 만든 '내 첫 앱' 이름을 그 자리에서 고친다.
+ * 앱 설정의 이름 저장(editApp)과 같은 API·같은 검사(1~40자)를 쓰고, 저장이 실제로 끝난 뒤에만 '저장했어요'를 보인다.
+ */
+function NameEdit({ api, id, app, saved }: {
+  api: Gateway; id: string; app: Snapshot["app"]; saved: (name: string) => void;
+}) {
+  const visible = displayText(app.name);
+  const [open, setOpen] = useState(false);
+  const [name, setName] = useState(visible);
+  const [invalid, setInvalid] = useState("");
+  const [failed, setFailed] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [done, setDone] = useState(false);
+  const button = useRef<HTMLButtonElement>(null);
+  const backToButton = useRef(false);
+  useEffect(() => {
+    if (!done) return;
+    const timer = setTimeout(() => setDone(false), 1500);
+    return () => clearTimeout(timer);
+  }, [done]);
+  useLayoutEffect(() => {
+    if (open || !backToButton.current) return;
+    backToButton.current = false;
+    button.current?.focus();
+  }, [open]);
+  function close() {
+    backToButton.current = true;
+    setOpen(false);
+  }
+  async function submit(e: FormEvent) {
+    e.preventDefault();
+    if (busy) return;
+    // 가린 글자([가림])를 그대로 두면 원래 이름을 지킨다(앱 설정과 같다).
+    const next = name === visible ? app.name : name.trim();
+    const issue = validateApp(next, "").name;
+    setFailed(false);
+    if (issue) {
+      setInvalid(issue);
+      return;
+    }
+    setInvalid("");
+    if (next === app.name) {
+      close();
+      return;
+    }
+    setBusy(true);
+    try {
+      await api.editApp(id, next, app.url ?? "");
+    } catch {
+      setFailed(true);
+      setBusy(false);
+      return;
+    }
+    setBusy(false);
+    saved(next);
+    setDone(true);
+    close();
+  }
+  return <div className="connect-name">
+    {open ? (
+      <form className="connect-name-form sp-form-stack" noValidate onSubmit={submit} aria-busy={busy}>
+        <TextField id="connect-app-name" label="앱 이름" required value={name} onChange={setName} autoFocus
+          error={invalid || undefined} help="1~40자로 적어 주세요." disabled={busy} />
+        {failed && <p role="alert">이름을 저장하지 못했어요. 고친 이름은 그대로예요. 다시 저장해 주세요.</p>}
+        <div className="sp-form-actions">
+          <button type="button" className="sp-textbtn" disabled={busy} onClick={close}>취소</button>
+          <button className="secondary" disabled={busy} aria-busy={busy}>{busy ? "저장하는 중" : "이름 저장"}</button>
+        </div>
+      </form>
+    ) : <>
+      {done && <span className="sp-row-saved" aria-hidden="true"><DrawCheck />저장했어요</span>}
+      <button ref={button} className="sp-textbtn" onClick={() => {
+        setName(visible);
+        setInvalid("");
+        setFailed(false);
+        setOpen(true);
+      }}>이름 고치기</button>
+    </>}
+    <span role="status" className="sp-vh">{done ? "앱 이름을 저장했어요." : ""}</span>
+  </div>;
+}
+
 export function Connect({
   api,
   id,
@@ -345,7 +428,12 @@ export function Connect({
   return (
     // B4 연결하기(T173): 판 안 상자 없이 기다림 줄(양 + 글) → 구역 제목, 연결 4단계는 PC 오른쪽 칸(선 하나로 나눔)
     <div className="sp-page sp-flat sp-clay connect-page">
-      <PageHead title="연결하기" app={snapshot ? { id, name: snapshot.app.name } : undefined} trail={[["연결하기"]]} />
+      <PageHead title="연결하기" app={snapshot ? { id, name: snapshot.app.name } : undefined} trail={[["연결하기"]]}
+        tools={snapshot && <NameEdit api={api} id={id} app={snapshot.app} saved={(name) => {
+          // 5초 확인이 저장 전 이름으로 덮지 않게 판을 하나 올린다(기능 이름표 저장과 같은 방법).
+          revision.current++;
+          setSnapshot((current) => current && { ...current, app: { ...current.app, name } });
+        }} />} />
       {pollError && (
         <p role="alert">
           잠시 연결이 끊겼어요. 앱 접근 권한을 확인해 주세요. 5초 뒤 다시

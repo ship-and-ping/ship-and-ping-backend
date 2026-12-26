@@ -11,7 +11,7 @@ export async function mockPage(page, state, member, origin) {
   }, user);
   // arriving: 첫 기록을 기다리다가 돌려준 arrive()를 부른 뒤부터 첫 기록이 온 앱으로 답한다(T148 제안 P6, 대기 → 도착 전환).
   let arrived = false;
-  const isWaiting = () => ["waiting","prompt","masked"].includes(state) || (state === "arriving" && !arrived);
+  const isWaiting = () => ["waiting","prompt","masked","rename"].includes(state) || (state === "arriving" && !arrived);
   // long: 극단값(T127 break-ui) — 공백 없는 40자 앱 이름(DB 상한), 긴 기능 이름, 다섯 자리 건수의 실패 문제.
   const long = state === "long";
   const problem = ["failure","slow","unconfirmed","resolved","silent","long"].includes(state);

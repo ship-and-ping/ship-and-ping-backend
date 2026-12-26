@@ -73,6 +73,8 @@ const flow = [
   [5,"키가 든 연결 요청문","prompt"], [5,"복사 실패 후 가린 요청문","masked"],
   [20,"새 키로 교체","replacement"], [15,"슬랙 미설정","unconfigured"],
   [25,"휴대폰 확인 숫자 불일치","approval-mismatch"],
+  // T189: 저절로 만든 '내 첫 앱'의 이름을 연결하기 머리에서 고치는 중. 기존 번호를 밀지 않게 끝에 둔다.
+  [5,"연결하기 이름 고치기","rename"],
 ].map(([index,title,variant]) => {
   const [,path,state,ready] = cases[index];
   return [title,path,variant ?? state,ready];
@@ -363,6 +365,10 @@ async function prepareScene(page,state) {
       await copy.click();
       await button("키 포함해서 보기").waitFor();
     }
+  } else if (state === "rename") {
+    // 연결하기 머리의 글자 단추를 눌러 칸 안 이름표 입력칸을 펼친다(Connect.tsx NameEdit, T189). 저장은 하지 않는다.
+    await button("이름 고치기").click();
+    await page.getByRole("textbox",{name:"앱 이름"}).fill("모임모아 베타");
   } else if (state === "unconfigured") {
     await button("Slack에 추가").click();
     await page.getByText(/슬랙 연결이 아직 준비되지 않았어요/).waitFor();
