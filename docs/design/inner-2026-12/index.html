@@ -273,6 +273,78 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
 .r-side h2{font-size:15px;line-height:22px;font-weight:600;margin-bottom:16px;color:var(--ink2)}
 .r-copy{margin-top:16px;display:flex;gap:8px;flex-wrap:wrap;align-items:center}
 .m .h-page{font-size:22px;line-height:30px}
+
+/* ========== 추천 보완(T180 보완): 연결 단계, 재질, 마무리 ========== */
+.sr{position:absolute;width:1px;height:1px;margin:-1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.pick{display:inline-flex;align-items:center;gap:6px;height:28px;padding:0 10px;border-radius:14px;background:#DDE7F0;color:#21476B;font-size:13px;font-weight:600}
+#v-r .scr ::selection{background:rgba(46,94,140,.22);color:var(--ink)}
+#v-r .scr{caret-color:var(--acc)}
+/* 진짜 단추로 바꾼 것의 눌림·올림 상태 */
+#v-r button.b-pri:hover{background:#29547E}
+#v-r button.b-tint:hover{background:rgba(46,94,140,.18)}
+#v-r button.b-txt:hover,#v-r button.r-did:hover{text-decoration:underline;text-underline-offset:3px}
+#v-r button.b-pri:active,#v-r button.b-tint:active{transform:scale(.98)}
+#v-r button.b-pri,#v-r button.b-tint{transition:background-color .15s ease-out,transform .1s ease-out}
+.r-seg button{min-height:40px;display:flex;align-items:center;justify-content:center;border-radius:8px;font-size:15px;font-weight:500;color:var(--ink)}
+.r-seg button[aria-pressed="true"]{background:#fff;font-weight:600;box-shadow:0 3px 8px rgba(0,0,0,.08),0 0 0 .5px rgba(0,0,0,.04)}
+.r-seg{min-height:44px}
+/* 연결 단계: 추천의 자리(왼쪽 세로) + B의 모양(한 줄, 얇은 구분선, 점선 동그라미) */
+.r-split2{display:grid;grid-template-columns:280px 1fr;gap:40px;align-items:start}
+.r-rail{border-right:1px solid var(--line);padding-right:28px}
+.m .r-split2{grid-template-columns:1fr;gap:24px}
+.m .r-rail{border-right:0;padding-right:0;border-bottom:1px solid var(--line);padding-bottom:12px}
+.r-rail h2{font-size:15px;line-height:22px;font-weight:600;color:var(--ink2);margin-bottom:4px}
+.r-list{list-style:none}
+.r-list li{display:grid;grid-template-columns:22px 1fr auto;column-gap:12px;align-items:center;min-height:52px;padding:6px 0}
+.r-list li+li{border-top:1px solid var(--line)}
+.r-dot{width:22px;height:22px;border-radius:50%;display:block}
+.r-dot svg{display:block;width:22px;height:22px;overflow:visible}
+.r-dot .ring{fill:transparent;stroke:var(--line-strong);stroke-width:1.5;stroke-dasharray:3 3;transition:fill .2s ease-out,stroke .2s ease-out}
+.r-dot .chk{fill:none;stroke:#fff;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;stroke-dasharray:14;stroke-dashoffset:14;transition:stroke-dashoffset .2s cubic-bezier(.2,.8,.2,1) .04s}
+.r-tx{display:grid;min-width:0}
+.r-nm{font-size:15px;line-height:22px;color:var(--ink2)}
+.r-sub{font-size:13px;line-height:18px;color:var(--ink3)}
+.r-now .ring{stroke:var(--acc);stroke-width:2;stroke-dasharray:none;fill:var(--acc-soft)}
+.r-now .r-nm{color:var(--ink);font-weight:600}
+.r-done .ring{stroke:var(--acc);stroke-dasharray:none;fill:var(--acc)}
+.r-done .chk{stroke-dashoffset:0}
+.r-done .r-nm{color:var(--ink3)}
+.r-did{min-height:44px;padding:0 8px;margin-right:-8px;font-size:14px;font-weight:600;color:var(--acc-ink);white-space:nowrap}
+.r-list li:not(.r-now) .r-did{display:none}
+.r-demo{justify-self:start;min-height:44px;margin:-4px 0 -8px -8px;padding:0 8px;font-size:13px;font-weight:600;color:var(--acc-ink);display:inline-flex;align-items:center;gap:6px}
+.r-list li:not(.r-now) .r-demo{display:none}
+.r-demo i{font-style:normal;font-weight:500;font-size:12px;padding:1px 6px;border-radius:6px;background:var(--wait-soft);color:var(--wait)}
+.r-reset{min-height:44px;padding:0 8px;margin-left:-8px;font-size:14px;font-weight:500;color:var(--ink2)}
+.r-reset:hover{text-decoration:underline;text-underline-offset:3px}
+.a-wait.arrived b{color:var(--ok)}
+
+/* ---------- 재질 3가지: 추천 탭에만 ---------- */
+.mat-bar{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-top:32px}
+.mat-bar b{font-size:15px}
+.mat-bar p{font-size:13px;color:#4A4952;flex-basis:100%}
+/* 2. 유리 조금 더: 위쪽 하이라이트 선, 은은한 안쪽 반사, 배경이 조금 더 비침 */
+#v-r.mat-liquid .glass,#v-r.mat-liquid .float{
+  background:linear-gradient(180deg,rgba(255,255,255,.34) 0,rgba(255,255,255,0) 42%),rgba(250,250,247,.5);
+  -webkit-backdrop-filter:blur(24px) saturate(180%);backdrop-filter:blur(24px) saturate(180%);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.95),inset 0 0 0 1px rgba(255,255,255,.5),inset 0 -1px 0 rgba(255,255,255,.3),0 0 0 .5px rgba(22,21,26,.08),0 1px 2px rgba(40,36,28,.06),0 16px 32px -16px rgba(40,36,28,.24)}
+#v-r.mat-liquid .a-f,#v-r.mat-liquid .a-prompt,#v-r.mat-liquid .b-g{background:rgba(255,255,255,.62);box-shadow:inset 0 0 0 1px var(--line-strong),inset 0 1px 0 rgba(255,255,255,.9)}
+#v-r.mat-liquid .b-g{box-shadow:0 0 0 1px var(--line),inset 0 1px 0 rgba(255,255,255,.9)}
+#v-r.mat-liquid .a-f.err{box-shadow:inset 0 0 0 2px var(--bad)}
+#v-r.mat-liquid .b-pri{box-shadow:inset 0 1px 0 rgba(255,255,255,.3)}
+/* 3. 클레이: 무광 바탕, 흐림 없음, 살짝 도톰하게 */
+#v-r.mat-clay .glass,#v-r.mat-clay .float{
+  background:#F4F2ED;-webkit-backdrop-filter:none;backdrop-filter:none;
+  box-shadow:inset 0 1.5px 0 rgba(255,255,255,.9),inset 0 -2px 4px rgba(70,58,40,.06),0 1px 2px rgba(70,58,40,.08),0 14px 30px -14px rgba(70,58,40,.28)}
+#v-r.mat-clay .a-f,#v-r.mat-clay .a-tog,#v-r.mat-clay .a-prompt{background:#FBFAF7;box-shadow:0 0 0 1px rgba(22,21,26,.42),inset 0 1px 0 #fff,inset 0 -2px 3px rgba(70,58,40,.07),0 2px 4px -1px rgba(70,58,40,.14)}
+#v-r.mat-clay .a-f.err{box-shadow:0 0 0 2px var(--bad),inset 0 1px 0 #fff,inset 0 -2px 3px rgba(70,58,40,.07)}
+#v-r.mat-clay .a-prompt:after{background:linear-gradient(rgba(251,250,247,0),#FBFAF7)}
+#v-r.mat-clay .b-g{background:#FBFAF7;box-shadow:0 0 0 1px var(--line),inset 0 1px 0 #fff,inset 0 -2px 3px rgba(70,58,40,.05),0 2px 5px -2px rgba(70,58,40,.14)}
+#v-r.mat-clay .b-pri{box-shadow:inset 0 1px 0 rgba(255,255,255,.28),inset 0 -2px 0 rgba(0,0,0,.14),0 3px 6px -2px rgba(46,94,140,.4)}
+#v-r.mat-clay .b-tint{box-shadow:inset 0 1px 0 rgba(255,255,255,.6),inset 0 -2px 0 rgba(46,94,140,.1),0 2px 4px -2px rgba(46,94,140,.25)}
+#v-r.mat-clay .r-seg{background:#E9E6DF;box-shadow:inset 0 2px 3px rgba(70,58,40,.1)}
+#v-r.mat-clay .r-seg button[aria-pressed="true"]{box-shadow:inset 0 1px 0 #fff,0 2px 5px -1px rgba(70,58,40,.22)}
+#v-r.mat-clay .r-now .r-dot,#v-r.mat-clay .r-done .r-dot{box-shadow:inset 0 1px 0 rgba(255,255,255,.7),0 2px 4px -1px rgba(46,94,140,.35)}
+#v-r.mat-clay .field i{opacity:.45}
 </style>
 </head>
 <body>
@@ -330,16 +402,32 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
 <header class="doc-top">
   <h1>쉽앤핑 판 안쪽 시안 T180</h1>
   <div class="seg-doc" role="group" aria-label="시안 고르기">
-    <button type="button" data-v="a" aria-pressed="true">A 애플 계정식</button>
+    <button type="button" data-v="r" aria-pressed="true">추천</button>
+    <button type="button" data-v="a" aria-pressed="false">A 애플 계정식</button>
     <button type="button" data-v="b" aria-pressed="false">B 설정 목록식</button>
     <button type="button" data-v="c" aria-pressed="false">C Vercel식</button>
-    <button type="button" data-v="r" aria-pressed="false">추천</button>
   </div>
+  <span class="pick">사용자 선택: 추천</span>
 </header>
 
 <main class="doc">
   <section class="doc-intro">
     <h2>틀은 그대로, 판 안쪽만 네 가지로</h2>
+    <div class="box" style="margin:16px 0 20px">
+      <h3>이번 보완(2026-12-26, 사용자 선택: 추천)</h3>
+      <p style="margin-bottom:10px">사용자 답: "추천대로 해주면 될거 같아." 추천을 맨 앞 기본 탭으로 올렸고 A, B, C는 비교용으로 남겼다. 아래 바뀐 것은 추천 탭에만 들어갔다.</p>
+      <table class="tbl">
+        <thead><tr><th>무엇</th><th>바꾼 것</th><th>근거</th></tr></thead>
+        <tbody>
+          <tr><td>추천으로 정리</td><td>탭 순서를 추천, A, B, C로 바꾸고 추천을 처음 열리는 탭으로. 머리줄에 '사용자 선택: 추천' 표시</td><td>사용자 답</td></tr>
+          <tr><td>연결 단계 자리</td><td>연결하기 화면 왼쪽(휴대폰은 위)에 세로로. 오른쪽 곁 칸에 있던 단계를 앞으로 옮겨 순서를 먼저 보이게 했다</td><td>"이거 왼쪽에 있는거 너무 좋은거 같애"</td></tr>
+          <tr><td>연결 단계 모양</td><td>B처럼 한 단계 한 줄, 줄 사이 얇은 구분선, 앞에 점선 동그라미. 큰 번호 원과 굵은 세로선은 뺐다</td><td>"디자인은 이게 좋을 거 같애"</td></tr>
+          <tr><td>하나 하면 바뀌기</td><td>남음은 점선, 지금은 강조색 실선 테두리와 굵은 글자, 끝남은 채워진 동그라미 안 체크와 보조색 글자. 체크는 0.2초 안에 그려지며 채워지고 동작 줄이기 설정이면 바로 바뀐다. 화면 읽기 도구에는 끝남, 지금, 남음을 글로 읽힌다. 시안 안에서 눌러 볼 수 있다</td><td>"하나 하면 바뀌는 형식으로"</td></tr>
+          <tr><td>박스 재질 3가지</td><td>추천 탭 위 재질 단추로 지금 서리 유리, 유리 조금 더, 클레이를 바꿔 본다. 값과 추천 순위는 추천 탭 맨 위 표</td><td>"박스 스타일을 약간 유리나 클레이로 하는건 어때?"</td></tr>
+          <tr><td>마무리 검토(impeccable)</td><td>① 그림이던 단추를 추천 탭에서 진짜 단추로 바꿔 키보드 초점과 눌림이 보인다 ② 주 단추·옅은 단추·글자 단추에 올림과 눌림 상태 ③ '브라우저만 | 서버 있음'이 눌러 바뀌고 설명 한 줄도 같이 바뀐다 ④ 단계 체크를 글자 기호(✓)에서 그린 아이콘으로 ⑤ 글자 선택 색과 입력 커서 색을 강조색으로 ⑥ 고르기 높이를 44로 맞췄다</td><td>impeccable 실행기는 작업 환경이 막아 polish와 craft-floor 기준 문서를 직접 읽고 적용</td></tr>
+        </tbody>
+      </table>
+    </div>
     <p>왼쪽 메뉴 판, 색면 바탕, 서리 유리 판, 아래 탭, 양은 지금 앱(tokens.css B4) 그대로입니다. 바뀌는 것은 판 안의 입력칸, 고르기, 단추, 설명 글, 단계 표시입니다. 화면은 앱 등록, 연결하기, 앱 설정 세 개이고 PC 1440과 휴대폰 390을 함께 그렸습니다. 지금 화면 그림은 시간을 아끼려고 넣지 않았습니다.</p>
 
     <div class="box">
@@ -379,10 +467,10 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
     </div>
   </section>
 
-  <section class="vset" id="v-a"></section>
+  <section class="vset mat-frost" id="v-r"></section>
+  <section class="vset" id="v-a" hidden></section>
   <section class="vset" id="v-b" hidden></section>
   <section class="vset" id="v-c" hidden></section>
-  <section class="vset" id="v-r" hidden></section>
 </main>
 
 <script>
@@ -557,25 +645,56 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
 
   /* ================= 추천 ================= */
   const R = {};
-  R.register = A.register;
+  /* 마무리 검토: 추천 탭의 단추 그림을 진짜 단추로 */
+  const btnify = h => h.replace(/<span class="(b-(?:pri|tint|txt)[^"]*)"([^>]*)>([^<]*)<\/span>/g, '<button type="button" class="$1"$2>$3</button>');
+  R.register = m => btnify(A.register(m));
   R.err = A.err;
+  const R_STEPS = [
+    ["연결 요청문 복사", "요청문 복사 단추를 누르면 체크돼요"],
+    ["코딩 AI 대화창에 붙여넣기", ""],
+    ["바뀐 코드 확인 후 배포", ""],
+    ["배포한 앱 한 번 써 보기", "첫 기록이 들어오면 저절로 체크돼요"]
+  ];
+  const DOT = `<span class="r-dot" aria-hidden="true"><svg viewBox="0 0 22 22"><circle class="ring" cx="11" cy="11" r="9.5"/><path class="chk" d="m6.8 11.3 2.9 2.9 5.5-5.6"/></svg></span>`;
+  const rSteps = () => `<ol class="r-list">${R_STEPS.map(([t, sub], i) => `<li data-i="${i}">${DOT}
+      <span class="r-tx"><span class="r-nm">${t}<span class="sr r-st"></span></span>${sub ? `<span class="r-sub">${sub}</span>` : ""}
+        ${i === 3 ? `<button type="button" class="r-demo" data-act="arrive">첫 기록 들어옴 보기<i>시안용</i></button>` : ""}</span>
+      ${i === 1 || i === 2 ? `<button type="button" class="r-did" data-act="did" aria-label="${i + 1}단계 ${t}, 했어요">했어요</button>` : "<span></span>"}</li>`).join("")}</ol>`;
   R.connect = (m, copied) => {
-    const main = `<div class="a-wait" style="margin-bottom:24px">${sheep(m ? 48 : 56)}<div><b>${WAIT_T}</b><span class="cap13">${WAIT_D}</span></div></div>
+    const main = `<div class="a-wait" style="margin-bottom:24px">${sheep(m ? 48 : 56)}<div><b class="r-wt">${WAIT_T}</b><span class="cap13 r-wd">${WAIT_D}</span></div></div>
       <h2 class="h-sec" style="margin-bottom:12px">기록을 보내는 곳</h2>
-      <div class="r-seg" role="tablist" aria-label="기록을 보내는 곳"><span role="tab" aria-selected="true">브라우저만</span><span role="tab" aria-selected="false">서버 있음</span></div>
-      <p class="a-help" style="margin-left:4px">Supabase를 직접 부르는 앱도 브라우저만이에요.</p>
+      <div class="r-seg" role="group" aria-label="기록을 보내는 곳"><button type="button" data-act="kind" data-k="web" aria-pressed="true">브라우저만</button><button type="button" data-act="kind" data-k="srv" aria-pressed="false">서버 있음</button></div>
+      <p class="a-help r-kind" style="margin-left:4px">Supabase를 직접 부르는 앱도 브라우저만이에요.</p>
       <div class="a-prompt" style="margin-top:20px" aria-label="연결 요청문 미리 보기">${PROMPT_PLAIN}</div>
       <p class="a-help">${ic("lock",16)}${KEYW}</p>
-      <div class="r-copy"><span class="b-pri${m ? " full" : ""}">${copied ? "다시 복사" : "연결 요청문 복사"}</span><span class="b-txt">수집 키만 복사</span></div>`;
-    const steps = `<aside class="r-side"><h2>연결 4단계</h2>${cSteps(stepState(copied), "r-steps")}</aside>`;
-    return `${m ? "" : `<h1 class="h-page" style="margin-bottom:24px">연결하기</h1>`}<div class="r-split"><div>${main}</div>${steps}</div>`;
+      <div class="r-copy"><button type="button" class="b-pri${m ? " full" : ""}" data-act="copy">연결 요청문 복사</button><button type="button" class="b-txt">수집 키만 복사</button></div>`;
+    const steps = `<nav class="r-rail" aria-label="연결 4단계"><h2>연결 4단계</h2>${rSteps()}<button type="button" class="r-reset" data-act="reset">처음부터</button></nav>`;
+    return `<div class="r-con" data-step="${copied ? 1 : 0}">${m ? "" : `<h1 class="h-page" style="margin-bottom:24px">연결하기</h1>`}<div class="r-split2">${steps}<div>${main}</div></div><p class="sr r-live" aria-live="polite"></p></div>`;
   };
-  R.settings = m => `<div class="vb">${B.settings(m, true)}</div>`;
+  R.settings = m => btnify(`<div class="vb">${B.settings(m, true)}</div>`);
   R.caps = {
     reg: "<b>추천 앱 등록.</b> A 그대로. 이 화면은 칸 둘과 단추 하나라 목록으로 바꿀 이유가 없고, 칸 안 이름표가 '괄호 설명' 문제를 가장 깔끔하게 푼다.",
-    con: "<b>추천 연결하기.</b> C의 세로 단계만 가져와 오른쪽에 두고, 고르기는 애플 세그먼트 '브라우저만 | 서버 있음' 하나로 합쳤다(서버 있음일 때만 서버 언어를 묻는다). 요청문 상자와 단추는 A 규칙이라 먹색 단추나 작은 단추가 섞이지 않는다. 휴대폰 그림은 복사한 뒤 모습이다. 1단계가 끝남, 2단계가 지금으로 바뀐다.",
+    con: "<b>추천 연결하기.</b> 직접 눌러 보세요. 연결 4단계는 왼쪽(휴대폰은 위)에 B처럼 한 줄씩, 앞에 점선 동그라미. '연결 요청문 복사'를 누르면 1단계가 체크되고 2단계가 지금으로 넘어간다. 2·3단계는 앱이 확인할 방법이 없어 줄 끝 '했어요'로 사용자가 표시하고, 4단계는 첫 기록이 들어오면 저절로 체크된다(시안에서는 '첫 기록 들어옴 보기'). 그때 맨 위 줄이 '첫 기록이 들어왔어요'로 바뀐다. 고르기는 애플 세그먼트 하나로 합쳤다(서버 있음일 때만 서버 언어를 묻는다). 휴대폰 그림은 복사한 뒤 모습에서 시작한다.",
     set: "<b>추천 앱 설정.</b> B 묶음 목록에 앱 정보만 A 입력칸. 입력하는 곳은 칸, 켜고 끄거나 다음 화면으로 가는 곳은 줄이라는 규칙 하나로 나눈다. 키 재발급과 폐기, 앱 삭제 확인은 줄을 누른 다음 화면으로 옮겨 판 안 문단이 거의 없어진다."
   };
+
+  /* ---------- 재질 3가지(추천 탭 위) ---------- */
+  const MATS = [["frost", "지금 서리 유리"], ["liquid", "유리 조금 더"], ["clay", "클레이"]];
+  const MAT_HTML = `<div class="mat-bar"><b>박스 재질</b><div class="seg-doc" role="group" aria-label="박스 재질 고르기">${MATS.map(([k, t], i) =>
+      `<button type="button" data-mat="${k}" aria-pressed="${i === 0}">${t}</button>`).join("")}</div>
+      <p>같은 추천 화면 세 개를 재질만 바꿔 봅니다. 판, 왼쪽 메뉴, 아래 탭, 판 안 입력칸과 단추와 단계 동그라미가 함께 바뀝니다.</p></div>
+    <div class="box"><h3>재질별 값과 차이</h3>
+      <table class="tbl">
+        <thead><tr><th>재질</th><th>판 배경</th><th>흐림</th><th>테두리와 하이라이트</th><th>그림자</th><th>안쪽 입력칸·단추</th><th>읽기 쉬움</th><th>성능</th><th>매니저용 순위</th></tr></thead>
+        <tbody>
+          <tr><td>지금 서리 유리</td><td>rgba(250,250,247,.66)</td><td>32px, 채도 160%</td><td>안쪽 위 1px 흰 .75, 바깥 1px 흰 .55</td><td>0 1 2 .06, 0 12 28 -14 .22</td><td>지금 그대로(칸 흰 .72, 테두리 .48)</td><td>가장 옅은 글자(#64626B)가 판 위 가장 진한 색면에서도 약 5.3:1</td><td>판마다 배경 흐림. 휴대폰에서는 판과 아래 탭 두 장이 스크롤 때마다 흐림을 다시 그려 무겁다</td><td>2</td></tr>
+          <tr class="rec"><td>유리 조금 더</td><td>rgba(250,250,247,.5) 위에 위쪽 42%까지 흰 .34→0 반사</td><td>24px, 채도 180%</td><td>안쪽 위 1px 흰 .95, 안쪽 둘레 1px 흰 .5, 안쪽 아래 1px 흰 .3, 바깥 .5px 먹 .08</td><td>0 1 2 .06, 0 16 32 -16 .24</td><td>칸 흰 .62에 위 1px 하이라이트, 주 단추 위 1px 흰 .3</td><td>배경이 더 비쳐 대비가 조금 내려간다. 같은 글자가 가장 진한 색면 위에서 약 5.1:1(계산값, 위쪽 반사가 있는 판 윗부분은 더 높다)로 4.5:1 이상</td><td>흐림 반경이 줄어 지금과 비슷하거나 조금 가볍다. 흐림 자체는 그대로라 휴대폰 부담은 남는다</td><td>1</td></tr>
+          <tr><td>클레이</td><td>#F4F2ED 불투명 무광</td><td>없음</td><td>안쪽 위 1.5px 흰 .9, 안쪽 아래 2 4 옅은 갈색 .06</td><td>0 1 2 .08, 0 14 30 -14 .28(따뜻한 갈색)</td><td>칸 #FBFAF7, 테두리 먹 .42, 안쪽 위 흰 1px, 안쪽 아래 옅은 그림자, 바깥 2 4 -1 .14. 주 단추 안쪽 아래 2px 어둡게, 고르기 바탕은 오목하게</td><td>바탕이 고정이라 대비가 늘 같다. 같은 글자 약 5.4:1. 색면이 비치지 않아 가장 차분하다</td><td>흐림이 없어 셋 중 가장 가볍다. 그림자만 그린다</td><td>3</td></tr>
+        </tbody>
+      </table>
+      <p class="cap" style="margin-top:12px"><b>추천 순위와 이유.</b> 1 유리 조금 더: 사용자가 좋다고 한 애플 같은 틀을 그대로 두고 판에 빛을 한 겹 더해 '유리' 느낌만 키운다. 바꿀 값이 토큰 몇 개라 위험이 가장 작다. 2 지금 서리 유리: 비교 기준. 바꿀 일이 없다. 3 클레이: 양과 잘 어울리고 휴대폰에서 가장 가볍지만, 판이 불투명해지면 지금 틀의 애플 같은 투명함이 사라져 사용자가 좋다고 한 전체 틀의 느낌이 바뀐다. 클레이 느낌을 원하면 판은 유리로 두고 안쪽 단추와 단계 동그라미에만 도톰함을 빌려 오는 섞기를 다음 단계로 제안한다.</p>
+      <p class="cap">대비 값은 색면 셋 중 가장 진한 색(#D3DCCF, 불투명도 .6)을 바탕(#EFEEEB)에 섞고 그 위에 판 색을 겹쳐 계산한 근사값이다. 흐림이 색면을 더 퍼뜨리므로 실제는 이보다 조금 밝다. 투명도 줄이기 설정이면 세 재질 모두 불투명 판으로 바뀐다.</p>
+    </div>`;
 
   /* ---------- 그리기 ---------- */
   const V = {a: [A, "A 애플 계정식"], b: [B, "B 설정 목록식"], c: [C, "C Vercel식"], r: [R, "추천"]};
@@ -584,7 +703,7 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
     const [S, name] = V[k];
     const v = vcls[k];
     const regInnerV = k === "r" ? "a" : v;
-    let html = "";
+    let html = k === "r" ? MAT_HTML : "";
     html += `<h3 class="stage-title">${name} 1. 앱 등록<small>빈 상태, 아래 작은 그림은 이름을 비우고 누른 오류 상태</small></h3>
       ${pc("new", ["내 앱", "앱 등록"], "/apps/new", regInnerV, S.register(false))}
       <p class="cap">${S.caps.reg}</p>
@@ -611,12 +730,56 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
       f.style.height = (b.offsetHeight * s) + "px";
     });
   }
-  document.querySelectorAll(".seg-doc button").forEach(btn => btn.addEventListener("click", () => {
-    document.querySelectorAll(".seg-doc button").forEach(x => x.setAttribute("aria-pressed", String(x === btn)));
+  document.querySelectorAll(".doc-top .seg-doc button").forEach(btn => btn.addEventListener("click", () => {
+    document.querySelectorAll(".doc-top .seg-doc button").forEach(x => x.setAttribute("aria-pressed", String(x === btn)));
     document.querySelectorAll(".vset").forEach(s => s.hidden = s.id !== "v-" + btn.dataset.v);
     fit();
   }));
   window.addEventListener("resize", fit);
+
+  /* ---------- 추천: 하나 하면 바뀌는 연결 단계 ---------- */
+  const ARRIVED_T = "첫 기록이 들어왔어요";
+  const ARRIVED_D = "모임모아에서 보낸 첫 기록을 받았어요.";
+  function setStep(con, n, say){
+    con.dataset.step = n;
+    con.querySelectorAll(".r-list li").forEach((li, i) => {
+      const s = i < n ? "done" : i === n ? "now" : "todo";
+      li.className = "r-" + s;
+      if (s === "now") li.setAttribute("aria-current", "step"); else li.removeAttribute("aria-current");
+      li.querySelector(".r-st").textContent = ", " + stateWord[s];
+    });
+    con.querySelector("[data-act=copy]").textContent = n >= 1 ? "다시 복사" : "연결 요청문 복사";
+    const arrived = n >= 4;
+    con.querySelector(".a-wait").classList.toggle("arrived", arrived);
+    con.querySelector(".r-wt").textContent = arrived ? ARRIVED_T : WAIT_T;
+    con.querySelector(".r-wd").textContent = arrived ? ARRIVED_D : WAIT_D;
+    if (say) con.querySelector(".r-live").textContent = say;
+  }
+  document.querySelectorAll(".r-con").forEach(con => setStep(con, Number(con.dataset.step)));
+  document.getElementById("v-r").addEventListener("click", e => {
+    const b = e.target.closest("[data-act]");
+    const con = b && b.closest(".r-con");
+    if (!con) return;
+    const n = Number(con.dataset.step);
+    const act = b.dataset.act;
+    const next = () => n + 1 < 4 ? `${n + 1}단계 끝남. ${n + 2}단계 ${R_STEPS[n + 1][0]}, 지금.` : "4단계 끝남. " + ARRIVED_T;
+    if (act === "copy" && n === 0) setStep(con, 1, next());
+    else if (act === "did" && (n === 1 || n === 2)) setStep(con, n + 1, next());
+    else if (act === "arrive" && n === 3) setStep(con, 4, next());
+    else if (act === "reset") setStep(con, 0, "처음부터. 1단계 연결 요청문 복사, 지금.");
+    else if (act === "kind") {
+      con.querySelectorAll("[data-act=kind]").forEach(x => x.setAttribute("aria-pressed", String(x === b)));
+      con.querySelector(".r-kind").textContent = b.dataset.k === "web" ? "Supabase를 직접 부르는 앱도 브라우저만이에요." : "다음에 서버 언어를 한 번 더 골라요.";
+    }
+  });
+
+  /* ---------- 추천: 재질 고르기 ---------- */
+  const vr = document.getElementById("v-r");
+  vr.querySelectorAll("[data-mat]").forEach(btn => btn.addEventListener("click", () => {
+    vr.querySelectorAll("[data-mat]").forEach(x => x.setAttribute("aria-pressed", String(x === btn)));
+    MATS.forEach(([k]) => vr.classList.toggle("mat-" + k, k === btn.dataset.mat));
+    fit();
+  }));
   fit();
 })();
 </script>
