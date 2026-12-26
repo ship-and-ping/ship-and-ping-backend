@@ -67,7 +67,7 @@
   --sp-clay-sunk: #E8E4DC;                   /* 파인 칸 바탕(높이 -1): 입력칸, 요청문 미리 보기 */
   --sp-clay-raised: #FCFBF8;                 /* 올라온 것 바탕(높이 2): 묶음 목록, 보조 단추, 지금 메뉴 줄 */
   --sp-clay-well: var(--sp-clay-raised);     /* 예전 이름. 틀 밖 화면(auth.css)의 정보 상자가 올라온 면으로 따라온다 */
-  --sp-clay-edge: rgba(22, 21, 26, .52);     /* 파인 칸 테두리: 판 위 3.45:1 */
+  --sp-clay-edge: rgba(22, 21, 26, .52);     /* 파인 칸 테두리: 판 위 3.56:1 */
   --sp-clay-field-in: inset 0 2px 3px rgba(70, 58, 40, .14), inset 0 -1px 0 rgba(255, 255, 255, .7);  /* 파인 칸: 위 안쪽 그림자, 아래 안쪽 빛 */
   --sp-clay-field: 0 0 0 1px var(--sp-clay-edge), var(--sp-clay-field-in);
   --sp-clay-focus-bg: #FFFFFF;               /* 초점 칸은 떠오르지 않고 밝아진다 */
@@ -77,7 +77,7 @@
   --sp-clay-row-press: inset 0 2px 4px rgba(70, 58, 40, .16);  /* 목록·메뉴 줄 누름: 자리 이동 없이 안쪽 그림자만 */
   --sp-clay-btn: inset 0 1px 0 rgba(255, 255, 255, .3), inset 0 -3px 0 rgba(0, 0, 0, .18), 0 2px 0 rgba(20, 40, 70, .28), 0 4px 8px -3px rgba(46, 94, 140, .45);
   --sp-clay-press: inset 0 2px 5px rgba(0, 0, 0, .28), inset 0 -1px 0 rgba(255, 255, 255, .15);  /* 눌림: 두께가 안쪽 그림자로 */
-  --sp-clay-sec-ring: rgba(46, 94, 140, .72);  /* 보조 단추 테두리: 판 위 3.37:1 */
+  --sp-clay-sec-ring: rgba(46, 94, 140, .72);  /* 보조 단추 테두리: 판 위 3.35:1 */
   --sp-clay-sec: 0 0 0 1px var(--sp-clay-sec-ring), inset 0 1px 0 #FFFFFF, 0 2px 0 rgba(70, 58, 40, .16), 0 4px 8px -4px rgba(70, 58, 40, .28);
   --sp-clay-sec-press: 0 0 0 1px var(--sp-clay-sec-ring), var(--sp-clay-row-press);  /* 눌려도 테두리는 남는다 */
   --sp-clay-tint: var(--sp-clay-sec);        /* 예전 이름. 틀 밖 화면(auth.css)의 보조 단추도 테두리와 두께를 받는다 */
