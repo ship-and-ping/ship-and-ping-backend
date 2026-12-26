@@ -23,6 +23,7 @@ AI 조사 쪽(`worker/src/investigate/`, 프롬프트, 파일 고르기)을 바�
 | 실제 모델 요청 간격 바꾸기(T168, 기본 분당 5번) | `node tests/eval/run.mjs --model gemini --runs 3 --wait --rpm 10` |
 | 규칙 위에 AI 심사자 더하기(T164, 기본 꺼짐) | `node tests/eval/run.mjs --model gemini --judge gemini --runs 3 --wait` |
 | 하루 한도 안에서 나눠 돌리고 이어 붙이기(T181, 6절) | `node tests/eval/run.mjs --model gemini --judge gemini --runs 3 --wait --resume eval-real.json --md eval-real.md --json eval-real.json` |
+| 조사 모델만 가벼운 모델로 바꿔 재기(T188, 6절) | `node tests/eval/run.mjs --model gemini --ai-model gemini-3.5-flash-lite --judge gemini --runs 3 --wait --md eval-lite.md --json eval-lite.json` |
 | 심사자 맞춤: 사람 판정 예시로 규칙·심사자 비교 | `node tests/eval/run.mjs --calibrate --judge gemini --md calib.md --json calib.json` |
 | 심사자 맞춤 형식만(가짜 심사자) | `node tests/eval/run.mjs --calibrate --judge fake` |
 
@@ -335,7 +336,40 @@ worker/tests/eval/scenarios/<번호-이름>/
 | E. 스트리밍 호출로 바꿈 | 같음 | 같음 | 중간. 응답 조각 읽기와 시험을 새로 쓴다 | 첫 조각 시각으로 줄 선 시간과 만드는 시간을 가를 수 있다. 지연 자체는 그대로다 |
 | F. 유료 등급(`AI_PAID_TIER`) | 요금이 생긴다 | 같음 | 낮음. 설정과 개인정보 안내 변경 | 한도 걱정은 준다. 503 과부하가 줄어드는지는 문서로 확인하지 못했다 |
 
-추천 순서: 먼저 B의 품질을 재 본다. 사용자가 `worker/.dev.vars.eval`에 `AI_MODEL=gemini-flash-lite-latest`를 넣고 새 결과 파일로 처음부터 채점하면(모델 이름이 달라 이어 돌리기는 거절된다) 대체 모델의 맞음 수가 나온다. 맞음 수가 받아들일 만하면 B를 3·4번째 호출에만 쓰는 방식이 품질 손해를 가장 작게 하면서 과부하 날의 답 없음을 줄인다. C·D는 실패 요청이 하루 한도에 세는지 모르는 채로 한도를 더 쓰는 쪽이라 B 뒤에 본다. E는 다음에 지연을 다시 진단할 때 쓸모가 있다.
+추천 순서: 먼저 B의 품질을 재 본다. 아래 "가벼운 모델로 재기(T188)"대로 `--ai-model`로 가벼운 모델을 골라 새 결과 파일로 처음부터 채점하면(모델 이름이 달라 이어 돌리기는 거절된다) 대체 모델의 맞음 수가 나온다. 맞음 수가 받아들일 만하면 B를 3·4번째 호출에만 쓰는 방식이 품질 손해를 가장 작게 하면서 과부하 날의 답 없음을 줄인다. C·D는 실패 요청이 하루 한도에 세는지 모르는 채로 한도를 더 쓰는 쪽이라 B 뒤에 본다. E는 다음에 지연을 다시 진단할 때 쓸모가 있다.
+
+### 가벼운 모델로 재기(T188)
+
+2026-12-26 사용자 결정: AI 비서가 Gemini 혼잡으로 답을 못 할 때를 대비해 가벼운 모델(Flash-Lite 계열)의 품질을 먼저 잰다. 괜찮으면 운영 3·4번째 호출만 그 모델로 넘기는 것은 다음 결정이다(위 표 B). 이번 작업은 채점 도구만 바꿨고 운영 코드(`worker/src`)와 `wrangler.toml`은 그대로다.
+
+- **`--ai-model <이름>`**: 조사 모델 이름을 명령줄로 정한다. 키 파일의 `AI_MODEL` 줄보다 앞선다. 그래서 키 파일을 열어 고치지 않고 모델만 바꿔 잴 수 있다. `--model gemini`와 함께만 쓴다.
+- **`--judge-model <이름>`**: 심사자 모델을 따로 정한다. 주지 않으면 지금처럼 키 파일 `AI_MODEL`(없으면 운영 기본 `gemini-flash-latest`)이다. `--ai-model`은 심사자에 옮겨 가지 않는다. `--judge gemini`와 함께만 쓴다.
+- **받는 이름**: 영문 소문자·숫자·`-`·`.`만, 64글자까지다. 운영 `geminiModel`이 받는 모양과 같은 식이라 여기서 받은 이름은 운영 `chooseModel`도 그대로 쓴다. 대문자나 다른 글자는 운영이 조용히 기본 모델로 바꿔 버리므로 실행기가 시작 전에 거절한다.
+- **기록과 이어 돌리기**: 결과 파일의 `model`과 `judge`에는 운영 `chooseModel`이 실제로 고른 이름이 남는다(예: `gemini/gemini-3.5-flash-lite`, `judge gemini/gemini-flash-latest`). `--resume` 때 둘 중 하나라도 지금과 다르면 지금처럼 모델을 부르기 전에 거절한다. 다음에 돌릴 명령 줄에도 두 옵션이 그대로 들어간다. 옵션을 주지 않으면 기록 모양이 T188 전과 같아 지금 `eval-real.json`을 그대로 이어 받는다.
+
+사용자 맥에서 붙여 넣을 명령(`worker/`에서, 결과는 지금 결과와 섞이지 않게 `eval-lite.json`·`eval-lite.md`로 따로):
+
+```
+node tests/eval/run.mjs --model gemini --ai-model gemini-3.5-flash-lite --judge gemini --runs 3 --wait --md eval-lite.md --json eval-lite.json
+```
+
+예산이나 하루 한도에 닿으면 마지막 줄에 다음 명령이 나온다. 그 줄을 한도가 풀린 뒤 그대로 붙여 넣는다. 예: `node tests/eval/run.mjs --model gemini --ai-model gemini-3.5-flash-lite --judge gemini --runs 3 --wait --resume eval-lite.json --md eval-lite.md --json eval-lite.json`
+
+#### 심사자는 지금 모델로 고정한다
+
+- 견줄 대상은 `eval-real.json`(조사·심사자 모두 `gemini-flash-latest`)이다. 심사자까지 가벼운 모델로 바꾸면 조사 모델과 채점 잣대가 함께 바뀌어 맞음 수 차이가 어느 쪽 때문인지 가를 수 없다.
+- 가벼운 모델이 자기 답을 심사하면 같은 모델이 놓친 것을 같은 방식으로 놓칠 수 있다. 심사자는 규칙 채점과 다를 때 사람 확인을 부르는 역할이라 더 센 모델 쪽이 낫다.
+- 규칙 채점(`grade.mjs`)은 모델과 상관없이 같으므로 두 결과의 규칙 맞음 수는 그대로 견줄 수 있다. 심사자는 그 위의 확인용이다.
+
+#### 모델 이름과 하루 한도(2026-12-26 공개 문서 확인)
+
+- **문서 위치**: ai.google.dev/gemini-api/docs의 한도·모델·요금 문서가 aistudio.google.com/docs/rate-limits, /models, /pricing으로 옮겨 갔다. 세 문서 모두 고친 날짜는 보이지 않았다.
+- **한도 단위**: 한도 문서는 "Rate limits are applied per project, not per API key."와 "Limits vary depending on the specific model being used"라고만 쓴다. 모델마다 하루 한도를 따로 센다는 문장은 없다. 하루 한도는 태평양 시간 자정에 풀린다.
+- **가정: 모델마다 따로 센다.** 근거는 2026-12-26 실제 429의 한도 이름 `GenerateRequestsPerDayPerProjectPerModel-FreeTier`다(프로젝트마다, 모델마다). 이 가정이 맞으면 가벼운 모델 조사는 Flash-Lite 한도를, 심사자는 Flash 한도를 쓴다. 다만 실행기 예산(`--budget`, 기본 18)은 두 모델 요청을 합쳐 세므로 이 가정이 틀려도 하루 한도를 넘지 않는다. 자기 프로젝트의 모델별 숫자는 문서에 없고 AI Studio 한도 화면에서만 본다. 거기서 두 모델 한도가 넉넉하면 `--budget`을 올린다.
+- **Flash-Lite 이름**: 모델 문서의 안정판은 `gemini-3.5-flash-lite`와 `gemini-3.1-flash-lite`다. `gemini-2.5-flash-lite`는 당분간 계속 제공하지만 2.5 계열은 예전에 쓴 사용자만 쓸 수 있고 새 프로젝트에는 3.5 Flash-Lite를 권한다. `gemini-3.1-flash-lite-preview`와 `gemini-2.0-flash-lite`는 종료됐다. 요금 문서 요약으로는 세 안정판 모두 무료 등급이 있다(문서가 길어 원문 문장은 직접 확인하지 못했다).
+- **별칭 `gemini-flash-lite-latest`**: 모델 문서는 `-latest` 별칭 방식을 설명하고 예로 `gemini-flash-latest`를 들며, 별칭은 바뀌기 2주 전에 메일로 알린다고 쓴다. 하지만 `gemini-flash-lite-latest`라는 이름과 그 대상 모델은 목록에 없다.
+- **고른 기본 후보: `gemini-3.5-flash-lite`.** 문서에 안정판으로 적힌 이름이다. 별칭은 대상이 문서에 없고, 날을 나눠 돌리는 사이 대상이 바뀌어도 결과 파일의 이름은 같아 다른 모델의 판이 한 표에 섞일 수 있다. 별칭으로 재 보고 싶으면 `--ai-model gemini-flash-lite-latest`로 따로 돌리되, 이름이 없으면 운영처럼 400류 오류로 다시 시도 없이 끝나 판마다 측정 못 함이 되므로 첫 판의 모델 오류 기록을 먼저 본다.
+- 생각 설정: 운영 `thinkingConfig`는 `gemini-3.5-flash-lite`와 `gemini-flash-lite-latest` 모두에 `thinkingLevel: low`를 보낸다. 3.x Flash-Lite가 받는 값이다(위 `gemini.js` 주석).
 
 ## 7. 가짜 모델 표 예시
 
