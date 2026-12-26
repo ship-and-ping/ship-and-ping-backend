@@ -1,0 +1,230 @@
+/* =====================================================================
+   T182 박스 안 디자인 1단계: 클레이 재질과 공통 부품
+   기준 시안 docs/design/inner-2026-12/index.html(origin/design/T180-inner-refs, PR #165) 추천 탭, 재질은 클레이.
+   부품: 칸 안 이름표 입력칸(.sp-input), 한 줄 선택(.sp-seg), 묶음 목록(.sp-group), 스위치(.sp-switch), 연결 단계(.sp-csteps).
+   단추 크기 단계(주 44 · 보조 44 · 글자 44)는 화면 감싸개에 sp-clay를 붙인 화면(앱 등록 · 연결하기 · 앱 설정)에만 건다.
+   움직임은 200ms 안팎, 누름 160ms. 3D 회전·기울기·튕김 없음. 동작 줄이기면 모두 바로 바뀐다(맨 아래).
+   글자 크기는 tokens.css --sp-type-* 단계만 쓴다.
+   ===================================================================== */
+
+/* ---------- 칸 안 이름표 입력칸: 높이 56, 모서리 12 ---------- */
+.sp-form-stack { display: grid; gap: var(--sp-space-4); max-width: 30rem; }
+.sp-input { display: grid; gap: 6px; min-width: 0; }
+.sp-input-box {
+  position: relative; min-height: 56px; padding: 0 var(--sp-space-4); border-radius: var(--sp-radius-md);
+  background: var(--sp-clay-well); box-shadow: var(--sp-clay-field);
+  transition: transform var(--sp-dur-press) var(--sp-ease-out), box-shadow var(--sp-dur-press) var(--sp-ease-out);
+}
+/* 이름표: 칸 안 위 13px. 비었고 초점이 없을 때만 16px로 칸 가운데에 내려온다(크기는 transform으로 바꿔 글자 다시 그리기를 피한다) */
+.sp-shell .sp-input-label {
+  position: absolute; left: var(--sp-space-4); right: var(--sp-space-4); top: 8px; z-index: 1;
+  font-size: var(--sp-type-body); font-weight: var(--sp-weight-medium); line-height: 20px; color: var(--sp-ink-3);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: text;
+  transform-origin: 0 0; transform: scale(.8125);
+  transition: transform var(--sp-dur-swap) var(--sp-ease-out), color var(--sp-dur-press) ease;
+}
+.sp-input[data-empty]:not(.is-multi) .sp-input-box:not(:focus-within) .sp-input-label { transform: translateY(10px) scale(1); }
+.sp-input:has(.sp-input-opt) .sp-input-label { right: 40%; }
+.sp-shell .sp-input-opt {
+  position: absolute; right: var(--sp-space-4); top: 8px; max-width: 40%;
+  font-size: var(--sp-type-caption); line-height: 16px; color: var(--sp-ink-3); text-align: end;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap; pointer-events: none;
+}
+/* 칸 안 실제 입력: 테두리·바탕은 칸(.sp-input-box)이 그린다. 예전 입력 칸 규칙(48px, 테두리)보다 앞서게 선택자를 겹쳐 쓴다 */
+.sp-shell .sp-input .sp-input-box > .sp-input-control.sp-input-control {
+  display: block; width: 100%; min-height: 0; margin: 0; padding: 26px 0 6px; border: 0; border-radius: 0;
+  background: transparent; box-shadow: none; outline: none;
+  font: inherit; font-size: var(--sp-type-body); line-height: 24px; color: var(--sp-ink); caret-color: var(--sp-accent);
+}
+.sp-shell .sp-input.is-multi .sp-input-box > textarea.sp-input-control { min-height: 6rem; padding: 28px 0 10px; font-family: var(--sp-mono); resize: vertical; }
+.sp-input[data-empty]:not(.is-multi) .sp-input-box:not(:focus-within) .sp-input-control::placeholder { color: transparent; }
+.sp-input-control::placeholder { color: var(--sp-ink-3); opacity: 1; }
+/* 초점: 강조색 테두리 2px와 아주 살짝(1px) 떠오름. 칸 테두리가 초점 표시라 따로 바깥 선을 긋지 않는다 */
+.sp-input-box:focus-within {
+  transform: translateY(-1px);
+  box-shadow: 0 0 0 2px var(--sp-accent), inset 0 1px 0 var(--sp-clay-hi), var(--sp-clay-lift);
+}
+.sp-input-box:focus-within .sp-input-label { color: var(--sp-accent-ink); }
+.sp-input:has(.sp-input-control:disabled) .sp-input-box { background: var(--sp-surface-2); box-shadow: 0 0 0 1px var(--sp-line-2); }
+/* 오류: 칸 테두리와 칸 아래 한 줄. 흔들지 않고 나타나기만 한다 */
+.sp-input.is-err .sp-input-box, .sp-input.is-err .sp-input-box:focus-within { box-shadow: 0 0 0 2px var(--sp-bad), inset 0 1px 0 var(--sp-clay-hi); }
+.sp-input.is-err .sp-input-label { color: var(--sp-bad-ink); }
+.sp-shell .sp-input-help {
+  display: flex; align-items: flex-start; gap: 6px; margin: 0 var(--sp-space-4); max-width: none;
+  font-size: var(--sp-type-caption); line-height: 18px; color: var(--sp-ink-3);
+}
+.sp-input-help > .sp-icon { margin-top: 1px; }
+.sp-shell .sp-input-help.is-err { color: var(--sp-bad-ink); animation: sp-appear var(--sp-dur-swap) var(--sp-ease-out); }
+@keyframes sp-appear { from { opacity: 0; } }
+
+/* ---------- 양식 아래: 강조 단추는 오른쪽 끝 하나(휴대폰은 칸 폭), 그 아래 한 줄 안내 ---------- */
+.sp-form-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: var(--sp-space-2); max-width: 30rem; margin-top: var(--sp-space-3); }
+.sp-shell .sp-form-note {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--sp-space-3); max-width: 30rem; margin: 0; padding-top: var(--sp-space-5);
+  border-top: 1px solid var(--sp-line); font-size: var(--sp-type-sub); color: var(--sp-ink-2);
+}
+.sp-form-note > a { margin-left: auto; color: var(--sp-accent-ink); font-weight: var(--sp-weight-medium); }
+
+/* ---------- 단추 크기 단계(sp-clay 화면): 주 단추 · 보조 단추(옅은 강조) · 글자 단추, 모두 높이 44 ---------- */
+.sp-shell .sp-clay button:not(.secondary, .sp-textbtn, .sp-cstep-did, .danger), .sp-shell .sp-clay .button:not(.secondary) {
+  min-height: var(--sp-touch); padding: 0 var(--sp-space-5); gap: var(--sp-space-2); border: 0; border-radius: var(--sp-radius-md);
+  background: var(--sp-btn); color: var(--sp-on-btn); box-shadow: var(--sp-clay-btn);
+  transition: transform var(--sp-dur-press) var(--sp-ease-out), box-shadow var(--sp-dur-press) var(--sp-ease-out), background-color var(--sp-dur-press) ease;
+}
+.sp-shell .sp-clay button.secondary:not(.danger) {
+  min-height: var(--sp-touch); padding: 0 18px; gap: var(--sp-space-2); border: 0; border-radius: var(--sp-radius-md);
+  background: var(--sp-accent-soft); color: var(--sp-accent-ink); box-shadow: var(--sp-clay-tint);
+  transition: transform var(--sp-dur-press) var(--sp-ease-out), box-shadow var(--sp-dur-press) var(--sp-ease-out), background-color var(--sp-dur-press) ease;
+}
+/* 누름: 살짝 눌려 들어감(안쪽 그림자 + 크기 0.97), 떼면 돌아옴 */
+.sp-shell .sp-clay button:enabled:not(.sp-textbtn, .sp-cstep-did, [aria-disabled="true"]):active {
+  transform: scale(.97); box-shadow: var(--sp-clay-press);
+}
+.sp-shell .sp-clay button:disabled { box-shadow: none; background: var(--sp-surface-2); color: var(--sp-ink-2); }
+.sp-shell .sp-clay .sp-copy button[data-state="done"] { background: var(--sp-ok); color: var(--sp-on-ok); box-shadow: none; }
+@media (hover: hover) and (pointer: fine) {
+  .sp-shell .sp-clay button:not(.secondary, .sp-textbtn, .sp-cstep-did, .danger, [data-state="done"]):enabled:hover { background: color-mix(in srgb, var(--sp-btn) 88%, var(--sp-ink)); }
+  .sp-shell .sp-clay .sp-seg > button:enabled:hover { background: transparent; }
+  .sp-shell .sp-clay button.secondary:not(.danger):enabled:hover { background: color-mix(in srgb, var(--sp-accent) 18%, transparent); }
+}
+/* 글자 단추: 강조 글자색, 밑줄은 가리킬 때만. 위험은 빨강 */
+.sp-shell .sp-clay .sp-textbtn { color: var(--sp-accent-ink); font-size: var(--sp-type-sub); text-decoration: none; }
+.sp-shell .sp-clay .sp-textbtn.is-bad { color: var(--sp-bad-ink); }
+@media (hover: hover) and (pointer: fine) { .sp-shell .sp-clay .sp-textbtn:hover { background: none; text-decoration: underline; text-underline-offset: 3px; } }
+.sp-shell .sp-clay .sp-textbtn:disabled { color: var(--sp-ink-2); background: none; }
+/* 단추 글자 앞 체크: 그려지며 나타난다 */
+.sp-draw-check path { stroke-dasharray: 1; stroke-dashoffset: 0; animation: sp-draw var(--sp-dur-swap) var(--sp-ease-out) both; }
+@keyframes sp-draw { from { stroke-dashoffset: 1; } }
+/* 요청문 미리 보기: 판 안 클레이 칸, 높이를 줄여 단추가 화면 안에 보이게 */
+.sp-shell .sp-clay .sp-copy .preview {
+  height: 9rem; border: 0; border-radius: var(--sp-radius-md); background: var(--sp-clay-well); box-shadow: var(--sp-clay-field);
+}
+.sp-shell .sp-clay .connect-copy > .sp-copy:first-child .preview { order: -1; }
+.sp-shell .sp-clay .connect-copy { display: grid; gap: var(--sp-space-2); justify-items: start; }
+.sp-shell .sp-clay .connect-copy > .sp-copy { width: 100%; }
+.sp-shell .sp-clay .connect-copy > .sp-copy > button { justify-self: start; }
+
+/* ---------- 애플식 한 줄 선택: 오목한 바탕 위에 고른 쪽 바탕이 미끄러진다(높이 40 + 바탕 2 = 44) ---------- */
+.sp-shell .sp-seg-label { margin: 0 0 var(--sp-space-2); font-size: var(--sp-type-sub); font-weight: var(--sp-weight-bold); color: var(--sp-ink-2); }
+.sp-seg {
+  --seg-pad: 2px;
+  position: relative; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr);
+  max-width: 22.5rem; padding: var(--seg-pad); border-radius: 10px;
+  background: var(--sp-clay-trough); box-shadow: var(--sp-clay-trough-in);
+}
+.sp-seg-thumb {
+  position: absolute; z-index: 0; top: var(--seg-pad); bottom: var(--seg-pad); left: var(--seg-pad);
+  width: calc((100% - 2 * var(--seg-pad)) / var(--seg-n)); border-radius: 8px;
+  background: var(--sp-clay-thumb); box-shadow: var(--sp-clay-thumb-sh);
+  transform: translateX(calc(var(--seg-i) * 100%)); opacity: 0;
+  transition: transform var(--sp-dur-swap) var(--sp-ease-move), opacity var(--sp-dur-press) ease;
+}
+.sp-seg-thumb[data-shown] { opacity: 1; }
+.sp-shell .sp-clay .sp-seg > button, .sp-shell .sp-seg > button {
+  position: relative; z-index: 1; min-height: 40px; padding: 0 var(--sp-space-3); border: 0; border-radius: 8px;
+  background: transparent; color: var(--sp-ink); box-shadow: none;
+  font-size: var(--sp-type-body); font-weight: var(--sp-weight-medium);
+  transition: transform var(--sp-dur-press) var(--sp-ease-out), color var(--sp-dur-press) ease;
+}
+.sp-shell .sp-seg > button[aria-pressed="true"] { font-weight: var(--sp-weight-bold); }
+.sp-shell .sp-clay .sp-seg > button:enabled:active, .sp-shell .sp-seg > button:enabled:active { transform: scale(.97); box-shadow: none; }
+.sp-seg > button:focus-visible { outline-offset: 0; }
+.sp-seg + .sp-input-help { margin-top: 6px; }
+.sp-shell .sp-clay .stack-pick { margin-top: var(--sp-space-4); }
+
+/* ---------- 묶음 목록: 둥근 상자 안 줄 52, 줄 사이 선은 왼쪽 16 들여 씀 ---------- */
+.sp-group { display: grid; gap: 6px; min-width: 0; max-width: 35rem; }
+.sp-shell .sp-group-title { margin: 0; padding: 0 var(--sp-space-4); font-size: var(--sp-type-caption); font-weight: var(--sp-weight-medium); color: var(--sp-ink-3); }
+.sp-shell .sp-group-foot { margin: 0; padding: 0 var(--sp-space-4); font-size: var(--sp-type-caption); color: var(--sp-ink-3); }
+.sp-group-list { list-style: none; margin: 0; padding: 0; border-radius: var(--sp-radius-lg); background: var(--sp-clay-well); box-shadow: var(--sp-clay-group); overflow: hidden; }
+.sp-shell .sp-group-list > .sp-row { max-width: none; }
+.sp-row {
+  position: relative; display: flex; align-items: center; gap: var(--sp-space-3); min-height: var(--sp-row); padding: 4px var(--sp-space-2) 4px var(--sp-space-4);
+}
+.sp-row + .sp-row::before { content: ""; position: absolute; top: 0; left: var(--sp-space-4); right: 0; height: 1px; background: var(--sp-line); }
+.sp-row-text { flex: 1; min-width: 0; display: grid; }
+.sp-shell .sp-row-name { font-size: var(--sp-type-body); font-weight: var(--sp-weight-regular); color: var(--sp-ink); overflow-wrap: anywhere; }
+.sp-shell .sp-row-text small { font-size: var(--sp-type-caption); color: var(--sp-ink-3); overflow-wrap: anywhere; }
+.sp-row-value { margin-left: auto; color: var(--sp-ink-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sp-row code { font-size: var(--sp-type-sub); }
+/* 줄 전체가 링크: 화살표는 오른쪽 끝 회색 */
+.sp-shell .sp-row:has(> .sp-row-link) { padding: 0; }
+.sp-row-link {
+  display: flex; align-items: center; gap: var(--sp-space-3); width: 100%; min-height: var(--sp-row); padding: 4px var(--sp-space-3) 4px var(--sp-space-4);
+  color: var(--sp-ink); text-decoration: none; transition: background-color 100ms linear;
+}
+.sp-row-link > .sp-icon { color: var(--sp-ink-3); }
+.sp-row-link:active { background: var(--sp-hover); }
+.sp-row-link:focus-visible { outline-offset: -3px; border-radius: var(--sp-radius-lg); }
+@media (hover: hover) and (pointer: fine) { .sp-row-link:hover { background: var(--sp-hover); } }
+
+/* ---------- 스위치(51×31): 체크 상자 모양만 바꾼다. 켜짐은 강조색, 손잡이가 미끄러진다 ---------- */
+.sp-shell input.sp-switch {
+  appearance: none; -webkit-appearance: none; position: relative; flex: none;
+  width: 51px; height: 31px; min-height: 0; margin: 6px var(--sp-space-2) 6px 0; padding: 0; border: 0; border-radius: 16px;
+  background: var(--sp-line-strong); cursor: pointer; transition: background-color var(--sp-dur-swap) ease;
+}
+.sp-shell input.sp-switch::after {
+  content: ""; position: absolute; top: 2px; left: 2px; width: 27px; height: 27px; border-radius: 50%;
+  background: #FFFFFF; box-shadow: 0 1px 3px rgba(0, 0, 0, .2);
+  transition: transform var(--sp-dur-swap) var(--sp-ease-out);
+}
+.sp-shell input.sp-switch:checked { background: var(--sp-btn); }
+.sp-shell input.sp-switch:checked::after { transform: translateX(20px); background: var(--sp-knob-on); }
+/* 터치 44: 줄 이름표 전체가 스위치를 누른다(label for) */
+.sp-row:has(> .sp-switch) .sp-row-name { cursor: pointer; }
+.sp-row:has(> .sp-switch) .sp-row-name::after { content: ""; position: absolute; inset: 0; }
+
+/* ---------- 연결하기: 연결 4단계는 왼쪽 세로 자리(280), 휴대폰은 위 ---------- */
+.sp-shell .sp-flat .connect-split { display: grid; grid-template-columns: 17.5rem minmax(0, 1fr); gap: var(--sp-space-8) var(--sp-space-10); align-items: start; }
+.sp-csteps-rail { position: relative; min-width: 0; padding-right: var(--sp-space-6); border-right: 1px solid var(--sp-line); }
+.sp-shell .sp-csteps-rail h2 { margin-bottom: var(--sp-space-1); font-size: var(--sp-type-sub); color: var(--sp-ink-2); }
+.sp-shell .sp-csteps-rail h2:focus { outline: none; }
+.sp-csteps { list-style: none; margin: 0; padding: 0; }
+.sp-shell .sp-csteps > li {
+  display: grid; grid-template-columns: 22px minmax(0, 1fr) auto; column-gap: var(--sp-space-3); align-items: center;
+  min-height: var(--sp-row); padding: 6px 0; max-width: none;
+}
+.sp-csteps > li + li { border-top: 1px solid var(--sp-line); }
+.sp-cstep-dot { display: block; width: 22px; height: 22px; border-radius: 50%; transition: box-shadow var(--sp-dur-swap) ease; }
+.sp-cstep-dot svg { display: block; width: 22px; height: 22px; overflow: visible; }
+.sp-cstep-dot .ring { fill: transparent; stroke: var(--sp-line-strong); stroke-width: 1.5; stroke-dasharray: 3 3; transition: fill var(--sp-dur-swap) var(--sp-ease-out), stroke var(--sp-dur-swap) var(--sp-ease-out); }
+.sp-cstep-dot .chk { fill: none; stroke: var(--sp-on-accent); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 1; stroke-dashoffset: 1; transition: stroke-dashoffset var(--sp-dur-swap) var(--sp-ease-out) 40ms; }
+.sp-cstep-text { display: grid; min-width: 0; }
+.sp-shell .sp-cstep-name { font-size: var(--sp-type-body); line-height: 22px; color: var(--sp-ink-2); transition: color var(--sp-dur-swap) ease; }
+.sp-shell .sp-cstep-sub { font-size: var(--sp-type-caption); line-height: 18px; color: var(--sp-ink-3); }
+.sp-csteps [data-state="now"] .ring { stroke: var(--sp-accent); stroke-width: 2; stroke-dasharray: none; fill: var(--sp-accent-soft); }
+.sp-csteps [data-state="now"] .sp-cstep-name { color: var(--sp-ink); font-weight: var(--sp-weight-bold); }
+.sp-csteps [data-state="done"] .ring { stroke: var(--sp-accent); stroke-dasharray: none; fill: var(--sp-accent); }
+.sp-csteps [data-state="done"] .chk { stroke-dashoffset: 0; }
+.sp-csteps [data-state="done"] .sp-cstep-name { color: var(--sp-ink-3); }
+.sp-csteps :is([data-state="now"], [data-state="done"]) .sp-cstep-dot { box-shadow: var(--sp-clay-dot); }
+.sp-shell .sp-clay button.sp-cstep-did, .sp-shell button.sp-cstep-did {
+  min-height: var(--sp-touch); margin-right: calc(-1 * var(--sp-space-2)); padding: 0 var(--sp-space-2); border: 0; border-radius: var(--sp-radius-sm);
+  background: none; box-shadow: none; color: var(--sp-accent-ink); font-size: var(--sp-type-sub); font-weight: var(--sp-weight-bold); white-space: nowrap;
+}
+@media (hover: hover) and (pointer: fine) { .sp-shell button.sp-cstep-did:hover { text-decoration: underline; text-underline-offset: 3px; } }
+.sp-shell .sp-clay .sp-csteps-reset { margin-left: calc(-1 * var(--sp-space-2)); color: var(--sp-ink-2); font-weight: var(--sp-weight-medium); }
+.sp-csteps-rail details { margin-top: var(--sp-space-4); }
+.connect-main { min-width: 0; }
+
+/* ---------- 첫 기록 들어옴: 상태 줄 글자색이 부드럽게 바뀐다(양 반응은 Sheep.tsx happy) ---------- */
+.sp-shell .sp-clay section.hero-card.is-line h2 { transition: color 320ms ease; }
+
+@media (max-width: 1023px) {
+  .sp-shell .sp-flat .connect-split { grid-template-columns: minmax(0, 1fr); gap: var(--sp-space-6); }
+  .sp-csteps-rail { padding: 0 0 var(--sp-space-3); border-right: 0; border-bottom: 1px solid var(--sp-line); }
+  .sp-seg { max-width: none; }
+  .sp-form-actions { justify-content: stretch; }
+  .sp-form-actions > button { flex: 1; }
+}
+
+/* ---------- 동작 줄이기: 움직임 없이 바로 바뀐다 ---------- */
+@media (prefers-reduced-motion: reduce) {
+  .sp-input-box, .sp-input-label, .sp-seg-thumb, .sp-seg > button, .sp-shell input.sp-switch, .sp-shell input.sp-switch::after,
+  .sp-cstep-dot, .sp-cstep-dot .ring, .sp-cstep-dot .chk, .sp-cstep-name, .sp-row-link,
+  .sp-shell .sp-clay button, .sp-shell .sp-clay section.hero-card.is-line h2 { transition: none; }
+  .sp-input-box:focus-within { transform: none; }
+  .sp-shell .sp-clay button:enabled:active, .sp-shell .sp-seg > button:enabled:active { transform: none; }
+  .sp-draw-check path, .sp-shell .sp-input-help.is-err { animation: none; }
+}

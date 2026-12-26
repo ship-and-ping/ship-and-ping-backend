@@ -2,11 +2,12 @@ import { useContext, useEffect, useId, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import type { Gateway, Label, Snapshot } from "./data";
 import { buildConnectPrompt, connectRestriction, keyWarning, publicKeyOriginNotice } from "./domain";
-import { appStacks, stackKind, type AppStack } from "./stack-prompt";
+import { appStacks, type AppStack } from "./stack-prompt";
 import { displayText, sanitizeRoute } from "./normalize";
 import { Hero, CurrentAppName, LoadingRows } from "./Layout";
 import { useToast } from "./Toast";
-import { Icon, PageHead } from "./ui";
+import { DrawCheck, PageHead, Segmented } from "./ui";
+import { ConnectSteps, useConnectProgress } from "./ConnectSteps";
 import { sheepSize } from "./sheep-size";
 import { cleanFeatureField } from "./deep";
 import { isStrong } from "./issue-prompt";
@@ -83,7 +84,7 @@ export function Copy({
     const timer = setTimeout(() => {
       locked.current = false;
       setState("ready");
-    }, 2600);
+    }, 1500);
     return () => clearTimeout(timer);
   }, [state]);
   useEffect(() => {
@@ -134,8 +135,9 @@ export function Copy({
         aria-disabled={state === "busy" || state === "done"}
         onClick={copy}
       >
+        {/* 복사 완료는 체크가 그려지며 1.5초 '복사했어요'로 바뀌었다 돌아온다(T182). 같은 말의 토스트는 겹쳐 띄우지 않는다 */}
         {state === "done"
-          ? "복사했어요"
+          ? <><DrawCheck />복사했어요</>
           : fallbackOpen
             ? "다시 복사"
             : state === "busy" ? "복사하는 중" : title}
@@ -203,18 +205,21 @@ export function Connect({
   const [error, setError] = useState("");
   const [pub, setPub] = useState(initialKey);
   const [server, setServer] = useState("");
-  // 키는 앱 종류 하나로 정한다. 잘 모르겠어요일 때만 브라우저만/서버 있음을 고르고, 고르기 전에는 요청문을 내지 않는다.
-  const [stack, setStack] = useState<AppStack>("unknown");
-  // T90: 기본값을 그대로 둔 채 복사하는 일이 많았다. 막지는 않고('잘 모르겠어요'도 정상 선택) 복사할 때 알린다.
+  // T182(시안 추천): '내 앱 종류' 고르기 상자와 '브라우저만/서버 있음' 단추 둘이 같은 결정을 두 번 물었다. 한 줄 선택 하나로 합친다.
+  // 먼저 기록을 보내는 곳(브라우저만 = '브라우저만 / Supabase 직접 호출', 서버 있음 = 서버 키)을 고르고, 서버 있음일 때만 서버 언어를 한 번 더 고른다.
+  // 고르기 전에는 요청문을 내지 않는다.
+  const [kind, setKind] = useState<"pub" | "srv">();
+  const [serverStack, setServerStack] = useState<AppStack>("unknown");
+  const stack: AppStack = kind === "pub" ? "browser" : serverStack;
+  // T90: 서버 언어를 기본값(잘 모르겠어요)으로 둔 채 복사하는 일이 많았다. 막지는 않고 복사할 때 알린다.
   const [stackChosen, setStackChosen] = useState(false);
   const [copiedUnchosen, setCopiedUnchosen] = useState(false);
-  const remindStack = copiedUnchosen && !stackChosen;
-  const [picked, setPicked] = useState<"pub" | "srv">();
-  const kind = stackKind(stack) ?? picked;
+  const unchosen = kind === "srv" && !stackChosen;
+  const remindStack = copiedUnchosen && unchosen;
   const appKey = kind === "pub" ? pub : kind === "srv" ? server : "";
   const keyTitle = kind === "pub" ? "수집 키" : "서버 키";
   const [busy, setBusy] = useState(false);
-  const [copied, setCopied] = useState(false);
+  const progress = useConnectProgress(id);
   const [edits, setEdits] = useState<Record<string, Partial<Pick<Label, "name" | "hidden">>>>({});
   const showToast = useToast();
   useEffect(() => {
@@ -334,7 +339,7 @@ export function Connect({
     Date.now() - Date.parse(snapshot.app.created_at) >= 1800000;
   return (
     // B4 연결하기(T173): 판 안 상자 없이 기다림 줄(양 + 글) → 구역 제목, 연결 4단계는 PC 오른쪽 칸(선 하나로 나눔)
-    <div className="sp-page sp-flat connect-page">
+    <div className="sp-page sp-flat sp-clay connect-page">
       <PageHead title="연결하기" app={snapshot ? { id, name: snapshot.app.name } : undefined} trail={[["연결하기"]]} />
       {pollError && (
         <p role="alert">
@@ -420,75 +425,9 @@ export function Connect({
               <Link to={`/apps/${id}`}>앱 홈 보기</Link>
             </section>
           )}
-          <div className="cols">
-            <section className="panel">
-              <h2>연결 요청문</h2>
-              {/* 앱 종류가 이 구역에서 가장 먼저 보이게 설명보다 위에 둔다(T90). */}
-              <label className="stack-pick">
-                내 앱 종류
-                <select value={stack} disabled={busy} aria-describedby={remindStack ? "stack-help stack-remind" : "stack-help"}
-                  onChange={e => {
-                    setStack(e.target.value as AppStack);
-                    setStackChosen(true);
-                    setPicked(undefined);
-                    setCopied(false);
-                  }}>
-                  {appStacks.map(s => <option key={s.id} value={s.id}>{s.label}</option>)}
-                </select>
-              </label>
-              <p id="stack-help" className="stack-help">
-                고른 종류에 맞는 키와 설명만 요청문에 넣어요. 휴대폰 앱(플레이스토어·앱스토어)이라면 앱 서버에서 기록을 보내도록 서버 언어를 골라 주세요. 휴대폰 앱 코드는 바꾸지 않아도 돼요.
-              </p>
-              {remindStack && (
-                <p id="stack-remind" className="stack-remind">
-                  아직 내 앱 종류를 고르지 않았어요. 복사한 요청문은 AI가 레포를 보고 종류를 판단해요.
-                </p>
-              )}
-              {stack === "unknown" && (
-                <>
-                  {/* '복사할 수 없어요'는 바로 위 미선택 복사 띠(이미 복사함)와 겹쳐 헷갈렸다. 고르기 전에만, 할 일로 말한다(T90 검수). */}
-                  <p className="stack-help">
-                    종류를 모르면 기록을 보내는 곳을 골라 주세요.
-                    {!picked && " 브라우저만·서버 있음 중 하나를 고르면 요청문을 복사할 수 있어요."}
-                  </p>
-                  <div id="server-key" className="actions" role="group" aria-label="기록을 보내는 곳">
-                    {(["pub", "srv"] as const).map(option => (
-                      <button key={option} className="secondary" disabled={busy} aria-pressed={picked === option}
-                        onClick={() => { setPicked(option); setCopied(false); }}>
-                        {option === "srv" ? "서버 있음" : "브라우저만"}
-                      </button>
-                    ))}
-                  </div>
-                </>
-              )}
-              {!kind ? null : appKey ? (
-                <div className="key-instructions" key={kind}>
-                  <p className="key-notice">{keyWarning}</p>
-                  {kind === "pub" && <p className="stack-help">{publicKeyOriginNotice}</p>}
-                  <Copy text={buildConnectPrompt(appKey, ingest, stack)} title="연결 요청문 복사(키 포함)"
-                    previewKey={appKey} look
-                    successMessage={stackChosen ? undefined : "내 앱 종류를 고르지 않아 ‘잘 모르겠어요’로 만들었어요. 그대로 코딩 AI 대화창에 붙여 넣어도 되고, 앱 언어를 알면 위에서 고른 뒤 다시 복사하세요."}
-                    onCopy={() => {
-                      setCopied(true);
-                      if (!stackChosen) setCopiedUnchosen(true);
-                    }} />
-                  <Copy text={appKey} title={keyTitle + " 복사"} secret />
-                </div>
-              ) : (
-                <>
-                  <p>키를 다시 받아야 해요. 새 키를 만들면 이전 키는 24시간 뒤에 멈춰요.</p>
-                  <button disabled={busy} onClick={() => issue(kind)}>{keyTitle} 재발급</button>
-                </>
-              )}
-            </section>
-            <aside className="panel">
-              <h2>연결 4단계</h2>
-              <ol>
-                <li>연결 요청 복사 {copied && <span className="sp-done"><Icon name="check" size={16} /><span className="sp-vh">완료</span></span>}</li>
-                <li>코딩 AI 대화창에 붙여넣기</li>
-                <li>바뀐 코드 확인 후 배포</li>
-                <li>배포한 앱 한 번 써 보기</li>
-              </ol>
+          {/* T182(시안 추천): 연결 4단계를 왼쪽(휴대폰은 위) 세로 자리로 옮겨 순서를 먼저 보이게 한다 */}
+          <div className="connect-split">
+            <ConnectSteps progress={progress} arrived={arrived}>
               {late && (
                 <details open>
                   <summary>기록이 안 와요?</summary>
@@ -503,7 +442,62 @@ export function Connect({
                   />
                 </details>
               )}
-            </aside>
+            </ConnectSteps>
+            <section className="panel connect-main">
+              <h2>연결 요청문</h2>
+              {/* 기록을 보내는 곳이 이 구역에서 가장 먼저 보이게 설명보다 위에 둔다(T90 → T182 한 줄 선택). */}
+              <p id="send-to-label" className="sp-seg-label">기록을 보내는 곳</p>
+              <Segmented labelledBy="send-to-label" describedBy="send-to-help" disabled={busy}
+                options={[["pub", "브라우저만"], ["srv", "서버 있음"]] as const} value={kind}
+                onChange={next => setKind(next)} />
+              {/* '복사할 수 없어요'는 미선택 복사 띠와 겹쳐 헷갈렸다. 고르기 전에만, 할 일로 말한다(T90 검수). */}
+              <p id="send-to-help" className="sp-input-help">
+                {!kind ? "브라우저만·서버 있음 중 하나를 고르면 요청문을 복사할 수 있어요. 휴대폰 앱이라면 서버 있음을 골라 주세요."
+                  : kind === "pub" ? "Supabase를 직접 부르는 앱도 브라우저만이에요."
+                  : "서버 언어를 한 번 더 골라 주세요."}
+              </p>
+              {kind === "srv" && <>
+                <label className="stack-pick">
+                  내 앱 종류
+                  <select value={serverStack} disabled={busy} aria-describedby={remindStack ? "stack-help stack-remind" : "stack-help"}
+                    onChange={e => {
+                      setServerStack(e.target.value as AppStack);
+                      setStackChosen(true);
+                    }}>
+                    {appStacks.filter(s => s.id !== "browser").map(s => <option key={s.id} value={s.id}>{s.label}</option>)}
+                  </select>
+                </label>
+                <p id="stack-help" className="sp-input-help">
+                  고른 종류에 맞는 키와 설명만 요청문에 넣어요. 휴대폰 앱(플레이스토어·앱스토어)이라면 앱 서버에서 기록을 보내도록 서버 언어를 골라 주세요. 휴대폰 앱 코드는 바꾸지 않아도 돼요.
+                </p>
+                {remindStack && (
+                  <p id="stack-remind" className="stack-remind">
+                    아직 내 앱 종류를 고르지 않았어요. 복사한 요청문은 AI가 레포를 보고 종류를 판단해요.
+                  </p>
+                )}
+              </>}
+              {!kind ? null : appKey ? (
+                <div className="key-instructions" key={stack}>
+                  <p className="key-notice">{keyWarning}</p>
+                  {kind === "pub" && <p className="stack-help">{publicKeyOriginNotice}</p>}
+                  <div className="connect-copy">
+                    <Copy text={buildConnectPrompt(appKey, ingest, stack)} title="연결 요청문 복사(키 포함)"
+                      previewKey={appKey} look
+                      successMessage={unchosen ? "내 앱 종류를 고르지 않아 ‘잘 모르겠어요’로 만들었어요. 그대로 코딩 AI 대화창에 붙여 넣어도 되고, 앱 언어를 알면 위에서 고른 뒤 다시 복사하세요." : undefined}
+                      onCopy={() => {
+                        progress.markCopied();
+                        if (unchosen) setCopiedUnchosen(true);
+                      }} />
+                    <Copy text={appKey} title={keyTitle + " 복사"} secret variant="text" />
+                  </div>
+                </div>
+              ) : (
+                <>
+                  <p>키를 다시 받아야 해요. 새 키를 만들면 이전 키는 24시간 뒤에 멈춰요.</p>
+                  <button disabled={busy} onClick={() => issue(kind)}>{keyTitle} 재발급</button>
+                </>
+              )}
+            </section>
           </div>
         </>
       )}

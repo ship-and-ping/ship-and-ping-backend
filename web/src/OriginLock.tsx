@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import type { Gateway, OriginLock } from "./data";
 import { maxAllowedOrigins, originLockCopy, parseAllowedOrigins } from "./domain";
 import { useToast } from "./Toast";
+import { GroupList, GroupRow, TextField } from "./ui";
 
 // 앱 설정의 '이 웹 주소에서 온 기록만 받기'(기본 꺼짐). 앱 정보의 앱 주소와는 따로 저장한다.
 export function OriginLockPanel({ app, api }: { app: string; api: NonNullable<Gateway["originLock"]> }) {
@@ -63,21 +64,15 @@ export function OriginLockPanel({ app, api }: { app: string; api: NonNullable<Ga
         <p role="status">불러오는 중이에요.</p>
       ) : (
         <>
-          <label className="check">
-            <input type="checkbox" checked={enabled} onChange={(e) => setEnabled(e.target.checked)} />
-            이 웹 주소에서 온 기록만 받기
-          </label>
-          <label>
-            허용할 웹 주소 (한 줄에 하나, 최대 {maxAllowedOrigins}개)
-            <textarea
-              rows={3}
-              aria-describedby="origin-lock-help"
-              placeholder={"https://example.com\nhttps://www.example.com"}
-              value={text}
-              onChange={(e) => setText(e.target.value)}
-            />
-          </label>
-          <small id="origin-lock-help">{originLockCopy.help}</small>
+          {/* T182(시안 추천 B): 켜고 끄는 곳은 묶음 목록 줄의 스위치, 적는 곳은 칸 안 이름표 입력칸 */}
+          <GroupList>
+            <GroupRow label="이 웹 주소에서 온 기록만 받기" htmlFor="origin-lock-on"
+              control={<input id="origin-lock-on" className="sp-switch" type="checkbox" checked={enabled}
+                onChange={(e) => setEnabled(e.target.checked)} />} />
+          </GroupList>
+          <TextField id="origin-lock" multiline label="허용할 웹 주소" optional={`한 줄에 하나, 최대 ${maxAllowedOrigins}개`}
+            placeholder={"https://example.com\nhttps://www.example.com"} value={text} onChange={setText}
+            help={originLockCopy.help} />
           <p className="key-notice">{originLockCopy.warning}</p>
           {error && <p role="alert">{error}</p>}
           {notice && <p role="status">{notice}</p>}

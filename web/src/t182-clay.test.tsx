@@ -1,0 +1,273 @@
+// T182 박스 안 디자인 1단계: 클레이 재질, 공통 부품(칸 안 이름표 입력칸 · 한 줄 선택 · 묶음 목록), 연결 단계 상태.
+// 기준 시안 docs/design/inner-2026-12/index.html(PR #165) 추천 탭.
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { MemoryRouter } from "react-router-dom";
+import { useState } from "react";
+import { Connect } from "./Connect";
+import { connectStepsKey } from "./ConnectSteps";
+import { ToastProvider } from "./Toast";
+import { GroupList, GroupRow, Segmented, TextField } from "./ui";
+import type { Gateway, Snapshot } from "./data";
+import tokensCss from "./styles/tokens.css?raw";
+import clayCss from "./styles/clay.css?raw";
+import uiCss from "./styles/ui.css?raw";
+import appShellCss from "./styles/app-shell.css?raw";
+import appThemeCss from "./styles/app-theme.css?raw";
+
+afterEach(() => { cleanup(); vi.restoreAllMocks(); vi.useRealTimers(); localStorage.clear(); });
+
+const strip = (css: string) => css.replace(/\/\*[\s\S]*?\*\//g, "");
+
+describe("클레이 재질 토큰", () => {
+  it("밝은·어두운 모드 모두 판 바탕, 위 안쪽 밝은 테두리, 아래 안쪽 그림자, 바깥 그림자, 눌림을 정의한다", () => {
+    // :root(밝은) · [data-theme="dark"] · prefers-color-scheme: dark 세 덩어리
+    const css = strip(tokensCss);
+    const dark = css.indexOf('[data-theme="dark"] {');
+    const media = css.indexOf("@media (prefers-color-scheme: dark)");
+    const blocks = [css.slice(0, dark), css.slice(dark, media), css.slice(media, css.indexOf("@supports"))];
+    expect(dark).toBeGreaterThan(0);
+    expect(media).toBeGreaterThan(dark);
+    for (const block of blocks)
+      for (const name of ["--sp-clay", "--sp-clay-hi", "--sp-clay-lo", "--sp-clay-shadow", "--sp-clay-press", "--sp-clay-well", "--sp-clay-field"])
+        expect(block).toMatch(new RegExp(name + ":"));
+    expect(blocks[0]).toMatch(/--sp-clay: #F4F2ED;/);
+  });
+  it("회원 화면의 판·메뉴 판·머리·아래 탭은 클레이 면이고 흐림을 쓰지 않는다", () => {
+    const shell = strip(uiCss + appShellCss + appThemeCss);
+    expect(shell).not.toMatch(/backdrop-filter:\s*var\(--sp-glass-filter\)/);
+    expect(shell).not.toMatch(/var\(--sp-glass\)|var\(--sp-float\)/);
+    expect(strip(uiCss)).toMatch(/\.sp-side, \.sp-main\.workspace \{\s*background: var\(--sp-clay\); box-shadow: var\(--sp-clay-panel\);/);
+    expect(strip(appThemeCss)).toMatch(/--app-bar: var\(--sp-clay\);/);
+  });
+  it("움직임은 동작 줄이기에서 모두 꺼지고, 3D 회전·기울기가 없다", () => {
+    const css = strip(clayCss);
+    const reduce = css.slice(css.indexOf("@media (prefers-reduced-motion: reduce)"));
+    for (const selector of [".sp-seg-thumb", ".sp-input-box", ".sp-cstep-dot .chk", ".sp-shell .sp-clay button"]) expect(reduce).toContain(selector);
+    expect(reduce).toMatch(/transition: none/);
+    expect(reduce).toMatch(/\.sp-draw-check path[^{]*\{ animation: none; \}/);
+    expect(css).not.toMatch(/rotate[XYZ3]?\(|perspective|skew/);
+    expect(css).not.toMatch(/transition:\s*all/);
+  });
+});
+
+describe("클레이 판 위 대비(WCAG): 글자 4.5:1, 그래픽 3:1 이상", () => {
+  const hex = (h: string) => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16));
+  const mix = (fg: number[], a: number, bg: number[]) => fg.map((c, i) => c * a + bg[i] * (1 - a));
+  const lin = (c: number) => { c /= 255; return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; };
+  const lum = (rgb: number[]) => 0.2126 * lin(rgb[0]) + 0.7152 * lin(rgb[1]) + 0.0722 * lin(rgb[2]);
+  const ratio = (a: number[], b: number[]) => { const [x, y] = [lum(a), lum(b)].sort((p, q) => q - p); return (x + 0.05) / (y + 0.05); };
+  // tokens.css 값 그대로(밝은 :root, 어두운 [data-theme="dark"]). 반투명 값은 놓이는 바탕과 섞어 계산한다.
+  const modes = {
+    light: { clay: "#F4F2ED", well: "#FBFAF7", trough: "#E9E6DF", thumb: "#FFFFFF", ink: "#26252B", ink2: "#4F4C57", ink3: "#64626B", acc: "#2E5E8C", accInk: "#2A5682", onAcc: "#FFFFFF", soft: [46, 94, 140, .12], bad: "#B3261E", ok: "#0B6B50", onOk: "#FFFFFF", edge: [22, 21, 26, .48], strong: [22, 21, 26, .48] },
+    dark: { clay: "#1E2125", well: "#262A2F", trough: "#16181B", thumb: "#30353B", ink: "#E8EAE6", ink2: "#B4B9B2", ink3: "#9A9E98", acc: "#8FB8E3", accInk: "#9DC2EA", onAcc: "#0E1620", soft: [143, 184, 227, .14], bad: "#FF8A65", ok: "#76E7C4", onOk: "#13372B", edge: [255, 255, 255, .36], strong: [255, 255, 255, .36] },
+  } as const;
+  it.each(Object.entries(modes))("%s 모드", (mode, t) => {
+    const c = (k: keyof typeof t) => hex(t[k] as string);
+    const over = (v: readonly number[], bg: number[]) => mix(v.slice(0, 3), v[3], bg);
+    expect(tokensCss).toContain("--sp-clay: " + t.clay + ";");
+    const rows: [string, number, number][] = [
+      ["본문 글자 / 판", ratio(c("ink"), c("clay")), 4.5],
+      ["설명 글자 / 판", ratio(c("ink2"), c("clay")), 4.5],
+      ["가장 옅은 글자 / 판", ratio(c("ink3"), c("clay")), 4.5],
+      ["이름표·도움말 / 입력칸", ratio(c("ink3"), c("well")), 4.5],
+      ["입력값 / 입력칸", ratio(c("ink"), c("well")), 4.5],
+      ["강조 글자(글자 단추·했어요) / 판", ratio(c("accInk"), c("clay")), 4.5],
+      ["강조 글자 / 묶음 목록", ratio(c("accInk"), c("well")), 4.5],
+      ["보조 단추 글자 / 옅은 강조 바탕", ratio(c("accInk"), over(t.soft, c("clay"))), 4.5],
+      ["주 단추 글자 / 주 단추", ratio(c("onAcc"), c("acc")), 4.5],
+      ["한 줄 선택 글자 / 오목 바탕", ratio(c("ink"), c("trough")), 4.5],
+      ["한 줄 선택 글자 / 고른 쪽", ratio(c("ink"), c("thumb")), 4.5],
+      ["오류 글자 / 판", ratio(c("bad"), c("clay")), 4.5],
+      ["복사했어요 글자 / 초록 단추", ratio(c("onOk"), c("ok")), 4.5],
+      ["도착 상태 줄 초록 글자 / 판", ratio(c("ok"), c("clay")), 4.5],
+      ["오류 테두리 / 입력칸", ratio(c("bad"), c("well")), 3],
+      ["입력칸 테두리 / 판", ratio(over(t.edge, c("clay")), c("clay")), 3],
+      ["지금 단계 고리 / 판", ratio(c("acc"), c("clay")), 3],
+      ["남음 점선 고리 / 판", ratio(over(t.strong, c("clay")), c("clay")), 3],
+      ["끝남 체크 / 채운 동그라미", ratio(c("onAcc"), c("acc")), 3],
+    ];
+    console.log(mode + "\n" + rows.map(([k, v]) => `| ${k} | ${v.toFixed(2)}:1 |`).join("\n"));
+    for (const [name, value, min] of rows) expect(value, name).toBeGreaterThanOrEqual(min);
+  });
+});
+
+describe("칸 안 이름표 입력칸", () => {
+  function Field(props: Partial<Parameters<typeof TextField>[0]>) {
+    const [value, setValue] = useState("");
+    return <TextField id="f" label="앱 이름" value={value} onChange={setValue} {...props} />;
+  }
+  it("이름표가 칸 안에 있고, 비었을 때만 data-empty, '선택'과 도움말이 칸의 설명이다", () => {
+    const { container } = render(<Field optional="선택" help="1~40자로 적어 주세요." />);
+    const input = screen.getByLabelText("앱 이름") as HTMLInputElement;
+    expect(input.closest(".sp-input-box")?.querySelector("label")?.textContent).toBe("앱 이름");
+    expect(container.querySelector(".sp-input")?.hasAttribute("data-empty")).toBe(true);
+    expect(input.getAttribute("aria-describedby")!.split(" ").map(id => document.getElementById(id)?.textContent))
+      .toEqual(["선택", "1~40자로 적어 주세요."]);
+    fireEvent.change(input, { target: { value: "모임모아" } });
+    expect(container.querySelector(".sp-input")?.hasAttribute("data-empty")).toBe(false);
+  });
+  it("오류는 칸 테두리와 칸 아래 한 줄로, 도움말 자리를 바꿔 나타난다", () => {
+    const { container } = render(<Field help="1~40자로 적어 주세요." error="앱 이름을 적어 주세요(1~40자)" />);
+    const input = screen.getByLabelText("앱 이름");
+    expect(input.getAttribute("aria-invalid")).toBe("true");
+    expect(container.querySelector(".sp-input.is-err")).toBeTruthy();
+    expect(document.getElementById(input.getAttribute("aria-describedby")!)?.textContent).toBe("앱 이름을 적어 주세요(1~40자)");
+    expect(screen.queryByText("1~40자로 적어 주세요.")).toBeNull();
+    // 흔들기 없이 나타나기만: 오류 줄 움직임은 투명도뿐
+    expect(strip(clayCss)).toMatch(/@keyframes sp-appear \{ from \{ opacity: 0; \} \}/);
+  });
+  it("여러 줄 칸도 같은 이름표와 설명을 쓴다", () => {
+    render(<Field multiline label="허용할 웹 주소" optional="한 줄에 하나, 최대 5개" />);
+    const area = screen.getByRole("textbox", { name: "허용할 웹 주소" });
+    expect(area.tagName).toBe("TEXTAREA");
+    expect(document.getElementById(area.getAttribute("aria-describedby")!)?.textContent).toBe("한 줄에 하나, 최대 5개");
+  });
+});
+
+describe("한 줄 선택", () => {
+  function Seg({ start }: { start?: "a" | "b" | "c" }) {
+    const [value, setValue] = useState(start);
+    return <Segmented label="보기" options={[["a", "하나"], ["b", "둘"], ["c", "셋"]] as const} value={value} onChange={setValue} />;
+  }
+  const buttons = () => within(screen.getByRole("group", { name: "보기" })).getAllByRole("button");
+  const pressed = () => buttons().map(b => b.getAttribute("aria-pressed"));
+  it("고른 단추만 aria-pressed이고, Tab은 고른 단추 하나로만 들어온다", () => {
+    render(<Seg start="b" />);
+    expect(pressed()).toEqual(["false", "true", "false"]);
+    expect(buttons().map(b => b.tabIndex)).toEqual([-1, 0, -1]);
+  });
+  it("아무것도 고르지 않았으면 첫 단추로 들어오고 바탕은 숨는다", () => {
+    const { container } = render(<Seg />);
+    expect(buttons().map(b => b.tabIndex)).toEqual([0, -1, -1]);
+    expect(container.querySelector(".sp-seg-thumb")?.hasAttribute("data-shown")).toBe(false);
+  });
+  it("화살표·Home·End로 옮기며 고르고 초점도 따라간다(끝에서 처음으로 돈다)", () => {
+    const { container } = render(<Seg start="a" />);
+    buttons()[0].focus();
+    fireEvent.keyDown(buttons()[0], { key: "ArrowRight" });
+    expect(pressed()).toEqual(["false", "true", "false"]);
+    expect(document.activeElement).toBe(buttons()[1]);
+    // 고른 쪽 바탕은 CSS 변수로 옮겨 간다(transform 미끄러짐)
+    expect((container.querySelector(".sp-seg") as HTMLElement).style.getPropertyValue("--seg-i")).toBe("1");
+    fireEvent.keyDown(buttons()[1], { key: "End" });
+    expect(pressed()).toEqual(["false", "false", "true"]);
+    fireEvent.keyDown(buttons()[2], { key: "ArrowRight" });
+    expect(pressed()).toEqual(["true", "false", "false"]);
+    expect(document.activeElement).toBe(buttons()[0]);
+    fireEvent.keyDown(buttons()[0], { key: "ArrowLeft" });
+    expect(pressed()).toEqual(["false", "false", "true"]);
+    fireEvent.keyDown(buttons()[2], { key: "Home" });
+    expect(pressed()).toEqual(["true", "false", "false"]);
+    expect(buttons().map(b => b.tabIndex)).toEqual([0, -1, -1]);
+  });
+  it("고른 쪽 바탕은 transform으로 200ms 미끄러지고, 동작 줄이기면 바로 옮겨 간다", () => {
+    const css = strip(clayCss);
+    expect(css).toMatch(/\.sp-seg-thumb \{[^}]*transform: translateX\(calc\(var\(--seg-i\) \* 100%\)\);[^}]*transition: transform var\(--sp-dur-swap\)/);
+    expect(strip(tokensCss)).toMatch(/--sp-dur-swap: 200ms;/);
+  });
+});
+
+describe("묶음 목록 줄", () => {
+  it("이름은 왼쪽, 값·스위치·화살표는 오른쪽. 링크 줄은 줄 전체가 링크다", () => {
+    render(<MemoryRouter><GroupList title="연결 키" footer="새 키를 만들면 이전 키는 24시간 뒤에 멈춰요.">
+      <GroupRow label="이 웹 주소에서 온 기록만 받기" htmlFor="sw" control={<input id="sw" type="checkbox" className="sp-switch" />} />
+      <GroupRow label="서버 상태와 앱 프로필 보기" to="/apps/a/server" />
+      <GroupRow label="수집 키" value="pub_7Kq2····" />
+    </GroupList></MemoryRouter>);
+    expect(screen.getByRole("checkbox", { name: "이 웹 주소에서 온 기록만 받기" })).toBeTruthy();
+    expect(screen.getByRole("link", { name: "서버 상태와 앱 프로필 보기" }).getAttribute("href")).toBe("/apps/a/server");
+    expect(screen.getAllByRole("listitem")).toHaveLength(3);
+    expect(screen.getByText("pub_7Kq2····").className).toBe("sp-row-value");
+  });
+});
+
+describe("연결 4단계: 하나 하면 바뀌는 형식", () => {
+  const pub = "sp_pub_" + "0".repeat(64);
+  const app = { id: "a", name: "모임모아", url: "", created_at: new Date().toISOString(), first_record_at: null } as Snapshot["app"];
+  function api(arrived: () => boolean) {
+    return {
+      snapshot: vi.fn(async () => ({ app: { ...app, first_record_at: arrived() ? new Date().toISOString() : null }, labels: [] })),
+      issue: vi.fn(async () => pub),
+      save: vi.fn(async () => []),
+    } as unknown as Gateway;
+  }
+  function show(gateway: Gateway) {
+    return render(<MemoryRouter><ToastProvider><Connect api={gateway} id="a" ingest="https://ingest.example" initialKey={pub} /></ToastProvider></MemoryRouter>);
+  }
+  const steps = () => within(screen.getByRole("navigation", { name: "연결 4단계" })).getAllByRole("listitem");
+  const states = () => steps().map(li => li.getAttribute("data-state"));
+  it("복사 성공 → 1단계 끝, 했어요 → 다음 단계, 새로고침 뒤에도 기억한다", async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText } });
+    const first = show(api(() => false));
+    await screen.findByRole("navigation", { name: "연결 4단계" });
+    expect(states()).toEqual(["now", "todo", "todo", "todo"]);
+    expect(steps()[0].getAttribute("aria-current")).toBe("step");
+    // 했어요는 지금 단계가 2·3단계일 때만
+    expect(screen.queryByRole("button", { name: /했어요/ })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "브라우저만" }));
+    fireEvent.click(await screen.findByRole("button", { name: "연결 요청문 복사(키 포함)" }));
+    await waitFor(() => expect(states()).toEqual(["done", "now", "todo", "todo"]));
+    // 화면 낭독기에는 끝남·지금을 글로 읽힌다
+    expect(steps()[0].textContent).toContain(", 끝남");
+    expect(await screen.findByText("1단계 끝남. 2단계 코딩 AI 대화창에 붙여넣기, 지금.")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "2단계 코딩 AI 대화창에 붙여넣기, 했어요" }));
+    expect(states()).toEqual(["done", "done", "now", "todo"]);
+    // 사라진 단추 대신 다음 했어요로 초점이 옮겨 간다
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "3단계 바뀐 코드 확인 후 배포, 했어요" }));
+    expect(JSON.parse(localStorage.getItem(connectStepsKey("a"))!)).toEqual({ copied: true, did: 1 });
+    first.unmount();
+    // 새로고침(다시 그리기) 뒤에도 앱 id 키로 기억한다
+    show(api(() => false));
+    await screen.findByRole("navigation", { name: "연결 4단계" });
+    expect(states()).toEqual(["done", "done", "now", "todo"]);
+    fireEvent.click(screen.getByRole("button", { name: "3단계 바뀐 코드 확인 후 배포, 했어요" }));
+    expect(states()).toEqual(["done", "done", "done", "now"]);
+    // 4단계는 사용자가 표시하지 않는다
+    expect(screen.queryByRole("button", { name: /했어요/ })).toBeNull();
+    // 처음부터
+    fireEvent.click(screen.getByRole("button", { name: "처음부터" }));
+    expect(states()).toEqual(["now", "todo", "todo", "todo"]);
+  });
+  it("첫 기록이 들어오면 4단계가 저절로 끝나고 맨 위 상태 줄이 바뀐다", async () => {
+    let arrived = false;
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    show(api(() => arrived));
+    await act(async () => {});
+    expect(screen.getByRole("heading", { name: "첫 기록을 기다리고 있어요" })).toBeTruthy();
+    expect(states()).toEqual(["now", "todo", "todo", "todo"]);
+    arrived = true;
+    await act(async () => { await vi.advanceTimersByTimeAsync(5000); });
+    expect(screen.getByRole("heading", { name: "기록이 도착했어요" })).toBeTruthy();
+    expect(states()).toEqual(["done", "done", "done", "done"]);
+    // 상태 줄은 기분이 relieved라 양이 happy 반응을 하고, 글자색은 부드럽게 바뀐다
+    expect(document.querySelector(".hero-card.is-line")?.getAttribute("data-mood")).toBe("relieved");
+    expect(strip(clayCss)).toMatch(/section\.hero-card\.is-line h2 \{ transition: color 320ms ease; \}/);
+  });
+  it("저장소가 막혀도 화면 안에서는 단계가 넘어간다", async () => {
+    vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => { throw new Error("blocked"); });
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText } });
+    show(api(() => false));
+    fireEvent.click(await screen.findByRole("button", { name: "브라우저만" }));
+    fireEvent.click(await screen.findByRole("button", { name: "연결 요청문 복사(키 포함)" }));
+    await waitFor(() => expect(states()).toEqual(["done", "now", "todo", "todo"]));
+  });
+  it("요청문 복사 단추는 체크와 함께 1.5초 '복사했어요'로 바뀌었다 돌아오고 토스트를 띄우지 않는다", async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText } });
+    const view = show(api(() => false));
+    fireEvent.click(await screen.findByRole("button", { name: "브라우저만" }));
+    const copy = await screen.findByRole("button", { name: "연결 요청문 복사(키 포함)" });
+    vi.useFakeTimers();
+    await act(async () => { fireEvent.click(copy); });
+    expect(copy.textContent).toBe("복사했어요");
+    expect(copy.querySelector(".sp-draw-check")).toBeTruthy();
+    expect(view.container.querySelectorAll(".toast-region > *")).toHaveLength(0);
+    await act(async () => { vi.advanceTimersByTime(1499); });
+    expect(copy.textContent).toBe("복사했어요");
+    await act(async () => { vi.advanceTimersByTime(1); });
+    expect(copy.textContent).toBe("연결 요청문 복사(키 포함)");
+  });
+});

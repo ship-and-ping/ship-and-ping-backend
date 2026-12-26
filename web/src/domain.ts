@@ -146,8 +146,10 @@ ${keyLine}
 앞에서 지정한 쉽앤핑 수집 주소(INGEST_URL)는 예외야. ${connectRestriction}`;
 }
 
-export const appAddressLabel = "앱 주소 (선택 · 웹사이트나 스토어 링크)";
-export const appAddressHelp = "비워 둬도 돼요. 연결은 주소가 아니라 다음 단계의 연결 키로 해요.";
+// T182(시안 추천): 이름표의 괄호 설명은 빼고 '선택'은 칸 안 작은 표시로, 나머지는 칸 아래 한 줄로 옮겼다.
+export const appAddressLabel = "앱 주소";
+export const appAddressHelp = "웹사이트나 스토어 링크. 비워 둬도 연결은 다음 단계의 키로 해요.";
+export const appAddressSettingsHelp = "웹사이트나 스토어 링크. 연결은 주소가 아니라 연결 키로 해요.";
 
 export function validateApp(name: string, url: string) {
   const errors: { name?: string; url?: string } = {};
