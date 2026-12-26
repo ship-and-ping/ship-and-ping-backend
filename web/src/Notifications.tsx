@@ -166,6 +166,8 @@ function Settings({ app, api, origin }: Props & { app: string }) {
     }
   }
   async function saveEmail(enabled: boolean) {
+    // 다시 저장을 시작하면 앞 저장의 저장했어요와 타이머(효과 정리)를 먼저 지운다. 실패하면 저장했어요가 남아 실패 문구를 가리지 않는다
+    setEmailSaved("");
     await api.emailSetting(app, enabled);
     setSettings(current => current && { ...current, email: enabled });
     setEmailSaved(enabled ? "on" : "off");

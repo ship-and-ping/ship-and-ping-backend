@@ -164,6 +164,52 @@ describe("알림 설정: 묶음 목록 줄과 이메일 저장 상태", () => {
     expect(within(row).queryByText("저장했어요")).toBeNull();
     expect(toggle.getAttribute("aria-checked")).toBe("true");
   });
+  it("이메일 저장 실패: 저장했어요 없이 실패 문구가 상태 줄에 보이고 스위치는 그대로", async () => {
+    const api = gateway({ emailSetting: vi.fn(async () => { throw new Error("이메일 설정을 저장하지 못했어요."); }) });
+    open(api);
+    const toggle = await screen.findByRole<HTMLInputElement>("switch", { name: "이메일로도 받기" });
+    const row = toggle.closest(".sp-row") as HTMLElement;
+    fireEvent.click(toggle);
+    const failed = await screen.findByText("이메일 설정을 저장하지 못했어요.");
+    expect(failed.getAttribute("role")).toBe("status");
+    expect(failed.classList.contains("sp-vh")).toBe(false);
+    expect(within(row).queryByText("저장했어요")).toBeNull();
+    expect(within(row).queryByText("저장하는 중")).toBeNull();
+    expect(row.querySelector(".sp-draw-check")).toBeNull();
+    expect(toggle.getAttribute("aria-checked")).toBe("false");
+    expect(toggle.disabled).toBe(false);
+  });
+  it("저장 성공 뒤 1.5초 안에 다시 저장하다 실패하면 앞의 저장했어요를 지우고 실패 문구를 보인다", async () => {
+    let fail!: (error: Error) => void;
+    const emailSetting = vi.fn()
+      .mockImplementationOnce(async () => {})
+      .mockImplementationOnce(() => new Promise<void>((_, reject) => { fail = reject; }));
+    const api = gateway({ emailSetting });
+    open(api);
+    const toggle = await screen.findByRole<HTMLInputElement>("switch", { name: "이메일로도 받기" });
+    const row = toggle.closest(".sp-row") as HTMLElement;
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    vi.mocked(api.settings).mockResolvedValue({ email: true, channel: null, connected: false, broken: false });
+    fireEvent.click(toggle);
+    await waitFor(() => expect(within(row).getByText("저장했어요")).toBeTruthy());
+    await waitFor(() => expect(toggle.disabled).toBe(false));
+    await act(async () => { vi.advanceTimersByTime(500); });
+    fireEvent.click(toggle);
+    // 다시 저장을 시작하면 앞 저장의 저장했어요는 바로 사라지고 저장하는 중만 보인다
+    expect(within(row).getByText("저장하는 중")).toBeTruthy();
+    expect(within(row).queryByText("저장했어요")).toBeNull();
+    await act(async () => { fail(new Error("이메일 설정을 저장하지 못했어요.")); });
+    // 기다리지 않고 바로 본다(기다리는 사이 앞 저장의 1.5초 타이머가 지나 버리면 문제를 놓친다)
+    const failed = screen.getByText("이메일 설정을 저장하지 못했어요.");
+    expect(failed.classList.contains("sp-vh")).toBe(false);
+    expect(within(row).queryByText("저장했어요")).toBeNull();
+    expect(screen.queryByText("이메일 알림이 꺼졌어요.")).toBeNull();
+    // 앞 저장의 타이머가 남아 있어도 저장했어요가 다시 나타나지 않는다
+    await act(async () => { vi.advanceTimersByTime(1600); });
+    expect(within(row).queryByText("저장했어요")).toBeNull();
+    expect(screen.getByText("이메일 설정을 저장하지 못했어요.")).toBeTruthy();
+    expect(emailSetting).toHaveBeenLastCalledWith("a", false);
+  });
   it("앱 푸시: 기기가 있으면 이 앱의 푸시 받기는 스위치 줄, 기기 삭제는 위험 글자 단추", async () => {
     const api = gateway({
       devices: vi.fn(async () => [{ id: "d", endpoint: "https://push.example.invalid/x", user_agent: "Chrome", created_at: app.created_at, current_session: true, vapid_fingerprint: null }]),
@@ -308,6 +354,21 @@ describe("공통 부품과 CSS 규칙", () => {
     const auth = strip(authCss);
     expect(auth).toMatch(/\.pub-page :is\(\.auth-card, \.login-approval\) \{\s*background: var\(--sp-clay\);\s*box-shadow: var\(--sp-clay-panel\);/);
     expect(auth).not.toMatch(/--sp-glass|backdrop-filter|min-height: 52px/);
+  });
+  it("자동 채우기로 이벤트 없이 값이 들어와도 이름표는 위(값이 있을 때 모양)에 둔다: :-webkit-autofill과 :autofill을 따로", () => {
+    const clay = strip(clayCss);
+    const lowered = /\.sp-input\[data-empty\]:not\(\.is-multi\) \.sp-input-box:not\(:focus-within\) \.sp-input-label \{ transform: translateY\(10px\) scale\(1\); \}/;
+    expect(clay).toMatch(lowered);
+    const at = clay.search(lowered);
+    for (const pseudo of [":-webkit-autofill", ":autofill"]) {
+      const rule = `.sp-input[data-empty]:not(.is-multi) .sp-input-box:has(> .sp-input-control${pseudo}) .sp-input-label { transform: scale(.8125); }`;
+      // 내려오는 규칙보다 뒤에 있어 같은 무게여도 이기고, :has 안 무게가 더해져 더 무겁다
+      expect(clay.indexOf(rule)).toBeGreaterThan(at);
+    }
+    // 두 이름을 한 선택자 목록에 묶지 않는다(모르는 이름 하나로 규칙 전체가 버려진다)
+    expect(clay).not.toMatch(/:-webkit-autofill[^{]*,[^{]*:autofill/);
+    // 위 모양은 기본 이름표 크기와 같다
+    expect(clay).toMatch(/\.sp-input-label \{[^}]*transform: scale\(\.8125\);/);
   });
   it("알림 설정·내 계정은 한 폭(560)이고 단추 줄은 왼쪽 정렬, 휴대폰에서도 글자 폭", () => {
     const clay = strip(clayCss);

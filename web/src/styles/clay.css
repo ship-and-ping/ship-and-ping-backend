@@ -26,6 +26,10 @@
   transition: transform var(--sp-dur-swap) var(--sp-ease-out), color var(--sp-dur-press) ease;
 }
 .sp-input[data-empty]:not(.is-multi) .sp-input-box:not(:focus-within) .sp-input-label { transform: translateY(10px) scale(1); }
+/* 자동 채우기(브라우저·비밀번호 관리자)는 입력 이벤트 없이 값을 넣어 data-empty가 남을 수 있다. 칸이 자동 채우기 상태면 이름표를 위에 둔다.
+   :autofill을 모르는 브라우저가 규칙 전체를 버리지 않게 두 이름을 따로 쓴다. 위 규칙보다 선택자 무게가 커서 이긴다 */
+.sp-input[data-empty]:not(.is-multi) .sp-input-box:has(> .sp-input-control:-webkit-autofill) .sp-input-label { transform: scale(.8125); }
+.sp-input[data-empty]:not(.is-multi) .sp-input-box:has(> .sp-input-control:autofill) .sp-input-label { transform: scale(.8125); }
 .sp-input:has(.sp-input-opt) .sp-input-label { right: 40%; }
 :is(.sp-shell, .pub-page, .install-page) .sp-input-opt {
   position: absolute; right: var(--sp-space-4); top: 8px; max-width: 40%;
