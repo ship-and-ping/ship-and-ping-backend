@@ -1,0 +1,441 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>쉽앤핑 가입과 앱 등록 시안 (T186)</title>
+<style>
+/* 클레이 박스 안 디자인(origin/design/T184-clay-inner-2 tokens.css · clay.css) 값을 옮겨 썼다. 밝은 모드만. 외부 글꼴·그림 요청 없음 */
+:root{
+  --bg:#EFEEEB;--ink:#26252B;--ink2:#4F4C57;--ink3:#64626B;--line:rgba(22,21,26,.09);--line2:rgba(22,21,26,.2);
+  --accent:#2E5E8C;--accent-ink:#2A5682;--accent-soft:rgba(46,94,140,.12);
+  --ok:#0B6B50;--ok-soft:#D9F2E8;--bad:#B3261E;--wait:#5D5673;--wait-soft:#ECE9F1;
+  --clay:#F4F2ED;--well:#FBFAF7;--trough:#E9E6DF;
+  --panel:inset 0 1.5px 0 rgba(255,255,255,.9),inset 0 -2px 4px rgba(70,58,40,.06),0 1px 2px rgba(70,58,40,.08),0 14px 30px -14px rgba(70,58,40,.28);
+  --field:0 0 0 1px rgba(22,21,26,.48),inset 0 1px 0 #fff,inset 0 -2px 3px rgba(70,58,40,.07),0 2px 4px -1px rgba(70,58,40,.14);
+  --group:0 0 0 1px var(--line),inset 0 1px 0 #fff,inset 0 -2px 3px rgba(70,58,40,.05),0 2px 5px -2px rgba(70,58,40,.14);
+  --btn:inset 0 1px 0 rgba(255,255,255,.28),inset 0 -2px 0 rgba(0,0,0,.14),0 3px 6px -2px rgba(46,94,140,.4);
+  --tint:inset 0 1px 0 rgba(255,255,255,.6),inset 0 -2px 0 rgba(46,94,140,.1),0 2px 4px -2px rgba(46,94,140,.25);
+  --fields:radial-gradient(38% 42% at 12% 9%,rgba(211,220,207,.6) 25%,transparent 100%),radial-gradient(34% 38% at 89% 49%,rgba(234,221,203,.6) 25%,transparent 100%),radial-gradient(32% 30% at 44% 102%,rgba(214,219,225,.6) 25%,transparent 100%);
+  --font:"Noto Sans KR",system-ui,-apple-system,"Apple SD Gothic Neo","Malgun Gothic",sans-serif;
+  --mono:ui-monospace,"SF Mono",Menlo,Consolas,monospace;
+}
+*{box-sizing:border-box}
+body{margin:0;font-family:var(--font);color:var(--ink);background:var(--bg) var(--fields) fixed;line-height:1.6}
+a{color:var(--accent-ink)}
+.doc{max-width:1360px;margin:0 auto;padding:32px 28px 80px}
+.doc>header{display:grid;gap:8px;margin-bottom:24px}
+.eyebrow{font-size:13px;color:var(--ink3);margin:0}
+h1.doc-title{font-size:30px;line-height:1.3;margin:0}
+.quote{margin:0;font-size:16px;color:var(--ink2)}
+.board{background:var(--clay);box-shadow:var(--panel);border-radius:24px;padding:28px 32px;margin:20px 0}
+.board h2{font-size:22px;margin:0 0 12px;line-height:1.35}
+.board h3{font-size:17px;margin:20px 0 8px}
+.board p{margin:6px 0;max-width:78ch}
+.toc{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0 0;padding:0;list-style:none}
+.toc a{display:inline-flex;align-items:center;min-height:44px;padding:0 16px;border-radius:12px;background:var(--accent-soft);box-shadow:var(--tint);text-decoration:none;font-weight:500;font-size:15px}
+table{border-collapse:collapse;width:100%;font-size:14px;background:var(--well);border-radius:14px;overflow:hidden;box-shadow:var(--group)}
+th,td{text-align:left;vertical-align:top;padding:10px 12px;border-bottom:1px solid var(--line)}
+th{font-weight:600;color:var(--ink2);background:#F1EFEA}
+tr:last-child td{border-bottom:0}
+td.num{font-variant-numeric:tabular-nums;font-weight:600;white-space:nowrap}
+tr.pick td{background:#EAF0F6}
+.tag{display:inline-block;padding:1px 8px;border-radius:999px;font-size:12px;font-weight:600;background:var(--trough);color:var(--ink2);white-space:nowrap}
+.tag.rec{background:var(--accent);color:#fff}
+.tag.out{background:#F3E6D3;color:#7A4A12}
+.tag.alt{background:var(--wait-soft);color:var(--wait)}
+.bars{display:grid;gap:10px;margin-top:12px}
+.bar-row{display:grid;grid-template-columns:150px 1fr;gap:12px;align-items:center;font-size:14px}
+.bar-track{display:flex;gap:4px;flex-wrap:wrap}
+.bar-seg{height:26px;border-radius:7px;display:grid;place-items:center;font-size:12px;font-weight:600;padding:0 8px;white-space:nowrap}
+.bar-seg.in{background:#DCE6EF;color:var(--accent-ink)}
+.bar-seg.out{background:#F3E6D3;color:#7A4A12}
+.legend{display:flex;gap:16px;font-size:13px;color:var(--ink3);margin-top:6px}
+.legend span::before{content:"";display:inline-block;width:12px;height:12px;border-radius:4px;margin-right:6px;vertical-align:-1px}
+.legend .l-in::before{background:#DCE6EF}.legend .l-out::before{background:#F3E6D3}
+.rec-box{border-radius:16px;background:var(--well);box-shadow:var(--group);padding:18px 22px;margin-top:12px}
+.rec-box ol{margin:8px 0 0;padding-left:20px}.rec-box li{margin:4px 0}
+.note{font-size:13px;color:var(--ink3)}
+
+/* 나란히 비교: 휴대폰 축소판 네 줄 */
+.compare{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:16px;align-items:start}
+.cmp-col{background:var(--well);box-shadow:var(--group);border-radius:16px;padding:14px}
+.cmp-col h3{margin:0 0 2px;font-size:16px}
+.cmp-col .cmp-meta{font-size:12px;color:var(--ink3);margin:0 0 10px}
+.cmp-col.is-rec{box-shadow:0 0 0 2px var(--accent),var(--group)}
+.cmp-steps{display:flex;flex-wrap:wrap;gap:10px}
+.cmp-step{display:grid;gap:4px;justify-items:center;width:calc(50% - 5px)}
+.cmp-step small{font-size:11px;line-height:1.35;color:var(--ink2);text-align:center}
+
+/* 시안 세부: 화면 카드 */
+.flow-head{display:flex;flex-wrap:wrap;align-items:baseline;gap:10px 16px}
+.flow-head h2{margin:0}
+.stats{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0 4px;padding:0;list-style:none}
+.stats li{background:var(--well);box-shadow:var(--group);border-radius:12px;padding:8px 14px;font-size:13px;color:var(--ink2)}
+.stats b{display:block;font-size:20px;color:var(--ink);font-variant-numeric:tabular-nums}
+.cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(640px,1fr));gap:18px;margin-top:16px}
+.card-s{background:var(--well);box-shadow:var(--group);border-radius:16px;padding:14px 16px}
+.card-s header{display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center;margin-bottom:10px}
+.card-s header b{font-size:15px}
+.card-s .n{display:grid;place-items:center;width:26px;height:26px;border-radius:50%;background:var(--accent);color:#fff;font-size:13px;font-weight:700}
+.card-s .n.out{background:#C9893D}
+.card-s .why{font-size:13px;color:var(--ink2);margin:10px 0 0}
+.pair{display:flex;gap:14px;align-items:flex-start}
+.fw{position:relative;overflow:hidden;border-radius:10px;flex:none;box-shadow:0 0 0 1px var(--line2)}
+.fw.pc{width:calc(1440px * var(--s,.34));height:calc(900px * var(--s,.34))}
+.fw.ph{width:calc(390px * var(--p,.41));height:calc(844px * var(--p,.41));border-radius:14px}
+.fw.mini{--p:.27}
+.frame{position:absolute;left:0;top:0;transform-origin:0 0;overflow:hidden}
+.frame.pc{width:1440px;height:900px;transform:scale(var(--s,.34))}
+.frame.ph{width:390px;height:844px;transform:scale(var(--p,.41))}
+.fw-cap{font-size:11px;color:var(--ink3);margin-top:4px}
+
+/* ===== 화면 안: 클레이 박스 안 디자인 ===== */
+.scr{position:absolute;inset:0;background:var(--bg) var(--fields);font-size:16px;color:var(--ink);line-height:1.6}
+.scr p{margin:0}
+.topbar{position:absolute;left:24px;right:24px;top:16px;height:60px;display:flex;align-items:center;justify-content:space-between;padding:0 22px;border-radius:999px;background:rgba(250,250,247,.86);box-shadow:var(--panel);font-size:15px}
+.logo{display:flex;align-items:center;gap:8px;font-weight:700;font-size:17px}
+.logo i{display:block;width:26px;height:26px;border-radius:9px;background:#fff;box-shadow:0 0 0 1px var(--line2)}
+.toplinks{display:flex;gap:18px;color:var(--ink2);font-weight:500}
+.toplinks .on{color:var(--accent-ink)}
+.card{position:absolute;left:50%;top:128px;width:900px;transform:translateX(-50%);display:grid;grid-template-columns:300px 1fr;gap:44px;padding:44px;border-radius:24px;background:var(--clay);box-shadow:var(--panel)}
+.card.solo{grid-template-columns:1fr;width:560px}
+.intro{display:grid;gap:8px;align-content:start}
+.intro .sheep{width:150px}
+.intro .it{font-size:22px;font-weight:700;line-height:1.35}
+.intro p{color:var(--ink2);font-size:15px}
+.body{display:grid;gap:14px;align-content:start;min-width:0}
+.body h1,.panel h1{font-size:24px;line-height:1.35;margin:0}
+.body h2{font-size:19px;margin:0}
+.desc{color:var(--ink2);font-size:15px}
+.inp{position:relative;height:56px;border-radius:12px;background:var(--well);box-shadow:var(--field);padding:0 16px}
+.inp .lb{position:absolute;left:16px;top:6px;font-size:13px;font-weight:500;color:var(--ink3)}
+.inp .val{position:absolute;left:16px;bottom:7px;font-size:16px}
+.inp .val.ph{color:var(--ink3)}
+.inp .opt{position:absolute;right:16px;top:6px;font-size:12px;color:var(--ink3)}
+.inp .eye{position:absolute;right:12px;top:16px;width:24px;height:24px;border-radius:6px;border:2px solid var(--ink2);border-radius:50% 50% 50% 50%/60% 60% 40% 40%;opacity:.6}
+.inp.focus{box-shadow:0 0 0 2px var(--accent),inset 0 1px 0 #fff,0 6px 12px -4px rgba(70,58,40,.22)}
+.inp.code .val{letter-spacing:.35em;font-family:var(--mono);font-size:18px}
+.help{font-size:13px;color:var(--ink3);margin:-6px 16px 0}
+.btn{display:flex;align-items:center;justify-content:center;gap:8px;min-height:44px;padding:0 20px;border-radius:12px;background:var(--accent);color:#fff;font-weight:600;font-size:16px;box-shadow:var(--btn);justify-self:end;white-space:nowrap}
+.btn.wide{justify-self:stretch}
+.btn2{display:flex;align-items:center;justify-content:center;min-height:44px;padding:0 18px;border-radius:12px;background:var(--accent-soft);color:var(--accent-ink);font-weight:600;font-size:15px;box-shadow:var(--tint);justify-self:start;white-space:nowrap}
+.tbtn{color:var(--accent-ink);font-size:14px;font-weight:500;justify-self:start}
+.fine{display:flex;justify-content:space-between;font-size:13px;color:var(--accent-ink);border-top:1px solid var(--line);padding-top:14px}
+.divider{display:grid;grid-template-columns:1fr auto 1fr;gap:10px;align-items:center;font-size:13px;color:var(--ink3)}
+.divider::before,.divider::after{content:"";height:1px;background:var(--line2)}
+.match{display:flex;align-items:center;gap:14px;padding:14px 18px;border-radius:14px;background:var(--well);box-shadow:var(--group);font-size:15px;color:var(--ink2)}
+.match strong{font-size:40px;line-height:1;color:var(--ink);font-variant-numeric:tabular-nums;letter-spacing:.06em}
+.reqinfo{padding:12px 16px;border-radius:14px;background:var(--well);box-shadow:var(--group);font-size:14px;color:var(--ink2)}
+.ghmark{width:22px;height:22px;border-radius:50%;background:#26252B;flex:none}
+.btn .ghmark{background:#fff;width:18px;height:18px}
+
+/* 회원 화면 틀 */
+.nav{position:absolute;left:24px;top:24px;bottom:24px;width:232px;border-radius:20px;background:var(--clay);box-shadow:var(--panel);padding:22px 14px;display:grid;align-content:start;gap:4px}
+.nav .logo{padding:0 8px 18px}
+.nav span{display:block;padding:10px 12px;border-radius:8px;font-size:15px;color:var(--ink2);font-weight:500}
+.nav span.on{background:var(--accent-soft);color:var(--accent-ink);font-weight:700}
+.nav span.sub{padding-left:26px;font-size:14px}
+.panel{position:absolute;left:280px;right:24px;top:24px;bottom:24px;border-radius:20px;background:var(--clay);box-shadow:var(--panel);padding:36px 44px;overflow:hidden}
+.trail{font-size:13px;color:var(--ink3);margin-bottom:4px}
+.pg{display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:40px;margin-top:20px}
+.pg.one{grid-template-columns:minmax(0,480px)}
+.stack{display:grid;gap:14px;align-content:start}
+.phead,.tabs{display:none}
+.seg-l{font-size:14px;font-weight:700;color:var(--ink2);display:flex;gap:8px;align-items:center}
+.seg{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;max-width:360px;padding:2px;border-radius:10px;background:var(--trough);box-shadow:inset 0 2px 3px rgba(70,58,40,.1)}
+.seg span{display:grid;place-items:center;min-height:44px;border-radius:8px;font-size:15px;font-weight:500;color:var(--ink2)}
+.seg span.on{background:#fff;color:var(--ink);font-weight:700;box-shadow:inset 0 1px 0 #fff,0 2px 5px -1px rgba(70,58,40,.22)}
+.badge{font-size:12px;font-weight:600;padding:1px 8px;border-radius:999px;background:#F3E6D3;color:#7A4A12}
+.preview{height:118px;border-radius:12px;background:var(--well);box-shadow:var(--field);padding:12px 14px;font-family:var(--mono);font-size:12px;line-height:1.55;color:var(--ink2);overflow:hidden}
+.rail{border-radius:14px;background:var(--well);box-shadow:var(--group);padding:16px 18px;display:grid;gap:12px;align-content:start}
+.rail h2{font-size:15px;margin:0}
+.cs{display:grid;grid-template-columns:22px 1fr auto;gap:10px;align-items:start;font-size:14px}
+.cs .d{width:22px;height:22px;border-radius:50%;border:2px dashed var(--line2)}
+.cs.now .d{border:2px solid var(--accent)}
+.cs.now b{color:var(--ink)}
+.cs.done .d{border:0;background:var(--ok);position:relative}
+.cs.done .d::after{content:"";position:absolute;left:7px;top:4px;width:5px;height:10px;border:solid #fff;border-width:0 2.5px 2.5px 0;transform:rotate(45deg)}
+.cs b{font-weight:500;color:var(--ink2);display:block;line-height:1.4}
+.cs small{display:block;font-size:12px;color:var(--ink3)}
+.cs .did{font-size:13px;color:var(--accent-ink);font-weight:600}
+.banner{display:flex;align-items:center;gap:14px;padding:14px 18px;border-radius:14px;background:var(--well);box-shadow:var(--group)}
+.banner .sheep{width:58px;flex:none}
+.banner b{display:block;font-size:17px}
+.banner small{font-size:13px;color:var(--ink2)}
+.banner.ok{box-shadow:0 0 0 1.5px rgba(11,107,80,.35),var(--group)}
+.namebar{display:flex;align-items:center;gap:12px;padding:12px 16px;border-radius:14px;background:var(--well);box-shadow:var(--group)}
+.namebar b{font-size:17px}
+.namebar .tbtn{margin-left:auto}
+.temp{font-size:12px;font-weight:600;padding:2px 9px;border-radius:999px;background:var(--wait-soft);color:var(--wait)}
+
+/* 밖 화면: 쉽앤핑이 아닌 곳. 특정 서비스 모양을 따르지 않은 중립 틀 */
+.ext{background:#E4E2DE}
+.ext .xbar{position:absolute;left:0;right:0;top:0;height:52px;display:flex;align-items:center;gap:10px;padding:0 22px;background:#D6D3CD;font-size:14px;font-weight:600;color:#3F3C44}
+.ext .xbar em{font-style:normal;font-size:12px;padding:2px 9px;border-radius:999px;background:#F3E6D3;color:#7A4A12}
+.ext .xbody{position:absolute;left:50%;top:96px;width:720px;transform:translateX(-50%);display:grid;gap:14px;padding:30px;border-radius:14px;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.08)}
+.ext .xbody h3{margin:0;font-size:20px}
+.ext .xbody p{color:#4F4C57;font-size:15px}
+.ext .xbtn{justify-self:start;min-height:44px;padding:0 18px;display:grid;place-items:center;border-radius:8px;background:#3F3C44;color:#fff;font-weight:600;font-size:15px}
+.ext .chat{display:grid;gap:10px}
+.ext .bubble{padding:12px 14px;border-radius:12px;background:#F1EFEA;font-size:13px;font-family:var(--mono);color:#4F4C57;line-height:1.5}
+.ext .bubble.me{background:#E3EAF1}
+.ext .fakeapp{height:220px;border-radius:12px;background:#F6F5F2;display:grid;place-items:center;color:#64626B;font-size:15px}
+
+/* ===== 휴대폰 390 ===== */
+.ph .topbar{left:12px;right:12px;top:10px;height:52px;padding:0 16px}
+.ph .toplinks{gap:12px;font-size:14px}
+.ph .toplinks .opt-ph{display:none}
+.ph .card{left:12px;right:12px;top:76px;width:auto;transform:none;grid-template-columns:1fr;gap:16px;padding:22px 20px}
+.ph .card.solo{width:auto}
+.ph .intro{grid-template-columns:56px 1fr;align-items:center;gap:4px 12px}
+.ph .intro .sheep{width:56px;grid-row:span 2}
+.ph .intro .it{font-size:16px}
+.ph .intro p{font-size:13px}
+.ph .body h1,.ph .panel h1{font-size:22px}
+.ph .btn{justify-self:stretch}
+.ph .nav{display:none}
+.ph .phead{display:flex;position:absolute;left:0;right:0;top:0;height:56px;align-items:center;gap:10px;padding:0 16px;background:rgba(244,242,237,.95);box-shadow:0 1px 0 var(--line);font-weight:700;font-size:17px;z-index:2}
+.ph .phead i{width:10px;height:10px;border:solid var(--ink2);border-width:0 0 2.5px 2.5px;transform:rotate(45deg);margin-left:4px}
+.ph .panel{left:0;right:0;top:56px;bottom:68px;border-radius:0;box-shadow:none;background:transparent;padding:18px 16px}
+.ph .panel>h1,.ph .panel>.trail{display:none}
+.ph .pg{grid-template-columns:1fr;gap:16px;margin-top:0}
+.ph .pg .rail{order:-1;padding:12px 14px;gap:8px}
+.ph .pg .rail .cs small{display:none}
+.ph .tabs{display:grid;grid-template-columns:repeat(3,1fr);position:absolute;left:10px;right:10px;bottom:10px;height:56px;border-radius:22px;background:var(--clay);box-shadow:var(--panel);font-size:12px;font-weight:600;color:var(--ink3);text-align:center;align-items:center}
+.ph .tabs .on{color:var(--accent-ink)}
+.ph .preview{height:96px}
+.ph .ext .xbody{left:12px;right:12px;top:70px;width:auto;transform:none;padding:20px}
+.ph .ext .fakeapp{height:180px}
+.ph .match strong{font-size:34px}
+.ph .namebar b{font-size:16px}
+
+@media (max-width:760px){.cards{grid-template-columns:1fr}.compare{grid-template-columns:1fr 1fr}.pair{flex-direction:column}}
+@media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+</style>
+</head>
+<body>
+<div class="doc">
+<header>
+  <p class="eyebrow">쉽앤핑 T186 · 2026-12-26 · 시안과 조사만 (web/src와 인증 설정은 그대로)</p>
+  <h1 class="doc-title">가입과 앱 등록, 더 간편하게 할 수 있을까</h1>
+  <p class="quote">사용자 질문: “우리 회원가입하고 앱 등록하는건 지금 이대로 하는게 나아? 아니면 더 간편하게 하는 방법 있나”</p>
+  <ul class="toc">
+    <li><a href="#answer">답과 추천</a></li>
+    <li><a href="#now">지금 흐름</a></li>
+    <li><a href="#options">간편하게 하는 후보</a></li>
+    <li><a href="#compare">나란히 비교</a></li>
+    <li><a href="#flow-A">시안 A</a></li>
+    <li><a href="#flow-B">시안 B</a></li>
+    <li><a href="#flow-C">시안 C</a></li>
+    <li><a href="#flow-now">지금 흐름 화면</a></li>
+    <li><a href="#unknown">확인 못 한 것</a></li>
+  </ul>
+</header>
+
+<section class="board" id="answer">
+  <h2>답: 더 간편하게 할 수 있어요. 추천은 시안 B 로그인 한 번</h2>
+  <p>가장 큰 짐은 앱 등록이 아니라 <b>가입 메일을 휴대폰에서 열고 PC 숫자를 맞추는 구간</b>이에요. 이 구간만 쉽앤핑 화면 셋, 입력 칸 넷, 메일 앱 한 번이 들어가요. 시안 B는 이 구간을 GitHub 승인 한 번으로 바꾸고 첫 앱을 저절로 만들어 로그인하자마자 연결 요청문을 보여 줘요.</p>
+  <div class="bars" id="bars"></div>
+  <div class="legend"><span class="l-in">쉽앤핑 화면</span><span class="l-out">화면 밖(메일 앱 · GitHub · 코딩 AI · 내 앱)</span></div>
+  <h3>첫 기록까지 숫자</h3>
+  <table>
+    <thead><tr><th>흐름</th><th>콘셉트</th><th>쉽앤핑 화면</th><th>입력 칸</th><th>누르기</th><th>화면 밖으로</th><th>줄어드는 단계</th><th>난이도·위험</th><th>순위</th></tr></thead>
+    <tbody>
+      <tr><td><b>지금</b></td><td>이메일·비밀번호 가입 → 휴대폰 승인 → 앱 등록 → 연결하기</td><td class="num">7</td><td class="num">6</td><td class="num">7</td><td class="num">3</td><td>기준</td><td>없음</td><td></td></tr>
+      <tr><td><b>A 가볍게 다듬기</b></td><td>인증은 그대로, 칸을 덜고 앱 등록을 연결하기와 합친다</td><td class="num">6</td><td class="num">4</td><td class="num">6</td><td class="num">3</td><td>화면 1 · 칸 2 · 누르기 1</td><td>낮음. 웹만 바꾼다. 앱 만들기를 기다린 뒤 복사하면 클립보드 권한이 풀릴 수 있어 처리 필요</td><td><span class="tag">2순위</span></td></tr>
+      <tr class="pick"><td><b>B 로그인 한 번</b></td><td>GitHub로 시작하면 첫 앱이 저절로 생기고 바로 연결 요청문</td><td class="num">2</td><td class="num">0</td><td class="num">4</td><td class="num">3</td><td>화면 5 · 칸 6 · 누르기 3 · 메일 앱 없음</td><td>중간. 운영 인증 설정 변경(사용자 결정), 같은 메일 계정 이어 붙이기, 안드로이드 앱 안 시험</td><td><span class="tag rec">1순위 추천</span></td></tr>
+      <tr><td><b>B 메일 대안</b></td><td>GitHub가 없으면 이메일 6자리 코드</td><td class="num">3</td><td class="num">2</td><td class="num">5</td><td class="num">3</td><td>화면 4 · 칸 4 · 누르기 2 · PC 숫자 없음</td><td>중간. 메일 템플릿 설정 변경</td><td><span class="tag alt">B에 포함</span></td></tr>
+      <tr><td><b>C 등록 없이 바로 연결</b></td><td>소개 화면에서 바로 시험 요청문, 첫 기록을 본 뒤 메일로 저장</td><td class="num">2</td><td class="num">0</td><td class="num">2</td><td class="num">2</td><td>첫 기록까지 화면 5 · 칸 6 · 누르기 5 (저장까지 화면 3 · 칸 2 · 누르기 4)</td><td>높음. 주인 없는 키 남용, 봇 막기, 가입 전 수집의 개인정보 동의, DB 변경 큼</td><td><span class="tag">3순위</span></td></tr>
+    </tbody>
+  </table>
+  <p class="note">PC에서 시작하고 가입 메일은 휴대폰에서 여는 기본 경로 기준. 누르기는 단추와 링크만 세고 칸에 초점을 주는 누르기는 세지 않아요. ‘서버 있음’을 고르면 모든 흐름에 고르기 칸 1과 누르기 1이 더해져요. 지금 흐름에서 메일을 같은 PC 브라우저로 열면 화면 5 · 칸 5 · 누르기 6이에요.</p>
+  <div class="rec-box">
+    <b>매니저용 추천: 시안 B</b>
+    <ol>
+      <li><b>가장 큰 짐을 없애요.</b> PC를 떠나 메일 앱을 열고, 휴대폰에서 숫자를 적어 승인해야 PC로 돌아오는 구간이 GitHub 승인 한 번이 돼요.</li>
+      <li><b>쓰는 사람과 맞아요.</b> 코딩 AI로 앱을 만들고 배포하는 사람이고, 쉽앤핑에 이미 GitHub 연결 기능이 있어요. GitHub 계정이 있을 가능성이 높아요(가정, 가입 통계 없음).</li>
+      <li><b>크기가 작아요.</b> DB 변경 없이 Supabase 기본 공급자와 무료 플랜 안에서 돼요. 피싱 막기용 PC 숫자는 한 기기에서 끝나는 OAuth에서는 필요 없어요.</li>
+      <li><b>A와 겹치지 않아요.</b> 첫 앱 자동 만들기와 연결하기 위 이름 고치기는 A와 같은 화면이라, 운영 인증 설정 결정이 늦어지면 A부터 넣어도 버리는 일이 없어요.</li>
+    </ol>
+  </div>
+</section>
+
+<section class="board" id="now">
+  <h2>지금 흐름 (코드로 확인)</h2>
+  <table>
+    <thead><tr><th>순서</th><th>화면</th><th>어디서</th><th>입력 칸</th><th>누르기</th><th>왜 있나</th></tr></thead>
+    <tbody>
+      <tr><td>1</td><td>서비스 소개</td><td>PC</td><td>0</td><td>[회원 가입]</td><td>소개 페이지 결정(기능명세서 v1.2 S0)</td></tr>
+      <tr><td>2</td><td>회원 가입</td><td>PC</td><td>이메일 · 새 비밀번호 · 비밀번호 확인</td><td>[회원 가입]</td><td>로그인 수단은 이메일·비밀번호 기본(2026-11-26 사용자 결정, D4). 확인 칸은 오타 방지, 쉬운 비밀번호 거절</td></tr>
+      <tr><td>3</td><td>메일을 확인해 주세요 + PC 확인 숫자</td><td>PC</td><td>0</td><td>0</td><td>메일 주인 확인(새 주소와 기존 주소에 같은 안내). “핸드폰으로 로그인하면 컴퓨터 화면도 같이 로그인되게 해줘”(T32)</td></tr>
+      <tr><td>밖</td><td>메일 앱에서 링크</td><td>휴대폰</td><td>0</td><td>링크</td><td>가입 확인 메일(Worker <code>login_api.rs</code>)</td></tr>
+      <tr><td>4</td><td>PC 로그인을 승인할까요?</td><td>휴대폰</td><td>PC 확인 숫자</td><td>[이 PC 로그인 승인]</td><td>피싱 막기: 남이 내 메일로 만든 요청을 무심코 승인하지 않게 숫자를 직접 적는다. 한 번 틀리면 폐기, 10분 유효(T32 17·38줄)</td></tr>
+      <tr><td>5</td><td>승인했어요</td><td>휴대폰</td><td>0</td><td>0</td><td>PC는 1회용 값으로 저절로 로그인. 그래서 따로 로그인 화면이 없다</td></tr>
+      <tr><td>6</td><td>앱 등록</td><td>PC</td><td>앱 이름 · 앱 주소(선택)</td><td>[등록하고 연결하기]</td><td>앱 줄을 만들고 수집 키를 바로 발급(<code>App.tsx</code> <code>Register</code>). 회원당 3개, 베타 정원. 주소는 표시용(T92)</td></tr>
+      <tr><td>7</td><td>연결하기</td><td>PC</td><td>0</td><td>기록 보내는 곳 · [연결 요청문 복사]</td><td>브라우저만이면 수집 키, 서버 있음이면 서버 키. 서버 키가 브라우저에 들어가지 않게 먼저 고른다. 요청문에 키 포함(v1.6)</td></tr>
+      <tr><td>밖</td><td>코딩 AI에 붙여 넣고 배포</td><td>PC</td><td>0</td><td>붙여 넣기</td><td>연결 4단계 2·3단계</td></tr>
+      <tr><td>밖</td><td>배포한 내 앱 써 보기</td><td>아무 기기</td><td>0</td><td>앱 사용</td><td>첫 기록이 오면 연결하기가 저절로 바뀐다</td></tr>
+    </tbody>
+  </table>
+  <h3>지시문의 단계 중 기본 경로에 없는 것</h3>
+  <p><b>로그인</b>: 휴대폰 승인 뒤 PC가 저절로 로그인해서 비밀번호 화면은 승인이 만료됐을 때만 나와요. <b>앱이 없을 때</b>: 처음 로그인하면 <code>AfterLogin</code>이 첫 방문과 앱 0개를 보고 앱 등록으로 바로 보내요. 빈 내 앱 화면은 나중에 다시 왔는데 앱이 없을 때만 보여요.</p>
+  <h3>메일 링크 로그인을 뺀 이유(T99)</h3>
+  <p>안드로이드 앱(TWA)에서 메일 링크를 누르면 Chrome이 열려 앱은 로그아웃 상태로 남아요(2026-12-05 사용자 결정). 가입 확인 메일, PC 승인, 비밀번호 재설정, 앱 모드의 6자리 코드 로그인은 남겼어요.</p>
+  <h3>‘Google로 로그인’은 보이나</h3>
+  <p><b>운영 화면에는 안 보여요.</b> <code>AuthPage.tsx:196</code>이 로그인 화면에서 빌드 변수 <code>VITE_GOOGLE_LOGIN_ENABLED</code>가 <code>"true"</code>일 때만 그리는데, 운영 배포 <code>deploy.yml</code>에는 이 변수가 없어요. 가입 화면에는 아예 없어요. T29에서 경로만 남기고 숨겼고 기능명세서 D4는 “Google 로그인은 제공 예정”이에요. 운영 Supabase에서 Google 공급자가 꺼져 있는지는 열어 보지 않았어요(가정: 꺼짐).</p>
+</section>
+
+<section class="board" id="options">
+  <h2>간편하게 하는 후보</h2>
+  <table>
+    <thead><tr><th>후보</th><th>줄어드는 것</th><th>보안·남용 위험</th><th>구현 크기</th><th>비슷한 사례(공개 문서)</th></tr></thead>
+    <tbody>
+      <tr class="pick"><td><b>GitHub로 시작</b></td><td>가입 칸 3, 메일 앱, PC 숫자, 승인 화면 둘</td><td>낮음. 같은 메일 기존 계정 이어 붙이기 규칙, 안드로이드 앱 안 OAuth 시험 필요(가정)</td><td>운영 Supabase에서 GitHub 공급자 켜기(인증 설정 변경). DB 그대로. 무료(MAU 5만)</td><td>Sentry · Vercel이 GitHub 가입을 앞에 둔다</td></tr>
+      <tr><td><b>Google로 시작</b></td><td>위와 같다</td><td>위와 같다</td><td>코드는 이미 있다. 빌드 변수, Google OAuth 동의 화면, 공급자 켜기. 무료</td><td>Sentry가 GitHub와 함께 둔다</td></tr>
+      <tr class="pick"><td><b>이메일 6자리 코드</b></td><td>비밀번호 칸 2, PC 숫자, 휴대폰 승인 화면 둘</td><td>중간. 지금 횟수 제한을 그대로 쓴다. 숫자를 PC에 적으니 기기 간 승인이 필요 없다</td><td>앱 모드 <code>OtpLogin</code> 재사용. 가입에 쓰려면 메일 템플릿 설정 변경. 무료</td><td>PostHog wizard가 메일 코드로 계정을 만든다</td></tr>
+      <tr><td><b>가입과 앱 등록 합치기</b></td><td>앱 등록 화면 1</td><td>낮음. 메일 확인 전에는 계정이 없어 이름만 적어 두고 나중에 만든다</td><td>웹만. 가입 화면이 무거워진다</td><td>Sentry는 가입 뒤 따로 만든다</td></tr>
+      <tr class="pick"><td><b>앱 등록을 이름 하나로</b></td><td>칸 1</td><td>없음. 주소는 원래 표시용</td><td>웹만, 아주 작다</td><td>Sentry는 플랫폼과 이름만</td></tr>
+      <tr class="pick"><td><b>첫 앱 자동 만들기</b></td><td>앱 등록 화면 1, 칸 2</td><td>낮음. 빈 앱이 정원과 3개 한도를 하나 쓴다</td><td>웹만. 첫 방문 + 앱 0개일 때 만들고 키 발급</td><td>PostHog wizard가 가입과 함께 프로젝트를 만든다</td></tr>
+      <tr><td><b>코딩 AI가 MCP로 등록</b></td><td>등록과 복사가 대화 안으로</td><td>높음. 지금 <code>/mcp</code>는 앱별 AI 키로 여는 읽기 전용 도구 7개뿐. 쓰기 도구와 계정 인증, 키가 대화에 남는 문제</td><td>큼</td><td>PostHog wizard(CLI)</td></tr>
+      <tr><td><b>로그인 없이 먼저, 나중에 붙이기</b></td><td>첫 기록까지 칸 0</td><td>높음. 누구나 키를 만든다(수집량 남용·봇), 가입 전 수집의 개인정보 동의, 소유권 가로채기</td><td>큼. 주인 없는 앱, 만료 정리, 붙이기 코드, 봇 막기</td><td>공개 문서로 같은 방식을 확인하지 못했다</td></tr>
+    </tbody>
+  </table>
+  <p class="note">색칠한 줄이 시안 B와 A에 쓴 후보예요. MCP와 로그인 없이 먼저는 단계를 가장 많이 줄이지만 DB·인증 구조를 새로 만들어야 해서 시안 C로 크기만 보여 줘요. 출처: <a href="https://docs.sentry.io/product/sentry-basics/guides/getting-started/">Sentry 시작 안내</a>, <a href="https://docs.sentry.io/organization/getting-started/">Sentry 조직 만들기</a>, <a href="https://vercel.com/docs/getting-started-with-vercel/import">Vercel 가져오기</a>, <a href="https://posthog.com/docs/ai-engineering/wizard-signup">PostHog wizard 가입</a>, <a href="https://supabase.com/docs/guides/auth">Supabase Auth</a>, <a href="https://supabase.com/pricing">Supabase 가격</a>.</p>
+</section>
+
+<section class="board" id="compare">
+  <h2>나란히 비교: 첫 기록까지 휴대폰 화면</h2>
+  <p>같은 단계는 같은 줄 높이로 맞추지 않고 순서대로 놓았어요. 주황 테두리 이름은 쉽앤핑 밖이에요. 시안별 PC 1440 화면은 아래에 있어요.</p>
+  <div class="compare" id="compare-grid"></div>
+</section>
+
+<div id="flows"></div>
+
+<section class="board" id="unknown">
+  <h2>확인 못 한 것 (가정)</h2>
+  <ul>
+    <li>운영 Supabase에서 Google·GitHub 공급자가 꺼져 있는지. 코드와 배포 변수로는 화면에 안 보이는 것만 확인했어요.</li>
+    <li>안드로이드 앱 안에서 GitHub OAuth가 앱으로 돌아오는지. 같은 Chrome 안에서 오가서 될 것으로 보지만 기기 시험이 필요해요.</li>
+    <li>같은 메일로 이미 가입한 사람이 GitHub로 들어올 때 계정이 이어 붙는 조건.</li>
+    <li>어느 단계에서 사람들이 그만두는지. 단계별 이탈 기록이 없어 ‘메일 구간이 가장 큰 짐’은 단계 수와 기기 이동으로 판단했어요.</li>
+    <li>Supabase 대시보드 가입 화면 순서는 문서가 아니라 공개 화면 기억이에요.</li>
+  </ul>
+</section>
+</div>
+
+<script>
+// 같은 화면 정의를 PC 1440 틀과 휴대폰 390 틀에 그린다. 화면 차이는 CSS(.ph)가 맡는다.
+const sheep = (face = "normal") => {
+  const eyes = face === "happy"
+    ? '<g fill="none" stroke="#2E2347" stroke-width="5" stroke-linecap="round"><path d="M81 114 Q88 101 95 114"/><path d="M105 114 Q112 101 119 114"/></g>'
+    : '<g fill="#2E2347"><ellipse cx="88" cy="110" rx="5.5" ry="8.5"/><ellipse cx="112" cy="110" rx="5.5" ry="8.5"/></g>';
+  return '<svg class="sheep" viewBox="40 50 120 130" aria-hidden="true"><defs><radialGradient id="sg" cx="40%" cy="30%" r="80%"><stop offset="0" stop-color="#FFFFFF"/><stop offset=".7" stop-color="#F6F1E8"/><stop offset="1" stop-color="#E3DACB"/></radialGradient></defs>'
+    + '<ellipse cx="100" cy="170" rx="34" ry="5" fill="rgba(70,58,40,.16)"/>'
+    + '<path fill="url(#sg)" stroke="rgba(70,58,40,.18)" stroke-width="1.5" d="M68 67 A9.5 9.5 0 0 1 84 63 A9.5 9.5 0 0 1 100 62 A9.5 9.5 0 0 1 116 63 A9.5 9.5 0 0 1 132 67 A9.5 9.5 0 0 1 139 80 A9.5 9.5 0 0 1 140 96 A9.5 9.5 0 0 1 140 112 A9.5 9.5 0 0 1 140 128 A9.5 9.5 0 0 1 139 144 A9.5 9.5 0 0 1 132 157 C122 165 78 165 68 157 A9.5 9.5 0 0 1 61 144 A9.5 9.5 0 0 1 60 128 A9.5 9.5 0 0 1 60 112 A9.5 9.5 0 0 1 60 96 A9.5 9.5 0 0 1 61 80 A9.5 9.5 0 0 1 68 67 Z"/>'
+    + eyes + '<g fill="rgba(232,150,140,.45)"><ellipse cx="78" cy="124" rx="6" ry="3.5"/><ellipse cx="122" cy="124" rx="6" ry="3.5"/></g></svg>';
+};
+const inp = (label, value = "", o = {}) => '<div class="inp' + (o.focus ? " focus" : "") + (o.code ? " code" : "") + '"><span class="lb">' + label + '</span>'
+  + (o.opt ? '<span class="opt">' + o.opt + '</span>' : "")
+  + '<span class="val' + (value ? "" : " ph") + '">' + (value || "&nbsp;") + '</span>' + (o.eye ? '<span class="eye"></span>' : "") + '</div>';
+const help = t => '<p class="help">' + t + '</p>';
+const btn = (t, extra = "") => '<span class="btn ' + extra + '">' + t + '</span>';
+const btn2 = t => '<span class="btn2">' + t + '</span>';
+const tbtn = t => '<span class="tbtn">' + t + '</span>';
+const seg = (on, badge) => '<div class="seg-l">기록 보내는 곳' + (badge ? '<span class="badge">먼저 골라 주세요</span>' : "") + '</div><div class="seg"><span class="' + (on === 0 ? "on" : "") + '">브라우저만</span><span class="' + (on === 1 ? "on" : "") + '">서버 있음</span></div>';
+const preview = '<div class="preview">이 앱에 쉽앤핑 연결을 넣어 주세요.<br>이 앱의 쉽앤핑 키: sp_pub_••••••••<br>기록 주소: https://ingest.…/v1/batch<br>===== 데이터 시작 =====<br>…</div>';
+const steps = (now, didAt) => {
+  const rows = [["연결 요청 복사", "요청문 복사 단추를 누르면 체크돼요"], ["코딩 AI 대화창에 붙여넣기", ""], ["바뀐 코드 확인 후 배포", ""], ["배포한 앱 한 번 써 보기", "첫 기록이 들어오면 저절로 체크돼요"]];
+  return '<section class="rail"><h2>연결 4단계</h2>' + rows.map(([n, s], i) => {
+    const st = i < now ? "done" : i === now ? "now" : "todo";
+    return '<div class="cs ' + st + '"><span class="d"></span><span><b>' + n + '</b>' + (s && st !== "done" ? '<small>' + s + '</small>' : "") + '</span>'
+      + (st === "now" && (i === 1 || i === 2) ? '<span class="did">했어요</span>' : '<span></span>') + '</div>';
+  }).join("") + '</section>';
+};
+const topBar = (links = '<span>로그인</span><span class="on">회원 가입</span>') => '<div class="topbar"><span class="logo"><i></i>쉽앤핑</span><span class="toplinks">' + links + '</span></div>';
+const intro = '<section class="intro">' + sheep() + '<p class="it">내 앱, 지금도 괜찮을까요?</p><p>앱이 어디서 막혔는지 쉽앤핑이 지켜보고 알려 드려요.</p></section>';
+const pub = (body, o = {}) => '<div class="scr">' + topBar(o.links) + '<div class="card' + (o.solo ? " solo" : "") + '">' + (o.solo ? "" : intro) + '<section class="body">' + body + '</section></div></div>';
+const nav = (sub) => '<aside class="nav"><span class="logo"><i></i>쉽앤핑</span><span class="on">내 앱</span>' + (sub ? '<span class="sub">' + sub + '</span>' : "") + '<span>알림 설정</span><span>내 계정</span></aside>';
+const mem = (title, content, o = {}) => '<div class="scr">' + nav(o.sub) + '<div class="phead"><i></i>' + (o.phone || title) + '</div><main class="panel"><p class="trail">내 앱 › ' + title + '</p><h1>' + title + '</h1>' + content + '</main><div class="tabs"><span class="on">내 앱</span><span>알림</span><span>계정</span></div></div>';
+const ext = (bar, body) => '<div class="scr ext"><div class="xbar"><em>쉽앤핑 밖</em>' + bar + '</div><div class="xbody">' + body + '</div></div>';
+
+const landingBody = (cta, extra = "") => '<h1>앱이 막히면 먼저 알려 드려요</h1><p class="desc">코딩 AI로 만든 앱에 연결 요청문 하나만 붙이면 쉽앤핑이 기록을 보고 문제를 찾아요.</p>' + extra + cta;
+const S = {
+  landing: { t: "서비스 소개", html: pub(landingBody(btn("회원 가입 ↗")), { solo: false }) },
+  signup: { t: "회원 가입", html: pub('<h1>회원 가입</h1>' + inp("이메일 주소", "me@example.com") + inp("새 비밀번호", "••••••••", { eye: 1 }) + help("8자 이상으로 적어 주세요.") + inp("비밀번호 확인", "••••••••", { focus: 1 }) + btn("회원 가입", "wide") + '<div class="fine"><span>로그인으로 돌아가기</span><span>개인정보처리방침</span></div>') },
+  wait: { t: "메일 확인 + PC 확인 숫자", html: pub('<h1>회원 가입</h1><h2>메일을 확인해 주세요</h2><p class="desc">휴대폰에서 메일 링크를 열고 아래 숫자를 입력한 뒤 승인해 주세요.</p><div class="match">PC 확인 숫자 <strong>27</strong></div><p class="desc">이 PC에서 메일을 열면 바로 로그인돼요. PC의 로그인 요청은 10분 동안만 승인할 수 있어요.</p>' + btn2("이메일 입력으로 돌아가기")) },
+  mail: { t: "메일 앱에서 링크 열기", out: 1, html: ext("메일 앱", '<p>보낸 사람 쉽앤핑</p><h3>쉽앤핑 가입 확인</h3><p>아래 단추를 눌러 가입을 마치고 PC 로그인을 승인해 주세요.</p><span class="xbtn">가입 확인하고 승인하기</span>') },
+  approve: { t: "PC 로그인 승인", html: pub('<h1>PC 로그인을 승인할까요?</h1><div class="reqinfo">요청 기기 · Chrome · 대한민국<br>2026년 12월 26일 오후 2:10</div><p class="desc">로그인하려는 PC에 표시된 숫자를 입력해 주세요.</p>' + inp("PC 확인 숫자 두 자리", "27", { focus: 1, code: 1 }) + btn("이 PC 로그인 승인", "wide") + '<p class="desc">요청한 적이 없다면 숫자 없이 거절할 수 있어요.</p>' + btn2("거절"), { solo: true, links: "" }) },
+  approved: { t: "승인했어요", html: pub('<h1>승인했어요.</h1><p class="desc">로그인을 요청한 기기에서 이어서 보세요.</p>' + btn("내 앱으로 가기"), { solo: true, links: "" }) },
+  register: { t: "앱 등록", html: mem("앱 등록", '<div class="pg one"><div class="stack"><p class="desc">등록하면 코딩 AI에 붙여 넣을 연결 요청문을 드려요.</p>' + inp("앱 이름 (필수)", "장보기 메모", { focus: 1 }) + help("1~40자로 적어 주세요.") + inp("앱 주소", "", { opt: "선택 · 웹사이트나 스토어 링크" }) + help("비워 둬도 돼요. 연결은 주소가 아니라 다음 단계의 연결 키로 해요.") + btn("등록하고 연결하기") + '</div></div>') },
+  connect: { t: "연결하기", html: mem("연결하기", '<div class="pg"><div class="stack"><div class="banner">' + sheep() + '<span><b>첫 기록을 기다리고 있어요</b><small>장보기 메모에서 보낸 기록을 5초마다 확인해요.</small></span></div>' + seg(0) + help("Supabase를 직접 부르는 앱도 브라우저만이에요.") + preview + btn("연결 요청문 복사(키 포함)") + tbtn("수집 키 복사") + '</div>' + steps(0) + '</div>', { sub: "장보기 메모", phone: "장보기 메모 · 연결하기" }) },
+  ai: { t: "코딩 AI에 붙여 넣고 배포", out: 1, html: ext("코딩 AI 대화창", '<div class="chat"><div class="bubble me">이 앱에 쉽앤핑 연결을 넣어 주세요. 이 앱의 쉽앤핑 키: sp_pub_•••• …</div><div class="bubble">연결 코드를 넣었어요. 바뀐 파일 3개를 확인한 뒤 배포해 주세요.</div></div><p>바뀐 코드를 확인하고 배포해요.</p>') },
+  use: { t: "배포한 내 앱 써 보기", out: 1, html: ext("배포한 내 앱", '<div class="fakeapp">내 앱 화면에서 기능 하나를 써 봐요</div><p>첫 기록이 쉽앤핑으로 가요.</p>') },
+  arrived: { t: "첫 기록 도착(연결하기)", state: 1, html: mem("연결하기", '<div class="pg"><div class="stack"><div class="banner ok">' + sheep("happy") + '<span><b>기록이 도착했어요</b><small>장보기 메모가 연결됐어요. 이제 지켜볼게요.</small></span></div><p class="desc">AI가 붙인 기능 이름표를 확인해 보세요.</p>' + btn("앱 홈 보기") + '</div>' + steps(4) + '</div>', { sub: "장보기 메모", phone: "장보기 메모 · 연결하기" }) },
+};
+// 시안 A
+const A = {
+  signup: { t: "회원 가입 · 칸 둘", html: pub('<h1>회원 가입</h1>' + inp("이메일 주소", "me@example.com") + inp("비밀번호", "••••••••", { eye: 1, focus: 1 }) + help("8자 이상. 오른쪽 눈 모양으로 적은 글자를 확인할 수 있어요.") + btn("회원 가입", "wide") + '<div class="fine"><span>로그인으로 돌아가기</span><span>개인정보처리방침</span></div>'), why: "비밀번호 확인 칸을 뺐어요. 비밀번호 보기 단추로 오타를 확인하고, 잊으면 재설정 메일이 있어요." },
+  wait: { t: "메일 확인 + PC 확인 숫자", html: pub('<h1>메일을 확인해 주세요</h1><div class="banner"><span><b>이 PC에서 메일을 열면 숫자 없이 이어져요</b><small>휴대폰에서 열 때만 아래 숫자를 적어요.</small></span></div><div class="match">PC 확인 숫자 <strong>27</strong></div><p class="desc">10분 동안만 승인할 수 있어요.</p>' + btn2("이메일 입력으로 돌아가기")), why: "같은 PC에서 메일을 열면 화면 둘(승인·승인 완료)과 숫자 칸이 빠지는 길을 먼저 알려요. 인증 방식은 그대로예요." },
+  approved: { t: "승인했어요", html: pub('<h1>승인했어요.</h1><p class="desc">PC 화면이 저절로 다음으로 넘어가요. 거기서 첫 앱을 연결하세요.</p>' + btn2("이 휴대폰에서 이어 보기"), { solo: true, links: "" }), why: "강조 단추를 없애 휴대폰에서 다른 길로 새지 않고 PC로 돌아가게 해요." },
+  first: { t: "첫 앱 연결하기 · 등록과 합침", html: mem("첫 앱 연결하기", '<div class="pg"><div class="stack"><p class="desc">이름과 기록 보내는 곳만 고르면 바로 요청문을 복사해요.</p>' + inp("앱 이름", "장보기 메모", { focus: 1 }) + seg(0) + help("앱 주소와 출처 제한은 나중에 앱 설정에서 적어요.") + btn("앱 만들고 요청문 복사") + '</div>' + steps(0) + '</div>', { phone: "첫 앱 연결하기" }), why: "앱 등록 화면과 연결하기 첫 단계를 한 화면에. 주소 칸은 앱 설정으로 옮겨요. 누르는 순간 앱 만들기 · 키 발급 · 복사를 한 번에 해서 단추 하나가 줄어요." },
+};
+// 시안 B
+const B = {
+  landing: { t: "서비스 소개 · GitHub로 시작", html: pub(landingBody(btn('<i class="ghmark"></i>GitHub로 시작하기', "wide") + '<div class="divider">또는</div>' + btn2("이메일로 시작"), "") + '<p class="desc" style="font-size:13px">처음이면 가입, 이미 있으면 로그인이에요.</p>', { links: '<span class="on">시작하기</span>' }), why: "가입과 로그인을 한 단추로. 비밀번호와 메일 확인은 GitHub가 대신해요. Google은 같은 자리 보조 단추로 함께 켤 수 있어요." },
+  gh: { t: "GitHub 승인(처음 한 번)", out: 1, html: ext("GitHub 승인 화면", '<h3>쉽앤핑이 내 GitHub 계정을 쓰도록 허락할까요?</h3><p>읽는 것: 이메일 주소, 공개 프로필. 레포 권한은 묻지 않아요.</p><span class="xbtn">허락</span>'), why: "처음 한 번만 나와요. GitHub에 로그인돼 있으면 단추 하나예요. 쉽앤핑 밖이지만 메일 앱처럼 기기를 바꾸지 않아요." },
+  connect: { t: "연결하기 · 첫 앱 저절로", html: mem("연결하기", '<div class="pg"><div class="stack"><div class="namebar"><span class="temp">첫 앱</span><b>내 첫 앱</b>' + tbtn("이름 고치기") + '</div>' + seg(0) + help("Supabase를 직접 부르는 앱도 브라우저만이에요.") + preview + btn("연결 요청문 복사(키 포함)") + '</div>' + steps(0) + '</div>', { sub: "내 첫 앱", phone: "내 첫 앱 · 연결하기" }), why: "첫 로그인에 앱이 없으면 '내 첫 앱'을 만들고 키를 발급해 바로 여기로 와요. 이름은 위 줄에서 아무 때나 고쳐요." },
+  arrived: { t: "첫 기록 도착", state: 1, html: S.arrived.html.replace(/장보기 메모/g, "내 첫 앱"), why: "" },
+  email: { t: "대안: 이메일 6자리 코드", alt: 1, html: pub('<h1>이메일로 시작</h1><p class="desc">메일로 받은 숫자 6자리를 이 화면에 적으면 끝나요. 비밀번호는 나중에 정해도 돼요.</p>' + inp("이메일 주소", "me@example.com") + inp("6자리 코드", "482 913", { focus: 1, code: 1 }) + help("10분 안에 적어 주세요. 다섯 번 틀리면 새 코드를 받아요.") + btn("코드로 시작하기", "wide") + tbtn("새 코드 받기"), { links: '<span class="on">시작하기</span>' }), why: "GitHub가 없는 사람의 길. 앱 모드에 이미 있는 6자리 코드 로그인을 가입까지 넓혀요. 숫자를 이 화면에 적으니 PC 확인 숫자와 휴대폰 승인이 필요 없어요." },
+};
+// 시안 C
+const C = {
+  landing: { t: "서비스 소개 · 바로 연결해 보기", html: pub(landingBody(btn("시험 요청문 복사", "wide") + '<p class="desc" style="font-size:13px">가입 없이 24시간 쓰는 시험 앱이에요. 첫 기록을 보고 저장하세요.</p>', seg(0) + preview), { links: '<span>로그인</span><span>회원 가입</span>' }), why: "소개 화면에서 바로 시험 키가 든 요청문. 회원 가입은 위 줄 글자 링크로 내려가요." },
+  trial: { t: "시험 연결하기", html: mem("시험 연결하기", '<div class="pg"><div class="stack"><div class="namebar"><span class="temp">시험 앱 · 23시간 남음</span><b>이름 없는 앱</b></div><div class="banner">' + sheep() + '<span><b>첫 기록을 기다리고 있어요</b><small>요청문을 코딩 AI에 붙여 넣고 배포해 보세요.</small></span></div>' + btn2("요청문 다시 복사") + '</div>' + steps(1) + '</div>', { phone: "시험 연결하기" }).replace('<aside class="nav"><span class="logo"><i></i>쉽앤핑</span><span class="on">내 앱</span><span>알림 설정</span><span>내 계정</span></aside>', '<aside class="nav"><span class="logo"><i></i>쉽앤핑</span><span class="on">시험 연결</span></aside>'), why: "로그인 없이 브라우저 저장소의 시험 표로 이 화면을 열어요. 메뉴는 없어요." },
+  save: { t: "첫 기록 도착 · 메일로 저장", html: mem("시험 연결하기", '<div class="pg"><div class="stack"><div class="banner ok">' + sheep("happy") + '<span><b>기록이 도착했어요</b><small>시험 앱은 23시간 뒤 사라져요. 메일로 저장하면 계속 지켜요.</small></span></div>' + inp("이메일 주소", "me@example.com", { focus: 1 }) + btn("6자리 코드 받기") + '</div>' + steps(4) + '</div>', { phone: "시험 연결하기" }), why: "첫 기록을 본 뒤에야 메일을 물어요. 같은 키를 계정에 붙여 다시 배포하지 않아도 돼요." },
+  code: { t: "코드 적고 저장", html: pub('<h1>메일로 저장</h1><p class="desc">me@example.com으로 보낸 숫자 6자리를 적어 주세요.</p>' + inp("6자리 코드", "482 913", { focus: 1, code: 1 }) + btn("저장하고 계속 지키기", "wide") + tbtn("새 코드 받기"), { solo: true, links: "" }), why: "저장하면 시험 앱이 내 앱이 되고 24시간 제한이 풀려요." },
+};
+
+const flows = [
+  { id: "flow-A", name: "시안 A 가볍게 다듬기", rank: "2순위", one: "인증은 그대로 두고 칸을 덜고 앱 등록을 연결하기와 합친다", stats: [6, 4, 6, 3], cut: "화면 1 · 칸 2 · 누르기 1", risk: "낮음 · 웹만", list: [[S.landing, "그대로"], [A.signup], [A.wait], [S.mail, "그대로"], [S.approve, "그대로"], [A.approved], [A.first], [S.ai, "그대로"], [S.use, "그대로"], [S.arrived, "그대로"]] },
+  { id: "flow-B", name: "시안 B 로그인 한 번", rank: "1순위 추천", rec: 1, one: "GitHub로 시작하면 첫 앱이 저절로 생기고 바로 연결 요청문", stats: [2, 0, 4, 3], cut: "화면 5 · 칸 6 · 누르기 3 · 메일 앱 없음", risk: "중간 · 운영 인증 설정 변경", list: [[B.landing], [B.gh], [B.connect], [S.ai, "그대로"], [S.use, "그대로"], [B.arrived, "그대로"], [B.email]] },
+  { id: "flow-C", name: "시안 C 등록 없이 바로 연결", rank: "3순위", one: "소개 화면에서 바로 시험 요청문, 첫 기록을 본 뒤 메일로 저장", stats: [2, 0, 2, 2], cut: "첫 기록까지 화면 5 · 칸 6 · 누르기 5", risk: "높음 · DB와 남용 막기 새로", list: [[C.landing], [S.ai, "그대로"], [S.use, "그대로"], [C.trial], [C.save], [S.mail, "메일에서 숫자만 보고 돌아와요"], [C.code]] },
+  { id: "flow-now", name: "지금 흐름", rank: "기준", one: "이메일·비밀번호 가입 → 휴대폰 승인 → 앱 등록 → 연결하기", stats: [7, 6, 7, 3], cut: "기준", risk: "", list: [[S.landing], [S.signup], [S.wait], [S.mail], [S.approve], [S.approved], [S.register], [S.connect], [S.ai], [S.use], [S.arrived]] },
+];
+const now = flows[3];
+
+const frame = (html, kind, extra = "") => '<div class="fw ' + kind + ' ' + extra + '"><div class="frame ' + kind + '">' + html + '</div></div>';
+const label = s => s.out ? '<span class="tag out">쉽앤핑 밖</span>' : s.alt ? '<span class="tag alt">대안 경로</span>' : s.state ? '<span class="tag">같은 화면 상태</span>' : "";
+
+// 막대: 쉽앤핑 화면 / 밖 화면을 순서대로
+const bars = document.getElementById("bars");
+[now, ...flows.slice(0, 3)].forEach(f => {
+  const segs = f.list.filter(([s]) => !s.alt && !s.state).map(([s]) => '<span class="bar-seg ' + (s.out ? "out" : "in") + '">' + s.t.replace(/ · .*$/, "") + '</span>').join("");
+  bars.insertAdjacentHTML("beforeend", '<div class="bar-row"><b>' + f.name.replace("시안 ", "") + '</b><div class="bar-track">' + segs + '</div></div>');
+});
+
+// 나란히 비교
+const grid = document.getElementById("compare-grid");
+[now, ...flows.slice(0, 3)].forEach(f => {
+  const items = f.list.map(([s], i) => '<div class="cmp-step">' + frame(s.html, "ph", "mini") + '<small>' + (i + 1) + '. ' + (s.out ? "밖 · " : s.alt ? "대안 · " : "") + s.t + '</small></div>').join("");
+  grid.insertAdjacentHTML("beforeend", '<div class="cmp-col' + (f.rec ? " is-rec" : "") + '"><h3>' + f.name + '</h3><p class="cmp-meta">화면 ' + f.stats[0] + ' · 칸 ' + f.stats[1] + ' · 누르기 ' + f.stats[2] + ' · 밖 ' + f.stats[3] + '</p><div class="cmp-steps">' + items + '</div></div>');
+});
+
+// 시안별 PC 1440 + 휴대폰 390
+const host = document.getElementById("flows");
+flows.forEach(f => {
+  let n = 0;
+  const cards = f.list.map(([s, same]) => {
+    const num = s.alt ? "+" : String(++n);
+    const why = same ? same : (s.why || "");
+    return '<article class="card-s"><header><span class="n' + (s.out ? " out" : "") + '">' + num + '</span><b>' + s.t + '</b>' + label(s) + '</header><div class="pair"><div>' + frame(s.html, "pc") + '<div class="fw-cap">PC 1440</div></div><div>' + frame(s.html, "ph") + '<div class="fw-cap">휴대폰 390</div></div></div>' + (why ? '<p class="why">' + why + '</p>' : "") + '</article>';
+  }).join("");
+  const st = f.stats;
+  host.insertAdjacentHTML("beforeend", '<section class="board" id="' + f.id + '"><div class="flow-head"><h2>' + f.name + '</h2><span class="tag' + (f.rec ? " rec" : "") + '">' + f.rank + '</span></div><p>' + f.one + '</p>'
+    + '<ul class="stats"><li>쉽앤핑 화면<b>' + st[0] + '</b></li><li>입력 칸<b>' + st[1] + '</b></li><li>누르기<b>' + st[2] + '</b></li><li>화면 밖으로<b>' + st[3] + '</b></li>'
+    + (f.cut !== "기준" ? '<li>지금보다 줄어듦<b style="font-size:15px">' + f.cut + '</b></li><li>난이도·위험<b style="font-size:15px">' + f.risk + '</b></li>' : "") + '</ul>'
+    + '<div class="cards">' + cards + '</div></section>');
+});
+</script>
+</body>
+</html>
