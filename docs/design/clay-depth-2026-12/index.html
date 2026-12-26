@@ -38,7 +38,7 @@ table.t code { font-size: 12px; word-break: break-all; }
 .rank { display: inline-block; margin-left: 8px; padding: 1px 10px; border-radius: 999px; background: #E3ECF5; color: #1F4569; font-size: 13px; font-weight: 600; }
 .screen-title { margin: 40px 0 8px; font-size: 18px; }
 .pair { display: grid; gap: 16px; align-items: start; }
-.pair.pc { grid-template-columns: 1fr 1fr; }
+.pair.pc { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
 .pair.ph { grid-template-columns: repeat(4, max-content); justify-content: start; overflow-x: auto; }
 .cap { margin: 0 0 6px; font-size: 13px; font-weight: 600; color: var(--doc-ink-2); }
 .frame-wrap { overflow: hidden; border-radius: 10px; box-shadow: 0 0 0 1px var(--doc-line); }

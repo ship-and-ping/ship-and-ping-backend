@@ -55,24 +55,47 @@
 
   /* 클레이(T182, 사용자 선택 2026-12-26 "클레이로 해줘"). 시안 docs/design/inner-2026-12/index.html(PR #165) 추천 탭 재질 단추의 클레이 값.
      회원 화면의 판·메뉴 판·휴대폰 머리·아래 탭은 무광 불투명 면이고 흐림(backdrop-filter)을 쓰지 않는다(휴대폰 성능). 색면 바탕은 그대로 */
-  --sp-clay: #F4F2ED;                        /* 판 바탕 */
-  --sp-clay-hi: rgba(255, 255, 255, .9);     /* 위쪽 안쪽 밝은 테두리 1.5px */
-  --sp-clay-lo: rgba(70, 58, 40, .06);       /* 아래 안쪽 옅은 그림자 */
-  --sp-clay-shadow: 0 1px 2px rgba(70, 58, 40, .08), 0 14px 30px -14px rgba(70, 58, 40, .28);
-  --sp-clay-panel: inset 0 1.5px 0 var(--sp-clay-hi), inset 0 -2px 4px var(--sp-clay-lo), var(--sp-clay-shadow);
-  --sp-clay-well: #FBFAF7;                   /* 판 안 입력칸·묶음 목록 바탕 */
-  --sp-clay-edge: rgba(22, 21, 26, .48);     /* 입력칸 테두리. 시안 .42는 판 위 2.66:1이라 그래픽 3:1을 넘는 .48(3.16:1)로 */
-  --sp-clay-field: 0 0 0 1px var(--sp-clay-edge), inset 0 1px 0 #FFFFFF, inset 0 -2px 3px rgba(70, 58, 40, .07), 0 2px 4px -1px rgba(70, 58, 40, .14);
-  --sp-clay-lift: 0 6px 12px -4px rgba(70, 58, 40, .22);  /* 포커스 때 살짝 떠오른 칸의 바깥 그림자 */
-  --sp-clay-group: 0 0 0 1px var(--sp-line), inset 0 1px 0 #FFFFFF, inset 0 -2px 3px rgba(70, 58, 40, .05), 0 2px 5px -2px rgba(70, 58, 40, .14);
-  --sp-clay-btn: inset 0 1px 0 rgba(255, 255, 255, .28), inset 0 -2px 0 rgba(0, 0, 0, .14), 0 3px 6px -2px rgba(46, 94, 140, .4);
-  --sp-clay-tint: inset 0 1px 0 rgba(255, 255, 255, .6), inset 0 -2px 0 rgba(46, 94, 140, .1), 0 2px 4px -2px rgba(46, 94, 140, .25);
-  --sp-clay-press: inset 0 2px 4px rgba(0, 0, 0, .2);   /* 눌림: 바깥 그림자를 걷고 안쪽으로 */
-  --sp-clay-trough: #E9E6DF;                 /* 한 줄 선택 바탕(오목) */
-  --sp-clay-trough-in: inset 0 2px 3px rgba(70, 58, 40, .1);
-  --sp-clay-thumb: #FFFFFF;                  /* 한 줄 선택에서 고른 쪽 */
-  --sp-clay-thumb-sh: inset 0 1px 0 #FFFFFF, 0 2px 5px -1px rgba(70, 58, 40, .22);
-  --sp-clay-dot: inset 0 1px 0 rgba(255, 255, 255, .7), 0 2px 4px -1px rgba(46, 94, 140, .35);
+  /* T192 깊이감(사용자 선택 2026-12-27 "A안으로 하고 B 누르는 느낌 섞어줘", 시안 docs/design/clay-depth-2026-12).
+     재질과 높이는 A 높이 단계: 바닥(--sp-bg) · 판 높이 1(--sp-clay) · 올라온 것 높이 2(--sp-clay-raised) · 파인 칸 높이 -1(--sp-clay-sunk).
+     누르는 느낌은 B 눌리는 클레이: 누를 수 있는 것은 아래 두께 2px(0 2px 0)가 보이고 누르면 90ms에 2px 내려가며 두께가 안쪽 그림자로 바뀐다.
+     그림자 층: 큰 판만 테두리 + 바깥 그림자 둘, 작은 것은 바깥 그림자 둘 이하 */
+  --sp-clay: #F4F2ED;                        /* 판 바탕(높이 1) */
+  --sp-clay-hi: rgba(255, 255, 255, .95);    /* 판 윗변 안쪽 빛 1.5px */
+  --sp-clay-lo: rgba(70, 58, 40, .06);       /* 아래 안쪽 옅은 그림자(예전 판 값, 남은 쓰임 대비) */
+  --sp-clay-shadow: 0 1px 2px rgba(70, 58, 40, .10), 0 20px 40px -18px rgba(70, 58, 40, .34);
+  --sp-clay-panel: 0 0 0 1px rgba(70, 58, 40, .08), inset 0 1.5px 0 var(--sp-clay-hi), var(--sp-clay-shadow);
+  --sp-clay-sunk: #E8E4DC;                   /* 파인 칸 바탕(높이 -1): 입력칸, 요청문 미리 보기 */
+  --sp-clay-raised: #FCFBF8;                 /* 올라온 것 바탕(높이 2): 묶음 목록, 보조 단추, 지금 메뉴 줄 */
+  --sp-clay-well: var(--sp-clay-raised);     /* 예전 이름. 틀 밖 화면(auth.css)의 정보 상자가 올라온 면으로 따라온다 */
+  --sp-clay-edge: rgba(22, 21, 26, .52);     /* 파인 칸 테두리: 판 위 3.45:1 */
+  --sp-clay-field-in: inset 0 2px 3px rgba(70, 58, 40, .14), inset 0 -1px 0 rgba(255, 255, 255, .7);  /* 파인 칸: 위 안쪽 그림자, 아래 안쪽 빛 */
+  --sp-clay-field: 0 0 0 1px var(--sp-clay-edge), var(--sp-clay-field-in);
+  --sp-clay-focus-bg: #FFFFFF;               /* 초점 칸은 떠오르지 않고 밝아진다 */
+  --sp-clay-focus: 0 0 0 2px var(--sp-accent), inset 0 1px 2px rgba(70, 58, 40, .08);
+  --sp-clay-group: 0 0 0 1px rgba(22, 21, 26, .16), inset 0 1px 0 #FFFFFF, 0 1px 2px rgba(70, 58, 40, .12), 0 8px 16px -10px rgba(70, 58, 40, .32);
+  --sp-clay-row-line: rgba(22, 21, 26, .12); /* 올라온 목록 안 줄 사이 */
+  --sp-clay-row-press: inset 0 2px 4px rgba(70, 58, 40, .16);  /* 목록·메뉴 줄 누름: 자리 이동 없이 안쪽 그림자만 */
+  --sp-clay-btn: inset 0 1px 0 rgba(255, 255, 255, .3), inset 0 -3px 0 rgba(0, 0, 0, .18), 0 2px 0 rgba(20, 40, 70, .28), 0 4px 8px -3px rgba(46, 94, 140, .45);
+  --sp-clay-press: inset 0 2px 5px rgba(0, 0, 0, .28), inset 0 -1px 0 rgba(255, 255, 255, .15);  /* 눌림: 두께가 안쪽 그림자로 */
+  --sp-clay-sec-ring: rgba(46, 94, 140, .72);  /* 보조 단추 테두리: 판 위 3.37:1 */
+  --sp-clay-sec: 0 0 0 1px var(--sp-clay-sec-ring), inset 0 1px 0 #FFFFFF, 0 2px 0 rgba(70, 58, 40, .16), 0 4px 8px -4px rgba(70, 58, 40, .28);
+  --sp-clay-sec-press: 0 0 0 1px var(--sp-clay-sec-ring), var(--sp-clay-row-press);  /* 눌려도 테두리는 남는다 */
+  --sp-clay-tint: var(--sp-clay-sec);        /* 예전 이름. 틀 밖 화면(auth.css)의 보조 단추도 테두리와 두께를 받는다 */
+  --sp-clay-saving-bg: color-mix(in srgb, var(--sp-btn) 86%, #000);  /* 저장하는 중: 눌린 채 바탕이 조금 어둡게 */
+  --sp-clay-saving: inset 0 2px 5px rgba(0, 0, 0, .28);
+  --sp-clay-saved: inset 0 1px 0 rgba(255, 255, 255, .3), inset 0 -3px 0 rgba(0, 0, 0, .18), 0 2px 0 rgba(6, 60, 45, .35);  /* 저장했어요: 초록으로 다시 올라옴 */
+  --sp-clay-off: 0 0 0 1px rgba(22, 21, 26, .22);  /* 꺼진 단추: 바탕 없이 평평한 테두리, 글자 --sp-ink-3. 평평하면 못 누른다 */
+  --sp-clay-trough: #E0DCD3;                 /* 한 줄 선택 홈(높이 -1) */
+  --sp-clay-trough-in: inset 0 2px 3px rgba(70, 58, 40, .14), inset 0 -1px 0 rgba(255, 255, 255, .7);
+  --sp-clay-thumb: #FFFFFF;                  /* 한 줄 선택에서 고른 쪽(올라옴) */
+  --sp-clay-thumb-ring: rgba(22, 21, 26, .52);  /* 고른 쪽 테두리: 홈 위 3:1 이상 */
+  --sp-clay-thumb-sh: 0 0 0 1px var(--sp-clay-thumb-ring), 0 2px 0 rgba(70, 58, 40, .14), 0 4px 8px -3px rgba(70, 58, 40, .3);
+  --sp-clay-dot: 0 2px 0 rgba(20, 40, 70, .28);           /* 지금·끝난 단계 점: 두께 2px로 올라옴 */
+  --sp-clay-dot-todo: inset 0 1px 2px rgba(70, 58, 40, .16);  /* 남은 단계 점: 파임 */
+  --sp-clay-groove: rgba(70, 58, 40, .16);   /* 구역 사이·연결 단계 세로 줄의 새긴 홈 1px */
+  --sp-clay-groove-hi: rgba(255, 255, 255, .9);  /* 홈 아래(오른쪽) 흰빛 1px */
+  --sp-nav-current: inset 3px 0 0 var(--sp-accent), 0 0 0 1px rgba(22, 21, 26, .12), 0 2px 0 rgba(70, 58, 40, .12);  /* 지금 메뉴 줄: 올라온 면 + 왼쪽 막대 3px + 두께 */
+  --sp-tab-current: inset 0 -2px 0 var(--sp-accent), 0 0 0 1px rgba(22, 21, 26, .12), 0 2px 0 rgba(70, 58, 40, .12);  /* 아래 탭: 아래 막대 2px */
   --sp-ease-move: cubic-bezier(.77, 0, .175, 1); /* 화면 위에서 옮겨 가는 것(한 줄 선택 바탕) */
 
   /* 큰 문장 카드·예전 어두운 메뉴 이름. B4에는 어두운 카드가 없어 밝은 면 값으로 옮겼다 */
@@ -165,7 +188,8 @@
 
   /* 움직임 */
   --sp-ease-out: cubic-bezier(.23, 1, .32, 1);
-  --sp-dur-press: 160ms;
+  --sp-dur-press: 160ms;        /* 누름에서 떼는 쪽, 짧은 상태 바뀜 */
+  --sp-dur-press-in: 90ms;      /* 누르는 쪽(T192 B): 떼는 쪽보다 빠르게 */
   --sp-dur-swap: 200ms;
   --sp-dur-rise: 280ms;
   --sp-dur-fill: 700ms;
@@ -202,23 +226,44 @@
   --sp-glass-shadow: 0 16px 32px -14px rgba(0, 0, 0, .6);
   --sp-float: rgba(30, 33, 37, .88);
   --sp-group: rgba(255, 255, 255, .04);
-  --sp-clay: #1E2125;
-  --sp-clay-hi: rgba(255, 255, 255, .07);
+  --sp-clay: #22252A;
+  --sp-clay-hi: rgba(255, 255, 255, .09);
   --sp-clay-lo: rgba(0, 0, 0, .28);
-  --sp-clay-shadow: 0 1px 2px rgba(0, 0, 0, .4), 0 16px 32px -14px rgba(0, 0, 0, .6);
-  --sp-clay-well: #262A2F;
-  --sp-clay-edge: rgba(255, 255, 255, .36);
-  --sp-clay-field: 0 0 0 1px var(--sp-clay-edge), inset 0 1px 0 rgba(255, 255, 255, .06), inset 0 -2px 3px rgba(0, 0, 0, .25), 0 2px 4px -1px rgba(0, 0, 0, .4);
-  --sp-clay-lift: 0 6px 12px -4px rgba(0, 0, 0, .55);
-  --sp-clay-group: 0 0 0 1px var(--sp-line), inset 0 1px 0 rgba(255, 255, 255, .05), inset 0 -2px 3px rgba(0, 0, 0, .22), 0 2px 5px -2px rgba(0, 0, 0, .45);
-  --sp-clay-btn: inset 0 1px 0 rgba(255, 255, 255, .35), inset 0 -2px 0 rgba(0, 0, 0, .18), 0 3px 6px -2px rgba(0, 0, 0, .5);
-  --sp-clay-tint: inset 0 1px 0 rgba(255, 255, 255, .08), inset 0 -2px 0 rgba(0, 0, 0, .2), 0 2px 4px -2px rgba(0, 0, 0, .4);
-  --sp-clay-press: inset 0 2px 4px rgba(0, 0, 0, .4);
-  --sp-clay-trough: #16181B;
-  --sp-clay-trough-in: inset 0 2px 3px rgba(0, 0, 0, .35);
-  --sp-clay-thumb: #30353B;
-  --sp-clay-thumb-sh: inset 0 1px 0 rgba(255, 255, 255, .08), 0 2px 5px -1px rgba(0, 0, 0, .5);
-  --sp-clay-dot: inset 0 1px 0 rgba(255, 255, 255, .25), 0 2px 4px -1px rgba(0, 0, 0, .5);
+  --sp-clay-shadow: 0 1px 2px rgba(0, 0, 0, .5), 0 20px 40px -18px rgba(0, 0, 0, .75);
+  --sp-clay-panel: 0 0 0 1px rgba(255, 255, 255, .07), inset 0 1px 0 var(--sp-clay-hi), var(--sp-clay-shadow);
+  --sp-clay-sunk: #141619;
+  --sp-clay-raised: #2D3137;
+  --sp-clay-edge: rgba(255, 255, 255, .40);
+  --sp-clay-field-in: inset 0 2px 4px rgba(0, 0, 0, .45), inset 0 -1px 0 rgba(255, 255, 255, .04);
+  --sp-clay-focus-bg: #1A1D21;
+  --sp-clay-focus: 0 0 0 2px var(--sp-accent), inset 0 2px 4px rgba(0, 0, 0, .3);
+  --sp-clay-group: 0 0 0 1px rgba(255, 255, 255, .14), inset 0 1px 0 rgba(255, 255, 255, .08), 0 1px 2px rgba(0, 0, 0, .5), 0 8px 16px -10px rgba(0, 0, 0, .7);
+  --sp-clay-row-line: rgba(255, 255, 255, .12);
+  --sp-clay-row-press: inset 0 2px 4px rgba(0, 0, 0, .45);
+  --sp-clay-btn: inset 0 1px 0 rgba(255, 255, 255, .4), inset 0 -3px 0 rgba(0, 0, 0, .22), 0 2px 0 rgba(0, 0, 0, .5), 0 4px 8px -3px rgba(0, 0, 0, .6);
+  --sp-clay-press: inset 0 2px 5px rgba(0, 0, 0, .5);
+  --sp-clay-sec-ring: rgba(143, 184, 227, .6);
+  --sp-clay-sec: 0 0 0 1px var(--sp-clay-sec-ring), inset 0 1px 0 rgba(255, 255, 255, .08), 0 2px 0 rgba(0, 0, 0, .45);
+  /* 다른 토큰을 묶은 값도 다시 적는다: 어두운 표시가 html 아래 요소에 붙어도 어두운 값으로 풀린다 */
+  --sp-clay-well: var(--sp-clay-raised);
+  --sp-clay-field: 0 0 0 1px var(--sp-clay-edge), var(--sp-clay-field-in);
+  --sp-clay-sec-press: 0 0 0 1px var(--sp-clay-sec-ring), var(--sp-clay-row-press);
+  --sp-clay-tint: var(--sp-clay-sec);
+  --sp-clay-saving-bg: color-mix(in srgb, var(--sp-btn) 82%, #000);
+  --sp-clay-saving: inset 0 2px 5px rgba(0, 0, 0, .5);
+  --sp-clay-saved: inset 0 1px 0 rgba(255, 255, 255, .4), inset 0 -3px 0 rgba(0, 0, 0, .22), 0 2px 0 rgba(0, 0, 0, .5);
+  --sp-clay-off: 0 0 0 1px rgba(255, 255, 255, .2);
+  --sp-clay-trough: #141619;
+  --sp-clay-trough-in: inset 0 2px 4px rgba(0, 0, 0, .45);
+  --sp-clay-thumb: #343A41;
+  --sp-clay-thumb-ring: rgba(255, 255, 255, .40);
+  --sp-clay-thumb-sh: 0 0 0 1px var(--sp-clay-thumb-ring), inset 0 1px 0 rgba(255, 255, 255, .1), 0 2px 0 rgba(0, 0, 0, .45);
+  --sp-clay-dot: 0 2px 0 rgba(0, 0, 0, .5);
+  --sp-clay-dot-todo: inset 0 1px 2px rgba(0, 0, 0, .5);
+  --sp-clay-groove: rgba(0, 0, 0, .55);
+  --sp-clay-groove-hi: rgba(255, 255, 255, .06);
+  --sp-nav-current: inset 3px 0 0 var(--sp-accent), 0 0 0 1px rgba(255, 255, 255, .1), 0 2px 0 rgba(0, 0, 0, .45);
+  --sp-tab-current: inset 0 -2px 0 var(--sp-accent), 0 0 0 1px rgba(255, 255, 255, .1), 0 2px 0 rgba(0, 0, 0, .45);
   --sp-ok: #76E7C4;
   --sp-ok-ink: #76E7C4;
   --sp-change-slower: var(--sp-bad);
@@ -264,23 +309,44 @@
   --sp-glass-shadow: 0 16px 32px -14px rgba(0, 0, 0, .6);
   --sp-float: rgba(30, 33, 37, .88);
   --sp-group: rgba(255, 255, 255, .04);
-  --sp-clay: #1E2125;
-  --sp-clay-hi: rgba(255, 255, 255, .07);
+  --sp-clay: #22252A;
+  --sp-clay-hi: rgba(255, 255, 255, .09);
   --sp-clay-lo: rgba(0, 0, 0, .28);
-  --sp-clay-shadow: 0 1px 2px rgba(0, 0, 0, .4), 0 16px 32px -14px rgba(0, 0, 0, .6);
-  --sp-clay-well: #262A2F;
-  --sp-clay-edge: rgba(255, 255, 255, .36);
-  --sp-clay-field: 0 0 0 1px var(--sp-clay-edge), inset 0 1px 0 rgba(255, 255, 255, .06), inset 0 -2px 3px rgba(0, 0, 0, .25), 0 2px 4px -1px rgba(0, 0, 0, .4);
-  --sp-clay-lift: 0 6px 12px -4px rgba(0, 0, 0, .55);
-  --sp-clay-group: 0 0 0 1px var(--sp-line), inset 0 1px 0 rgba(255, 255, 255, .05), inset 0 -2px 3px rgba(0, 0, 0, .22), 0 2px 5px -2px rgba(0, 0, 0, .45);
-  --sp-clay-btn: inset 0 1px 0 rgba(255, 255, 255, .35), inset 0 -2px 0 rgba(0, 0, 0, .18), 0 3px 6px -2px rgba(0, 0, 0, .5);
-  --sp-clay-tint: inset 0 1px 0 rgba(255, 255, 255, .08), inset 0 -2px 0 rgba(0, 0, 0, .2), 0 2px 4px -2px rgba(0, 0, 0, .4);
-  --sp-clay-press: inset 0 2px 4px rgba(0, 0, 0, .4);
-  --sp-clay-trough: #16181B;
-  --sp-clay-trough-in: inset 0 2px 3px rgba(0, 0, 0, .35);
-  --sp-clay-thumb: #30353B;
-  --sp-clay-thumb-sh: inset 0 1px 0 rgba(255, 255, 255, .08), 0 2px 5px -1px rgba(0, 0, 0, .5);
-  --sp-clay-dot: inset 0 1px 0 rgba(255, 255, 255, .25), 0 2px 4px -1px rgba(0, 0, 0, .5);
+  --sp-clay-shadow: 0 1px 2px rgba(0, 0, 0, .5), 0 20px 40px -18px rgba(0, 0, 0, .75);
+  --sp-clay-panel: 0 0 0 1px rgba(255, 255, 255, .07), inset 0 1px 0 var(--sp-clay-hi), var(--sp-clay-shadow);
+  --sp-clay-sunk: #141619;
+  --sp-clay-raised: #2D3137;
+  --sp-clay-edge: rgba(255, 255, 255, .40);
+  --sp-clay-field-in: inset 0 2px 4px rgba(0, 0, 0, .45), inset 0 -1px 0 rgba(255, 255, 255, .04);
+  --sp-clay-focus-bg: #1A1D21;
+  --sp-clay-focus: 0 0 0 2px var(--sp-accent), inset 0 2px 4px rgba(0, 0, 0, .3);
+  --sp-clay-group: 0 0 0 1px rgba(255, 255, 255, .14), inset 0 1px 0 rgba(255, 255, 255, .08), 0 1px 2px rgba(0, 0, 0, .5), 0 8px 16px -10px rgba(0, 0, 0, .7);
+  --sp-clay-row-line: rgba(255, 255, 255, .12);
+  --sp-clay-row-press: inset 0 2px 4px rgba(0, 0, 0, .45);
+  --sp-clay-btn: inset 0 1px 0 rgba(255, 255, 255, .4), inset 0 -3px 0 rgba(0, 0, 0, .22), 0 2px 0 rgba(0, 0, 0, .5), 0 4px 8px -3px rgba(0, 0, 0, .6);
+  --sp-clay-press: inset 0 2px 5px rgba(0, 0, 0, .5);
+  --sp-clay-sec-ring: rgba(143, 184, 227, .6);
+  --sp-clay-sec: 0 0 0 1px var(--sp-clay-sec-ring), inset 0 1px 0 rgba(255, 255, 255, .08), 0 2px 0 rgba(0, 0, 0, .45);
+  /* 다른 토큰을 묶은 값도 다시 적는다: 어두운 표시가 html 아래 요소에 붙어도 어두운 값으로 풀린다 */
+  --sp-clay-well: var(--sp-clay-raised);
+  --sp-clay-field: 0 0 0 1px var(--sp-clay-edge), var(--sp-clay-field-in);
+  --sp-clay-sec-press: 0 0 0 1px var(--sp-clay-sec-ring), var(--sp-clay-row-press);
+  --sp-clay-tint: var(--sp-clay-sec);
+  --sp-clay-saving-bg: color-mix(in srgb, var(--sp-btn) 82%, #000);
+  --sp-clay-saving: inset 0 2px 5px rgba(0, 0, 0, .5);
+  --sp-clay-saved: inset 0 1px 0 rgba(255, 255, 255, .4), inset 0 -3px 0 rgba(0, 0, 0, .22), 0 2px 0 rgba(0, 0, 0, .5);
+  --sp-clay-off: 0 0 0 1px rgba(255, 255, 255, .2);
+  --sp-clay-trough: #141619;
+  --sp-clay-trough-in: inset 0 2px 4px rgba(0, 0, 0, .45);
+  --sp-clay-thumb: #343A41;
+  --sp-clay-thumb-ring: rgba(255, 255, 255, .40);
+  --sp-clay-thumb-sh: 0 0 0 1px var(--sp-clay-thumb-ring), inset 0 1px 0 rgba(255, 255, 255, .1), 0 2px 0 rgba(0, 0, 0, .45);
+  --sp-clay-dot: 0 2px 0 rgba(0, 0, 0, .5);
+  --sp-clay-dot-todo: inset 0 1px 2px rgba(0, 0, 0, .5);
+  --sp-clay-groove: rgba(0, 0, 0, .55);
+  --sp-clay-groove-hi: rgba(255, 255, 255, .06);
+  --sp-nav-current: inset 3px 0 0 var(--sp-accent), 0 0 0 1px rgba(255, 255, 255, .1), 0 2px 0 rgba(0, 0, 0, .45);
+  --sp-tab-current: inset 0 -2px 0 var(--sp-accent), 0 0 0 1px rgba(255, 255, 255, .1), 0 2px 0 rgba(0, 0, 0, .45);
   --sp-ok: #76E7C4;
   --sp-ok-ink: #76E7C4;
   --sp-change-slower: var(--sp-bad);

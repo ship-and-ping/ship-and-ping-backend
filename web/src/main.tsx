@@ -14,6 +14,9 @@ import { startPwa } from "./push";
 import { markAppMode } from "./app-mode";
 
 startPwa();
+// iOS Safari는 touchstart 듣기가 없는 화면에서 누름(:active)을 붙이지 않는다. 클레이 단추의 누름(T192, 90ms에 2px 내려감)이
+// 손가락이 닿는 순간 보이도록 빈 듣기를 하나 둔다. passive라 스크롤을 막지 않는다. 두 번 누르기 확대 대기는 ui.css touch-action: manipulation이 없앤다.
+document.addEventListener("touchstart", () => {}, { passive: true });
 // 첫 렌더 전에 앱 모드(TWA·설치형 PWA)를 판정해 <html data-app-mode>를 붙인다(app-mode.ts).
 markAppMode();
 

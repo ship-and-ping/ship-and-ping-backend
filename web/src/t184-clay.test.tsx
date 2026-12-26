@@ -311,24 +311,23 @@ describe("T184에서 새로 놓인 글자·그래픽 대비(WCAG): 글자 4.5:1,
   const lin = (c: number) => { c /= 255; return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; };
   const lum = (rgb: number[]) => 0.2126 * lin(rgb[0]) + 0.7152 * lin(rgb[1]) + 0.0722 * lin(rgb[2]);
   const ratio = (a: string, b: string) => { const [x, y] = [lum(hex(a)), lum(hex(b))].sort((p, q) => q - p); return (x + 0.05) / (y + 0.05); };
-  // tokens.css 값 그대로(밝은 :root, 어두운 [data-theme="dark"])
+  // tokens.css 값 그대로(밝은 :root, 어두운 [data-theme="dark"]).
+  // T192: 어두운 판 #1E2125 → #22252A, 입력칸은 파인 칸(--sp-clay-sunk), 묶음 목록은 올라온 면(--sp-clay-raised)으로 나뉘었다
   const modes = {
-    light: { clay: "#F4F2ED", well: "#FBFAF7", ink2: "#4F4C57", ink3: "#64626B", accInk: "#2A5682", bad: "#B3261E", ok: "#0B6B50" },
-    dark: { clay: "#1E2125", well: "#262A2F", ink2: "#B4B9B2", ink3: "#9A9E98", accInk: "#9DC2EA", bad: "#FF8A65", ok: "#76E7C4" },
+    light: { clay: "#F4F2ED", raised: "#FCFBF8", sunk: "#E8E4DC", ink2: "#4F4C57", ink3: "#64626B", accInk: "#2A5682", bad: "#B3261E", ok: "#0B6B50" },
+    dark: { clay: "#22252A", raised: "#2D3137", sunk: "#141619", ink2: "#B4B9B2", ink3: "#9A9E98", accInk: "#9DC2EA", bad: "#FF8A65", ok: "#76E7C4" },
   } as const;
-  // 2026-12-26 계산 값(밝음/어두움): 위험 글자/판 5.84/6.98, 위험 글자/묶음 6.26/6.24, 꺼진 위험 글자 7.50/8.10,
-  // 저장했어요 초록/묶음 6.22/9.62, 줄 값/묶음 5.75/5.31, 비밀번호 찾기/판 6.82/8.73, 아이콘/입력칸 8.04/7.23
   it.each(Object.entries(modes))("%s 모드", (_, t) => {
     const rows: [string, number, number][] = [
       ["위험 글자 단추(회원 탈퇴·다시 시도) / 판", ratio(t.bad, t.clay), 4.5],
-      ["위험 글자 단추(기기 삭제) / 묶음 목록", ratio(t.bad, t.well), 4.5],
+      ["위험 글자 단추(기기 삭제) / 묶음 목록", ratio(t.bad, t.raised), 4.5],
       ["꺼진 위험 글자 단추(탈퇴하는 중) / 판", ratio(t.ink2, t.clay), 4.5],
-      ["저장했어요 초록 글자 / 묶음 목록", ratio(t.ok, t.well), 4.5],
-      ["받을 곳을 설정해 주세요(빨강) / 묶음 목록", ratio(t.bad, t.well), 4.5],
-      ["줄 값·작은 글자 / 묶음 목록", ratio(t.ink3, t.well), 4.5],
+      ["저장했어요 초록 글자 / 묶음 목록", ratio(t.ok, t.raised), 4.5],
+      ["받을 곳을 설정해 주세요(빨강) / 묶음 목록", ratio(t.bad, t.raised), 4.5],
+      ["줄 값·작은 글자 / 묶음 목록", ratio(t.ink3, t.raised), 4.5],
       ["비밀번호 찾기 링크 / 로그인 판", ratio(t.accInk, t.clay), 4.5],
-      ["비밀번호 보기 아이콘 / 입력칸", ratio(t.ink2, t.well), 3],
-      ["고르기 칸 화살표 / 입력칸", ratio(t.ink2, t.well), 3],
+      ["비밀번호 보기 아이콘 / 입력칸", ratio(t.ink2, t.sunk), 3],
+      ["고르기 칸 화살표 / 입력칸", ratio(t.ink2, t.sunk), 3],
     ];
     for (const [name, value, min] of rows) expect(value, name).toBeGreaterThanOrEqual(min);
   });
