@@ -27,6 +27,17 @@ it("requests an existing member's code and verifies it in the home screen sessio
   await api.verifyLoginCode("member@example.invalid","001234");
   expect(auth.verifyOtp).toHaveBeenCalledWith({type:"email",token_hash:"fixture-hash"});
 });
+it("passes the worker's retry reason so a matched code is not counted as wrong", async () => {
+  const auth = {verifyOtp:vi.fn()};
+  const send = vi.fn()
+    .mockResolvedValueOnce(Response.json({error:"retry same code"},{status:503}))
+    .mockResolvedValueOnce(new Response("not json",{status:502}));
+  vi.stubGlobal("fetch",send);
+  const api = gateway({auth} as unknown as SupabaseClient,"https://worker.example.invalid");
+  await expect(api.verifyLoginCode("new@example.invalid","001234")).rejects.toMatchObject({status:503,reason:"retry same code"});
+  await expect(api.verifyLoginCode("new@example.invalid","001234")).rejects.toMatchObject({status:502,reason:undefined});
+  expect(auth.verifyOtp).not.toHaveBeenCalled();
+});
 it("keeps the dismissed banner closed when returning to the app home", async () => {
   sessionStorage.clear();
   const settings = vi.fn().mockResolvedValue({subscribed:false});
@@ -43,12 +54,16 @@ it("lets the member correct a bad code and explains a server-side attempt limit"
   const api = {requestLoginCode:vi.fn(),verifyLoginCode:vi.fn()
     .mockRejectedValueOnce({status:403}).mockRejectedValueOnce({status:429}).mockResolvedValueOnce(undefined)};
   render(<OtpLogin api={api}/>);
-  fireEvent.change(screen.getByLabelText("가입한 이메일"),{target:{value:"member@example.invalid"}});
-  fireEvent.click(screen.getByRole("button",{name:"6자리 코드 받기"}));
-  fireEvent.change(await screen.findByLabelText("6자리 코드"),{target:{value:"001234"}});
-  fireEvent.click(screen.getByRole("button",{name:"코드로 로그인"}));
-  expect((await screen.findByRole("alert")).textContent).toMatch(/코드를 다시/);
-  fireEvent.click(screen.getByRole("button",{name:"코드로 로그인"}));
+  fireEvent.change(screen.getByLabelText("이메일 주소"),{target:{value:"member@example.invalid"}});
+  fireEvent.click(screen.getByRole("button",{name:"코드 받기"}));
+  const code = await screen.findByLabelText("6자리 코드");
+  fireEvent.change(code,{target:{value:"00123"}});
+  fireEvent.change(code,{target:{value:"001234"}});
+  // 한 번에 6자리가 들어오지 않았으니 확인 단추로 보낸다.
+  expect(api.verifyLoginCode).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole("button",{name:"확인하고 시작"}));
+  expect((await screen.findByRole("alert")).textContent).toMatch(/코드가 맞지 않거나/);
+  fireEvent.change(code,{target:{value:"001234"}});
   await waitFor(() => expect(screen.getByRole("alert").textContent).toMatch(/잠시 뒤/));
 });
 it("shows a preparation state without asking permission when VAPID is absent", async () => {

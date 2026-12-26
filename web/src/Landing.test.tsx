@@ -14,11 +14,11 @@ it("헤더에서 로그인과 회원가입을 선택하고 각 가입 버튼으�
   expect(screen.getByRole("heading", {level:1}).textContent).toContain("양이 알려드려요");
   const nav = screen.getByRole("navigation", {name:"시작 메뉴"});
   expect(within(nav).getByRole("link", {name:"로그인"}).getAttribute("href")).toBe("/login");
-  // T148: 로그인 화면 탭·머리(“회원 가입”)와 같은 이름으로 쓴다.
-  expect(within(nav).getByRole("link", {name:"회원 가입"}).getAttribute("href")).toBe("/signup");
+  // T190: 시작 단추는 가입 화면의 첫 양식 제목(“이메일로 시작”)과 같은 이름으로 쓴다.
+  expect(within(nav).getByRole("link", {name:"이메일로 시작"}).getAttribute("href")).toBe("/signup");
   for (const selector of [".lp-hero-start", ".lp-mobile-start", ".lp-footer .lp-start"]) {
     const link = container.querySelector(selector);
-    expect(link?.textContent).toContain("회원 가입");
+    expect(link?.textContent).toContain("이메일로 시작");
     expect(link?.getAttribute("href")).toBe("/signup");
   }
   expect(container.textContent).not.toContain("무료로 시작");

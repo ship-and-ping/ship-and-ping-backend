@@ -381,13 +381,14 @@ impl Mail {
 #[cfg(target_arch = "wasm32")]
 pub(crate) fn login_code_mail(code: u32) -> Mail {
     let text = format!(
-        "홈 화면의 쉽앤핑에서 {} 입력해 주세요. 코드는 10분 동안 유효하고 다섯 번 틀리면 새 코드가 필요해요.",
+        "쉽앤핑 시작 화면에 {} 적어 주세요. 코드는 10분 동안 유효하고 다섯 번 틀리면 새 코드가 필요해요. 직접 요청하지 않았다면 이 메일은 무시해 주세요.",
         josa::josa(&format!("{code:06}"), josa::Pair::EulReul)
     );
+    // T190: 새 주소와 회원 주소에 같은 메일을 보낸다. 가입 여부를 메일에서도 드러내지 않는다.
     Mail {
-        subject: "쉽앤핑 홈 화면 앱 로그인 코드".into(),
+        subject: "쉽앤핑 시작 코드".into(),
         html: format!(
-            "<html lang=\"ko\"><h1>홈 화면 앱 로그인</h1><p>홈 화면의 쉽앤핑에 아래 숫자를 입력해 주세요.</p><strong style=\"font-size:32px\">{code:06}</strong><p>10분 안에 입력해 주세요. 다섯 번 틀리면 새 코드를 받아 주세요.</p></html>"
+            "<html lang=\"ko\"><h1>쉽앤핑 시작 코드</h1><p>쉽앤핑 시작 화면에 아래 숫자를 적어 주세요.</p><strong style=\"font-size:32px\">{code:06}</strong><p>10분 안에 적어 주세요. 다섯 번 틀리면 새 코드를 받아 주세요.</p><p>직접 요청하지 않았다면 이 메일은 무시해 주세요.</p></html>"
         ),
         text,
     }
