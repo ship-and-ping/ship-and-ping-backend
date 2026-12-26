@@ -1,0 +1,791 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>T191 클레이 깊이감과 구분감 시안 3개</title>
+<style>
+/* =====================================================================
+   T191 시안 문서. 외부 요청 없는 한 파일. 실제 코드(web/src)는 바꾸지 않는다.
+   목업 값의 원본은 아래 스크립트의 V 객체 하나다. 목업 CSS 변수, 토큰 표, 대비 숫자가 모두 거기서 나온다.
+   ===================================================================== */
+:root { color-scheme: light; --doc-ink: #26252B; --doc-ink-2: #4F4C57; --doc-line: #DAD7D0; --doc-bg: #F7F6F2; --doc-accent: #2E5E8C; }
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--doc-bg); color: var(--doc-ink); font: 15px/1.6 "Noto Sans KR", system-ui, -apple-system, "Apple SD Gothic Neo", sans-serif; }
+.doc { max-width: 1480px; margin: 0 auto; padding: 32px 24px 96px; }
+.doc h1 { font-size: 28px; line-height: 1.3; margin: 0 0 8px; letter-spacing: -.02em; }
+.doc h2 { font-size: 21px; margin: 48px 0 12px; letter-spacing: -.015em; }
+.doc h3 { font-size: 17px; margin: 28px 0 8px; }
+.doc p { max-width: 72ch; color: var(--doc-ink-2); }
+.quote { margin: 12px 0 20px; padding: 12px 16px; border-left: 3px solid var(--doc-accent); background: #fff; max-width: 72ch; }
+.bar { position: sticky; top: 0; z-index: 20; display: flex; flex-wrap: wrap; gap: 12px 24px; align-items: center; padding: 12px 24px; background: rgba(247, 246, 242, .96); border-bottom: 1px solid var(--doc-line); }
+.bar fieldset { display: flex; gap: 4px; align-items: center; margin: 0; padding: 0; border: 0; }
+.bar legend { float: left; margin-right: 8px; font-size: 13px; color: var(--doc-ink-2); }
+.bar label { display: inline-flex; align-items: center; gap: 6px; min-height: 36px; padding: 0 12px; border-radius: 8px; border: 1px solid var(--doc-line); background: #fff; cursor: pointer; font-size: 14px; }
+.bar input[type=radio] { position: absolute; opacity: 0; pointer-events: none; }
+.bar label:has(input:checked) { background: var(--doc-accent); border-color: var(--doc-accent); color: #fff; font-weight: 600; }
+.bar label:has(input:focus-visible) { outline: 2px solid var(--doc-accent); outline-offset: 2px; }
+table.t { border-collapse: collapse; width: 100%; max-width: 1200px; background: #fff; font-size: 14px; }
+table.t th, table.t td { border: 1px solid var(--doc-line); padding: 6px 10px; text-align: left; vertical-align: top; }
+table.t th { background: #EFEDE8; font-weight: 600; }
+table.t td.n { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+table.t td.fail { background: #FBE3DF; color: #8C1D17; font-weight: 600; }
+table.t td.ok { color: #0B6B50; }
+table.t code { font-size: 12px; word-break: break-all; }
+.cards { display: grid; gap: 24px; }
+.card { background: #fff; border: 1px solid var(--doc-line); border-radius: 14px; padding: 20px 24px; }
+.card h3 { margin-top: 0; }
+.rank { display: inline-block; margin-left: 8px; padding: 1px 10px; border-radius: 999px; background: #E3ECF5; color: #1F4569; font-size: 13px; font-weight: 600; }
+.screen-title { margin: 40px 0 8px; font-size: 18px; }
+.pair { display: grid; gap: 16px; align-items: start; }
+.pair.pc { grid-template-columns: 1fr 1fr; }
+.pair.ph { grid-template-columns: repeat(4, max-content); justify-content: start; overflow-x: auto; }
+.cap { margin: 0 0 6px; font-size: 13px; font-weight: 600; color: var(--doc-ink-2); }
+.frame-wrap { overflow: hidden; border-radius: 10px; box-shadow: 0 0 0 1px var(--doc-line); }
+.frame-wrap.pc { width: 100%; }
+.note { font-size: 13px; color: var(--doc-ink-2); }
+ul.plain { padding-left: 20px; max-width: 80ch; }
+ul.plain li { margin: 4px 0; }
+
+/* ---------------------------------------------------------------------
+   목업: 실제 web/src 부품의 모양을 옮긴 것. 변수 --m-*는 스크립트가 시안·모드마다 채운다.
+   --------------------------------------------------------------------- */
+.mk {
+  --ink: #26252B; --ink-2: #4F4C57; --ink-3: #64626B; --line: rgba(22, 21, 26, .09); --line-strong: rgba(22, 21, 26, .48);
+  --accent: #2E5E8C; --accent-ink: #2A5682; --on-accent: #FFFFFF; --accent-soft: rgba(46, 94, 140, .12);
+  --ok: #0B6B50; --bad: #B3261E; --bg: #EFEEEB; --hover: rgba(22, 21, 26, .06);
+  --field-image: radial-gradient(38% 42% at 12% 9%, rgba(211, 220, 207, .6) 25%, transparent 100%), radial-gradient(34% 38% at 89% 49%, rgba(234, 221, 203, .6) 25%, transparent 100%), radial-gradient(32% 30% at 44% 102%, rgba(214, 219, 225, .6) 25%, transparent 100%);
+  --ease-out: cubic-bezier(.23, 1, .32, 1); --ease-move: cubic-bezier(.77, 0, .175, 1);
+  position: relative; overflow: hidden; color: var(--ink); background: var(--field-image), var(--bg);
+  font: 16px/1.6 "Noto Sans KR", system-ui, -apple-system, "Apple SD Gothic Neo", sans-serif; text-align: left;
+}
+.mk[data-theme="dark"] {
+  --ink: #E8EAE6; --ink-2: #B4B9B2; --ink-3: #9A9E98; --line: rgba(255, 255, 255, .1); --line-strong: rgba(255, 255, 255, .36);
+  --accent: #8FB8E3; --accent-ink: #9DC2EA; --on-accent: #0E1620; --accent-soft: rgba(143, 184, 227, .14);
+  --ok: #76E7C4; --bad: #FF8A65; --bg: #121417; --hover: rgba(255, 255, 255, .07);
+  --field-image: radial-gradient(38% 42% at 12% 9%, rgba(28, 38, 33, .6) 25%, transparent 100%), radial-gradient(34% 38% at 89% 49%, rgba(40, 35, 29, .6) 25%, transparent 100%), radial-gradient(32% 30% at 44% 102%, rgba(27, 33, 41, .6) 25%, transparent 100%);
+}
+.mk * { box-sizing: border-box; }
+.mk p { margin: 0; max-width: none; color: inherit; }
+.mk h1 { margin: 0; font-size: 24px; line-height: 1.33; font-weight: 600; letter-spacing: -.022em; }
+.mk h2 { margin: 0; font-size: 19px; line-height: calc(26 / 19); font-weight: 600; letter-spacing: -.018em; }
+.mk .ico { width: 20px; height: 20px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.mk .mark { width: 28px; height: 28px; border-radius: 7px; flex: none; }
+
+/* 판: 메뉴 판, 본문 판, 로그인 카드, 휴대폰 머리·아래 탭 */
+.mk .panel { background-color: var(--m-panel); background-image: var(--m-panel-img); box-shadow: var(--m-panel-sh); }
+.mk.pc { width: 1440px; min-height: 900px; }
+.mk.ph { width: 390px; min-height: 844px; }
+.mk .pcshell { display: grid; grid-template-columns: 240px minmax(0, 960px); gap: 16px; padding: 16px; align-items: start; }
+.mk .side { display: flex; flex-direction: column; gap: 2px; padding: 16px 12px; border-radius: 20px; }
+.mk .brand { display: flex; align-items: center; gap: 8px; padding: 4px 8px 16px; font-weight: 600; }
+.mk .switch { display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 6px 8px; margin-bottom: 12px; border-radius: 10px; }
+.mk .switch-text { display: grid; flex: 1; line-height: 1.35; }
+.mk .switch-text strong { font-size: 14px; }
+.mk .switch-text small { font-size: 13px; color: var(--ink-3); }
+.mk .nav { display: grid; gap: 2px; }
+.mk .nav-title { padding: 16px 8px 4px; font-size: 13px; color: var(--ink-3); }
+.mk .nav a { display: flex; align-items: center; gap: 10px; min-height: 36px; padding: 0 8px; border-radius: 8px; color: var(--ink); text-decoration: none; font-weight: 500; font-size: 15px;
+  transition: transform var(--m-dur-press) var(--ease-out), box-shadow var(--m-dur-press) var(--ease-out); }
+.mk .nav a .ico { color: var(--ink-2); }
+.mk .nav a[aria-current] { background: var(--m-nav-bg); box-shadow: var(--m-nav-sh); color: var(--accent-ink); font-weight: 600; }
+.mk .nav a[aria-current] .ico { color: inherit; }
+.mk .nav a:not([aria-current]):active { box-shadow: var(--m-row-press-sh); }
+.mk .nav-foot { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--line); }
+.mk .main { padding: 32px 40px 40px; border-radius: 20px; display: grid; gap: 32px; align-content: start; }
+.mk .crumb { display: flex; gap: 6px; align-items: center; font-size: 13px; color: var(--ink-3); }
+.mk .crumb b { font-weight: 400; color: var(--ink); }
+.mk .head { display: grid; gap: 4px; }
+.mk .lede { margin-top: -24px !important; color: var(--ink-2); }
+.mk .narrow { max-width: 720px; }
+
+/* 구역: 판 안 상자 없이 제목과 간격(sp-flat). 시안 A만 구역 사이에 새긴 홈 */
+.mk .sections { display: grid; gap: 40px; }
+.mk .sect { display: grid; gap: 12px; max-width: 560px; }
+.mk .sect > p { font-size: 16px; color: var(--ink); }
+.mk .sect + .sect { border-top: var(--m-sect-line); box-shadow: var(--m-sect-sh); padding-top: var(--m-sect-pad); }
+.mk .more { display: inline-flex; align-items: center; min-height: 44px; color: var(--accent-ink); font-weight: 500; font-size: 14px; }
+
+/* 칸 안 이름표 입력칸(TextField): 높이 56, 모서리 12 */
+.mk .form { display: grid; gap: 16px; max-width: 480px; }
+.mk .inp { display: grid; gap: 6px; }
+.mk .inp-box { position: relative; min-height: 56px; padding: 0 16px; border-radius: 12px; background: var(--m-field-bg); box-shadow: var(--m-field-sh);
+  transition: transform var(--m-dur-press) var(--ease-out), box-shadow var(--m-dur-press) var(--ease-out), background-color var(--m-dur-press) ease; }
+.mk .inp-label { position: absolute; left: 16px; top: 8px; font-size: 13px; line-height: 16px; font-weight: 500; color: var(--ink-3); }
+.mk .inp-opt { position: absolute; right: 16px; top: 8px; font-size: 13px; line-height: 16px; color: var(--ink-3); }
+.mk .inp-box input { display: block; width: 100%; padding: 26px 0 6px; border: 0; background: transparent; outline: none; font: inherit; font-size: 16px; line-height: 24px; color: var(--ink); caret-color: var(--accent); }
+.mk .inp-box:focus-within { background: var(--m-field-focus-bg); transform: var(--m-field-focus-tf); box-shadow: var(--m-field-focus-sh); }
+.mk .inp-box:focus-within .inp-label { color: var(--accent-ink); }
+.mk .inp.err .inp-box { box-shadow: var(--m-field-err-sh); }
+.mk .inp.err .inp-label { color: var(--bad); }
+.mk .inp.has-end .inp-box { padding-right: 48px; }
+.mk .inp-end { position: absolute; right: 4px; top: 50%; transform: translateY(-50%); display: grid; place-items: center; width: 44px; height: 44px; color: var(--ink-2); }
+.mk .help { display: flex; gap: 6px; margin: 0 16px !important; font-size: 13px; line-height: 18px; color: var(--ink-3); }
+.mk .help.err { color: var(--bad); }
+
+/* 단추: 주 · 보조 · 글자, 모두 높이 44 */
+.mk .actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.mk .actions.end { justify-content: flex-end; max-width: 480px; }
+.mk button { font: inherit; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.mk .btn, .mk .sec {
+  display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 44px; padding: 0 20px; border: 0; border-radius: 12px; font-size: 16px; font-weight: 500;
+  transition: transform var(--m-dur-release) var(--ease-out), box-shadow var(--m-dur-release) var(--ease-out), background-color var(--m-dur-release) ease;
+}
+.mk .btn { background-color: var(--accent); background-image: var(--m-btn-img); color: var(--on-accent); box-shadow: var(--m-btn-sh); }
+.mk .sec { padding: 0 18px; background: var(--m-sec-bg); color: var(--accent-ink); box-shadow: var(--m-sec-sh); }
+.mk .btn:enabled:active, .mk .sec:enabled:active { transform: var(--m-press-tf); box-shadow: var(--m-press-sh); transition-duration: var(--m-dur-press); }
+.mk .btn:disabled, .mk .sec:disabled { cursor: default; background: var(--m-dis-bg); background-image: none; color: var(--m-dis-ink); box-shadow: var(--m-dis-sh); }
+.mk .btn[data-state="saving"] { transform: var(--m-saving-tf); box-shadow: var(--m-saving-sh); background-color: var(--m-saving-bg); color: var(--m-saving-ink); }
+.mk .btn[data-state="saved"] { background: var(--ok); color: var(--on-accent); box-shadow: var(--m-saved-sh); }
+.mk[data-theme="dark"] .btn[data-state="saved"] { color: #13372B; }
+.mk .txt { display: inline-flex; align-items: center; min-height: 44px; padding: 0 8px; border: 0; background: none; color: var(--accent-ink); font-size: 14px; font-weight: 600; }
+.mk .txt.bad { color: var(--bad); }
+.mk .chk path { stroke-dasharray: 1; stroke-dashoffset: 0; animation: mk-draw 200ms var(--ease-out) both; }
+@keyframes mk-draw { from { stroke-dashoffset: 1; } }
+
+/* 한 줄 선택(Segmented) */
+.mk .seg-head { display: flex; gap: 8px; align-items: baseline; margin-bottom: 8px; }
+.mk .seg-label { font-size: 14px; font-weight: 600; color: var(--ink-2); }
+.mk .seg { --pad: 2px; position: relative; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); max-width: 360px; padding: var(--pad); border-radius: 10px;
+  background: var(--m-trough); box-shadow: var(--m-trough-sh); }
+.mk .seg-thumb { position: absolute; top: var(--pad); bottom: var(--pad); left: var(--pad); width: calc((100% - 2 * var(--pad)) / 2); border-radius: 8px;
+  background: var(--m-thumb); box-shadow: var(--m-thumb-sh); transform: translateX(calc(var(--i, 0) * 100%)); transition: transform 200ms var(--ease-move); }
+.mk .seg button { position: relative; z-index: 1; min-height: 44px; border: 0; border-radius: 8px; background: transparent; color: var(--m-seg-off-ink); font-size: 16px; font-weight: 500;
+  transition: transform var(--m-dur-press) var(--ease-out), color 160ms ease; }
+.mk .seg button[aria-pressed="true"] { color: var(--ink); font-weight: 600; }
+.mk .seg button:active { transform: var(--m-seg-press-tf); }
+
+/* 묶음 목록(GroupList · GroupRow) */
+.mk .group { list-style: none; margin: 0; padding: 0; border-radius: 14px; background: var(--m-group-bg); box-shadow: var(--m-group-sh); overflow: hidden; max-width: 560px; }
+.mk .row { position: relative; display: flex; align-items: center; gap: 12px; min-height: 52px; padding: 4px 12px 4px 16px; color: var(--ink); text-decoration: none;
+  transition: box-shadow var(--m-dur-press) var(--ease-out), background-color 100ms linear; }
+.mk .row + .row::before { content: ""; position: absolute; top: 0; left: 16px; right: 0; height: 1px; background: var(--m-row-line); }
+.mk .row .grow { flex: 1; min-width: 0; }
+.mk .row .ico { color: var(--ink-3); }
+.mk a.row:active { background: var(--hover); box-shadow: var(--m-row-press-sh); }
+.mk .row code { font: 14px ui-monospace, "SF Mono", Menlo, monospace; }
+
+/* 연결 4단계(ConnectSteps) */
+.mk .split { display: grid; grid-template-columns: 280px minmax(0, 1fr); gap: 32px 40px; align-items: start; }
+.mk .rail { padding-right: 24px; border-right: var(--m-rail-line); box-shadow: var(--m-rail-sh); }
+.mk .rail h2 { font-size: 14px; color: var(--ink-2); margin-bottom: 4px; }
+.mk .steps { list-style: none; margin: 0; padding: 0; }
+.mk .steps li { display: grid; grid-template-columns: 22px minmax(0, 1fr) auto; column-gap: 12px; align-items: center; min-height: 52px; padding: 6px 0; }
+.mk .steps li + li { border-top: 1px solid var(--line); }
+.mk .dot { width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; }
+.mk .dot.todo { border: 1.5px dashed var(--line-strong); box-shadow: var(--m-dot-todo-sh); }
+.mk .dot.now { border: 2px solid var(--accent); background: var(--accent-soft); box-shadow: var(--m-dot-sh); }
+.mk .dot.done { background: var(--accent); box-shadow: var(--m-dot-sh); color: var(--on-accent); }
+.mk .step-name { font-size: 16px; line-height: 22px; color: var(--ink-2); }
+.mk .now-row .step-name { color: var(--ink); font-weight: 600; }
+.mk .done-row .step-name { color: var(--ink-3); }
+.mk .step-sub { font-size: 13px; line-height: 18px; color: var(--ink-3); }
+.mk .hero { display: flex; align-items: center; gap: 16px; }
+.mk .hero .sheep { width: 70px; height: 70px; flex: none; }
+.mk .hero p { font-size: 14px; color: var(--ink-2); }
+.mk .preview { height: 9rem; width: 100%; padding: 12px 16px; border-radius: 12px; background: var(--m-field-bg); box-shadow: var(--m-field-sh); font: 13px/1.6 ui-monospace, "SF Mono", Menlo, monospace; color: var(--ink-2); white-space: pre-wrap; overflow: hidden; }
+.mk .copy { display: grid; gap: 8px; justify-items: start; }
+
+/* 휴대폰 틀 */
+.mk .phead { display: flex; align-items: center; gap: 8px; min-height: 56px; padding: 0 6px 0 16px; border-radius: 0; box-shadow: var(--m-phead-sh) !important; }
+.mk .phead .title { flex: 1; display: flex; align-items: center; gap: 8px; font-size: 19px; font-weight: 600; }
+.mk .phead .title .ico { color: var(--ink-2); width: 18px; height: 18px; }
+.mk .iconbtn { display: grid; place-items: center; width: 44px; height: 44px; color: var(--ink-2); }
+.mk.ph .main { margin: 8px 12px 0; padding: 24px 20px; border-radius: 22px; gap: 24px; }
+.mk.ph h1 { font-size: 22px; }
+.mk.ph .lede { margin-top: -20px !important; }
+.mk.ph .split { grid-template-columns: minmax(0, 1fr); gap: 24px; }
+.mk.ph .rail { padding: 0 0 12px; border-right: 0; box-shadow: none; border-bottom: var(--m-rail-line); }
+.mk.ph .hero .sheep { width: 60px; height: 60px; }
+.mk.ph .seg { max-width: none; }
+.mk.ph .actions.end .btn { flex: 1; }
+.mk.ph .sections { gap: 32px; }
+.mk .tabbar { position: absolute; left: 12px; right: 12px; bottom: 12px; display: grid; grid-template-columns: repeat(4, 1fr); min-height: 66px; border-radius: 22px; }
+.mk .tabbar a { position: relative; display: grid; justify-items: center; align-content: center; gap: 2px; color: var(--ink-2); font-size: 13px; font-weight: 600; text-decoration: none; z-index: 0; }
+.mk .tabbar a[aria-current]::before { content: ""; position: absolute; z-index: -1; top: 7px; left: 50%; width: 56px; height: 30px; margin-left: -28px; border-radius: 15px; background: var(--m-tab-bg); box-shadow: var(--m-tab-sh); }
+.mk .tabbar a[aria-current] { color: var(--accent-ink); }
+
+/* 로그인(AuthPage) */
+.mk .pubbar { display: flex; align-items: center; justify-content: space-between; height: 64px; padding: 0 32px; }
+.mk .pubbar .brand { padding: 0; font-size: 17px; }
+.mk .pubbar .brand .mark { width: 32px; height: 32px; }
+.mk .pubbar a { color: var(--accent-ink); font-weight: 600; text-decoration: none; }
+.mk .auth { display: grid; grid-template-columns: minmax(0, 1fr) 400px; gap: 72px; align-items: center; width: 1000px; margin: 56px auto 0; padding: 56px 64px; border-radius: 24px; }
+.mk .auth-intro { display: grid; gap: 8px; justify-items: start; }
+.mk .auth-intro .sheep { width: 210px; height: 210px; }
+.mk .auth-intro .t { font-size: 17px; font-weight: 600; letter-spacing: -.015em; }
+.mk .auth-intro p:not(.t) { color: var(--ink-2); }
+.mk .auth-body { display: grid; gap: 16px; }
+.mk .auth-body .form { max-width: none; }
+.mk .forgot { display: inline-flex; align-items: center; min-height: 44px; margin: -12px 0 0 8px; color: var(--accent-ink); font-size: 14px; font-weight: 600; text-decoration: none; justify-self: start; }
+.mk .divider { display: flex; align-items: center; gap: 12px; font-size: 13px; color: var(--ink-3); }
+.mk .divider::before, .mk .divider::after { content: ""; flex: 1; height: 1px; background: var(--line); }
+.mk .auth-links { display: flex; gap: 16px; font-size: 14px; }
+.mk .auth-links a { color: var(--ink-2); }
+.mk.ph .pubbar { padding: 0 16px; height: 56px; }
+.mk.ph .auth { width: auto; margin: 16px 12px 0; grid-template-columns: minmax(0, 1fr); gap: 20px; padding: 24px 20px; border-radius: 22px; }
+.mk.ph .auth-intro { grid-template-columns: 64px 1fr; align-items: center; column-gap: 12px; }
+.mk.ph .auth-intro .sheep { width: 64px; height: 64px; grid-row: span 2; }
+
+/* 동작 줄이기: 움직임 없이 바로 바뀐다. 누름은 그림자만 바뀌고 자리는 그대로 */
+.rm .mk *, .rm .mk *::before { transition-duration: 0ms !important; animation: none !important; }
+.rm .mk .btn:enabled:active, .rm .mk .sec:enabled:active, .rm .mk .seg button:active, .rm .mk .inp-box:focus-within, .rm .mk .btn[data-state="saving"] { transform: none; }
+@media (prefers-reduced-motion: reduce) {
+  .mk *, .mk *::before { transition-duration: 0ms !important; animation: none !important; }
+  .mk .btn:enabled:active, .mk .sec:enabled:active, .mk .seg button:active, .mk .inp-box:focus-within, .mk .btn[data-state="saving"] { transform: none; }
+}
+</style>
+<style id="vars"></style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <linearGradient id="m3bci-bg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#F6F1FD"/><stop offset="1" stop-color="#E2D7F4"/></linearGradient>
+    <radialGradient id="m3bc-g" cx="0.38" cy="0.3" r="0.82"><stop offset="0" stop-color="#FFFFFF"/><stop offset="0.42" stop-color="#F1EAFB"/><stop offset="0.8" stop-color="#C8B6EA"/><stop offset="1" stop-color="#A28DD3"/></radialGradient>
+  </defs>
+  <!-- 상표 그림: web/src/assets/mark.svg와 같은 그림(흐림 필터 두 개만 뺐다) -->
+  <symbol id="mark" viewBox="0 0 512 512">
+    <rect width="512" height="512" rx="114" fill="url(#m3bci-bg)"/>
+    <g transform="translate(36 -3.6) scale(2.2)">
+      <ellipse cx="100" cy="176" rx="44" ry="7" fill="#261B40" opacity="0.18"/>
+      <path d="M68 67 A9.5 9.5 0 0 1 84 63 A9.5 9.5 0 0 1 100 62 A9.5 9.5 0 0 1 116 63 A9.5 9.5 0 0 1 132 67 A9.5 9.5 0 0 1 139 80 A9.5 9.5 0 0 1 140 96 A9.5 9.5 0 0 1 140 112 A9.5 9.5 0 0 1 140 128 A9.5 9.5 0 0 1 139 144 A9.5 9.5 0 0 1 132 157 C122 165 78 165 68 157 A9.5 9.5 0 0 1 61 144 A9.5 9.5 0 0 1 60 128 A9.5 9.5 0 0 1 60 112 A9.5 9.5 0 0 1 60 96 A9.5 9.5 0 0 1 61 80 A9.5 9.5 0 0 1 68 67 Z" fill="url(#m3bc-g)"/>
+      <ellipse cx="78" cy="84" rx="10" ry="16" fill="#FFFFFF" opacity="0.6"/>
+      <g fill="#2E2347"><ellipse cx="88" cy="110" rx="5.5" ry="8.5"/><ellipse cx="112" cy="110" rx="5.5" ry="8.5"/></g>
+    </g>
+  </symbol>
+  <!-- 양 그림: 실제 화면은 Sheep.tsx(기다림 눈). 시안에서는 같은 양 몸통 모양만 그린다 -->
+  <symbol id="sheep" viewBox="40 40 120 140">
+    <ellipse cx="100" cy="172" rx="40" ry="6" fill="#261B40" opacity="0.16"/>
+    <path d="M68 67 A9.5 9.5 0 0 1 84 63 A9.5 9.5 0 0 1 100 62 A9.5 9.5 0 0 1 116 63 A9.5 9.5 0 0 1 132 67 A9.5 9.5 0 0 1 139 80 A9.5 9.5 0 0 1 140 96 A9.5 9.5 0 0 1 140 112 A9.5 9.5 0 0 1 140 128 A9.5 9.5 0 0 1 139 144 A9.5 9.5 0 0 1 132 157 C122 165 78 165 68 157 A9.5 9.5 0 0 1 61 144 A9.5 9.5 0 0 1 60 128 A9.5 9.5 0 0 1 60 112 A9.5 9.5 0 0 1 60 96 A9.5 9.5 0 0 1 61 80 A9.5 9.5 0 0 1 68 67 Z" fill="url(#m3bc-g)"/>
+    <g fill="#2E2347"><ellipse cx="88" cy="112" rx="5" ry="5"/><ellipse cx="112" cy="112" rx="5" ry="5"/></g>
+  </symbol>
+</svg>
+
+<div class="bar" role="group" aria-label="보기 고르기">
+  <fieldset><legend>시안</legend>
+    <label><input type="radio" name="v" value="a" checked>A 높이 단계</label>
+    <label><input type="radio" name="v" value="b">B 눌리는 클레이</label>
+    <label><input type="radio" name="v" value="c">C 한 방향 빛</label>
+  </fieldset>
+  <fieldset><legend>기기</legend>
+    <label><input type="radio" name="d" value="pc" checked>PC 1440</label>
+    <label><input type="radio" name="d" value="ph">휴대폰 390</label>
+  </fieldset>
+  <fieldset><legend>모드</legend>
+    <label><input type="radio" name="t" value="both" checked>둘 다</label>
+    <label><input type="radio" name="t" value="light">밝음</label>
+    <label><input type="radio" name="t" value="dark">어두움</label>
+  </fieldset>
+  <fieldset><legend>움직임</legend>
+    <label><input type="checkbox" id="rm">동작 줄이기로 보기</label>
+  </fieldset>
+</div>
+
+<main class="doc">
+  <h1>클레이 박스에 깊이감과 구분감 더하기: 시안 3개</h1>
+  <p>T191. 2026-12-27. 코드에 넣기 전 시안이다. 고르기 전에는 web/src를 바꾸지 않는다. 기준은 origin/main의 <code>web/src/styles/tokens.css</code> <code>--sp-clay-*</code>와 <code>clay.css</code>다.</p>
+  <div class="quote">"디자인 봤는데 약간 3d 적으로 됐으면 좋겠는데 뭐 넣을 거 없나? 그리고 구분이 잘되서 사용자가 봤을때 불편없게" (사용자, 2026-12-27)</div>
+  <p>"3d적"은 회전이 아니라 깊이감으로 읽었다. 카드 기울이기, 마우스 따라 기울기, perspective 회전은 세 시안 모두 쓰지 않는다. 보라 그라데이션도 쓰지 않는다. 깊이는 빛의 방향, 겹겹이 올라온 높이, 눌리는 느낌, 그림자 층으로만 만든다.</p>
+
+  <h2 id="problems">1. 지금 화면의 구분 문제</h2>
+  <p>숫자는 이 문서가 열릴 때 아래 스크립트가 운영 토큰 값으로 계산한다. 반투명 색은 바로 아래 면에 합성한 뒤 WCAG 상대 휘도로 잰다. 기준은 비텍스트 3:1이다. <b>필수</b>는 부품을 알아보거나 상태를 알리는 데 꼭 필요한 경계라 1.4.11이 적용되는 짝이고, <b>참고</b>는 기준이 강제하지 않지만 판과 칸이 갈려 보이는지를 보는 짝이다.</p>
+  <div id="problem-list"></div>
+  <h3>지금 값으로 잰 대비 전체</h3>
+  <div id="now-table"></div>
+
+  <h2 id="compare">2. 지금과 바뀐 것 나란히</h2>
+  <p class="note">위 막대에서 시안·기기·모드를 고른다. 목업 안 단추는 눌러 볼 수 있다. 한 줄 선택은 고르면 바탕이 미끄러지고, '앱 정보 저장'은 저장하는 중 → 체크와 저장했어요 → 원래 글자로 돌아간다. '동작 줄이기로 보기'를 켜면 prefers-reduced-motion 대체를 본다. 화면 글과 부품 배치는 origin/main의 App.tsx(앱 등록), Connect.tsx와 ConnectSteps.tsx(연결하기), AppSettings.tsx(앱 설정), AuthPage.tsx(로그인)에서 옮겼다. 앱 이름 '내 가계부'와 주소, 키 앞자리는 예시 값이다.</p>
+  <div id="frames"></div>
+
+  <h2 id="drafts">3. 시안 3개</h2>
+  <div class="cards" id="cards"></div>
+
+  <h2 id="all">4. 세 시안 대비 한눈에</h2>
+  <div id="all-table"></div>
+</main>
+
+<script>
+/* =====================================================================
+   값의 원본. vars는 목업 CSS 변수, col은 대비 계산에 쓰는 실제 색이다.
+   토큰 이름은 tokens.css에 있거나(지금 값) 시안이 새로 더할 이름이다.
+   ===================================================================== */
+const NOISE_L = "url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .27 0 0 0 0 .23 0 0 0 0 .16 0 0 0 .05 0'/%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23n)'/%3E%3C/svg%3E\")";
+const NOISE_D = "url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 .04 0'/%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23n)'/%3E%3C/svg%3E\")";
+
+const base = {
+  light: {
+    '--m-panel': '#F4F2ED', '--m-panel-img': 'none',
+    '--m-panel-sh': 'inset 0 1.5px 0 rgba(255,255,255,.9), inset 0 -2px 4px rgba(70,58,40,.06), 0 1px 2px rgba(70,58,40,.08), 0 14px 30px -14px rgba(70,58,40,.28)',
+    '--m-field-bg': '#FBFAF7', '--m-field-focus-bg': '#FBFAF7', '--m-field-focus-tf': 'translateY(-1px)',
+    '--m-field-sh': '0 0 0 1px rgba(22,21,26,.48), inset 0 1px 0 #FFFFFF, inset 0 -2px 3px rgba(70,58,40,.07), 0 2px 4px -1px rgba(70,58,40,.14)',
+    '--m-field-focus-sh': '0 0 0 2px #2E5E8C, inset 0 1px 0 rgba(255,255,255,.9), 0 6px 12px -4px rgba(70,58,40,.22)',
+    '--m-field-err-sh': '0 0 0 2px #B3261E, inset 0 1px 0 rgba(255,255,255,.9)',
+    '--m-group-bg': '#FBFAF7', '--m-group-sh': '0 0 0 1px rgba(22,21,26,.09), inset 0 1px 0 #FFFFFF, inset 0 -2px 3px rgba(70,58,40,.05), 0 2px 5px -2px rgba(70,58,40,.14)',
+    '--m-row-line': 'rgba(22,21,26,.09)', '--m-row-press-sh': 'none',
+    '--m-btn-img': 'none', '--m-btn-sh': 'inset 0 1px 0 rgba(255,255,255,.28), inset 0 -2px 0 rgba(0,0,0,.14), 0 3px 6px -2px rgba(46,94,140,.4)',
+    '--m-sec-bg': 'rgba(46,94,140,.12)', '--m-sec-sh': 'inset 0 1px 0 rgba(255,255,255,.6), inset 0 -2px 0 rgba(46,94,140,.1), 0 2px 4px -2px rgba(46,94,140,.25)',
+    '--m-press-sh': 'inset 0 2px 4px rgba(0,0,0,.2)', '--m-press-tf': 'scale(.97)', '--m-dur-press': '160ms', '--m-dur-release': '160ms',
+    '--m-saving-tf': 'none', '--m-saving-sh': 'var(--m-btn-sh)', '--m-saving-bg': 'var(--accent)', '--m-saving-ink': 'var(--on-accent)', '--m-saved-sh': 'none',
+    '--m-trough': '#E9E6DF', '--m-trough-sh': 'inset 0 2px 3px rgba(70,58,40,.1)', '--m-thumb': '#FFFFFF',
+    '--m-thumb-sh': 'inset 0 1px 0 #FFFFFF, 0 2px 5px -1px rgba(70,58,40,.22)', '--m-seg-off-ink': 'var(--ink)', '--m-seg-press-tf': 'scale(.97)',
+    '--m-nav-bg': 'rgba(46,94,140,.12)', '--m-nav-sh': 'none', '--m-tab-bg': 'rgba(46,94,140,.12)', '--m-tab-sh': 'none',
+    '--m-sect-line': '0', '--m-sect-sh': 'none', '--m-sect-pad': '0',
+    '--m-rail-line': '1px solid rgba(22,21,26,.09)', '--m-rail-sh': 'none',
+    '--m-dis-bg': '#EFEDE8', '--m-dis-sh': 'none', '--m-dis-ink': '#4F4C57',
+    '--m-dot-sh': 'inset 0 1px 0 rgba(255,255,255,.7), 0 2px 4px -1px rgba(46,94,140,.35)', '--m-dot-todo-sh': 'none',
+    '--m-phead-sh': '0 1px 0 rgba(22,21,26,.09)'
+  },
+  dark: {
+    '--m-panel': '#1E2125', '--m-panel-img': 'none',
+    '--m-panel-sh': 'inset 0 1.5px 0 rgba(255,255,255,.07), inset 0 -2px 4px rgba(0,0,0,.28), 0 1px 2px rgba(0,0,0,.4), 0 16px 32px -14px rgba(0,0,0,.6)',
+    '--m-field-bg': '#262A2F', '--m-field-focus-bg': '#262A2F', '--m-field-focus-tf': 'translateY(-1px)',
+    '--m-field-sh': '0 0 0 1px rgba(255,255,255,.36), inset 0 1px 0 rgba(255,255,255,.06), inset 0 -2px 3px rgba(0,0,0,.25), 0 2px 4px -1px rgba(0,0,0,.4)',
+    '--m-field-focus-sh': '0 0 0 2px #8FB8E3, inset 0 1px 0 rgba(255,255,255,.07), 0 6px 12px -4px rgba(0,0,0,.55)',
+    '--m-field-err-sh': '0 0 0 2px #FF8A65, inset 0 1px 0 rgba(255,255,255,.07)',
+    '--m-group-bg': '#262A2F', '--m-group-sh': '0 0 0 1px rgba(255,255,255,.1), inset 0 1px 0 rgba(255,255,255,.05), inset 0 -2px 3px rgba(0,0,0,.22), 0 2px 5px -2px rgba(0,0,0,.45)',
+    '--m-row-line': 'rgba(255,255,255,.1)', '--m-row-press-sh': 'none',
+    '--m-btn-img': 'none', '--m-btn-sh': 'inset 0 1px 0 rgba(255,255,255,.35), inset 0 -2px 0 rgba(0,0,0,.18), 0 3px 6px -2px rgba(0,0,0,.5)',
+    '--m-sec-bg': 'rgba(143,184,227,.14)', '--m-sec-sh': 'inset 0 1px 0 rgba(255,255,255,.08), inset 0 -2px 0 rgba(0,0,0,.2), 0 2px 4px -2px rgba(0,0,0,.4)',
+    '--m-press-sh': 'inset 0 2px 4px rgba(0,0,0,.4)', '--m-press-tf': 'scale(.97)', '--m-dur-press': '160ms', '--m-dur-release': '160ms',
+    '--m-saving-tf': 'none', '--m-saving-sh': 'var(--m-btn-sh)', '--m-saving-bg': 'var(--accent)', '--m-saving-ink': 'var(--on-accent)', '--m-saved-sh': 'none',
+    '--m-trough': '#16181B', '--m-trough-sh': 'inset 0 2px 3px rgba(0,0,0,.35)', '--m-thumb': '#30353B',
+    '--m-thumb-sh': 'inset 0 1px 0 rgba(255,255,255,.08), 0 2px 5px -1px rgba(0,0,0,.5)', '--m-seg-off-ink': 'var(--ink)', '--m-seg-press-tf': 'scale(.97)',
+    '--m-nav-bg': 'rgba(143,184,227,.14)', '--m-nav-sh': 'none', '--m-tab-bg': 'rgba(143,184,227,.14)', '--m-tab-sh': 'none',
+    '--m-sect-line': '0', '--m-sect-sh': 'none', '--m-sect-pad': '0',
+    '--m-rail-line': '1px solid rgba(255,255,255,.1)', '--m-rail-sh': 'none',
+    '--m-dis-bg': '#262A2F', '--m-dis-sh': 'none', '--m-dis-ink': '#B4B9B2',
+    '--m-dot-sh': 'inset 0 1px 0 rgba(255,255,255,.25), 0 2px 4px -1px rgba(0,0,0,.5)', '--m-dot-todo-sh': 'none',
+    '--m-phead-sh': '0 1px 0 rgba(255,255,255,.1)'
+  }
+};
+
+const V = {
+  now: {
+    name: '지금', light: { vars: {}, col: {
+      bg: '#EFEEEB', panel: '#F4F2ED', well: '#FBFAF7', edge: 'rgba(22,21,26,.48)', groupRing: 'rgba(22,21,26,.09)', groupBg: '#FBFAF7',
+      btn: '#2E5E8C', secFill: 'rgba(46,94,140,.12)', secRing: null, trough: '#E9E6DF', selMark: '#FFFFFF', selBase: '#E9E6DF',
+      navMark: null, navFill: 'rgba(46,94,140,.12)', navBase: null, disFill: '#EFEDE8', disRing: null, bad: '#B3261E', focus: '#2E5E8C', sect: null } },
+    dark: { vars: {}, col: {
+      bg: '#121417', panel: '#1E2125', well: '#262A2F', edge: 'rgba(255,255,255,.36)', groupRing: 'rgba(255,255,255,.1)', groupBg: '#262A2F',
+      btn: '#8FB8E3', secFill: 'rgba(143,184,227,.14)', secRing: null, trough: '#16181B', selMark: '#30353B', selBase: '#16181B',
+      navMark: null, navFill: 'rgba(143,184,227,.14)', navBase: null, disFill: '#262A2F', disRing: null, bad: '#FF8A65', focus: '#8FB8E3', sect: null } }
+  },
+  a: {
+    name: 'A 높이 단계', rank: 1,
+    concept: '바닥 · 판 · 올라온 것 · 눌린 칸, 높이 네 단계를 정하고 높이마다 바탕 밝기와 그림자 층 수를 하나로 묶는다. 입력칸은 판보다 어둡게 파이고, 목록과 보조 단추는 판보다 밝게 올라온다.',
+    light: { vars: {
+      '--m-panel-sh': '0 0 0 1px rgba(70,58,40,.08), inset 0 1.5px 0 rgba(255,255,255,.95), 0 1px 2px rgba(70,58,40,.10), 0 20px 40px -18px rgba(70,58,40,.34)',
+      '--m-field-bg': '#E8E4DC', '--m-field-focus-bg': '#FFFFFF', '--m-field-focus-tf': 'none',
+      '--m-field-sh': '0 0 0 1px rgba(22,21,26,.52), inset 0 2px 3px rgba(70,58,40,.14), inset 0 -1px 0 rgba(255,255,255,.7)',
+      '--m-field-focus-sh': '0 0 0 2px #2E5E8C, inset 0 1px 2px rgba(70,58,40,.08)',
+      '--m-field-err-sh': '0 0 0 2px #B3261E, inset 0 2px 3px rgba(70,58,40,.14)',
+      '--m-group-bg': '#FCFBF8', '--m-group-sh': '0 0 0 1px rgba(22,21,26,.16), inset 0 1px 0 #FFFFFF, 0 1px 2px rgba(70,58,40,.12), 0 8px 16px -10px rgba(70,58,40,.32)',
+      '--m-row-line': 'rgba(22,21,26,.12)', '--m-row-press-sh': 'inset 0 2px 3px rgba(70,58,40,.12)',
+      '--m-btn-sh': 'inset 0 1px 0 rgba(255,255,255,.3), inset 0 -2px 0 rgba(0,0,0,.16), 0 1px 2px rgba(20,40,70,.28), 0 8px 14px -8px rgba(46,94,140,.72)',
+      '--m-sec-bg': '#FCFBF8', '--m-sec-sh': '0 0 0 1px rgba(46,94,140,.72), inset 0 1px 0 #FFFFFF, 0 1px 2px rgba(70,58,40,.12), 0 6px 12px -8px rgba(70,58,40,.3)',
+      '--m-saving-sh': 'inset 0 1px 2px rgba(0,0,0,.12)', '--m-saved-sh': '0 1px 2px rgba(11,107,80,.3), 0 8px 14px -8px rgba(11,107,80,.5)',
+      '--m-trough': '#E0DCD3', '--m-trough-sh': 'inset 0 2px 3px rgba(70,58,40,.14), inset 0 -1px 0 rgba(255,255,255,.7)',
+      '--m-thumb-sh': '0 0 0 1px rgba(22,21,26,.52), 0 1px 2px rgba(70,58,40,.14), 0 4px 8px -4px rgba(70,58,40,.3)', '--m-seg-off-ink': 'var(--ink-2)',
+      '--m-nav-bg': '#FCFBF8', '--m-nav-sh': 'inset 3px 0 0 #2E5E8C, 0 0 0 1px rgba(22,21,26,.12), 0 2px 6px -3px rgba(70,58,40,.3)',
+      '--m-tab-bg': '#FCFBF8', '--m-tab-sh': 'inset 0 -2px 0 #2E5E8C, 0 0 0 1px rgba(22,21,26,.12)',
+      '--m-sect-line': '1px solid rgba(70,58,40,.16)', '--m-sect-sh': 'inset 0 1px 0 rgba(255,255,255,.9)', '--m-sect-pad': '32px',
+      '--m-rail-line': '1px solid rgba(70,58,40,.16)', '--m-rail-sh': '1px 0 0 rgba(255,255,255,.9)',
+      '--m-dis-bg': 'transparent', '--m-dis-sh': '0 0 0 1px rgba(22,21,26,.22)', '--m-dis-ink': '#64626B',
+      '--m-dot-todo-sh': 'inset 0 1px 2px rgba(70,58,40,.16)',
+      '--m-phead-sh': '0 1px 0 rgba(70,58,40,.14), 0 6px 12px -8px rgba(70,58,40,.3)'
+    }, col: {
+      bg: '#EFEEEB', panel: '#F4F2ED', well: '#E8E4DC', edge: 'rgba(22,21,26,.52)', groupRing: 'rgba(22,21,26,.16)', groupBg: '#FCFBF8',
+      btn: '#2E5E8C', secFill: '#FCFBF8', secRing: 'rgba(46,94,140,.72)', trough: '#E0DCD3', selMark: 'rgba(22,21,26,.52)', selBase: '#E0DCD3',
+      navMark: '#2E5E8C', navFill: '#FCFBF8', navBase: '#FCFBF8', disFill: null, disRing: 'rgba(22,21,26,.22)', bad: '#B3261E', focus: '#2E5E8C', sect: 'rgba(70,58,40,.16)' } },
+    dark: { vars: {
+      '--m-panel': '#22252A',
+      '--m-panel-sh': '0 0 0 1px rgba(255,255,255,.07), inset 0 1px 0 rgba(255,255,255,.09), 0 1px 2px rgba(0,0,0,.5), 0 20px 40px -18px rgba(0,0,0,.75)',
+      '--m-field-bg': '#141619', '--m-field-focus-bg': '#1A1D21', '--m-field-focus-tf': 'none',
+      '--m-field-sh': '0 0 0 1px rgba(255,255,255,.40), inset 0 2px 4px rgba(0,0,0,.45), inset 0 -1px 0 rgba(255,255,255,.04)',
+      '--m-field-focus-sh': '0 0 0 2px #8FB8E3, inset 0 2px 4px rgba(0,0,0,.3)',
+      '--m-field-err-sh': '0 0 0 2px #FF8A65, inset 0 2px 4px rgba(0,0,0,.45)',
+      '--m-group-bg': '#2D3137', '--m-group-sh': '0 0 0 1px rgba(255,255,255,.14), inset 0 1px 0 rgba(255,255,255,.08), 0 1px 2px rgba(0,0,0,.5), 0 8px 16px -10px rgba(0,0,0,.7)',
+      '--m-row-line': 'rgba(255,255,255,.12)', '--m-row-press-sh': 'inset 0 2px 4px rgba(0,0,0,.4)',
+      '--m-btn-sh': 'inset 0 1px 0 rgba(255,255,255,.4), inset 0 -2px 0 rgba(0,0,0,.2), 0 1px 2px rgba(0,0,0,.5), 0 8px 14px -8px rgba(0,0,0,.7)',
+      '--m-sec-bg': '#2D3137', '--m-sec-sh': '0 0 0 1px rgba(143,184,227,.6), inset 0 1px 0 rgba(255,255,255,.08), 0 1px 2px rgba(0,0,0,.5)',
+      '--m-saving-sh': 'inset 0 1px 2px rgba(0,0,0,.3)', '--m-saved-sh': '0 1px 2px rgba(0,0,0,.5)',
+      '--m-trough': '#141619', '--m-trough-sh': 'inset 0 2px 4px rgba(0,0,0,.45)', '--m-thumb': '#343A41',
+      '--m-thumb-sh': '0 0 0 1px rgba(255,255,255,.40), inset 0 1px 0 rgba(255,255,255,.1), 0 2px 6px -2px rgba(0,0,0,.6)', '--m-seg-off-ink': 'var(--ink-2)',
+      '--m-nav-bg': '#2D3137', '--m-nav-sh': 'inset 3px 0 0 #8FB8E3, 0 0 0 1px rgba(255,255,255,.1)',
+      '--m-tab-bg': '#2D3137', '--m-tab-sh': 'inset 0 -2px 0 #8FB8E3, 0 0 0 1px rgba(255,255,255,.1)',
+      '--m-sect-line': '1px solid rgba(0,0,0,.55)', '--m-sect-sh': 'inset 0 1px 0 rgba(255,255,255,.06)', '--m-sect-pad': '32px',
+      '--m-rail-line': '1px solid rgba(0,0,0,.55)', '--m-rail-sh': '1px 0 0 rgba(255,255,255,.06)',
+      '--m-dis-bg': 'transparent', '--m-dis-sh': '0 0 0 1px rgba(255,255,255,.2)', '--m-dis-ink': '#9A9E98',
+      '--m-dot-todo-sh': 'inset 0 1px 2px rgba(0,0,0,.5)',
+      '--m-phead-sh': '0 1px 0 rgba(0,0,0,.55), 0 1px 0 1px rgba(255,255,255,.04)'
+    }, col: {
+      bg: '#121417', panel: '#22252A', well: '#141619', edge: 'rgba(255,255,255,.40)', groupRing: 'rgba(255,255,255,.14)', groupBg: '#2D3137',
+      btn: '#8FB8E3', secFill: '#2D3137', secRing: 'rgba(143,184,227,.6)', trough: '#141619', selMark: 'rgba(255,255,255,.40)', selBase: '#141619',
+      navMark: '#8FB8E3', navFill: '#2D3137', navBase: '#2D3137', disFill: null, disRing: 'rgba(255,255,255,.2)', bad: '#FF8A65', focus: '#8FB8E3', sect: 'rgba(0,0,0,.55)' } },
+    motion: [
+      ['누를 때', '지금과 같다. 크기 0.97과 안쪽 그림자, 160ms. 높이를 한 단계 내려 보이는 것은 그림자가 걷히는 것으로 충분하다.'],
+      ['고를 때', '한 줄 선택의 고른 쪽 바탕이 200ms에 미끄러진다(지금과 같음). 고른 쪽은 진한 테두리 1px로 홈보다 한 단계 위에 있다. 안 고른 쪽 글자는 설명 글 색으로 한 단계 물러난다.'],
+      ['칸에 들어갈 때', '파인 칸이 흰 바탕으로 밝아지고 강조색 테두리 2px. 지금처럼 1px 떠오르지 않는다(파인 칸이 뜨면 높이 규칙이 깨진다).'],
+      ['저장될 때', '저장하는 중에는 단추가 판 높이로 내려와(그림자 없음) 못 누르는 것처럼 보이고, 저장했어요에서 초록 바탕과 체크가 그려지며 다시 올라온다.'],
+      ['동작 줄이기', '모든 전환 0ms. 누름은 자리 이동 없이 그림자만 바뀐다. 초점 칸은 밝아지기만 한다.']
+    ],
+    tokens: [
+      ['--sp-clay-panel', '테두리 1px + 위쪽 빛 + 그림자 둘', '판 = 높이 1. 큰 판만 그림자 층이 깊다'],
+      ['--sp-clay-sunk (새)', '#E8E4DC / #141619', '눌린 칸 바탕 = 높이 -1. 입력칸, 요청문 미리 보기'],
+      ['--sp-clay-field', '0 0 0 1px edge, inset 0 2px 3px …14, inset 0 -1px 0 흰빛 .7', '파인 칸: 위 안쪽 그림자, 아래 안쪽 빛'],
+      ['--sp-clay-edge', 'rgba(22,21,26,.52) / rgba(255,255,255,.40)', '파인 칸 테두리. 더 어두운 칸 위에서도 3:1을 넘게 올림'],
+      ['--sp-clay-raised (새)', '#FCFBF8 / #2D3137', '올라온 것 = 높이 2. 묶음 목록, 보조 단추, 지금 메뉴 줄'],
+      ['--sp-clay-group', '0 0 0 1px .16 + 위쪽 빛 + 그림자 둘', '올라온 목록의 경계'],
+      ['--sp-clay-tint → --sp-clay-sec', '0 0 0 1px rgba(46,94,140,.72) + 그림자 둘', '보조 단추를 옅은 강조 바탕 대신 올라온 흰 면 + 강조 테두리로'],
+      ['--sp-clay-thumb-sh', '0 0 0 1px .52 + 그림자 둘', '고른 쪽 테두리를 진하게'],
+      ['--sp-clay-trough', '#E9E6DF → #E0DCD3 / #16181B → #141619', '한 줄 선택 홈도 파인 칸과 같은 높이 -1'],
+      ['--sp-clay-groove (새)', '1px rgba(70,58,40,.16) + 아래 흰빛 1px', '구역 사이 새긴 홈, 연결 단계 세로 줄'],
+      ['--sp-nav-current (새)', '올라온 면 + 왼쪽 강조 막대 3px', '지금 메뉴 줄. 아래 탭은 아래 막대 2px'],
+      ['--sp-clay-off (새)', '바탕 없음 + 1px .22, 글자 --sp-ink-3', '꺼진 단추 = 평평함. 평평하면 못 누른다'],
+      ['--sp-clay (어두움)', '#1E2125 → #22252A', '어두운 판을 한 단계 밝혀 바닥과 파인 칸 사이를 벌린다']
+    ],
+    risk: [
+      ['난이도', '낮음~보통. tokens.css 값 바꾸기와 새 토큰 다섯 개가 대부분이고 clay.css는 보조 단추·꺼진 단추·구역 홈·메뉴 줄 규칙 네 곳만 바뀐다. 부품 코드(tsx)는 그대로.'],
+      ['성능', '큰 흐림 없음. 그림자 층은 판(화면에 둘)만 바깥 셋, 작은 것은 바깥 둘. 움직이는 동안 box-shadow를 다시 그리는 곳은 단추 누름 하나라 휴대폰 부담은 지금과 거의 같다.'],
+      ['위험', '입력칸이 어두워져 지금 눈에 익은 흰 칸이 바뀐다. 다른 화면(알림 설정, 내 계정, 서버 상태 조각)도 같은 토큰을 받으므로 함께 확인해야 한다.']
+    ]
+  },
+  b: {
+    name: 'B 눌리는 클레이', rank: 2,
+    concept: '누를 수 있는 것은 아래 두께 2px가 보이게 올라와 있고, 누르면 그 두께만큼 내려가 안으로 들어간다. 고른 것은 올라온 채로 강조색 막대를 단다.',
+    light: { vars: {
+      '--m-group-sh': '0 0 0 1px rgba(22,21,26,.14), inset 0 1px 0 #FFFFFF, inset 0 -2px 3px rgba(70,58,40,.05), 0 2px 5px -2px rgba(70,58,40,.14)',
+      '--m-row-press-sh': 'inset 0 2px 4px rgba(70,58,40,.16)',
+      '--m-btn-sh': 'inset 0 1px 0 rgba(255,255,255,.3), inset 0 -3px 0 rgba(0,0,0,.18), 0 2px 0 rgba(20,40,70,.28), 0 4px 8px -3px rgba(46,94,140,.45)',
+      '--m-sec-bg': '#FBFAF7', '--m-sec-sh': '0 0 0 1px rgba(46,94,140,.72), inset 0 1px 0 #FFFFFF, 0 2px 0 rgba(70,58,40,.16), 0 4px 8px -4px rgba(70,58,40,.28)',
+      '--m-press-sh': 'inset 0 2px 5px rgba(0,0,0,.28), inset 0 -1px 0 rgba(255,255,255,.15)', '--m-press-tf': 'translateY(2px)', '--m-dur-press': '90ms', '--m-dur-release': '160ms',
+      '--m-saving-tf': 'translateY(2px)', '--m-saving-sh': 'inset 0 2px 5px rgba(0,0,0,.28)', '--m-saving-bg': 'color-mix(in srgb, var(--accent) 86%, #000)',
+      '--m-saved-sh': 'inset 0 1px 0 rgba(255,255,255,.3), inset 0 -3px 0 rgba(0,0,0,.18), 0 2px 0 rgba(6,60,45,.35)',
+      '--m-trough': '#E3DFD6', '--m-trough-sh': 'inset 0 2px 4px rgba(70,58,40,.18), inset 0 -1px 0 rgba(255,255,255,.7)',
+      '--m-thumb-sh': 'inset 0 -2px 0 #2E5E8C, 0 2px 0 rgba(70,58,40,.14), 0 4px 8px -3px rgba(70,58,40,.3)', '--m-seg-off-ink': 'var(--ink-2)', '--m-seg-press-tf': 'translateY(1px)',
+      '--m-nav-bg': '#FFFFFF', '--m-nav-sh': 'inset 3px 0 0 #2E5E8C, 0 2px 0 rgba(70,58,40,.12), 0 3px 6px -3px rgba(70,58,40,.3)',
+      '--m-tab-bg': '#FFFFFF', '--m-tab-sh': 'inset 0 -2px 0 #2E5E8C, 0 2px 0 rgba(70,58,40,.12)',
+      '--m-dis-bg': 'transparent', '--m-dis-sh': '0 0 0 1px rgba(22,21,26,.22)', '--m-dis-ink': '#64626B',
+      '--m-dot-sh': '0 2px 0 rgba(20,40,70,.28)', '--m-dot-todo-sh': 'inset 0 2px 3px rgba(70,58,40,.18)'
+    }, col: {
+      bg: '#EFEEEB', panel: '#F4F2ED', well: '#FBFAF7', edge: 'rgba(22,21,26,.48)', groupRing: 'rgba(22,21,26,.14)', groupBg: '#FBFAF7',
+      btn: '#2E5E8C', secFill: '#FBFAF7', secRing: 'rgba(46,94,140,.72)', trough: '#E3DFD6', selMark: '#2E5E8C', selBase: '#FFFFFF',
+      navMark: '#2E5E8C', navFill: '#FFFFFF', navBase: '#FFFFFF', disFill: null, disRing: 'rgba(22,21,26,.22)', bad: '#B3261E', focus: '#2E5E8C', sect: null } },
+    dark: { vars: {
+      '--m-group-sh': '0 0 0 1px rgba(255,255,255,.14), inset 0 1px 0 rgba(255,255,255,.05), inset 0 -2px 3px rgba(0,0,0,.22), 0 2px 5px -2px rgba(0,0,0,.45)',
+      '--m-row-press-sh': 'inset 0 2px 4px rgba(0,0,0,.45)',
+      '--m-btn-sh': 'inset 0 1px 0 rgba(255,255,255,.4), inset 0 -3px 0 rgba(0,0,0,.22), 0 2px 0 rgba(0,0,0,.5), 0 4px 8px -3px rgba(0,0,0,.6)',
+      '--m-sec-bg': '#2A2E34', '--m-sec-sh': '0 0 0 1px rgba(143,184,227,.55), inset 0 1px 0 rgba(255,255,255,.08), 0 2px 0 rgba(0,0,0,.45)',
+      '--m-press-sh': 'inset 0 2px 5px rgba(0,0,0,.5)', '--m-press-tf': 'translateY(2px)', '--m-dur-press': '90ms', '--m-dur-release': '160ms',
+      '--m-saving-tf': 'translateY(2px)', '--m-saving-sh': 'inset 0 2px 5px rgba(0,0,0,.5)', '--m-saving-bg': 'color-mix(in srgb, var(--accent) 82%, #000)',
+      '--m-saved-sh': 'inset 0 1px 0 rgba(255,255,255,.4), inset 0 -3px 0 rgba(0,0,0,.22), 0 2px 0 rgba(0,0,0,.5)',
+      '--m-trough': '#131518', '--m-trough-sh': 'inset 0 2px 4px rgba(0,0,0,.5)', '--m-thumb': '#343A41',
+      '--m-thumb-sh': 'inset 0 -2px 0 #8FB8E3, inset 0 1px 0 rgba(255,255,255,.1), 0 2px 0 rgba(0,0,0,.45)', '--m-seg-off-ink': 'var(--ink-2)', '--m-seg-press-tf': 'translateY(1px)',
+      '--m-nav-bg': '#2A2E34', '--m-nav-sh': 'inset 3px 0 0 #8FB8E3, 0 2px 0 rgba(0,0,0,.45)',
+      '--m-tab-bg': '#2A2E34', '--m-tab-sh': 'inset 0 -2px 0 #8FB8E3, 0 2px 0 rgba(0,0,0,.45)',
+      '--m-dis-bg': 'transparent', '--m-dis-sh': '0 0 0 1px rgba(255,255,255,.2)', '--m-dis-ink': '#9A9E98',
+      '--m-dot-sh': '0 2px 0 rgba(0,0,0,.5)', '--m-dot-todo-sh': 'inset 0 2px 3px rgba(0,0,0,.5)'
+    }, col: {
+      bg: '#121417', panel: '#1E2125', well: '#262A2F', edge: 'rgba(255,255,255,.36)', groupRing: 'rgba(255,255,255,.14)', groupBg: '#262A2F',
+      btn: '#8FB8E3', secFill: '#2A2E34', secRing: 'rgba(143,184,227,.55)', trough: '#131518', selMark: '#8FB8E3', selBase: '#343A41',
+      navMark: '#8FB8E3', navFill: '#2A2E34', navBase: '#2A2E34', disFill: null, disRing: 'rgba(255,255,255,.2)', bad: '#FF8A65', focus: '#8FB8E3', sect: null } },
+    motion: [
+      ['누를 때', '누르는 순간(pointerdown) 90ms에 2px 내려가고 아래 두께 그림자가 안쪽 그림자로 바뀐다. 떼면 160ms에 올라온다. 크기 줄이기(0.97)는 쓰지 않는다. 목록 줄과 메뉴 줄도 눌리면 안쪽 그림자.'],
+      ['고를 때', '고른 쪽 바탕이 200ms에 미끄러지고, 고른 쪽만 강조색 아래 막대 2px와 두께를 가진다. 안 고른 쪽은 홈 안에 들어가 있고 누르면 1px 내려간다.'],
+      ['저장될 때', '앱 정보 저장을 누르면 단추가 눌린 채로 머물며(저장하는 중) 바탕이 조금 어두워진다. 저장이 끝나면 초록 바탕으로 올라오며 체크가 그려진다. 단추의 높이가 곧 상태다.'],
+      ['연결 단계', '남은 단계 점은 판에 파여 있고, 지금과 끝난 단계 점은 아래 두께 2px로 올라와 있다.'],
+      ['동작 줄이기', '자리 이동 없이 그림자만 바뀐다. 저장하는 중은 어두운 바탕으로만 알린다.']
+    ],
+    tokens: [
+      ['--sp-clay-btn', 'inset 위 빛, inset 아래 3px, 바깥 두께 0 2px 0, 그림자 하나', '단추 아래 두께 2px가 보이게'],
+      ['--sp-clay-press', 'inset 0 2px 5px rgba(0,0,0,.28) + translateY(2px)', '눌림: 두께만큼 내려감. scale(.97) 대신'],
+      ['--sp-dur-press-in (새)', '90ms', '누르는 쪽은 더 빠르게, 떼는 쪽은 지금 160ms'],
+      ['--sp-clay-tint → --sp-clay-sec', '#FBFAF7 + 0 0 0 1px rgba(46,94,140,.72) + 두께', '보조 단추도 올라온 면 + 강조 테두리'],
+      ['--sp-clay-trough', '#E9E6DF → #E3DFD6, 안쪽 그림자 .1 → .18', '한 줄 선택 홈을 더 깊게'],
+      ['--sp-clay-thumb-sh', 'inset 0 -2px 0 강조색 + 두께 0 2px 0', '고른 쪽 표시 막대'],
+      ['--sp-nav-current (새)', '흰 면 + 왼쪽 강조 막대 3px + 두께', '지금 메뉴 줄'],
+      ['--sp-clay-group', '테두리 .09 → .14', '목록 경계만 조금 진하게'],
+      ['--sp-clay-dot-todo (새)', 'inset 0 2px 3px', '남은 단계 점은 파여 있다'],
+      ['--sp-clay-off (새)', '바탕 없음 + 1px .22', '꺼진 단추는 두께가 없다']
+    ],
+    risk: [
+      ['난이도', '보통. 토큰 말고도 clay.css 누름 규칙(scale → translateY, 누르는 쪽 시간 따로), 저장하는 중 상태(data-state="saving") 규칙, 목록 줄·메뉴 줄 누름 규칙이 늘어난다. 저장 단추와 복사 단추의 상태 이름은 이미 있어 tsx는 거의 그대로.'],
+      ['성능', '누를 때 transform과 box-shadow가 함께 바뀐다. 그림자는 작은 단추 하나라 비용이 작다. 큰 흐림 없음.'],
+      ['위험', '입력칸·판 대비는 거의 그대로라 "판 대 칸" 구분은 A보다 덜 좋아진다. 휴대폰에서 2px 내려가는 것이 손가락에 가려 덜 보일 수 있다.']
+    ]
+  },
+  c: {
+    name: 'C 한 방향 빛', rank: 3,
+    concept: '빛이 왼쪽 위에서 오는 것으로 정하고 모든 면의 밝은 가장자리는 왼쪽 위, 그림자는 오른쪽 아래로 둔다. 판에는 아주 옅은 흙 질감(노이즈)을 깐다.',
+    light: { vars: {
+      '--m-panel-img': NOISE_L,
+      '--m-panel-sh': 'inset 1.5px 1.5px 0 rgba(255,255,255,.95), inset -1px -1px 0 rgba(70,58,40,.07), 3px 5px 10px -4px rgba(70,58,40,.16), 14px 24px 44px -20px rgba(70,58,40,.30)',
+      '--m-field-bg': '#F7F5F0', '--m-field-focus-bg': '#FFFFFF', '--m-field-focus-tf': 'none',
+      '--m-field-sh': '0 0 0 1px rgba(22,21,26,.48), inset 2px 2px 3px rgba(70,58,40,.12), inset -1px -1px 0 rgba(255,255,255,.9)',
+      '--m-field-focus-sh': '0 0 0 2px #2E5E8C, inset 1px 1px 2px rgba(70,58,40,.08)',
+      '--m-field-err-sh': '0 0 0 2px #B3261E, inset 2px 2px 3px rgba(70,58,40,.12)',
+      '--m-group-sh': '0 0 0 1px rgba(22,21,26,.12), inset 1px 1px 0 #FFFFFF, 2px 3px 6px -2px rgba(70,58,40,.18)',
+      '--m-row-press-sh': 'inset 2px 2px 3px rgba(70,58,40,.12)',
+      '--m-btn-img': 'linear-gradient(135deg, rgba(255,255,255,.16), rgba(255,255,255,0) 60%)',
+      '--m-btn-sh': 'inset 1px 1px 0 rgba(255,255,255,.3), inset -1px -2px 0 rgba(0,0,0,.16), 2px 4px 8px -3px rgba(46,94,140,.5)',
+      '--m-sec-bg': '#FBFAF7', '--m-sec-sh': '0 0 0 1px rgba(46,94,140,.72), inset 1px 1px 0 #FFFFFF, 2px 3px 6px -3px rgba(70,58,40,.25)',
+      '--m-press-sh': 'inset 2px 2px 4px rgba(0,0,0,.22)', '--m-press-tf': 'translate(1px, 1px)',
+      '--m-trough-sh': 'inset 2px 2px 3px rgba(70,58,40,.14), inset -1px -1px 0 rgba(255,255,255,.7)',
+      '--m-thumb-sh': 'inset 1px 1px 0 #FFFFFF, 0 0 0 1px rgba(22,21,26,.12), 2px 3px 6px -2px rgba(70,58,40,.25)', '--m-seg-press-tf': 'translate(1px, 1px)',
+      '--m-nav-sh': 'inset 1px 1px 0 rgba(255,255,255,.6)',
+      '--m-dot-sh': 'inset 1px 1px 0 rgba(255,255,255,.5), 1px 2px 4px -1px rgba(46,94,140,.35)'
+    }, col: {
+      bg: '#EFEEEB', panel: '#F4F2ED', well: '#F7F5F0', edge: 'rgba(22,21,26,.48)', groupRing: 'rgba(22,21,26,.12)', groupBg: '#FBFAF7',
+      btn: '#2E5E8C', secFill: '#FBFAF7', secRing: 'rgba(46,94,140,.72)', trough: '#E9E6DF', selMark: '#FFFFFF', selBase: '#E9E6DF',
+      navMark: null, navFill: 'rgba(46,94,140,.12)', navBase: null, disFill: '#EFEDE8', disRing: null, bad: '#B3261E', focus: '#2E5E8C', sect: null } },
+    dark: { vars: {
+      '--m-panel-img': NOISE_D,
+      '--m-panel-sh': 'inset 1.5px 1.5px 0 rgba(255,255,255,.09), inset -1px -1px 0 rgba(0,0,0,.3), 3px 5px 10px -4px rgba(0,0,0,.45), 14px 24px 44px -20px rgba(0,0,0,.7)',
+      '--m-field-bg': '#23262B', '--m-field-focus-bg': '#262A2F', '--m-field-focus-tf': 'none',
+      '--m-field-sh': '0 0 0 1px rgba(255,255,255,.36), inset 2px 2px 3px rgba(0,0,0,.4), inset -1px -1px 0 rgba(255,255,255,.05)',
+      '--m-field-focus-sh': '0 0 0 2px #8FB8E3, inset 1px 1px 2px rgba(0,0,0,.3)',
+      '--m-field-err-sh': '0 0 0 2px #FF8A65, inset 2px 2px 3px rgba(0,0,0,.4)',
+      '--m-group-sh': '0 0 0 1px rgba(255,255,255,.12), inset 1px 1px 0 rgba(255,255,255,.06), 2px 3px 6px -2px rgba(0,0,0,.5)',
+      '--m-row-press-sh': 'inset 2px 2px 3px rgba(0,0,0,.4)',
+      '--m-btn-img': 'linear-gradient(135deg, rgba(255,255,255,.18), rgba(255,255,255,0) 60%)',
+      '--m-btn-sh': 'inset 1px 1px 0 rgba(255,255,255,.4), inset -1px -2px 0 rgba(0,0,0,.2), 2px 4px 8px -3px rgba(0,0,0,.6)',
+      '--m-sec-bg': '#2A2E34', '--m-sec-sh': '0 0 0 1px rgba(143,184,227,.55), inset 1px 1px 0 rgba(255,255,255,.08), 2px 3px 6px -3px rgba(0,0,0,.5)',
+      '--m-press-sh': 'inset 2px 2px 4px rgba(0,0,0,.45)', '--m-press-tf': 'translate(1px, 1px)',
+      '--m-trough-sh': 'inset 2px 2px 3px rgba(0,0,0,.4), inset -1px -1px 0 rgba(255,255,255,.04)',
+      '--m-thumb-sh': 'inset 1px 1px 0 rgba(255,255,255,.1), 2px 3px 6px -2px rgba(0,0,0,.55)', '--m-seg-press-tf': 'translate(1px, 1px)',
+      '--m-nav-sh': 'inset 1px 1px 0 rgba(255,255,255,.08)',
+      '--m-dot-sh': 'inset 1px 1px 0 rgba(255,255,255,.25), 1px 2px 4px -1px rgba(0,0,0,.5)'
+    }, col: {
+      bg: '#121417', panel: '#1E2125', well: '#23262B', edge: 'rgba(255,255,255,.36)', groupRing: 'rgba(255,255,255,.12)', groupBg: '#262A2F',
+      btn: '#8FB8E3', secFill: '#2A2E34', secRing: 'rgba(143,184,227,.55)', trough: '#16181B', selMark: '#30353B', selBase: '#16181B',
+      navMark: null, navFill: 'rgba(143,184,227,.14)', navBase: null, disFill: '#262A2F', disRing: null, bad: '#FF8A65', focus: '#8FB8E3', sect: null } },
+    motion: [
+      ['누를 때', '빛에서 멀어지는 쪽(오른쪽 아래)으로 1px 밀리고 안쪽 그림자가 왼쪽 위에 생긴다. 160ms.'],
+      ['고를 때', '고른 쪽 바탕이 200ms에 미끄러진다. 고른 쪽 왼쪽 위에 빛 1px.'],
+      ['저장될 때', '지금과 같다. 체크가 그려지며 저장했어요. 빛과 질감은 움직이지 않는다.'],
+      ['동작 줄이기', '전환 0ms, 밀림 없음. 질감과 빛은 처음부터 움직이지 않으므로 그대로 둔다.']
+    ],
+    tokens: [
+      ['--sp-light-x / --sp-light-y (새)', '왼쪽 위(그림자 x 3, y 5 / 큰 판 x 14, y 24)', '모든 그림자가 같은 방향'],
+      ['--sp-clay-panel', 'inset 1.5px 1.5px 0 흰빛, inset -1px -1px 0 그늘, 그림자 둘', '왼쪽 위 가장자리 빛'],
+      ['--sp-clay-noise (새)', 'SVG feTurbulence 160px 타일, 불투명도 .05 / .04', '판 바탕 질감. 파일 없이 data URI'],
+      ['--sp-clay-field', 'inset 2px 2px 3px 그늘 + inset -1px -1px 0 흰빛', '칸도 왼쪽 위가 그늘'],
+      ['--sp-clay-btn-img (새)', 'linear-gradient(135deg, 흰빛 .16 → 0)', '주 단추 왼쪽 위만 살짝 밝게. 파랑 위 흰빛이라 보라 아님'],
+      ['--sp-clay-tint → --sp-clay-sec', '#FBFAF7 + 1px rgba(46,94,140,.72)', '보조 단추 경계'],
+      ['--sp-clay-press', 'inset 2px 2px 4px + translate(1px, 1px)', '빛에서 멀어지며 눌림']
+    ],
+    risk: [
+      ['난이도', '보통~높음. 그림자 방향을 바꾸면 기존 모든 --sp-clay-* 그림자를 다시 정해야 하고, 노이즈는 판·카드·휴대폰 머리·아래 탭마다 배경 겹을 더한다.'],
+      ['성능', '노이즈 타일은 한 번 그린 뒤 반복이라 가볍지만, 판이 스크롤 중 sticky로 다시 그려질 때 판 전체를 칠하는 면적이 늘어난다. 저사양 안드로이드 Chrome에서 확인 필요. 판 그림자 블러 44px은 지금 30px보다 크다.'],
+      ['위험', '구분 대비는 보조 단추 하나만 좋아진다. 고른 쪽, 지금 메뉴 줄, 판 대 칸은 그대로 3:1 아래다. 왼쪽 위 빛 1.5px가 칸 테두리 왼쪽 위를 밝혀 그 모서리만 테두리 대비가 떨어진다. 질감은 어두운 모드에서 거의 안 보인다.']
+    ]
+  }
+};
+
+/* ---------- 대비 계산 ---------- */
+function parse(c) {
+  if (c.startsWith('#')) return { rgb: [1, 3, 5].map(i => parseInt(c.slice(i, i + 2), 16)), a: 1 };
+  const m = c.match(/rgba?\(([^)]+)\)/)[1].split(',').map(Number);
+  return { rgb: m.slice(0, 3), a: m[3] ?? 1 };
+}
+function over(fg, bg) { const f = parse(fg), b = parse(bg); return '#' + f.rgb.map((v, i) => Math.round(v * f.a + b.rgb[i] * (1 - f.a)).toString(16).padStart(2, '0')).join(''); }
+function lum(hex) { return parse(hex).rgb.map(v => { v /= 255; return v <= .03928 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4; }).reduce((s, v, i) => s + v * [.2126, .7152, .0722][i], 0); }
+function ratio(a, b) { const x = lum(a), y = lum(b); return (Math.max(x, y) + .05) / (Math.min(x, y) + .05); }
+function pairs(c) {
+  const p = [];
+  p.push(['바탕 대 판', '참고', ratio(c.bg, c.panel)]);
+  p.push(['판 대 입력칸 바탕', '참고', ratio(c.panel, c.well)]);
+  p.push(['입력칸 테두리(칸 안쪽과 판 쪽 중 낮은 값)', '필수', Math.min(ratio(over(c.edge, c.well), c.well), ratio(over(c.edge, c.panel), c.panel))]);
+  p.push(['묶음 목록 테두리 대 판', '참고', ratio(over(c.groupRing, c.panel), c.panel)]);
+  p.push(['입력칸 바탕 대 묶음 목록 바탕', '참고', ratio(c.well, c.groupBg)]);
+  p.push(['주 단추 대 판', '필수', ratio(c.btn, c.panel)]);
+  p.push(['보조 단추 경계 대 판', '필수', c.secRing ? ratio(over(c.secRing, c.panel), c.panel) : ratio(over(c.secFill, c.panel), c.panel)]);
+  p.push(['보조 단추 대 꺼진 단추(경계끼리)', '참고', ratio(c.secRing ? over(c.secRing, c.panel) : over(c.secFill, c.panel), c.disRing ? over(c.disRing, c.panel) : c.disFill)]);
+  p.push(['한 줄 선택 홈 대 판', '참고', ratio(c.trough, c.panel)]);
+  p.push(['고른 쪽 표시 대 그 바탕', '필수', ratio(c.selMark.startsWith('rgba') ? over(c.selMark, c.selBase) : c.selMark, c.selBase)]);
+  p.push(['지금 메뉴 줄 표시 대 판', '필수', c.navMark ? ratio(c.navMark, c.navBase) : ratio(over(c.navFill, c.panel), c.panel)]);
+  p.push(['꺼진 단추 경계 대 판', '참고', c.disRing ? ratio(over(c.disRing, c.panel), c.panel) : ratio(c.disFill, c.panel)]);
+  p.push(['오류 테두리 대 칸 바탕', '필수', ratio(c.bad, c.well)]);
+  p.push(['초점 고리 대 판', '필수', ratio(c.focus, c.panel)]);
+  p.push(['구역 나눔 표시 대 판', '참고', c.sect ? ratio(over(c.sect, c.panel), c.panel) : NaN]);
+  return p;
+}
+const fmt = v => Number.isNaN(v) ? '없음' : v.toFixed(2);
+function cell(v, kind) { const cls = Number.isNaN(v) || v < 3 ? (kind === '필수' ? 'fail' : '') : 'ok'; return `<td class="n ${cls}">${fmt(v)}</td>`; }
+function table(cols) {
+  const names = pairs(V.now.light.col);
+  let h = '<table class="t"><thead><tr><th>짝</th><th>기준</th>' + cols.map(([v, t]) => `<th>${V[v].name} ${t === 'light' ? '밝음' : '어두움'}</th>`).join('') + '</tr></thead><tbody>';
+  names.forEach(([n, k], i) => {
+    h += `<tr><td>${n}</td><td>${k}</td>` + cols.map(([v, t]) => { const r = pairs(V[v][t].col)[i]; return cell(r[2], r[1]); }).join('') + '</tr>';
+  });
+  return h + '</tbody></table><p class="note">빨간 칸: 필수 짝이 3:1 아래. 초록 글자: 3:1 이상. 참고 짝이 3:1 아래인 것은 색을 칠하지 않았다.</p>';
+}
+
+/* ---------- 목업 CSS 변수 ---------- */
+let css = '';
+for (const v of Object.keys(V)) for (const t of ['light', 'dark']) {
+  const vars = { ...base[t], ...V[v][t].vars };
+  css += `.mk[data-v="${v}"][data-theme="${t}"]{` + Object.entries(vars).map(([k, x]) => `${k}:${x}`).join(';') + '}\n';
+}
+document.getElementById('vars').textContent = css;
+
+/* ---------- 목업 조각 ---------- */
+const I = {
+  home: '<path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/>',
+  alert: '<path d="M12 3l9 16H3z"/><path d="M12 10v4M12 17h.01"/>',
+  list: '<path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/>',
+  server: '<rect x="3" y="4" width="18" height="7" rx="2"/><rect x="3" y="13" width="18" height="7" rx="2"/><path d="M7 7.5h.01M7 16.5h.01"/>',
+  globe: '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18"/>',
+  bell: '<path d="M6 16V11a6 6 0 0 1 12 0v5l2 2H4z"/><path d="M10 20a2 2 0 0 0 4 0"/>',
+  tune: '<path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/>',
+  user: '<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>',
+  apps: '<rect x="4" y="4" width="7" height="7" rx="2"/><rect x="13" y="4" width="7" height="7" rx="2"/><rect x="4" y="13" width="7" height="7" rx="2"/><rect x="13" y="13" width="7" height="7" rx="2"/>',
+  more: '<circle cx="6" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="18" cy="12" r="1"/>',
+  go: '<path d="M9 6l6 6-6 6"/>', updown: '<path d="M8 9l4-4 4 4M8 15l4 4 4-4"/>',
+  eye: '<path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>',
+  err: '<circle cx="12" cy="12" r="9"/><path d="M12 8v5M12 16h.01"/>'
+};
+const ico = (n, s = 20) => `<svg class="ico" viewBox="0 0 24 24" width="${s}" height="${s}" aria-hidden="true">${I[n]}</svg>`;
+const mark = () => '<svg class="mark" aria-hidden="true"><use href="#mark"/></svg>';
+const sheep = () => '<svg class="sheep" aria-hidden="true"><use href="#sheep"/></svg>';
+const check = '<svg class="chk" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path pathLength="1" d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
+const field = (label, value, o = {}) => `<div class="inp${o.err ? ' err' : ''}${o.end ? ' has-end' : ''}"><div class="inp-box"><span class="inp-label">${label}</span>${o.opt ? `<span class="inp-opt">${o.opt}</span>` : ''}<input type="${o.type || 'text'}" value="${value}" aria-label="${label}">${o.end ? `<span class="inp-end">${ico('eye')}</span>` : ''}</div>${o.help ? `<p class="help${o.err ? ' err' : ''}">${o.err ? ico('err', 16) : ''}${o.help}</p>` : ''}</div>`;
+const head = (crumbs, title, pc) => `<div class="head">${pc ? `<div class="crumb">${crumbs.map((c, i) => i < crumbs.length - 1 ? `<span>${c}</span>${ico('go', 12)}` : `<b>${c}</b>`).join('')}</div>` : ''}<h1>${title}</h1></div>`;
+
+function side(app, cur) {
+  const nav = app
+    ? [['개요', 'home'], ['문제', 'alert'], ['기능', 'list'], ['서버 상태', 'server'], ['외부 확인', 'globe']].map(([l, i]) => `<a href="#" ${cur === l ? 'aria-current="page"' : ''}>${ico(i)}${l}</a>`).join('')
+      + '<p class="nav-title">설정</p>' + [['알림 설정', 'bell'], ['앱 설정', 'tune']].map(([l, i]) => `<a href="#" ${cur === l ? 'aria-current="page"' : ''}>${ico(i)}${l}</a>`).join('')
+    : `<a href="#">${ico('apps')}내 앱</a><a href="#">${ico('bell')}알림 설정</a>`;
+  return `<aside class="side panel"><div class="brand">${mark()}쉽앤핑</div>${app ? `<a class="switch" href="#">${mark()}<span class="switch-text"><strong>내 가계부</strong><small>열린 문제 없음</small></span>${ico('updown', 16)}</a>` : ''}<nav class="nav">${nav}</nav><nav class="nav nav-foot"><a href="#">${ico('user')}내 계정</a></nav></aside>`;
+}
+function phoneShell(app, more, body) {
+  const headbar = app
+    ? `<header class="phead panel"><span class="title">${mark()}내 가계부${ico('updown')}</span><span class="iconbtn">${ico('user', 22)}</span></header>`
+    : `<header class="phead panel"><span class="title">${mark()}쉽앤핑</span><span class="iconbtn">${ico('bell', 22)}</span><span class="iconbtn">${ico('user', 22)}</span></header>`;
+  const tabs = app ? `<nav class="tabbar panel"><a href="#">${ico('home')}개요</a><a href="#">${ico('alert')}문제</a><a href="#">${ico('list')}기능</a><a href="#" ${more ? 'aria-current="page"' : ''}>${ico('more')}더보기</a></nav>` : '';
+  return headbar + `<div class="main panel">${body}</div>` + tabs;
+}
+
+const S = {
+  register: { title: '앱 등록 (App.tsx Register)', build(pc) {
+    const body = `${head(['내 앱', '앱 등록'], '앱 등록', pc)}<p class="lede">등록하면 코딩 AI에 붙여 넣을 연결 요청문을 드려요.</p>
+      <form class="form" onsubmit="return false">${field('앱 이름', '내 가계부', { help: '1~40자로 적어 주세요.' })}${field('앱 주소', '', { opt: '선택', type: 'url', help: '웹사이트나 스토어 링크. 비워 둬도 연결은 다음 단계의 키로 해요.' })}
+      <div class="actions end"><button class="btn" type="button">등록하고 연결하기</button></div></form>
+      <p class="note-line" style="max-width:480px;padding-top:20px;border-top:1px solid var(--line);font-size:14px;color:var(--ink-2);display:flex;flex-wrap:wrap;gap:0 12px">알림은 휴대폰으로도 받을 수 있어요.<a href="#" style="margin-left:auto;color:var(--accent-ink);font-weight:500">휴대폰 알림 켜기</a></p>`;
+    return pc ? `<div class="pcshell">${side(false)}<div class="main panel"><div class="narrow" style="display:grid;gap:32px">${body}</div></div></div>` : phoneShell(false, false, body);
+  } },
+  connect: { title: '연결하기, 연결 4단계 (Connect.tsx · ConnectSteps.tsx)', build(pc) {
+    const steps = [['done', '연결 요청 복사', '요청문 복사 단추를 누르면 체크돼요'], ['now', '코딩 AI 대화창에 붙여넣기', ''], ['todo', '바뀐 코드 확인 후 배포', ''], ['todo', '배포한 앱 한 번 써 보기', '첫 기록이 들어오면 저절로 체크돼요']];
+    const rail = `<div class="rail"><h2>연결 4단계</h2><ol class="steps">${steps.map(([s, n, sub]) => `<li class="${s}-row"><span class="dot ${s}">${s === 'done' ? check.replace('class="chk"', 'class="chk" style="width:14px;height:14px"') : ''}</span><span style="display:grid"><span class="step-name">${n}</span>${sub ? `<span class="step-sub">${sub}</span>` : ''}</span>${s === 'now' ? '<button class="txt" type="button">했어요</button>' : ''}</li>`).join('')}</ol><button class="txt" type="button" style="margin-left:-8px;color:var(--ink-2);font-weight:500">처음부터</button></div>`;
+    const main = `<section style="display:grid;gap:12px;min-width:0"><h2>연결 요청문</h2>
+      <div><div class="seg-head"><span class="seg-label">기록을 보내는 곳</span></div><div class="seg" style="--i:0"><span class="seg-thumb"></span><button type="button" aria-pressed="true">브라우저만</button><button type="button" aria-pressed="false">서버 있음</button></div>
+      <p class="help" style="margin-top:6px !important">Supabase를 직접 부르는 앱도 브라우저만이에요.</p></div>
+      <p style="font-size:16px">이 요청문에는 앱의 키가 들어 있어요. 내 코딩 AI에만 붙여 넣고 다른 사람에게 보내지 마세요. 새어 나갔다면 앱 설정에서 [폐기] 후 [재발급]하세요.</p>
+      <div class="copy"><div class="preview">[쉽앤핑 연결 요청]\n내 웹앱에 쉽앤핑 모니터링을 연결해 줘. 앱 기능은 그대로 두고 기록 전송만 추가해.\n이 앱의 쉽앤핑 키: sp_pub_····\n내 앱 종류: 브라우저만\n\n[공통 규칙]</div>
+      <button class="btn mk-copy" type="button">연결 요청문 복사(키 포함)</button><button class="txt" type="button">수집 키 복사</button></div></section>`;
+    const body = `${head(['내 앱', '내 가계부', '연결하기'], '연결하기', pc)}<section class="hero">${sheep()}<div><h2>첫 기록을 기다리고 있어요</h2><p>내 가계부에서 보낸 기록을 5초마다 확인해요.</p></div></section><div class="split">${rail}${main}</div>`;
+    return pc ? `<div class="pcshell">${side(true)}<div class="main panel">${body}</div></div>` : phoneShell(true, false, body);
+  } },
+  settings: { title: '앱 설정 (AppSettings.tsx)', build(pc) {
+    const body = `${head(['내 앱', '내 가계부', '앱 설정'], '앱 설정', pc)}<div class="sections">
+      <section class="sect"><h2>앱 정보</h2><div class="form" style="max-width:560px">${field('앱 이름', '내 가계부')}${field('앱 주소', 'https://my-budget.pages.dev', { opt: '선택', type: 'url', help: '웹사이트나 스토어 링크. 연결은 주소가 아니라 연결 키로 해요.' })}</div>
+        <div class="actions"><button class="btn mk-save" type="button" data-state="idle">앱 정보 저장</button></div></section>
+      <section class="sect"><h2>기능 이름표</h2><p>AI가 붙인 이름이에요. 고칠 것만 고치세요.</p><span class="more">자세히</span><p>숨긴 기능이 없어요.</p>
+        ${field('POST /api/expenses 기능 이름', '지출 기록 저장')}<div class="actions"><button class="sec" type="button" disabled>이름 저장</button><button class="sec" type="button">기능 숨기기</button></div></section>
+      <section class="sect"><h2>수집 키</h2><p>새 키를 만들면 이전 키는 24시간 뒤에 멈춰요.</p><span class="more">자세히</span>
+        <ul class="group"><li class="row"><span class="grow"><code>sp_pub_a1b2····</code></span><button class="txt bad" type="button">폐기</button></li></ul>
+        <div class="actions"><button class="sec" type="button">수집 키 재발급</button></div></section>
+      <section class="sect"><h2>서버와 바깥 확인</h2><p>앱 프로필과 추가 연결 요청문은 서버 상태에서, 바깥에서 확인할 주소는 외부 확인에서 관리해요.</p>
+        <ul class="group"><li><a class="row" href="#"><span class="grow">서버 상태와 앱 프로필 보기</span>${ico('go', 18)}</a></li><li><a class="row" href="#"><span class="grow">외부 확인 주소 관리</span>${ico('go', 18)}</a></li></ul></section>
+    </div>`;
+    return pc ? `<div class="pcshell">${side(true, '앱 설정')}<div class="main panel"><div style="max-width:720px;display:grid;gap:32px">${body}</div></div></div>` : phoneShell(true, true, body);
+  } },
+  login: { title: '로그인 (AuthPage.tsx, 비밀번호 오류 상태)', build(pc) {
+    return `<header class="pubbar"><span class="brand">${mark()}쉽앤핑</span><a href="#">회원 가입</a></header>
+      <section class="auth panel"><div class="auth-intro">${sheep()}<p class="t">내 앱, 지금도 괜찮을까요?</p><p>앱이 어디서 막혔는지 쉽앤핑이 지켜보고 알려 드려요.</p></div>
+      <div class="auth-body"><h1>쉽앤핑 시작하기</h1><h2>로그인</h2><form class="form" onsubmit="return false">
+        ${field('이메일 주소', 'me@example.com', { type: 'email' })}${field('비밀번호', 'password', { type: 'password', end: true, err: true, help: '이메일이나 비밀번호가 맞지 않아요' })}
+        <a class="forgot" href="#">비밀번호 찾기</a><button class="btn" type="button" style="justify-self:start;margin-top:8px">로그인</button>
+        <div class="divider">또는</div><button class="sec" type="button" style="justify-self:start">Google로 로그인</button></form>
+        <div class="auth-links"><a href="#">쉽앤핑 소개로 돌아가기</a><a href="#">개인정보처리방침</a></div></div></section>`;
+  } }
+};
+
+/* ---------- 그리기 ---------- */
+const state = { v: 'a', d: 'pc', t: 'both' };
+function frame(v, t, key) {
+  const pc = state.d === 'pc';
+  return `<div class="mk ${pc ? 'pc' : 'ph'}" data-v="${v}" data-theme="${t}">${S[key].build(pc)}</div>`;
+}
+function render() {
+  const themes = state.t === 'both' ? ['light', 'dark'] : [state.t];
+  const pc = state.d === 'pc';
+  let h = '';
+  for (const key of Object.keys(S)) {
+    h += `<h3 class="screen-title">${S[key].title}</h3>`;
+    if (pc) for (const t of themes) {
+      h += `<div class="pair pc">` + ['now', state.v].map(v => `<div><p class="cap">${V[v].name} · ${t === 'light' ? '밝음' : '어두움'} · 1440</p><div class="frame-wrap pc"><div class="zoomer">${frame(v, t, key)}</div></div></div>`).join('') + '</div><div style="height:16px"></div>';
+    } else {
+      h += `<div class="pair ph">` + themes.flatMap(t => ['now', state.v].map(v => `<div><p class="cap">${V[v].name} · ${t === 'light' ? '밝음' : '어두움'} · 390</p><div class="frame-wrap" style="width:${390 * .8}px"><div class="zoomer" style="zoom:.8">${frame(v, t, key)}</div></div></div>`)).join('') + '</div>';
+    }
+  }
+  document.getElementById('frames').innerHTML = h;
+  fit();
+}
+function fit() {
+  document.querySelectorAll('.frame-wrap.pc .zoomer').forEach(z => { z.style.zoom = z.parentElement.clientWidth / 1440; });
+}
+addEventListener('resize', fit);
+
+function cards() {
+  document.getElementById('cards').innerHTML = ['a', 'b', 'c'].map(v => {
+    const x = V[v];
+    return `<article class="card" id="card-${v}"><h3>${x.name}<span class="rank">추천 ${x.rank}위</span></h3><p><b>콘셉트</b> ${x.concept}</p>
+      <h4>움직임</h4><table class="t"><tbody>${x.motion.map(([a, b]) => `<tr><th style="width:120px">${a}</th><td>${b}</td></tr>`).join('')}</tbody></table>
+      <h4>바뀌는 디자인 값</h4><table class="t"><thead><tr><th>토큰</th><th>값(밝음 / 어두움)</th><th>뜻</th></tr></thead><tbody>${x.tokens.map(([a, b, c]) => `<tr><td><code>${a}</code></td><td>${b}</td><td>${c}</td></tr>`).join('')}</tbody></table>
+      <p class="note">정확한 그림자 값 전체는 이 파일 스크립트의 <code>V.${v}</code>에 있다.</p>
+      <h4>구분 대비 숫자</h4>${table([['now', 'light'], [v, 'light'], ['now', 'dark'], [v, 'dark']])}
+      <h4>난이도와 위험</h4><table class="t"><tbody>${x.risk.map(([a, b]) => `<tr><th style="width:120px">${a}</th><td>${b}</td></tr>`).join('')}</tbody></table></article>`;
+  }).join('');
+}
+
+function problems() {
+  const L = pairs(V.now.light.col), D = pairs(V.now.dark.col);
+  const items = L.map((p, i) => ({ n: p[0], k: p[1], l: p[2], d: D[i][2] })).filter(x => (x.l < 3 || x.d < 3) && !Number.isNaN(x.l));
+  items.sort((a, b) => (a.k === '필수' ? 0 : 1) - (b.k === '필수' ? 0 : 1) || Math.min(a.l, a.d) - Math.min(b.l, b.d));
+  document.getElementById('problem-list').innerHTML = '<ol class="plain">' + items.map(x => `<li><b>${x.n}</b> (${x.k}) 밝음 ${fmt(x.l)}:1, 어두움 ${fmt(x.d)}:1</li>`).join('') + '</ol>';
+  document.getElementById('now-table').innerHTML = table([['now', 'light'], ['now', 'dark']]);
+  document.getElementById('all-table').innerHTML = table(['now', 'a', 'b', 'c'].flatMap(v => [[v, 'light'], [v, 'dark']]));
+}
+
+/* ---------- 조작 ---------- */
+document.querySelector('.bar').addEventListener('change', e => {
+  if (e.target.id === 'rm') { document.body.classList.toggle('rm', e.target.checked); return; }
+  state[e.target.name] = e.target.value; render();
+});
+document.addEventListener('click', e => {
+  const segBtn = e.target.closest('.mk .seg button');
+  if (segBtn) {
+    const seg = segBtn.parentElement, i = [...seg.querySelectorAll('button')].indexOf(segBtn);
+    seg.style.setProperty('--i', i);
+    seg.querySelectorAll('button').forEach((b, j) => b.setAttribute('aria-pressed', j === i));
+  }
+  const save = e.target.closest('.mk .mk-save');
+  if (save && save.dataset.state === 'idle') {
+    save.dataset.state = 'saving'; save.textContent = '저장하는 중';
+    setTimeout(() => { save.dataset.state = 'saved'; save.innerHTML = check + '저장했어요'; }, 900);
+    setTimeout(() => { save.dataset.state = 'idle'; save.textContent = '앱 정보 저장'; }, 2400);
+  }
+  const copy = e.target.closest('.mk .mk-copy');
+  if (copy && !copy.dataset.done) {
+    copy.dataset.done = '1'; const t = copy.textContent; copy.innerHTML = check + '복사했어요';
+    setTimeout(() => { copy.textContent = t; delete copy.dataset.done; }, 1500);
+  }
+  if (e.target.closest('.mk a')) e.preventDefault();
+});
+
+problems(); cards(); render();
+</script>
+</body>
+</html>
