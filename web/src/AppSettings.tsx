@@ -1,8 +1,8 @@
-import { useContext, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { Link, useNavigate, useParams } from "react-router-dom";
+import { useContext, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
+import { useNavigate, useParams } from "react-router-dom";
 import { CurrentAppName, LoadingRows } from "./Layout";
 import { Copy } from "./Connect";
-import { ErrorState, PageHead } from "./ui";
+import { DrawCheck, ErrorState, GroupList, GroupRow, PageHead, TextField } from "./ui";
 import { failureText } from "./net";
 import { AiConnection } from "./AiConnection";
 import { GithubConnect } from "./GithubConnect";
@@ -11,7 +11,7 @@ import { useToast } from "./Toast";
 import { displayText, sanitizeRoute } from "./normalize";
 import { cleanFeatureField } from "./deep";
 import { isStrong } from "./issue-prompt";
-import { appAddressHelp, appAddressLabel, buildReplacementPrompt, keyWarning, validateApp } from "./domain";
+import { appAddressLabel, appAddressSettingsHelp, buildReplacementPrompt, keyWarning, validateApp } from "./domain";
 import type { Gateway, KeySummary, Label, Snapshot } from "./data";
 
 export function AppSettings({ api }: { api: Gateway }) {
@@ -30,6 +30,12 @@ function Settings({ api, id }: { api: Gateway; id: string }) {
   const [busy, setBusy] = useState(false);
   const [name, setName] = useState("");
   const [url, setUrl] = useState("");
+  const [infoState, setInfoState] = useState<"idle" | "saving" | "saved">("idle");
+  useEffect(() => {
+    if (infoState !== "saved") return;
+    const timer = setTimeout(() => setInfoState("idle"), 1500);
+    return () => clearTimeout(timer);
+  }, [infoState]);
   const [confirmation, setConfirmation] = useState("");
   const [deletion, setDeletion] = useState<"ready" | "pending" | "failed">("ready");
   const retryDelete = useRef<HTMLButtonElement>(null);
@@ -101,7 +107,8 @@ function Settings({ api, id }: { api: Gateway; id: string }) {
   const deleteDisabled = busy || !confirmation || confirmation !== visible;
   return (
     // B4 앱 설정(T173): 판 안 상자 없이 구역 제목(19)으로 나누고, 강조 단추는 '앱 정보 저장' 하나. 앱 삭제는 선 하나 아래
-    <div className="sp-body narrow sp-flat appset-page">
+    // T182(시안 추천): 입력하는 곳은 칸 안 이름표 입력칸(A), 다음 화면으로 가거나 켜고 끄는 곳은 묶음 목록 줄(B)
+    <div className="sp-body narrow sp-flat sp-clay appset-page">
       <PageHead title="앱 설정" app={snapshot ? { id, name: snapshot.app.name } : undefined} trail={[["앱 설정"]]} />
       {/* 불러오기 실패는 다른 화면과 같은 공통 오류 부품으로(T148 제안 P1). 변경 실패는 양식 위 한 줄 그대로. */}
       {error && !snapshot && (
@@ -120,16 +127,16 @@ function Settings({ api, id }: { api: Gateway; id: string }) {
         <fieldset className="settings-sections" disabled={busy}>
           <section className="panel">
             <h2>앱 정보</h2>
-            <label>
-              앱 이름
-              <input value={name} onChange={(e) => setName(e.target.value)} />
-            </label>
-            <label>
-              {appAddressLabel}
-              <input type="url" placeholder="https://" aria-describedby="url-help" value={url} onChange={(e) => setUrl(e.target.value)} />
-            </label>
-            <small id="url-help">{appAddressHelp}</small>
+            <div className="sp-form-stack">
+              <TextField id="appset-name" label="앱 이름" value={name} onChange={setName} />
+              <TextField id="appset-url" label={appAddressLabel} optional="선택" type="url" placeholder="https://" value={url}
+                onChange={setUrl} help={appAddressSettingsHelp} />
+            </div>
+            {/* 저장 버튼: 저장 중 → 체크와 저장했어요 → 원래 글자(T182). 같은 말의 토스트는 띄우지 않고 낭독기에는 상태 줄로 알린다 */}
+            <div className="sp-form-actions">
             <button
+              data-state={infoState}
+              aria-busy={infoState === "saving"}
               onClick={() =>
                 change(async () => {
                   const nextName =
@@ -143,7 +150,14 @@ function Settings({ api, id }: { api: Gateway; id: string }) {
                     setError(invalid.name || invalid.url || "");
                     return;
                   }
-                  await api.editApp(id, nextName, nextUrl);
+                  setInfoState("saving");
+                  try {
+                    await api.editApp(id, nextName, nextUrl);
+                  } catch (cause) {
+                    setInfoState("idle");
+                    throw cause;
+                  }
+                  setInfoState("saved");
                   const app = { ...snapshot.app, name: nextName, url: nextUrl };
                   setSnapshot({ ...snapshot, app });
                   setHeading(app);
@@ -151,18 +165,22 @@ function Settings({ api, id }: { api: Gateway; id: string }) {
                   setUrl(displayText(nextUrl));
                   setConfirmation("");
                   setDeletion("ready");
-                  showToast({ kind: "success", title: "앱 정보를 저장했어요." });
                 })
               }
             >
-              앱 정보 저장
+              {infoState === "saving" ? "저장하는 중" : infoState === "saved" ? <><DrawCheck />저장했어요</> : "앱 정보 저장"}
             </button>
+            <span role="status" className="sp-vh">{infoState === "saved" ? "앱 정보를 저장했어요." : ""}</span>
+            </div>
           </section>
           {api.originLock && <OriginLockPanel app={id} api={api.originLock} />}
           <section className="panel">
             <h2>기능 이름표</h2>
             <p>AI가 붙인 이름이에요. 고칠 것만 고치세요.</p>
-            <p>주소 형태가 200개를 넘으면 새 주소를 ‘기타’로 모아요.</p>
+            <details className="sp-more">
+              <summary>자세히</summary>
+              <p>주소 형태가 200개를 넘으면 새 주소를 ‘기타’로 모아요.</p>
+            </details>
             {!snapshot.labels.some((l) => l.hidden) && (
               <p>숨긴 기능이 없어요.</p>
             )}
@@ -200,24 +218,19 @@ function Settings({ api, id }: { api: Gateway; id: string }) {
             return (
               <section className="panel" key={kind}>
                 <h2>{title}</h2>
-                <p>
-                  새 키를 만들면 이전 키는 24시간 뒤에 멈춰요. 그 안에 새 키로
-                  배포하세요.
-                </p>
-                <p>폐기하면 최대 5분 안에 이 키로 기록 받기가 멈춰요.</p>
-                {keys
+                <p>새 키를 만들면 이전 키는 24시간 뒤에 멈춰요.</p>
+                <details className="sp-more">
+                  <summary>자세히</summary>
+                  <p>24시간 안에 새 키로 배포하세요. 폐기하면 최대 5분 안에 이 키로 기록 받기가 멈춰요.</p>
+                </details>
+                {keys.some((k) => k.kind === kind) && <GroupList>{keys
                   .filter((k) => k.kind === kind)
                   .map((k) => (
-                    <div className="actions" key={k.id}>
-                      <code>{displayText(k.prefix, "key-prefix")}····</code>
-                      {k.expires_at && (
-                        <small>
-                          교체 중 ·{" "}
-                          {new Date(k.expires_at).toLocaleString("ko-KR")}까지
-                        </small>
-                      )}
-                      <button
-                        className="secondary danger"
+                    <GroupRow key={k.id}
+                      label={<code>{displayText(k.prefix, "key-prefix")}····</code>}
+                      sub={k.expires_at && <>교체 중 · {new Date(k.expires_at).toLocaleString("ko-KR")}까지</>}
+                      control={<button
+                        className="sp-textbtn is-bad"
                         onClick={() => {
                           if (
                             window.confirm(
@@ -237,9 +250,9 @@ function Settings({ api, id }: { api: Gateway; id: string }) {
                         }}
                       >
                         폐기
-                      </button>
-                    </div>
-                  ))}
+                      </button>}
+                    />
+                  ))}</GroupList>}
                 <button
                   className="secondary"
                   onClick={() => {
@@ -280,17 +293,18 @@ function Settings({ api, id }: { api: Gateway; id: string }) {
           <section className="panel">
             <h2>서버와 바깥 확인</h2>
             <p>앱 프로필과 추가 연결 요청문은 서버 상태에서, 바깥에서 확인할 주소는 외부 확인에서 관리해요.</p>
-            <div className="sp-actions">
-              <Link to={"/apps/" + encodeURIComponent(id) + "/server"}>서버 상태와 앱 프로필 보기</Link>
-              <Link to={"/apps/" + encodeURIComponent(id) + "/probes"}>외부 확인 주소 관리</Link>
-            </div>
+            {/* 다음 화면으로 가는 곳은 묶음 목록의 줄(시안 추천 B) */}
+            <GroupList>
+              <GroupRow label="서버 상태와 앱 프로필 보기" to={"/apps/" + encodeURIComponent(id) + "/server"} />
+              <GroupRow label="외부 확인 주소 관리" to={"/apps/" + encodeURIComponent(id) + "/probes"} />
+            </GroupList>
           </section>
           {api.aiKeys && <AiConnection app={id} api={api.aiKeys} />}
           {api.github && <GithubConnect app={id} api={api.github} />}
           {api.aiReport && <section className="panel" aria-labelledby="ai-activity-title">
             <h2 id="ai-activity-title">AI 활동 기록</h2>
             <p>AI가 읽은 파일, AI에게 보낸 때, 붙인 보고서를 모두 기록해요. 여기서 AI 조사를 바로 끌 수도 있어요.</p>
-            <Link to={"/apps/" + encodeURIComponent(id) + "/ai-activity"}>AI 활동 기록 보기</Link>
+            <GroupList><GroupRow label="AI 활동 기록 보기" to={"/apps/" + encodeURIComponent(id) + "/ai-activity"} /></GroupList>
           </section>}
           <section className="panel sp-danger">
             <h2>앱 삭제</h2>
@@ -301,15 +315,8 @@ function Settings({ api, id }: { api: Gateway; id: string }) {
                 ? "이름 일부가 [가림]으로 가려져 있어요. 화면에 보이는 그대로([가림] 포함) 입력해 주세요."
                 : "화면에 보이는 그대로 입력해 주세요."}
             </p>
-            <label>
-              앱 이름 다시 입력
-              <input
-                autoComplete="off"
-                value={confirmation}
-                disabled={deletion !== "ready"}
-                onChange={(e) => setConfirmation(e.target.value)}
-              />
-            </label>
+            <TextField id="appset-delete" label="앱 이름 다시 입력" autoComplete="off" value={confirmation}
+              disabled={deletion !== "ready"} onChange={setConfirmation} />
             <button
               className="secondary danger"
               ref={retryDelete}
@@ -344,6 +351,7 @@ function LabelEditor({
   label: Label;
   save: (name: string | undefined, hidden: boolean) => Promise<void>;
 }) {
+  const id = useId();
   const shown = displayText(label.name);
   const [name, setName] = useState(shown.includes("[가림]") ? "" : shown);
   const safeName = cleanFeatureField(name);
@@ -351,15 +359,8 @@ function LabelEditor({
     || [...safeName].length > 40 || isStrong(safeName);
   return (
     <div>
-      <label>
-        {displayText(label.method)} {displayText(sanitizeRoute(label.route))}{" "}
-        기능 이름
-        <input
-          value={name}
-          placeholder="이름 없는 기능"
-          onChange={(e) => setName(e.target.value)}
-        />
-      </label>
+      <TextField id={"label-" + id} label={<>{displayText(label.method)} {displayText(sanitizeRoute(label.route))}{" "}기능 이름</>}
+        value={name} placeholder="이름 없는 기능" onChange={setName} />
       {shown.includes("[가림]") && <p>가려진 내용이 있어요. 새 기능 이름을 입력해 주세요.</p>}
       <div className="actions">
         <button

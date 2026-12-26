@@ -28,8 +28,8 @@
 .sp-icon { display: block; flex: none; }
 
 /* ---------- 틀: 색면 바탕 + 왼쪽 메뉴 판 + 본문 판 (T171 서리 유리 B4) ----------
-   흐림(backdrop-filter)은 PC의 메뉴 판·본문 판, 휴대폰의 머리·아래 탭에만 건다. 흐림 값은 움직이지 않는다.
-   흐림을 못 쓰면 tokens.css가 --sp-glass를 불투명 면으로 바꾼다. */
+   T182 클레이: 메뉴 판·본문 판·휴대폰 머리·아래 탭은 무광 불투명 면(--sp-clay)이고 흐림(backdrop-filter)을 쓰지 않는다.
+   판 그림자는 --sp-clay-panel 한 값이다. */
 .shell.sp-shell {
   position: relative; isolation: isolate;
   display: grid; grid-template-columns: var(--sp-side-width) minmax(0, 1fr); align-items: start; gap: var(--sp-shell-gap);
@@ -37,9 +37,9 @@
 }
 /* 색면 한 장: 화면에 고정, 움직이지 않음 */
 .shell.sp-shell::before { content: ""; position: fixed; inset: 0; z-index: -1; pointer-events: none; background: var(--sp-field-image), var(--sp-bg); }
+/* T182 클레이: 판은 무광 불투명 면, 흐림 없음(tokens.css --sp-clay-*) */
 .sp-side, .sp-main.workspace {
-  background: var(--sp-glass); -webkit-backdrop-filter: var(--sp-glass-filter); backdrop-filter: var(--sp-glass-filter);
-  box-shadow: inset 0 1px 0 var(--sp-glass-hi), 0 0 0 1px var(--sp-glass-line), var(--sp-glass-shadow);
+  background: var(--sp-clay); box-shadow: var(--sp-clay-panel);
 }
 /* 왼쪽 메뉴 판: 높이는 내용만큼, 화면보다 길면 판 안에서 스크롤 */
 .sp-side {
@@ -440,7 +440,7 @@ body { padding-inline: env(safe-area-inset-left, 0px) env(safe-area-inset-right,
   .sp-phead {
     position: sticky; top: 0; z-index: 6; display: flex; align-items: center; justify-content: space-between; gap: var(--sp-space-1);
     min-height: 56px; padding: env(safe-area-inset-top, 0px) 6px 0 var(--sp-space-4);
-    background: var(--sp-float); -webkit-backdrop-filter: var(--sp-glass-filter); backdrop-filter: var(--sp-glass-filter);
+    background: var(--sp-clay);
     box-shadow: 0 1px 0 var(--sp-line);
   }
   .sp-phead:has(> .sp-iconbtn:first-child) { padding-left: var(--sp-space-1); }
@@ -452,7 +452,7 @@ body { padding-inline: env(safe-area-inset-left, 0px) env(safe-area-inset-right,
     position: fixed; left: max(var(--sp-shell-gap), env(safe-area-inset-left, 0px)); right: max(var(--sp-shell-gap), env(safe-area-inset-right, 0px));
     bottom: calc(var(--sp-tabbar) + var(--sp-shell-gap) + var(--sp-space-2) + env(safe-area-inset-bottom, 0px)); z-index: 7; display: grid;
     padding: var(--sp-space-2); border-radius: var(--sp-radius-panel-m);
-    background: var(--sp-float); box-shadow: inset 0 1px 0 var(--sp-glass-hi), 0 0 0 1px var(--sp-glass-line), var(--sp-glass-shadow);
+    background: var(--sp-clay); box-shadow: var(--sp-clay-panel);
   }
   .issue-dock .sp-copy, .issue-dock .sp-copy button { width: 100%; }
   .issue-dock .sp-copy button { min-height: 48px; }
@@ -485,8 +485,7 @@ body { padding-inline: env(safe-area-inset-left, 0px) env(safe-area-inset-right,
     bottom: calc(var(--sp-shell-gap) + env(safe-area-inset-bottom, 0px)); z-index: 8;
     display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0; min-height: var(--sp-tabbar); padding: 0;
     border-radius: var(--sp-radius-panel-m);
-    background: var(--sp-float); -webkit-backdrop-filter: var(--sp-glass-filter); backdrop-filter: var(--sp-glass-filter);
-    box-shadow: inset 0 1px 0 var(--sp-glass-hi), 0 0 0 1px var(--sp-glass-line), var(--sp-glass-shadow);
+    background: var(--sp-clay); box-shadow: var(--sp-clay-panel);
   }
   .sp-tabbar a {
     position: relative; z-index: 0; display: grid; justify-items: center; align-content: center; gap: 2px; min-height: var(--sp-tabbar);

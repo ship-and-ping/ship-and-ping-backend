@@ -1,5 +1,5 @@
 // 회원 화면이 함께 쓰는 부품. 글자 크기·정렬·간격은 styles/ui.css 한 곳에서 정한다.
-import { createContext, useContext, useEffect, useId, useRef, type ReactNode, type Ref } from "react";
+import { createContext, useContext, useEffect, useId, useRef, type CSSProperties, type KeyboardEvent, type ReactNode, type Ref } from "react";
 import { Link } from "react-router-dom";
 import { displayText } from "./normalize";
 import { isSessionText } from "./net";
@@ -144,6 +144,107 @@ export function Chips<T extends string>({ label, options, value, onChange }: {
     {options.map(([key, name, count]) => <button key={key} type="button" className="sp-chip" aria-pressed={value === key}
       onClick={() => onChange(key)}>{name} <span className="sp-num">{count}</span></button>)}
   </div>;
+}
+
+/* =====================================================================
+   T182 박스 안 공통 부품(시안 docs/design/inner-2026-12/index.html 추천 탭). 모양은 styles/clay.css.
+   입력은 칸 안 이름표(A), 설정과 정보는 묶음 목록(B), 고르기는 애플식 한 줄 선택.
+   ===================================================================== */
+
+/**
+ * 칸 안 이름표 입력칸: 높이 56, 이름표는 칸 안 위 작은 글자, 비었고 초점이 없을 때만 이름표가 칸 가운데 본문 크기로 내려온다.
+ * optional은 칸 안 오른쪽 위 작은 글자('선택' 등), help는 칸 아래 한 줄. error가 있으면 테두리와 그 한 줄이 오류로 바뀐다(흔들지 않는다).
+ */
+export function TextField({ id, label, value, onChange, optional, help, error, multiline = false, rows = 3, inputRef, ...rest }: {
+  id: string; label: ReactNode; value: string; onChange: (value: string) => void;
+  optional?: string; help?: ReactNode; error?: string; multiline?: boolean; rows?: number;
+  inputRef?: Ref<HTMLInputElement>;
+  type?: string; placeholder?: string; required?: boolean; autoComplete?: string; disabled?: boolean;
+}) {
+  const helpId = id + "-help";
+  const optId = id + "-opt";
+  const describedBy = [optional ? optId : "", error || help ? helpId : ""].filter(Boolean).join(" ") || undefined;
+  const common = {
+    id, value, "aria-invalid": error ? true : undefined, "aria-describedby": describedBy,
+    className: "sp-input-control",
+  };
+  return <div className={"sp-input" + (error ? " is-err" : "") + (multiline ? " is-multi" : "")} data-empty={value ? undefined : ""}>
+    <div className="sp-input-box">
+      <label htmlFor={id} className="sp-input-label">{label}</label>
+      {optional && <span id={optId} className="sp-input-opt">{optional}</span>}
+      {multiline
+        ? <textarea {...common} rows={rows} placeholder={rest.placeholder} disabled={rest.disabled}
+            onChange={(e) => onChange(e.target.value)} />
+        : <input {...common} ref={inputRef} {...rest} onChange={(e) => onChange(e.target.value)} />}
+    </div>
+    {(error || help) && <p id={helpId} key={error ? "err" : "help"} className={"sp-input-help" + (error ? " is-err" : "")}>
+      {error && <Icon name="alert" size={16} />}<span>{error || help}</span>
+    </p>}
+  </div>;
+}
+
+/**
+ * 애플식 한 줄 선택. 고른 쪽 바탕이 미끄러져 옮겨 간다. 아무것도 고르지 않은 상태(value 없음)도 된다.
+ * 단추마다 aria-pressed를 두고, 묶음 안에서는 화살표·Home·End로 옮기며 고른다(초점은 고른 단추 하나만 Tab으로 받는다).
+ */
+export function Segmented<T extends string>({ label, labelledBy, options, value, onChange, disabled, describedBy, id }: {
+  label?: string; labelledBy?: string; options: readonly (readonly [T, string])[]; value?: T; onChange: (next: T) => void;
+  disabled?: boolean; describedBy?: string; id?: string;
+}) {
+  const box = useRef<HTMLDivElement>(null);
+  const index = options.findIndex(([key]) => key === value);
+  function move(event: KeyboardEvent) {
+    const keys: Record<string, number> = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 };
+    const from = Math.max(0, options.findIndex(([key]) => key === (event.target as HTMLElement).dataset.key));
+    let next: number | undefined;
+    if (event.key in keys) next = (from + keys[event.key] + options.length) % options.length;
+    else if (event.key === "Home") next = 0;
+    else if (event.key === "End") next = options.length - 1;
+    if (next === undefined) return;
+    event.preventDefault();
+    onChange(options[next][0]);
+    box.current?.querySelectorAll<HTMLButtonElement>("button")[next]?.focus();
+  }
+  return <div ref={box} id={id} className="sp-seg" role="group" aria-label={label} aria-labelledby={labelledBy}
+    aria-describedby={describedBy} onKeyDown={move} data-unchosen={index < 0 ? "" : undefined}
+    style={{ "--seg-n": options.length, "--seg-i": Math.max(0, index) } as CSSProperties}>
+    <span className="sp-seg-thumb" aria-hidden="true" data-shown={index >= 0 ? "" : undefined} />
+    {options.map(([key, name], i) => <button key={key} type="button" data-key={key} aria-pressed={value === key}
+      tabIndex={i === Math.max(0, index) ? 0 : -1} disabled={disabled} onClick={() => onChange(key)}>{name}</button>)}
+  </div>;
+}
+
+/** 묶음 목록: 줄을 둥근 상자 하나에 모으고 줄 사이에 얇은 선. 제목은 상자 위, 설명은 상자 아래 한 줄. */
+export function GroupList({ title, footer, children, className = "" }: {
+  title?: ReactNode; footer?: ReactNode; children: ReactNode; className?: string;
+}) {
+  return <div className={"sp-group " + className}>
+    {title && <p className="sp-group-title">{title}</p>}
+    <ul className="sp-group-list">{children}</ul>
+    {footer && <p className="sp-group-foot">{footer}</p>}
+  </div>;
+}
+
+/**
+ * 묶음 목록 한 줄: 이름은 왼쪽, 값·스위치·단추·화살표는 오른쪽. to가 있으면 줄 전체가 그 화면으로 가는 링크(화살표).
+ * control이 스위치면 htmlFor로 줄 이름을 그 스위치의 이름표로 쓴다.
+ */
+export function GroupRow({ label, sub, value, control, to, htmlFor }: {
+  label: ReactNode; sub?: ReactNode; value?: ReactNode; control?: ReactNode; to?: string; htmlFor?: string;
+}) {
+  const text = <span className="sp-row-text">
+    {htmlFor ? <label htmlFor={htmlFor} className="sp-row-name">{label}</label> : <span className="sp-row-name">{label}</span>}
+    {sub && <small>{sub}</small>}
+  </span>;
+  if (to) return <li className="sp-row"><Link className="sp-row-link" to={to}>{text}
+    {value && <span className="sp-row-value">{value}</span>}<Icon name="go" size={18} /></Link></li>;
+  return <li className="sp-row">{text}{value && <span className="sp-row-value">{value}</span>}{control}</li>;
+}
+
+/** 단추 글자 앞에 그려지는 체크(복사했어요·저장했어요). 동작 줄이기면 바로 보인다. */
+export function DrawCheck() {
+  return <svg className="sp-draw-check" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.25"
+    strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5" pathLength={1} /></svg>;
 }
 
 /** 빈 화면: 무슨 상태인지와 다음에 할 일을 함께 알려 준다. */

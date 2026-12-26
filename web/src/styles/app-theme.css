@@ -15,7 +15,7 @@
   /* 면 — 묶음 목록·카드는 판 안 한 겹(--sp-group) + 얇은 선. 그림자 없음 */
   --app-surface: var(--sp-group);
   --app-surface-2: var(--sp-hover);          /* 줄 앞 원, 회색 단추, 스켈레톤, 코드 상자 */
-  --app-bar: var(--sp-float);                /* 아래 탭·조치 막대: 뜨는 유리 */
+  --app-bar: var(--sp-clay);                 /* 아래 탭·조치 막대: 클레이 면(T182) */
   --app-raise: var(--sp-surface);            /* 시트·토스트: 불투명 면 */
 
   /* 글자·선 */
@@ -31,7 +31,7 @@
 
   /* 제목 줄·머리 띠 — 맨 위에서는 바탕이 비치고, 내용이 밑으로 지나가면 뜨는 유리가 된다(app-shell.css) */
   --app-top: transparent;
-  --app-top-scrolled: var(--sp-float);
+  --app-top-scrolled: var(--sp-clay);
   --app-band: transparent;
   --app-top-ink: var(--sp-ink);
   --app-top-ink-2: var(--sp-ink-2);
@@ -58,7 +58,7 @@
   --app-state: var(--sp-hover);              /* 누름 상태층 */
   --app-shadow-ptr: 0 0 0 1px var(--sp-line);
   --app-shadow-sheet: 0 -1px 0 var(--sp-line);
-  --app-shadow-float: inset 0 1px 0 var(--sp-glass-hi), 0 0 0 1px var(--sp-glass-line), var(--sp-glass-shadow);
+  --app-shadow-float: var(--sp-clay-panel);
   --app-scrim: rgba(10, 10, 14, .32);
 
   /* 글자 단계 — 토스 TDS t1~t7 크기/줄 간격(rem, 큰 글자 설정을 따른다). 웹 화면 글자는 그대로 */

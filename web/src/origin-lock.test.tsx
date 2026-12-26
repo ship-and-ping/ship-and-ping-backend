@@ -63,7 +63,7 @@ describe("앱 설정의 '이 웹 주소에서 온 기록만 받기'", () => {
     expect(originLockCopy.warning).toMatch(/Electron/);
     expect(originLockCopy.help).toMatch(/www/);
     // 앱 주소 도움말은 그대로다(주소는 수집 필터가 아니다).
-    expect(appAddressHelp).toBe("비워 둬도 돼요. 연결은 주소가 아니라 다음 단계의 연결 키로 해요.");
+    expect(appAddressHelp).toBe("웹사이트나 스토어 링크. 비워 둬도 연결은 다음 단계의 키로 해요.");
   });
 
   it("켜고 적은 주소를 정규화해 저장한다", async () => {

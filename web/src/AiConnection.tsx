@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Copy } from "./Connect";
 import type { AiKey, aiKeys } from "./ai-keys";
+import { GroupList, GroupRow } from "./ui";
 
 const variable = "SHIP_AND_PING_AI_KEY";
 const when = (date: string) => new Date(date).toLocaleString("ko-KR");
@@ -46,11 +47,12 @@ export function AiConnection({ app, api }: { app: string; api: ReturnType<typeof
     <h2>AI 연결</h2>
     <p>코딩 AI가 이 앱의 문제와 해결 여부를 조회할 수 있어요. 키는 90일 동안 유효하고 한 앱에 3개까지 발급할 수 있어요.</p>
     {error && <p role="alert">{error}</p>}
-    {keys && (keys.length ? <ul>{keys.map(key => <li key={key.id}>
-      <strong>조회 키 {key.id.slice(0, 8)}</strong> · 발급 {when(key.created_at)} · 만료 {when(key.expires_at)}
-      <br />마지막 사용 {key.last_used_at ? when(key.last_used_at) : "아직 사용 전"}{" "}
-      <button type="button" className="secondary danger" disabled={busy} onClick={() => void change(key.id)}>조회 키 폐기</button>
-    </li>)}</ul> : <p>사용 중인 조회 키가 없어요.</p>)}
+    {/* T182(시안 추천 B): 키 하나가 묶음 목록 한 줄. 이름과 날짜는 왼쪽, 폐기는 오른쪽 글자 단추 */}
+    {keys && (keys.length ? <GroupList>{keys.map(key => <GroupRow key={key.id}
+      label={"조회 키 " + key.id.slice(0, 8)}
+      sub={<>발급 {when(key.created_at)} · 만료 {when(key.expires_at)} · 마지막 사용 {key.last_used_at ? when(key.last_used_at) : "아직 사용 전"}</>}
+      control={<button type="button" className="sp-textbtn is-bad" disabled={busy} onClick={() => void change(key.id)}>조회 키 폐기</button>} />)}
+    </GroupList> : <p>사용 중인 조회 키가 없어요.</p>)}
     <div className="actions">
       {/* 앱 설정의 강조 단추는 '앱 정보 저장' 하나라 발급은 보조 단추(T173) */}
       <button type="button" className="secondary" disabled={busy || !keys || keys.length >= 3 || !!issued} onClick={() => void change()}>AI 조회 키 발급</button>

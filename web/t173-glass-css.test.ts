@@ -79,11 +79,12 @@ describe("T173 판 안 상자 줄이기(sp-flat)", () => {
   it.each([
     ["기능 · 서버 상태", "Monitor.tsx", /view === "features" \|\| view === "server"\) \? " sp-flat"/],
     ["외부 확인", "App.tsx", /className="sp-page sp-flat probes-page"/],
-    ["앱 등록", "App.tsx", /className="narrow sp-flat register-page"/],
+    // 앱 등록·앱 설정·연결하기는 T182에서 클레이 부품(sp-clay)을 함께 붙였다. 판 안 상자 줄이기(sp-flat)는 그대로다.
+    ["앱 등록", "App.tsx", /className="narrow sp-flat sp-clay register-page"/],
     ["알림 설정", "Notifications.tsx", /className="sp-page sp-flat noti-page"/],
-    ["앱 설정", "AppSettings.tsx", /className="sp-body narrow sp-flat appset-page"/],
+    ["앱 설정", "AppSettings.tsx", /className="sp-body narrow sp-flat sp-clay appset-page"/],
     ["내 계정", "Account.tsx", /className="sp-body narrow sp-flat account-page"/],
-    ["연결하기", "Connect.tsx", /className="sp-page sp-flat connect-page"/],
+    ["연결하기", "Connect.tsx", /className="sp-page sp-flat sp-clay connect-page"/],
     ["깊게 추적", "DeepPage.tsx", /className="narrow deep-page sp-flat"/],
   ])("%s 화면은 sp-flat 감싸개를 쓴다", (_, file, pattern) => {
     expect(read(file)).toMatch(pattern);

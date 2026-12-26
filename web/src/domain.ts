@@ -29,6 +29,10 @@ export const publicKeyOriginNotice = "다른 사이트가 이 수집 키로 가�
 // 공개 키의 /v1/ingest 요청 Origin을 본다(worker origin_allowed, DB apps.allowed_origins).
 export const maxAllowedOrigins = 5;
 export const originLockCopy = {
+  // T182 수정 1(시안 추천 앱 설정): 판에는 첫 문장과 칸 아래 한 줄만 보이고, 긴 설명(intro·help·warning)은 '자세히' 안에 둔다.
+  lead: "켜 두면 적은 웹 주소에서 보낸 기록만 받아요.",
+  helpLine: "https:// 주소만 적어요. 바꾼 설정은 최대 5분 뒤에 적용돼요.",
+  warningLine: "휴대폰 앱·데스크톱 앱이면 켜지 마세요.",
   intro: "수집 키는 브라우저 코드에 들어가서 누구나 볼 수 있어요. 켜 두면 아래 웹 주소에서 보낸 기록만 받아요. 앱 정보의 앱 주소와는 따로 정하고, 서버 키와 기능 이름·앱 프로필 전송에는 적용되지 않아요.",
   help: "https://로 시작하는 주소의 도메인과 포트만 봐요(대소문자·경로는 무시). www가 붙은 주소와 안 붙은 주소는 서로 다르니 둘 다 쓰면 각각 적어 주세요. 미리보기 배포 주소와 localhost에서 보낸 기록은 받지 않아요. 바꾼 설정은 최대 5분 뒤에 적용돼요.",
   warning: "휴대폰 앱 안의 웹 화면(Capacitor·Ionic)이나 데스크톱 앱(Electron)처럼 https 웹 주소가 아닌 곳에서 보내는 기록은 목록에 넣을 수 없어서, 켜면 모두 거절돼요. 그런 앱이면 켜지 마세요.",
@@ -146,8 +150,10 @@ ${keyLine}
 앞에서 지정한 쉽앤핑 수집 주소(INGEST_URL)는 예외야. ${connectRestriction}`;
 }
 
-export const appAddressLabel = "앱 주소 (선택 · 웹사이트나 스토어 링크)";
-export const appAddressHelp = "비워 둬도 돼요. 연결은 주소가 아니라 다음 단계의 연결 키로 해요.";
+// T182(시안 추천): 이름표의 괄호 설명은 빼고 '선택'은 칸 안 작은 표시로, 나머지는 칸 아래 한 줄로 옮겼다.
+export const appAddressLabel = "앱 주소";
+export const appAddressHelp = "웹사이트나 스토어 링크. 비워 둬도 연결은 다음 단계의 키로 해요.";
+export const appAddressSettingsHelp = "웹사이트나 스토어 링크. 연결은 주소가 아니라 연결 키로 해요.";
 
 export function validateApp(name: string, url: string) {
   const errors: { name?: string; url?: string } = {};
