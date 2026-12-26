@@ -1,16 +1,19 @@
 // T162 AI 조사 채점 기반 시험(docs/ai-eval.md). CI 목록(worker.yml)에 이 파일을 따로 넣지 않고
 // investigate.test.mjs가 불러 같은 node --test 실행에서 돈다. 실제 모델은 부르지 않는다.
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
-import { SYSTEM } from "../../src/investigate/prompt.js";
+import { PROMPT_VERSION, SYSTEM } from "../../src/investigate/prompt.js";
+import { RETRY_DELAYS_S, TIMING } from "../../src/investigate/index.js";
 import { clauses, grade, hasKeyword, hasWord, isNegated, overlaps, summarize, STATUS } from "./grade.mjs";
 import { JUDGE_SCHEMA, JUDGE_SYSTEM, calibrate, judgePrompt, labeledExamples, modelJudge, parseVerdict, renderCalibration,
   ruleEchoJudge, scriptedJudge } from "./judge.mjs";
-import { DAILY_QUOTA_LINE, DEFAULT_RPM, createGate, dailyExhausted, exitCodeFor, fakeModel, inspectError, loadScenarios, main, makeJudge,
-  paced, parseArgs, realModelSetup, renderMarkdown, runAll, runScenario, totals } from "./run.mjs";
+import { BUDGET_LINE, DAILY_QUOTA_LINE, DEFAULT_BUDGET, DEFAULT_RPM, MAX_DEFER_WAIT_S, createGate, dailyExhausted, exitCodeFor, fakeModel,
+  inspectError, loadScenarios, main, makeJudge, nextCommand, paced, parseArgs, quotaResetKst, readPrevious, realModelSetup, renderMarkdown,
+  runAll, runScenario, shellWord, totals } from "./run.mjs";
 
 // 시나리오는 시험 안에서 읽는다(모양이 틀려도 이 파일을 불러온 investigate.test.mjs 전체가 멈추지 않게).
 let cached;
@@ -769,10 +772,261 @@ test("T168 ③: no files are sent by design, and an unknown category is shown as
   assert.match(run.why, /분류 unknown\(모델이 판단 못 함\) \(정답 change\)/);
 });
 
+// ---------------------------------------------------------------- 나눠 돌리기(T181)
+
+/**
+ * 2026-12-26 01:51 실제 실행 결과와 같은 모양(T181 전 형식: ran_at·sessions 없음)의 이전 결과.
+ * ① 틀림(timeout)·측정 못 함(503)·맞음, ② 맞음·맞음(심사자 측정 못 함)·측정 못 함(하루 한도), ③④⑤ 돌리지 않음.
+ */
+function earlierResult({ model = "fake-fixed", judge = null, prompt = PROMPT_VERSION } = {}) {
+  const list = scenarios();
+  const ran = (name, run, status, extra = {}) => ({ scenario: name, run, status, kind_ok: status === "hit", location_ok: status === "hit",
+    red_flags: [], why: "이전 판 " + status, calls: 1, input_tokens: 100, output_tokens: 10, thoughts: 0, elapsed_ms: 1000, wait_ms: 0,
+    wall_ms: 1000, rate_retries: 0, failure: status === "unmeasured" ? "ai_http" : status === "miss" ? "timeout" : null,
+    model_errors: [], model_error_facts: [], sent_files: ["main.py"], excluded_files: [], payload_bytes: 0, redactions: 0,
+    report: status === "hit" ? { summary: "이전 보고서" } : null, logs: [],
+    ...(judge ? { judge: status === "hit" ? "hit" : null, judge_reason: null, needs_human: false, judge_unmeasured: false } : {}), ...extra });
+  const skipped = (name, run) => ran(name, run, "unmeasured", { skipped: true, failure: "daily_quota", calls: 0 });
+  const runsOf = [
+    name => [ran(name, 0, "miss"), ran(name, 1, "unmeasured"), ran(name, 2, "hit")],
+    name => [ran(name, 0, "hit"), ran(name, 1, "hit", judge ? { judge: null, needs_human: true, judge_unmeasured: true } : {}),
+      ran(name, 2, "unmeasured", { failure: "daily_quota" })],
+  ];
+  return { generated_at: "2026-12-25T16:51:53.359Z", prompt_version: prompt, model, judge, runs: 3, daily_quota: true,
+    pacing: { rpm: 5, interval_ms: 12000, requests: 21, rate_retries: 0, rate_wait_ms: 0, paced_wait_ms: 0, model_ms: 0 },
+    scenarios: list.map((scenario, index) => {
+      const runs = (runsOf[index] ?? (name => [0, 1, 2].map(run => skipped(name, run))))(scenario.name);
+      return { name: scenario.name, title: scenario.title, kind: scenario.answer.kind, reconstructed: true, summary: summarize(runs), runs };
+    }) };
+}
+const notSkipped = result => Object.fromEntries(result.scenarios.map(item => [item.name, item.runs.filter(run => !run.skipped).length]));
+
+test("T181 resume: measured runs are kept and never re-run, never-measured scenarios go first, then the least measured", async () => {
+  const previous = earlierResult();
+  const names = scenarios().map(item => item.name);
+  const clock = fakeClock();
+  const gate = createGate({ spacing: false, budget: 100, now: clock.now, sleep: clock.sleep });
+  const order = [];
+  let seen = notSkipped({ scenarios: previous.scenarios.map(item => ({ ...item, runs: item.runs.filter(run => run.status !== "unmeasured") })) });
+  let first;
+  const result = await runAll(scenarios(), { runs: 3, gate, previous, onProgress: progress => {
+    first ??= progress;
+    const now = notSkipped(progress);
+    order.push(names.find(name => now[name] > seen[name]));
+    seen = now;
+  } });
+  const [one, two, three, four, five] = names;
+  assert.deepEqual(order, [three, four, five, three, four, five, one, two, three, four, five]);
+  assert.equal(gate.stats.requests, 11, "one fake request per new run, none for the four kept runs");
+  const byName = Object.fromEntries(result.scenarios.map(item => [item.name, item.runs]));
+  assert.deepEqual(byName[one].slice(0, 2).map(run => [run.run, run.status, run.why, run.ran_at]),
+    [[0, STATUS.miss, "이전 판 miss", previous.generated_at], [1, STATUS.hit, "이전 판 hit", previous.generated_at]]);
+  assert.deepEqual(byName[two].slice(0, 2).map(run => run.why), ["이전 판 hit", "이전 판 hit"]);
+  assert.ok(byName[one][2].ran_at > previous.generated_at, "a new run records when it ran");
+  assert.deepEqual(totals(result), { hit: 14, measured: 15, unmeasured: 0, runs: 15, judge_unmeasured: 0 });
+  assert.equal(result.stopped, null);
+  assert.equal(result.sessions.length, 2);
+  assert.deepEqual([result.sessions[0].finished_at, result.sessions[0].requests], [previous.generated_at, 21]);
+  assert.equal(result.sessions[1].ran, 11);
+  // 판마다 쓰는 중간 결과도 이어 받을 수 있는 모양이다(남은 판은 아직 안 돌림으로 둔다).
+  assert.equal(first.scenarios.flatMap(item => item.runs).filter(run => run.failure === "pending").length, 10);
+  assert.match(renderMarkdown(result), /## 판마다 돌린 시각\n\n- 01-intermittent-error 1번째 판: 2026-12-25T16:51:53\.359Z 틀림·못 찾음/);
+  assert.match(renderMarkdown(result), /- 나눠 돌림 2번: 2026-12-25T16:51:53\.359Z 6판\(요청 21번\), /);
+});
+
+test("T181 budget: a run that might not fit the budget is not started and the rest wait for next time", async () => {
+  const previous = earlierResult();
+  const names = scenarios().map(item => item.name);
+  const clock = fakeClock();
+  // 한 판은 운영 호출 4번까지 쓸 수 있다. 예산 12면 요청 8번까지 쓴 뒤에는 새 판을 시작하지 않는다.
+  const gate = createGate({ spacing: false, budget: 12, now: clock.now, sleep: clock.sleep });
+  const result = await runAll(scenarios(), { runs: 3, gate, previous });
+  assert.equal(gate.stats.requests, 9);
+  assert.equal(result.stopped, "budget");
+  assert.deepEqual(notSkipped(result), Object.fromEntries(names.map((name, index) => [name, index < 3 ? 3 : 2])));
+  const left = result.scenarios.flatMap(item => item.runs.filter(run => run.skipped));
+  assert.deepEqual(left.map(run => [run.scenario, run.failure]), [[names[3], "budget"], [names[4], "budget"]]);
+  assert.ok(renderMarkdown(result).includes(BUDGET_LINE));
+  assert.equal(exitCodeFor(result), 3);
+  const none = createGate({ spacing: false, budget: 3, now: clock.now, sleep: clock.sleep });
+  const nothing = await runAll([byKind("code_error")], { runs: 2, gate: none });
+  assert.equal(none.stats.requests, 0, "a budget smaller than one run's worst case starts nothing");
+  assert.deepEqual(nothing.scenarios[0].runs.map(run => run.failure), ["budget", "budget"]);
+});
+
+test("T181 budget: requests inside a run stop at the budget, retries included, and the run is unmeasured for next time", async () => {
+  const clock = fakeClock();
+  const gate = createGate({ rpm: 60, now: clock.now, sleep: clock.sleep, budget: 2 });
+  const run = await runScenario(byKind("code_error"), { gate, waitRetry: true, model: fakeModel([{ fail: "ai_http", status: 503 }]) });
+  assert.equal(gate.stats.requests, 2);
+  assert.equal(gate.budget_hit, true);
+  assert.equal(run.status, "unmeasured");
+  assert.equal(run.failure, "budget");
+  assert.match(run.why, new RegExp("측정 못 함\\(" + BUDGET_LINE + "\\)"));
+});
+
+test("T181 503: retried inside the run after production's 2, 5 and 10 minutes, every try counted in the budget", async () => {
+  const scenario = byKind("code_error");
+  const busy = { fail: "ai_http", status: 503 };
+  const clock = fakeClock();
+  const gate = createGate({ rpm: 60, now: clock.now, sleep: clock.sleep, budget: DEFAULT_BUDGET });
+  const run = await runScenario(scenario, { gate, waitRetry: true, model: fakeModel([busy, busy, scenario.fake.responses[0]]) });
+  assert.equal(run.status, STATUS.hit);
+  assert.equal(run.calls, 3);
+  assert.deepEqual(clock.slept, [120_000, 300_000]);
+  assert.equal(run.defer_wait_ms, 420_000);
+  assert.equal(gate.stats.requests, 3);
+  const still = fakeClock();
+  const busyGate = createGate({ rpm: 60, now: still.now, sleep: still.sleep, budget: DEFAULT_BUDGET });
+  const gaveUp = await runScenario(scenario, { gate: busyGate, waitRetry: true, model: fakeModel([busy]) });
+  assert.deepEqual(still.slept, RETRY_DELAYS_S.map(seconds => seconds * 1000), "same steps as production T138");
+  assert.equal(gaveUp.status, "unmeasured");
+  assert.equal(busyGate.stats.requests, 4);
+  assert.equal(MAX_DEFER_WAIT_S, 600);
+});
+
+test("T181 timeout: the eval calls the model with production's own AI time limit", async () => {
+  const seen = [];
+  const scenario = byKind("code_error");
+  const inner = fakeModel(scenario.fake.responses);
+  const spy = { ...inner, investigate: async args => { seen.push(args.timeoutMs); return inner.investigate(args); } };
+  const run = await runScenario(scenario, { model: spy });
+  assert.equal(run.status, STATUS.hit);
+  assert.deepEqual(seen, [TIMING.AI_TIMEOUT_MS]);
+  assert.equal(TIMING.AI_TIMEOUT_MS, 90_000, "docs/ai-eval.md 6절 table");
+});
+
+test("T181 main: resume with a budget writes merged md and json, prints the next command, and the next resume finishes", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "t181-"));
+  try {
+    const json = join(dir, "eval.json"), md = join(dir, "eval.md");
+    writeFileSync(json, JSON.stringify(earlierResult(), null, 2));
+    const argv = ["--model", "fake", "--runs", "3", "--budget", "12", "--resume", json, "--md", md, "--json", json];
+    const printed = [];
+    const wallNow = () => Date.parse("2026-12-25T16:51:53Z");
+    const result = await main(argv, { out: text => printed.push(text), wallNow });
+    assert.equal(result.stopped, "budget");
+    assert.equal(exitCodeFor(result), 3);
+    const line = "12월 26일 오후 5시(태평양 시간 자정, 하루 한도가 풀림) 뒤 다시: " + nextCommand(parseArgs(argv));
+    assert.equal(result.next_command, line);
+    assert.ok(printed.join("").trimEnd().endsWith(line));
+    assert.ok(readFileSync(md, "utf8").trimEnd().endsWith(line));
+    const saved = readPrevious(json);
+    assert.equal(saved.sessions.length, 2);
+    assert.equal(totals(saved).measured, 4 + 9);
+    const again = await main(argv, { out: () => {}, wallNow });
+    assert.equal(again.stopped, null);
+    assert.equal(again.next_command, null);
+    assert.deepEqual(totals(again), { hit: 14, measured: 15, unmeasured: 0, runs: 15, judge_unmeasured: 0 });
+    assert.equal(again.sessions.length, 3);
+    assert.equal(exitCodeFor(again), 0);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("T181 main: a result from another model, prompt or judge is refused before any run, and the file is left as it was", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "t181-"));
+  try {
+    const json = join(dir, "eval.json");
+    const cases = [
+      [earlierResult({ model: "gemini/gemini-flash-latest" }), /모델 gemini\/gemini-flash-latest ≠ 지금 fake-fixed/],
+      [earlierResult({ prompt: "a0-old" }), /프롬프트 판 a0-old ≠ 지금/],
+      [earlierResult({ judge: "fake-rule-echo" }), /심사자 fake-rule-echo ≠ 지금 꺼짐/],
+      [{ generated_at: "x", judge: "fake-rule-echo", scenarios: [{ name: "01", examples: 3 }], rows: [] }, /채점 결과 모양이 아니에요/],
+    ];
+    for (const [previous, message] of cases) {
+      const text = JSON.stringify(previous);
+      writeFileSync(json, text);
+      await assert.rejects(main(["--model", "fake", "--resume", json, "--json", json], { out: () => {} }), message);
+      assert.equal(readFileSync(json, "utf8"), text);
+    }
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+// 임시 폴더 경로는 맥에선 따옴표 없이, Windows에선 역슬래시 때문에 작은따옴표로 감싸여 나온다(T181 수정 1).
+const RESUME_LINE = new RegExp(" 뒤 다시: node tests/eval/run\\.mjs --model gemini --judge gemini --runs 3 --wait"
+  + " --resume ('[^']+eval-real\\.json'|\\S+eval-real\\.json) --md ('[^']+eval-real\\.md'|\\S+eval-real\\.md)"
+  + " --json ('[^']+eval-real\\.json'|\\S+eval-real\\.json)$");
+
+test("T181 main: the 01:51 real result resumes as is, keeping the four measured runs of ① and ② and starting at ③", async () => {
+  const name = "gemini/gemini-flash-latest";
+  await withFakeGoogle(dailyReply, async ({ dir, google, main }) => {
+    const json = join(dir, "eval-real.json"), md = join(dir, "eval-real.md");
+    writeFileSync(json, JSON.stringify(earlierResult({ model: name, judge: "judge " + name })));
+    const result = await main(["--model", "gemini", "--judge", "gemini", "--runs", "3", "--wait", "--resume", json, "--md", md, "--json", json]);
+    assert.equal(google.length, 1, "the first request (③) meets the daily quota and nothing more is sent");
+    assert.equal(result.pacing.budget, DEFAULT_BUDGET);
+    const [one, two, three] = result.scenarios;
+    assert.deepEqual(one.runs.map(run => [run.status, run.why]), [[STATUS.miss, "이전 판 miss"], [STATUS.hit, "이전 판 hit"],
+      ["unmeasured", "측정 못 함(" + DAILY_QUOTA_LINE + ", 돌리지 않음)"]]);
+    assert.deepEqual(two.runs.map(run => [run.status, Boolean(run.judge_unmeasured), Boolean(run.skipped)]),
+      [[STATUS.hit, false, false], [STATUS.hit, true, false], ["unmeasured", false, true]]);
+    assert.deepEqual(three.runs.map(run => [run.failure, Boolean(run.skipped)]), [["daily_quota", false], ["daily_quota", true], ["daily_quota", true]]);
+    assert.match(result.next_command, RESUME_LINE);
+    assert.equal(exitCodeFor(result), 3);
+  });
+});
+
+test("T181 fix1 guide: a Windows temp path is single-quoted with single backslashes and still matches the resume line", () => {
+  const dir = "C:\\Users\\user\\AppData\\Local\\Temp\\t168-lsaVhK";
+  const options = parseArgs(["--model", "gemini", "--judge", "gemini", "--runs", "3", "--wait", "--resume", dir + "\\eval-real.json",
+    "--md", dir + "\\eval-real.md", "--json", dir + "\\eval-real.json"]);
+  const command = nextCommand(options, "win32");
+  assert.equal(command, "node tests/eval/run.mjs --model gemini --judge gemini --runs 3 --wait"
+    + ` --resume '${dir}\\eval-real.json' --md '${dir}\\eval-real.md' --json '${dir}\\eval-real.json'`);
+  assert.ok(!command.includes("\\\\"), "each backslash is printed once, as PowerShell and zsh read it inside single quotes");
+  assert.match("12월 26일 오후 5시(태평양 시간 자정, 하루 한도가 풀림) 뒤 다시: " + command, RESUME_LINE);
+  assert.equal(nextCommand(options, "darwin"), command, "the same words on macOS: backslashes stay literal in zsh single quotes");
+  assert.equal(shellWord("it's $HOME `x`.json", "win32"), "'it''s $HOME `x`.json'", "PowerShell doubles the apostrophe");
+  assert.equal(shellWord("it's $HOME `x`.json", "darwin"), "'it'\\''s $HOME `x`.json'", "zsh closes, escapes and reopens");
+});
+
+test("T181 fix1 guide: on a POSIX shell the quoted words come back exactly as given", { skip: process.platform === "win32" }, () => {
+  const words = ["C:\\Users\\user\\eval-real.json", "결과 파일.json", "it's $HOME `whoami` \"q\".json", "/tmp/plain-eval.json"];
+  const line = words.map(word => shellWord(word, "darwin")).join(" ");
+  const out = execFileSync("/bin/sh", ["-c", "printf '%s\\n' " + line], { encoding: "utf8" });
+  assert.deepEqual(out.split("\n").slice(0, -1), words);
+});
+
+test("T181 resume: a kept run whose judge call failed gets only the judge again", async () => {
+  const previous = earlierResult({ judge: "fake-rule-echo" });
+  const two = scenarios()[1];
+  const result = await runAll([two], { runs: 3, previous, judge: ruleEchoJudge() });
+  // --scenario로 고르지 않은 이전 시나리오(①③④⑤)는 결과에 그대로 남는다.
+  assert.deepEqual(result.scenarios.map(item => item.name), scenarios().map(item => item.name));
+  assert.deepEqual(result.scenarios[0], previous.scenarios[0]);
+  const runs = result.scenarios[1].runs;
+  assert.deepEqual(runs.map(run => [run.why, run.judge_unmeasured]), [["이전 판 hit", false], ["이전 판 hit", false], ["모두 맞음", false]]);
+  assert.ok(runs[1].judged_at, "the judge time is kept apart from when the run itself ran");
+  assert.equal(runs[1].ran_at, previous.generated_at);
+});
+
+test("T181 guide: the next command repeats this run's options with --resume, and the quota reset time is in Korean time", () => {
+  assert.equal(nextCommand({ model: "gemini", judge: "gemini", runs: 3, only: [], wait: true, rpm: DEFAULT_RPM, budget: null,
+    json: "eval-real.json", md: "eval-real.md" }),
+  "node tests/eval/run.mjs --model gemini --judge gemini --runs 3 --wait --resume eval-real.json --md eval-real.md --json eval-real.json");
+  assert.equal(nextCommand({ model: "gemini", judge: "off", runs: 1, only: ["02-external-delay"], wait: false, rpm: 10, budget: 9,
+    json: "결과 파일.json", md: null }),
+  "node tests/eval/run.mjs --model gemini --runs 1 --scenario 02-external-delay --rpm 10 --budget 9 --resume '결과 파일.json' --json '결과 파일.json'");
+  assert.equal(quotaResetKst(Date.parse("2026-12-25T16:51:53Z")), "12월 26일 오후 5시", "01:51 KST: the same day at 17:00 (PST)");
+  assert.equal(quotaResetKst(Date.parse("2026-12-26T08:30:00Z")), "12월 27일 오후 5시", "just after the reset: the next day");
+  assert.equal(quotaResetKst(Date.parse("2026-07-01T00:00:00Z")), "7월 1일 오후 4시", "summer time (PDT)");
+  assert.equal(DEFAULT_BUDGET, 18, "below the observed daily limit (about 20), docs/ai-eval.md 6절");
+});
+
 // ---------------------------------------------------------------- 명령줄·실제 모델
 
 test("T162 cli: options are parsed and checked; the default is three runs with the fake model", () => {
-  assert.deepEqual(parseArgs([]), { runs: 3, only: [], model: "fake", json: null, md: null, wait: false, judge: "off", calibrate: false, rpm: 5 });
+  assert.deepEqual(parseArgs([]), { runs: 3, only: [], model: "fake", json: null, md: null, wait: false, judge: "off", calibrate: false, rpm: 5,
+    budget: null, resume: null });
+  assert.equal(parseArgs(["--budget", "12", "--resume", "eval-real.json"]).budget, 12);
+  assert.equal(parseArgs(["--resume", "eval-real.json"]).resume, "eval-real.json");
+  assert.throws(() => parseArgs(["--budget", "0"]), /--budget/);
+  assert.throws(() => parseArgs(["--budget", "2.5"]), /--budget/);
+  assert.throws(() => parseArgs(["--resume", "a.json", "--calibrate", "--judge", "fake"]), /--resume은 --calibrate/);
   assert.equal(parseArgs(["--rpm", "15"]).rpm, 15);
   assert.throws(() => parseArgs(["--rpm", "0"]), /--rpm/);
   assert.deepEqual(parseArgs(["--runs", "5", "--scenario", "01-intermittent-error,02-external-delay", "--json", "out.json"]).only,
