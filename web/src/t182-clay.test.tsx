@@ -45,7 +45,8 @@ describe("클레이 재질 토큰", () => {
   it("움직임은 동작 줄이기에서 모두 꺼지고, 3D 회전·기울기가 없다", () => {
     const css = strip(clayCss);
     const reduce = css.slice(css.indexOf("@media (prefers-reduced-motion: reduce)"));
-    for (const selector of [".sp-seg-thumb", ".sp-input-box", ".sp-cstep-dot .chk", ".sp-shell .sp-clay button"]) expect(reduce).toContain(selector);
+    // T184: 단추 규칙은 틀 밖 로그인·휴대폰 알림 켜기 화면도 받아 :is(.sp-shell, .pub-page, .install-page)로 묶였다
+    for (const selector of [".sp-seg-thumb", ".sp-input-box", ".sp-cstep-dot .chk", ":is(.sp-shell, .pub-page, .install-page) .sp-clay button"]) expect(reduce).toContain(selector);
     expect(reduce).toMatch(/transition: none/);
     expect(reduce).toMatch(/\.sp-draw-check path[^{]*\{ animation: none; \}/);
     expect(css).not.toMatch(/rotate[XYZ3]?\(|perspective|skew/);
@@ -100,22 +101,24 @@ describe("클레이 판 위 대비(WCAG): 글자 4.5:1, 그래픽 3:1 이상", (
   // 반투명 색은 놓이는 바탕과 섞는다. 바탕도 반투명이면 판(--sp-clay) 위에 먼저 놓는다.
   const over = (fg: Rgba, bg: number[]) => fg.slice(0, 3).map((c, i) => c * fg[3] + bg[i] * (1 - fg[3]));
 
-  const input = { box: uses(".sp-input-box", "background"), label: uses(".sp-shell .sp-input-label", "color"), value: uses(".sp-shell .sp-input .sp-input-box > .sp-input-control.sp-input-control", "color") };
+  // T184(2단계)에서 칸·단추 규칙의 범위를 로그인·휴대폰 알림 켜기 화면까지 넓혔다(:is(.sp-shell, .pub-page, .install-page))
+  const at = ":is(.sp-shell, .pub-page, .install-page)";
+  const input = { box: uses(".sp-input-box", "background"), label: uses(at + " .sp-input-label", "color"), value: uses(at + " .sp-input .sp-input-box > .sp-input-control.sp-input-control", "color") };
   const seg = { trough: uses(".sp-seg", "background"), thumb: uses(".sp-seg-thumb", "background"), ink: uses(".sp-shell .sp-clay .sp-seg > button, .sp-shell .sp-seg > button", "color") };
-  const primary = ".sp-shell .sp-clay button:not(.secondary, .sp-textbtn, .sp-cstep-did, .danger), .sp-shell .sp-clay .button:not(.secondary)";
-  const secondary = ".sp-shell .sp-clay button.secondary:not(.danger)";
-  const done = '.sp-shell .sp-clay .sp-copy button[data-state="done"]';
+  const primary = at + " .sp-clay button:not(.secondary, .sp-textbtn, .sp-cstep-did, .danger, .sp-input-icon), " + at + " .sp-clay .button:not(.secondary)";
+  const secondary = at + " .sp-clay button.secondary:not(.danger)";
+  const done = at + ' .sp-clay .sp-copy button[data-state="done"]';
   const did = ".sp-shell .sp-clay button.sp-cstep-did, .sp-shell button.sp-cstep-did";
   const rows: [string, string, string, number][] = [
     ["본문 글자 / 판", "--sp-ink", "--sp-clay", 4.5],
     ["설명 글자 / 판", "--sp-ink-2", "--sp-clay", 4.5],
     ["가장 옅은 글자 / 판", "--sp-ink-3", "--sp-clay", 4.5],
     ["이름표 / 입력칸", input.label, input.box, 4.5],
-    ["도움말 / 판", uses(".sp-shell .sp-input-help", "color"), "--sp-clay", 4.5],
+    ["도움말 / 판", uses(at + " .sp-input-help", "color"), "--sp-clay", 4.5],
     ["입력값 / 입력칸", input.value, input.box, 4.5],
     ["오류 이름표 / 입력칸", uses(".sp-input.is-err .sp-input-label", "color"), input.box, 4.5],
-    ["오류 글자 / 판", uses(".sp-shell .sp-input-help.is-err", "color"), "--sp-clay", 4.5],
-    ["글자 단추 / 판", uses(".sp-shell .sp-clay .sp-textbtn", "color"), "--sp-clay", 4.5],
+    ["오류 글자 / 판", uses(at + " .sp-input-help.is-err", "color"), "--sp-clay", 4.5],
+    ["글자 단추 / 판", uses(at + " .sp-clay .sp-textbtn", "color"), "--sp-clay", 4.5],
     ["했어요 / 판", uses(did, "color"), "--sp-clay", 4.5],
     ["묶음 목록 값 / 묶음 목록", uses(".sp-row-value", "color"), uses(".sp-group-list", "background"), 4.5],
     ["보조 단추 글자 / 옅은 강조 바탕", uses(secondary, "color"), uses(secondary, "background"), 4.5],

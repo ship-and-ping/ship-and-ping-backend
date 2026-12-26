@@ -1,5 +1,5 @@
 // 회원 화면이 함께 쓰는 부품. 글자 크기·정렬·간격은 styles/ui.css 한 곳에서 정한다.
-import { createContext, useContext, useEffect, useId, useRef, type CSSProperties, type KeyboardEvent, type ReactNode, type Ref } from "react";
+import { createContext, useContext, useEffect, useId, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode, type Ref } from "react";
 import { Link } from "react-router-dom";
 import { displayText } from "./normalize";
 import { isSessionText } from "./net";
@@ -155,31 +155,86 @@ export function Chips<T extends string>({ label, options, value, onChange }: {
  * 칸 안 이름표 입력칸: 높이 56, 이름표는 칸 안 위 작은 글자, 비었고 초점이 없을 때만 이름표가 칸 가운데 본문 크기로 내려온다.
  * optional은 칸 안 오른쪽 위 작은 글자('선택' 등), help는 칸 아래 한 줄. error가 있으면 테두리와 그 한 줄이 오류로 바뀐다(흔들지 않는다).
  */
-export function TextField({ id, label, value, onChange, optional, help, error, multiline = false, rows = 3, inputRef, ...rest }: {
-  id: string; label: ReactNode; value: string; onChange: (value: string) => void;
-  optional?: string; help?: ReactNode; error?: string; multiline?: boolean; rows?: number;
+export function TextField({ id, label, value, onChange, optional, help, error, alertError = false, describedBy: extraDescribedBy,
+  end, multiline = false, rows = 3, inputRef, ...rest }: {
+  id: string; label: ReactNode;
+  /**
+   * 값이 없으면(undefined) 비제어 칸이다(T184). 로그인 양식처럼 FormData·form.reset()으로 값을 다루는 곳에서 쓴다.
+   * 이름표 자리(비었는지)는 입력·초점 잃음·양식 reset 때 칸 값을 보고 정한다.
+   */
+  value?: string; onChange?: (value: string) => void;
+  optional?: string; help?: ReactNode; error?: string;
+  /** 오류 한 줄을 role="alert"로 읽힌다. 제출 뒤 오류 칸으로 초점을 옮기는 로그인 양식용(T184). */
+  alertError?: boolean;
+  /** 칸 밖의 설명 문단 id. 칸 아래 한 줄보다 앞에 읽힌다. */
+  describedBy?: string;
+  /** 칸 안 오른쪽 끝 아이콘 단추(비밀번호 보기 등). 단추에 sp-input-icon을 붙인다. */
+  end?: ReactNode;
+  multiline?: boolean; rows?: number;
   inputRef?: Ref<HTMLInputElement>;
   type?: string; placeholder?: string; required?: boolean; autoComplete?: string; disabled?: boolean;
+  name?: string; inputMode?: "numeric" | "email" | "text"; pattern?: string; maxLength?: number; minLength?: number;
+  readOnly?: boolean; autoFocus?: boolean;
 }) {
   const helpId = id + "-help";
   const optId = id + "-opt";
-  const describedBy = [optional ? optId : "", error || help ? helpId : ""].filter(Boolean).join(" ") || undefined;
+  const controlled = value !== undefined;
+  const own = useRef<HTMLInputElement | null>(null);
+  const [blank, setBlank] = useState(true);
+  useEffect(() => {
+    const form = own.current?.form;
+    if (controlled || !form) return;
+    const reset = () => setBlank(true);
+    form.addEventListener("reset", reset);
+    return () => form.removeEventListener("reset", reset);
+  }, [controlled]);
+  const empty = controlled ? !value : blank;
+  const describedBy = [extraDescribedBy ?? "", optional ? optId : "", error || help ? helpId : ""].filter(Boolean).join(" ") || undefined;
   const common = {
-    id, value, "aria-invalid": error ? true : undefined, "aria-describedby": describedBy,
+    id, ...(controlled ? { value } : {}), "aria-invalid": error ? true : undefined, "aria-describedby": describedBy,
     className: "sp-input-control",
   };
-  return <div className={"sp-input" + (error ? " is-err" : "") + (multiline ? " is-multi" : "")} data-empty={value ? undefined : ""}>
+  function setRef(node: HTMLInputElement | null) {
+    own.current = node;
+    if (typeof inputRef === "function") inputRef(node);
+    else if (inputRef) (inputRef as { current: HTMLInputElement | null }).current = node;
+  }
+  function changed(text: string) {
+    if (!controlled) setBlank(!text);
+    onChange?.(text);
+  }
+  return <div className={"sp-input" + (error ? " is-err" : "") + (multiline ? " is-multi" : "") + (end ? " has-end" : "")}
+    data-empty={empty ? "" : undefined}>
     <div className="sp-input-box">
       <label htmlFor={id} className="sp-input-label">{label}</label>
       {optional && <span id={optId} className="sp-input-opt">{optional}</span>}
       {multiline
         ? <textarea {...common} rows={rows} placeholder={rest.placeholder} disabled={rest.disabled}
-            onChange={(e) => onChange(e.target.value)} />
-        : <input {...common} ref={inputRef} {...rest} onChange={(e) => onChange(e.target.value)} />}
+            onChange={(e) => changed(e.target.value)} />
+        : <input {...common} ref={setRef} {...rest} onChange={(e) => changed(e.target.value)}
+            onBlur={controlled ? undefined : (e) => setBlank(!e.target.value)} />}
+      {end && <span className="sp-input-end">{end}</span>}
     </div>
-    {(error || help) && <p id={helpId} key={error ? "err" : "help"} className={"sp-input-help" + (error ? " is-err" : "")}>
+    {(error || help) && <p id={helpId} key={error ? "err" : "help"} className={"sp-input-help" + (error ? " is-err" : "")}
+      role={error && alertError ? "alert" : undefined}>
       {error && <Icon name="alert" size={16} />}<span>{error || help}</span>
     </p>}
+  </div>;
+}
+
+/**
+ * 칸 안 이름표 고르기 칸(T184): TextField와 같은 칸(높이 56, 이름표는 칸 안 위)에 고르기 상자와 오른쪽 아래 화살표.
+ * 늘 값이 골라져 있어 이름표는 위에 머문다.
+ */
+export function SelectField({ id, label, value, onChange, disabled, children }: {
+  id: string; label: ReactNode; value: string; onChange: (value: string) => void; disabled?: boolean; children: ReactNode;
+}) {
+  return <div className="sp-input is-select">
+    <div className="sp-input-box">
+      <label htmlFor={id} className="sp-input-label">{label}</label>
+      <select id={id} className="sp-input-control" value={value} disabled={disabled} onChange={(e) => onChange(e.target.value)}>{children}</select>
+      <span className="sp-input-chev" aria-hidden="true"><Icon name="down" size={18} /></span>
+    </div>
   </div>;
 }
 
@@ -232,12 +287,15 @@ export function GroupList({ title, footer, children, className = "" }: {
 export function GroupRow({ label, sub, value, control, to, htmlFor }: {
   label: ReactNode; sub?: ReactNode; value?: ReactNode; control?: ReactNode; to?: string; htmlFor?: string;
 }) {
+  const id = useId();
   const text = <span className="sp-row-text">
-    {htmlFor ? <label htmlFor={htmlFor} className="sp-row-name">{label}</label> : <span className="sp-row-name">{label}</span>}
-    {sub && <small>{sub}</small>}
+    {htmlFor ? <label htmlFor={htmlFor} className="sp-row-name">{label}</label> : <span id={id + "n"} className="sp-row-name">{label}</span>}
+    {sub && <small id={id + "s"}>{sub}</small>}
   </span>;
-  if (to) return <li className="sp-row"><Link className="sp-row-link" to={to}>{text}
-    {value && <span className="sp-row-value">{value}</span>}<Icon name="go" size={18} /></Link></li>;
+  // 링크 줄(T184): 링크 이름은 줄 이름만, 작은 글자와 값은 설명으로 읽힌다(앱 이름 링크에 받을 곳 요약이 붙어 길어지지 않게)
+  if (to) return <li className="sp-row"><Link className="sp-row-link" to={to} aria-labelledby={id + "n"}
+    aria-describedby={[sub ? id + "s" : "", value ? id + "v" : ""].filter(Boolean).join(" ") || undefined}>{text}
+    {value && <span id={id + "v"} className="sp-row-value">{value}</span>}<Icon name="go" size={18} /></Link></li>;
   return <li className="sp-row">{text}{value && <span className="sp-row-value">{value}</span>}{control}</li>;
 }
 

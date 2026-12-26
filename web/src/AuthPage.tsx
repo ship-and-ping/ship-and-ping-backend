@@ -10,6 +10,7 @@ import { LoginWaiting } from "./LoginApproval";
 import { remember, remembered } from "./login-requests";
 import { OtpLogin } from "./OtpLogin";
 import { standalone } from "./push";
+import { TextField } from "./ui";
 
 type Mode = "login" | "signup" | "forgot" | "reset" | "account";
 const titles = {
@@ -32,11 +33,11 @@ export function AuthForm({ api, mode, saved, expired, issuePath }: { api: Gatewa
     // 옛 로그인 링크뿐 아니라 signUp 대체 경로의 가입 확인 링크도 만료되면 여기로 돌아온다.
     ? "메일 링크를 확인할 수 없어요. 가입 중이었다면 다시 가입해 확인 메일을 받고, 이미 가입했다면 비밀번호로 로그인해 주세요." : "");
   const [invalidField, setInvalidField] = useState("");
-  const errorId = useId();
-  const hintId = useId();
+  const emailId = useId();
   const passwordId = useId();
-  const fieldError = (name: string) => invalidField === name && error
-    ? <p id={errorId} role="alert">{error}</p> : null;
+  const confirmId = useId();
+  const codeId = useId();
+  const fieldError = (name: string) => invalidField === name && error ? error : undefined;
   const newPassword = ["signup", "reset", "account"].includes(mode);
   async function sendCode() {
     setMessage("");
@@ -156,41 +157,30 @@ export function AuthForm({ api, mode, saved, expired, issuePath }: { api: Gatewa
     }
   }
   if (request) return <LoginWaiting api={api} request={request} restart={()=>setRequest(undefined)}/>;
-  return <form className="auth-form" aria-busy={busy} noValidate onSubmit={submit}>
-    {["login","signup","forgot"].includes(mode) && <><label>이메일 주소
-      <input name="email" aria-invalid={invalidField === "email"} aria-describedby={invalidField === "email" ? errorId : undefined} ref={emailField} required type="email" autoComplete="email"
-        value={displayText(email,"login-email")} onChange={e => setEmail(e.target.value)}/>
-    </label>{fieldError("email")}</>}
+  // T184(시안 추천 A): 입력은 칸 안 이름표 입력칸. 칸 오류는 칸 테두리와 칸 아래 한 줄(role="alert")로, 문구와 초점 옮기기는 그대로
+  return <form className="auth-form sp-form-stack" aria-busy={busy} noValidate onSubmit={submit}>
+    {["login","signup","forgot"].includes(mode) && <TextField id={emailId} label="이메일 주소" name="email" inputRef={emailField} required
+      type="email" autoComplete="email" value={displayText(email,"login-email")} onChange={setEmail}
+      error={fieldError("email")} alertError />}
     {mode !== "forgot" && <>
-      <div className="password-label">
-        <label htmlFor={passwordId}>{newPassword ? "새 비밀번호" : "비밀번호"}</label>
-        {mode === "login" && <Link to="/forgot-password">비밀번호 찾기</Link>}
-      </div>
-      <div className="auth-password">
-        <input id={passwordId} required name="password" aria-invalid={invalidField === "password"}
-          aria-describedby={[newPassword && hintId, invalidField === "password" && errorId].filter(Boolean).join(" ") || undefined} type={visible ? "text" : "password"}
-          minLength={newPassword ? 8 : undefined} autoComplete={newPassword ? "new-password" : "current-password"}/>
-        <button type="button" className="auth-toggle" aria-label={visible ? "비밀번호 숨기기" : "비밀번호 보기"}
+      <TextField id={passwordId} label={newPassword ? "새 비밀번호" : "비밀번호"} name="password" required
+        type={visible ? "text" : "password"} minLength={newPassword ? 8 : undefined} autoComplete={newPassword ? "new-password" : "current-password"}
+        help={newPassword ? "8자 이상으로 적어 주세요. 생일이나 연속된 숫자는 쉽게 짐작할 수 있어요." : undefined}
+        error={fieldError("password")} alertError
+        end={<button type="button" className="sp-input-icon auth-toggle" aria-label={visible ? "비밀번호 숨기기" : "비밀번호 보기"}
           aria-pressed={visible} onClick={() => setVisible(!visible)}>
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
             <path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z"/>
             <circle cx="12" cy="12" r="3"/>
             {visible && <path d="m3 3 18 18"/>}
           </svg>
-        </button>
-      </div>
-      {fieldError("password")}
-      {newPassword && <>
-        <small id={hintId}>8자 이상으로 적어 주세요. 생일이나 연속된 숫자는 쉽게 짐작할 수 있어요.</small>
-        <label>비밀번호 확인<input required name="confirm" aria-invalid={invalidField === "confirm"} aria-describedby={invalidField === "confirm" ? errorId : undefined} type={visible ? "text" : "password"} autoComplete="new-password"/></label>
-        {fieldError("confirm")}
-      </>}
+        </button>} />
+      {mode === "login" && <Link className="auth-forgot" to="/forgot-password">비밀번호 찾기</Link>}
+      {newPassword && <TextField id={confirmId} label="비밀번호 확인" name="confirm" required type={visible ? "text" : "password"}
+        autoComplete="new-password" error={fieldError("confirm")} alertError />}
     </>}
-    {needsCode && <>
-      <label>메일 인증번호<input ref={codeField} name="nonce" autoComplete="one-time-code" inputMode="numeric"
-        aria-invalid={invalidField === "nonce"} aria-describedby={invalidField === "nonce" ? errorId : undefined}/></label>
-      {fieldError("nonce")}
-    </>}
+    {needsCode && <TextField id={codeId} label="메일 인증번호" name="nonce" inputRef={codeField} autoComplete="one-time-code" inputMode="numeric"
+      error={fieldError("nonce")} alertError />}
     <button disabled={busy}>{busy ? "처리하는 중" : titles[mode]}</button>
     {needsCode && <button value="resend" className="secondary" disabled={busy}>번호 다시 받기</button>}
     {mode === "login" && import.meta.env.VITE_GOOGLE_LOGIN_ENABLED === "true" && <>
@@ -203,11 +193,12 @@ export function AuthForm({ api, mode, saved, expired, issuePath }: { api: Gatewa
 }
 
 export function AuthPage({ api, mode, recovery = false, expired, issuePath, githubResume = false, resumed = false }: { api: Gateway; mode: Exclude<Mode,"account">; recovery?: boolean; expired?: () => void; issuePath?: string | null; githubResume?: boolean; resumed?: boolean }) {
-  // B4 로그인 카드(T174): 유리 판 하나에 왼쪽 소개 칸(양 + 두 줄), 오른쪽 제목과 입력. 휴대폰은 맨 위 한 줄(양 + 설명) 아래로 쌓는다.
+  // B4 로그인 카드(T174): 판 하나에 왼쪽 소개 칸(양 + 두 줄), 오른쪽 제목과 입력. 휴대폰은 맨 위 한 줄(양 + 설명) 아래로 쌓는다.
+  // T184: 판은 회원 화면과 같은 클레이(sp-clay). 입력칸·단추 단계는 clay.css 규칙을 그대로 받는다.
   return <>
     <a className="skip" href="#main">본문으로 가기</a><PublicBar/>
     <main id="main" className={"public pub-page auth-page" + (mode === "login" ? " login-page" : "")}>
-      <div className="auth-card" style={sheepVars(sheepSize.authPc, sheepSize.authPhone)}>
+      <div className="auth-card sp-clay" style={sheepVars(sheepSize.authPc, sheepSize.authPhone)}>
         <section className="auth-intro">
           <Sheep fill/>
           <p className="auth-intro-title">내 앱, 지금도 괜찮을까요?</p>

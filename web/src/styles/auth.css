@@ -15,9 +15,10 @@ main.pub-page {
   margin: 0;
   padding: 72px var(--sp-space-6) 96px;
 }
+/* T184: 카드는 회원 화면 판과 같은 무광 클레이 면(tokens.css --sp-clay, --sp-clay-panel). 흐림 없음 */
 .pub-page :is(.auth-card, .login-approval) {
-  background: var(--sp-glass);
-  box-shadow: inset 0 1px 0 var(--sp-glass-hi), 0 0 0 1px var(--sp-glass-line), var(--sp-glass-shadow);
+  background: var(--sp-clay);
+  box-shadow: var(--sp-clay-panel);
   border: 0;
   border-radius: var(--sp-radius-xl);
 }
@@ -45,27 +46,26 @@ main.pub-page {
 .auth-body > p, .login-approval > p { margin: 0; color: var(--sp-ink-2); }
 .auth-body > p[role="alert"] { color: var(--sp-bad-ink); }
 
-/* ---------- 입력(B4 inp): 높이 48 · 모서리 12, 이름표 600 ---------- */
-.pub-page form, .pub-page .auth-form { display: grid; gap: var(--sp-space-3); }
+/* ---------- 입력(T184 시안 추천 A): 칸 안 이름표 입력칸(clay.css .sp-input, 높이 56 · 모서리 12) ----------
+   한 카드 안 입력칸·단추는 폭 하나(입력 칸 400). 단추는 1단계 앱 설정과 같이 모두 왼쪽에서 시작하고 글자 폭만큼, 높이 44(clay.css 단추 단계) */
+.pub-page form, .pub-page .auth-form { display: grid; gap: var(--sp-space-4); max-width: none; }
 .pub-page label { display: grid; gap: 6px; font-weight: var(--sp-weight-bold); }
-.pub-page input:not([type="checkbox"]):not([type="radio"]) { min-height: 48px; padding-inline: 14px; }
-.pub-page input:focus { border-color: var(--sp-focus); }
 .pub-page form small { color: var(--sp-ink-2); }
-.pub-page .password-label { font-weight: var(--sp-weight-bold); }
-.pub-page .password-label a { color: var(--sp-accent-ink); font-weight: var(--sp-weight-bold); text-decoration: none; }
-/* 제출 단추(B4 btn wide): 폭 전체 · 높이 52 · 모서리 14. 보조 단추도 같은 크기로 줄을 맞춘다 */
-.pub-page .auth-form > button, .pub-page .otp-login > button, .pub-page .login-approval > button, .pub-page .login-approval > .button {
-  width: 100%;
-  min-height: 52px;
-  border-radius: 14px;
-  font-size: 1.0625rem;
+.pub-page .auth-form > :is(button, .button), .pub-page .otp-login > button, .pub-page .login-approval > :is(button, .button) {
+  justify-self: start; width: auto;
 }
-.pub-page .auth-form > button:not(.secondary):first-of-type { margin-top: var(--sp-space-3); }
-/* 설치한 앱에서 메일 코드 로그인이 위에 있으면 그 단추가 강조 하나다. 아래 비밀번호 로그인 단추는 보조로 */
+.pub-page .auth-form > button:not(.secondary):first-of-type { margin-top: var(--sp-space-2); }
+/* 비밀번호 찾기: 비밀번호 칸 바로 아래 글자 링크(높이 44) */
+.pub-page .auth-forgot {
+  justify-self: start; display: inline-flex; align-items: center; min-height: var(--sp-touch); margin: calc(-1 * var(--sp-space-3)) 0 0 var(--sp-space-2);
+  color: var(--sp-accent-ink); font-size: var(--sp-type-sub); font-weight: var(--sp-weight-bold); text-decoration: none;
+}
+@media (hover: hover) and (pointer: fine) { .pub-page .auth-forgot:hover { text-decoration: underline; text-underline-offset: 3px; } }
+/* 설치한 앱에서 메일 코드 로그인이 위에 있으면 그 단추가 강조 하나다. 아래 비밀번호 로그인 단추는 보조 단추 모양으로 */
 .auth-body:has(.otp-login) .auth-form > button:not(.secondary):not(:disabled) {
-  background: transparent;
-  color: var(--sp-ink);
-  border-color: var(--sp-line-2);
+  background: var(--sp-accent-soft);
+  color: var(--sp-accent-ink);
+  box-shadow: var(--sp-clay-tint);
 }
 .pub-page .otp-login { justify-items: stretch; margin-bottom: var(--sp-space-2); padding-bottom: var(--sp-space-5); }
 .pub-page .otp-login h2 { font-size: var(--sp-type-card); }
@@ -90,7 +90,7 @@ main.pub-page {
   padding: 48px;
 }
 .pub-page .login-approval > a:not(.button) { justify-self: start; display: inline-flex; align-items: center; min-height: 44px; color: var(--sp-accent-ink); font-weight: var(--sp-weight-bold); text-decoration: none; }
-.pub-page :is(.match-code, .request-info) { background: var(--sp-group); box-shadow: 0 0 0 1px var(--sp-line); border-radius: var(--sp-radius-lg); }
+.pub-page :is(.match-code, .request-info) { background: var(--sp-clay-well); box-shadow: var(--sp-clay-group); border-radius: var(--sp-radius-lg); }
 .pub-page .login-number { font-size: 2.5rem; font-weight: var(--sp-weight-num); }
 
 /* ---------- 휴대폰(B4 auth-m): 맨 위 한 줄(양 + 설명) 아래로 제목과 입력을 쌓는다 ---------- */

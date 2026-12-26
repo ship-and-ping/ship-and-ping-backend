@@ -15,8 +15,10 @@
   background: var(--sp-clay-well); box-shadow: var(--sp-clay-field);
   transition: transform var(--sp-dur-press) var(--sp-ease-out), box-shadow var(--sp-dur-press) var(--sp-ease-out);
 }
+/* T184: 로그인·가입·비밀번호·PC 로그인 승인(.pub-page)과 휴대폰 알림 켜기(.install-page)는 틀 밖이지만 같은 칸·단추 규칙을 받는다.
+   :is()로 묶어 선택자 무게는 그대로 */
 /* 이름표: 칸 안 위 13px. 비었고 초점이 없을 때만 16px로 칸 가운데에 내려온다(크기는 transform으로 바꿔 글자 다시 그리기를 피한다) */
-.sp-shell .sp-input-label {
+:is(.sp-shell, .pub-page, .install-page) .sp-input-label {
   position: absolute; left: var(--sp-space-4); right: var(--sp-space-4); top: 8px; z-index: 1;
   font-size: var(--sp-type-body); font-weight: var(--sp-weight-medium); line-height: 20px; color: var(--sp-ink-3);
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: text;
@@ -24,19 +26,37 @@
   transition: transform var(--sp-dur-swap) var(--sp-ease-out), color var(--sp-dur-press) ease;
 }
 .sp-input[data-empty]:not(.is-multi) .sp-input-box:not(:focus-within) .sp-input-label { transform: translateY(10px) scale(1); }
+/* 자동 채우기(브라우저·비밀번호 관리자)는 입력 이벤트 없이 값을 넣어 data-empty가 남을 수 있다. 칸이 자동 채우기 상태면 이름표를 위에 둔다.
+   :autofill을 모르는 브라우저가 규칙 전체를 버리지 않게 두 이름을 따로 쓴다. 위 규칙보다 선택자 무게가 커서 이긴다 */
+.sp-input[data-empty]:not(.is-multi) .sp-input-box:has(> .sp-input-control:-webkit-autofill) .sp-input-label { transform: scale(.8125); }
+.sp-input[data-empty]:not(.is-multi) .sp-input-box:has(> .sp-input-control:autofill) .sp-input-label { transform: scale(.8125); }
 .sp-input:has(.sp-input-opt) .sp-input-label { right: 40%; }
-.sp-shell .sp-input-opt {
+:is(.sp-shell, .pub-page, .install-page) .sp-input-opt {
   position: absolute; right: var(--sp-space-4); top: 8px; max-width: 40%;
   font-size: var(--sp-type-caption); line-height: 16px; color: var(--sp-ink-3); text-align: end;
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap; pointer-events: none;
 }
 /* 칸 안 실제 입력: 테두리·바탕은 칸(.sp-input-box)이 그린다. 예전 입력 칸 규칙(48px, 테두리)보다 앞서게 선택자를 겹쳐 쓴다 */
-.sp-shell .sp-input .sp-input-box > .sp-input-control.sp-input-control {
+:is(.sp-shell, .pub-page, .install-page) .sp-input .sp-input-box > .sp-input-control.sp-input-control {
   display: block; width: 100%; min-height: 0; margin: 0; padding: 26px 0 6px; border: 0; border-radius: 0;
   background: transparent; box-shadow: none; outline: none;
   font: inherit; font-size: var(--sp-type-body); line-height: 24px; color: var(--sp-ink); caret-color: var(--sp-accent);
 }
-.sp-shell .sp-input.is-multi .sp-input-box > textarea.sp-input-control { min-height: 6rem; padding: 28px 0 10px; font-family: var(--sp-mono); resize: vertical; }
+/* 칸 안 오른쪽 끝 아이콘 단추(비밀번호 보기): 44×44, 글자는 단추 밑으로 들어가지 않게 오른쪽을 비운다(T184) */
+.sp-input.has-end .sp-input-box { padding-right: calc(var(--sp-touch) + var(--sp-space-1)); }
+.sp-input-end { position: absolute; z-index: 2; top: 50%; right: var(--sp-space-1); transform: translateY(-50%); display: flex; }
+:is(.sp-shell, .pub-page, .install-page) button.sp-input-icon {
+  position: static; display: grid; place-items: center; width: var(--sp-touch); min-width: var(--sp-touch); height: var(--sp-touch); min-height: var(--sp-touch);
+  padding: 0; border: 0; border-radius: var(--sp-radius-sm); background: transparent; box-shadow: none; color: var(--sp-ink-2);
+}
+:is(.sp-shell, .pub-page, .install-page) button.sp-input-icon svg { width: 20px; height: 20px; }
+:is(.sp-shell, .pub-page, .install-page) button.sp-input-icon:focus-visible { outline-offset: -2px; }
+@media (hover: hover) and (pointer: fine) { :is(.sp-shell, .pub-page, .install-page) button.sp-input-icon:hover { background: var(--sp-hover); } }
+/* 고르기 칸(SelectField): 같은 칸, 오른쪽에 아래 화살표. 기본 화살표는 지운다(T184) */
+:is(.sp-shell, .pub-page, .install-page) .sp-input.is-select .sp-input-box > select.sp-input-control { appearance: none; -webkit-appearance: none; padding-right: var(--sp-space-8); cursor: pointer; }
+.sp-input.is-select .sp-input-chev { position: absolute; right: var(--sp-space-4); top: 50%; transform: translateY(-50%); color: var(--sp-ink-2); pointer-events: none; }
+.sp-input.is-select:has(select:disabled) .sp-input-chev { color: var(--sp-ink-3); }
+:is(.sp-shell, .pub-page, .install-page) .sp-input.is-multi .sp-input-box > textarea.sp-input-control { min-height: 6rem; padding: 28px 0 10px; font-family: var(--sp-mono); resize: vertical; }
 .sp-input[data-empty]:not(.is-multi) .sp-input-box:not(:focus-within) .sp-input-control::placeholder { color: transparent; }
 .sp-input-control::placeholder { color: var(--sp-ink-3); opacity: 1; }
 /* 초점: 강조색 테두리 2px와 아주 살짝(1px) 떠오름. 칸 테두리가 초점 표시라 따로 바깥 선을 긋지 않는다 */
@@ -51,12 +71,12 @@
 /* 오류 칸의 초점(T182 수정 2): 오류 테두리는 그대로 두고, 판 색 2px 간격 바깥에 강조색 고리 2px를 더해 초점 없는 오류 칸과 구분한다 */
 .sp-input.is-err .sp-input-box:focus-within { box-shadow: 0 0 0 2px var(--sp-bad), 0 0 0 4px var(--sp-clay), 0 0 0 6px var(--sp-accent), inset 0 1px 0 var(--sp-clay-hi); }
 .sp-input.is-err .sp-input-label { color: var(--sp-bad-ink); }
-.sp-shell .sp-input-help {
+:is(.sp-shell, .pub-page, .install-page) .sp-input-help {
   display: flex; align-items: flex-start; gap: 6px; margin: 0 var(--sp-space-4); max-width: none;
   font-size: var(--sp-type-caption); line-height: 18px; color: var(--sp-ink-3);
 }
 .sp-input-help > .sp-icon { margin-top: 1px; }
-.sp-shell .sp-input-help.is-err { color: var(--sp-bad-ink); animation: sp-appear var(--sp-dur-swap) var(--sp-ease-out); }
+:is(.sp-shell, .pub-page, .install-page) .sp-input-help.is-err { color: var(--sp-bad-ink); animation: sp-appear var(--sp-dur-swap) var(--sp-ease-out); }
 @keyframes sp-appear { from { opacity: 0; } }
 
 /* ---------- 양식 아래: 강조 단추는 오른쪽 끝 하나(휴대폰은 칸 폭), 그 아래 한 줄 안내 ---------- */
@@ -68,32 +88,32 @@
 .sp-form-note > a { margin-left: auto; color: var(--sp-accent-ink); font-weight: var(--sp-weight-medium); }
 
 /* ---------- 단추 크기 단계(sp-clay 화면): 주 단추 · 보조 단추(옅은 강조) · 글자 단추, 모두 높이 44 ---------- */
-.sp-shell .sp-clay button:not(.secondary, .sp-textbtn, .sp-cstep-did, .danger), .sp-shell .sp-clay .button:not(.secondary) {
+:is(.sp-shell, .pub-page, .install-page) .sp-clay button:not(.secondary, .sp-textbtn, .sp-cstep-did, .danger, .sp-input-icon), :is(.sp-shell, .pub-page, .install-page) .sp-clay .button:not(.secondary) {
   min-height: var(--sp-touch); padding: 0 var(--sp-space-5); gap: var(--sp-space-2); border: 0; border-radius: var(--sp-radius-md);
   background: var(--sp-btn); color: var(--sp-on-btn); box-shadow: var(--sp-clay-btn);
   transition: transform var(--sp-dur-press) var(--sp-ease-out), box-shadow var(--sp-dur-press) var(--sp-ease-out), background-color var(--sp-dur-press) ease;
 }
-.sp-shell .sp-clay button.secondary:not(.danger) {
+:is(.sp-shell, .pub-page, .install-page) .sp-clay button.secondary:not(.danger) {
   min-height: var(--sp-touch); padding: 0 18px; gap: var(--sp-space-2); border: 0; border-radius: var(--sp-radius-md);
   background: var(--sp-accent-soft); color: var(--sp-accent-ink); box-shadow: var(--sp-clay-tint);
   transition: transform var(--sp-dur-press) var(--sp-ease-out), box-shadow var(--sp-dur-press) var(--sp-ease-out), background-color var(--sp-dur-press) ease;
 }
 /* 누름: 살짝 눌려 들어감(안쪽 그림자 + 크기 0.97), 떼면 돌아옴 */
-.sp-shell .sp-clay button:enabled:not(.sp-textbtn, .sp-cstep-did, [aria-disabled="true"]):active {
+:is(.sp-shell, .pub-page, .install-page) .sp-clay button:enabled:not(.sp-textbtn, .sp-cstep-did, .sp-input-icon, [aria-disabled="true"]):active {
   transform: scale(.97); box-shadow: var(--sp-clay-press);
 }
-.sp-shell .sp-clay button:disabled { box-shadow: none; background: var(--sp-surface-2); color: var(--sp-ink-2); }
-.sp-shell .sp-clay .sp-copy button[data-state="done"] { background: var(--sp-ok); color: var(--sp-on-ok); box-shadow: none; }
+:is(.sp-shell, .pub-page, .install-page) .sp-clay button:disabled { box-shadow: none; background: var(--sp-surface-2); color: var(--sp-ink-2); }
+:is(.sp-shell, .pub-page, .install-page) .sp-clay .sp-copy button[data-state="done"] { background: var(--sp-ok); color: var(--sp-on-ok); box-shadow: none; }
 @media (hover: hover) and (pointer: fine) {
-  .sp-shell .sp-clay button:not(.secondary, .sp-textbtn, .sp-cstep-did, .danger, [data-state="done"]):enabled:hover { background: color-mix(in srgb, var(--sp-btn) 88%, var(--sp-ink)); }
-  .sp-shell .sp-clay .sp-seg > button:enabled:hover { background: transparent; }
-  .sp-shell .sp-clay button.secondary:not(.danger):enabled:hover { background: color-mix(in srgb, var(--sp-accent) 18%, transparent); }
+  :is(.sp-shell, .pub-page, .install-page) .sp-clay button:not(.secondary, .sp-textbtn, .sp-cstep-did, .danger, .sp-input-icon, [data-state="done"]):enabled:hover { background: color-mix(in srgb, var(--sp-btn) 88%, var(--sp-ink)); }
+  :is(.sp-shell, .pub-page, .install-page) .sp-clay .sp-seg > button:enabled:hover { background: transparent; }
+  :is(.sp-shell, .pub-page, .install-page) .sp-clay button.secondary:not(.danger):enabled:hover { background: color-mix(in srgb, var(--sp-accent) 18%, transparent); }
 }
 /* 글자 단추: 강조 글자색, 밑줄은 가리킬 때만. 위험은 빨강 */
-.sp-shell .sp-clay .sp-textbtn { color: var(--sp-accent-ink); font-size: var(--sp-type-sub); text-decoration: none; }
-.sp-shell .sp-clay .sp-textbtn.is-bad { color: var(--sp-bad-ink); }
-@media (hover: hover) and (pointer: fine) { .sp-shell .sp-clay .sp-textbtn:hover { background: none; text-decoration: underline; text-underline-offset: 3px; } }
-.sp-shell .sp-clay .sp-textbtn:disabled { color: var(--sp-ink-2); background: none; }
+:is(.sp-shell, .pub-page, .install-page) .sp-clay .sp-textbtn { color: var(--sp-accent-ink); font-size: var(--sp-type-sub); text-decoration: none; }
+:is(.sp-shell, .pub-page, .install-page) .sp-clay .sp-textbtn.is-bad { color: var(--sp-bad-ink); }
+@media (hover: hover) and (pointer: fine) { :is(.sp-shell, .pub-page, .install-page) .sp-clay .sp-textbtn:hover { background: none; text-decoration: underline; text-underline-offset: 3px; } }
+:is(.sp-shell, .pub-page, .install-page) .sp-clay .sp-textbtn:disabled { color: var(--sp-ink-2); background: none; }
 /* 단추 글자 앞 체크: 그려지며 나타난다 */
 .sp-draw-check path { stroke-dasharray: 1; stroke-dashoffset: 0; animation: sp-draw var(--sp-dur-swap) var(--sp-ease-out) both; }
 @keyframes sp-draw { from { stroke-dashoffset: 1; } }
@@ -230,6 +250,34 @@
 .sp-shell .sp-more > summary { display: inline-flex; align-items: center; min-height: var(--sp-touch); color: var(--sp-accent-ink); font-weight: var(--sp-weight-medium); cursor: pointer; }
 .sp-shell .sp-more > p { margin: 0 0 var(--sp-space-2); font-size: var(--sp-type-sub); color: var(--sp-ink-2); }
 
+/* ---------- T184 박스 안 2단계: 알림 설정 · 내 계정도 앱 설정과 같은 한 폭(560), 단추는 모두 왼쪽에서 글자 폭만큼 ----------
+   구역 안 바로 아래 것(입력칸·묶음 목록·문단·단추 줄)이 같은 최대 폭을 쓴다. 휴대폰에서도 같다. */
+.sp-shell :is(.noti-page, .account-page) { --sp-appset-w: 35rem; }
+.sp-shell :is(.noti-page, .account-page) .panel > *, .sp-shell .noti-page > .sp-form-stack { max-width: var(--sp-appset-w); }
+.sp-shell :is(.noti-page, .account-page) :is(.sp-form-stack, .sp-form-actions, .sp-group) { max-width: var(--sp-appset-w); }
+.sp-shell :is(.noti-page, .account-page) :is(.sp-form-actions, .actions) { justify-content: flex-start; }
+.sp-shell :is(.noti-page, .account-page) .sp-form-actions > button { flex: none; }
+/* 알림 설정 받을 곳 구역: 묶음 목록이 구역 폭을 다 쓴다(예전 규칙은 글자 폭으로 줄였다) */
+.sp-shell .sp-clay .dashboard-channels .panel { justify-items: stretch; }
+.sp-shell .sp-clay .dashboard-channels .panel > :is(button, .sp-pill) { justify-self: start; }
+.sp-shell .sp-clay .push-channel details > .sp-group { margin-top: var(--sp-space-1); }
+/* 줄 오른쪽 저장 상태: 체크가 그려지며 저장했어요(1단계 저장 단추와 같은 체크·시간) */
+.sp-row-saved { display: inline-flex; align-items: center; gap: var(--sp-space-1); color: var(--sp-ok-ink); font-weight: var(--sp-weight-medium); }
+/* 위험 글자 단추는 sp-clay 밖 화면(서버 상태의 앱 프로필 지우기)에서도 빨간 글자 */
+.sp-shell .sp-textbtn.is-bad { color: var(--sp-bad-ink); }
+.sp-shell .sp-textbtn.is-bad:disabled { color: var(--sp-ink-2); }
+.sp-shell .sp-row-text small .sp-row-warn { color: var(--sp-bad-ink); font-weight: var(--sp-weight-bold); }
+/* 정보 묶음(내 계정): 값이 길면(긴 이메일) 자르지 않고 줄을 바꾼다. 칸이 좁으면 값이 이름 아래 줄로 내려간다 */
+.sp-group.is-info .sp-row { flex-wrap: wrap; column-gap: var(--sp-space-4); row-gap: 0; padding-block: var(--sp-space-2); }
+.sp-group.is-info .sp-row-text { flex: 0 1 auto; }
+.sp-group.is-info .sp-row-value { flex: 1 1 12em; min-width: 0; padding-right: var(--sp-space-2); text-align: end; white-space: normal; overflow-wrap: anywhere; }
+/* 비밀번호 바꾸기 양식(내 계정 안 AuthForm): 단추는 왼쪽에서 글자 폭만큼(예전 폭 전체 규칙을 덮는다) */
+.sp-shell .sp-clay .auth-form { margin-top: var(--sp-space-2); }
+.sp-shell .sp-clay .auth-form > button { justify-self: start; width: auto; }
+.sp-shell .sp-clay .auth-form p[role="status"]:empty { display: none; }
+/* 휴대폰 알림 켜기: 고르기 칸은 카드 폭 */
+.install-card .install-pick { width: 100%; }
+
 /* ---------- 첫 기록 들어옴: 상태 줄 글자색이 부드럽게 바뀐다(양 반응은 Sheep.tsx happy) ---------- */
 .sp-shell .sp-clay section.hero-card.is-line h2 { transition: color 320ms ease; }
 
@@ -245,8 +293,8 @@
 @media (prefers-reduced-motion: reduce) {
   .sp-input-box, .sp-input-label, .sp-seg-thumb, .sp-seg > button, .sp-shell input.sp-switch, .sp-shell input.sp-switch::after,
   .sp-cstep-dot, .sp-cstep-dot .ring, .sp-cstep-dot .chk, .sp-cstep-name, .sp-row-link,
-  .sp-shell .sp-clay button, .sp-shell .sp-clay section.hero-card.is-line h2 { transition: none; }
+  :is(.sp-shell, .pub-page, .install-page) .sp-clay button, .sp-shell .sp-clay section.hero-card.is-line h2 { transition: none; }
   .sp-input-box:focus-within { transform: none; }
-  .sp-shell .sp-clay button:enabled:active, .sp-shell .sp-seg > button:enabled:active { transform: none; }
+  :is(.sp-shell, .pub-page, .install-page) .sp-clay button:enabled:active, .sp-shell .sp-seg > button:enabled:active { transform: none; }
   .sp-draw-check path, .sp-shell .sp-input-help.is-err { animation: none; }
 }

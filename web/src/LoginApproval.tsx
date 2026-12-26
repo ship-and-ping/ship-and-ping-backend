@@ -3,6 +3,7 @@ import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import type { Gateway } from "./data";
 import { PublicBar } from "./Layout";
 import "./styles/auth.css";
+import { TextField } from "./ui";
 import { notificationIssuePath, remembered, takeRememberedRequest, type Decision, type LoginRequest } from "./login-requests";
 
 const messages: Record<string,string> = {
@@ -95,17 +96,15 @@ export function LoginApproval({api,user}: {api:Gateway; user:string|null}) {
     catch { setStatus("failed"); }
     finally {setBusy(false);}
   }
-  // B4 로그인 카드와 같은 유리 판 한 칸(T174). 승인 단추 하나만 강조, 거절은 보조.
-  return <><a className="skip" href="#main">본문으로 가기</a><PublicBar/><main id="main" className="public pub-page"><section className="auth-form login-approval">
+  // B4 로그인 카드와 같은 판 한 칸(T174, T184부터 클레이). 승인 단추 하나만 강조, 거절은 보조.
+  return <><a className="skip" href="#main">본문으로 가기</a><PublicBar/><main id="main" className="public pub-page"><section className="auth-form login-approval sp-clay">
     <h1>{status==="pending" ? "PC 로그인을 승인할까요?" : status==="loading" ? "PC 로그인 요청 확인" : "PC 로그인 요청 결과"}</h1>
     {details && status==="pending" ? <>
       <p className="request-info">요청 기기 · {details.client_info?.browser} · {details.client_info?.place}<br/>
         {new Date(details.created_at!).toLocaleString("ko-KR",{dateStyle:"long",timeStyle:"short"})}</p>
       <p id="match-hint">내가 쓰는 PC인지 확인하려고 숫자를 맞춰 봐요. 로그인하려는 PC에 표시된 숫자를 입력해 주세요.</p>
-      <label>PC 확인 숫자 두 자리
-        <input aria-describedby="match-hint" inputMode="numeric" pattern="[0-9]{2}" maxLength={2} autoComplete="off" value={code}
-          onChange={event=>setCode(event.target.value.replace(/[^0-9]/g,""))}/>
-      </label>
+      <TextField id="match-code" label="PC 확인 숫자 두 자리" describedBy="match-hint" inputMode="numeric" pattern="[0-9]{2}" maxLength={2}
+        autoComplete="off" value={code} onChange={text=>setCode(text.replace(/[^0-9]/g,""))}/>
       <button disabled={busy || code.length!==2} onClick={()=>void decide("approve")}>이 PC 로그인 승인</button>
       <p>요청한 적이 없다면 숫자 없이 거절할 수 있어요.</p>
       <button className="secondary" disabled={busy} onClick={()=>void decide("deny")}>거절</button>
@@ -118,7 +117,7 @@ export function LoginApproval({api,user}: {api:Gateway; user:string|null}) {
 export function ApprovalComplete() {
   return <>
     <a className="skip" href="#main">본문으로 가기</a><PublicBar showMenu={false}/>
-    <main id="main" className="public pub-page"><section className="login-approval">
+    <main id="main" className="public pub-page"><section className="login-approval sp-clay">
       <h1 tabIndex={-1}>승인했어요.</h1>
       <p>로그인을 요청한 기기에서 이어서 보세요.</p>
       <Link className="button" to="/apps" replace>내 앱으로 가기</Link>
