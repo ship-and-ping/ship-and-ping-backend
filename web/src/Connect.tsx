@@ -49,6 +49,7 @@ export function Copy({
   title: string;
   secret?: boolean;
   previewKey?: string;
+  /** 복사가 성공했을 때 부른다. 자동 복사가 막혀 전문 칸에서 손으로 복사했을 때도 부른다. */
   onCopy?: () => void;
   compact?: boolean;
   /** 다음 행동 안내가 따로 있을 때만 준다. 주면 복사 뒤 토스트로 알린다. */
@@ -176,6 +177,10 @@ export function Copy({
           }}
           onClick={(e) => {
             if (fallbackOpen) e.currentTarget.select();
+          }}
+          onCopy={() => {
+            // 자동 복사가 막혀 전문 칸에서 손으로 복사했다(T182 수정 2). 키가 가려진 미리 보기를 복사한 것은 치지 않는다.
+            if (state === "revealed" || (state === "fail" && !previewKey)) onCopy?.();
           }}
         />
       )}

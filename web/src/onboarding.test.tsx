@@ -367,6 +367,46 @@ it("S10 keeps the failed deletion confirmation locked for retry", async () => {
   fireEvent.click(retry);
   expect(api.removeApp).toHaveBeenCalledTimes(2);
 });
+describe("앱 정보 저장 단추 상태(T182 수정 2)", () => {
+  it("저장하는 중 → 체크와 저장했어요, 낭독기 상태 줄 → 1.5초 뒤 원래 글자", async () => {
+    const api = fake();
+    let finish!: () => void;
+    vi.mocked(api.editApp).mockImplementation(() => new Promise<void>(resolve => { finish = resolve; }));
+    open("/apps/a/settings", api);
+    const name = await screen.findByLabelText("앱 이름");
+    fireEvent.change(name, {target:{value:"새 이름"}});
+    const save = screen.getByRole("button", {name:"앱 정보 저장"});
+    const status = save.parentElement!.querySelector('[role="status"]')!;
+    vi.useFakeTimers();
+    fireEvent.click(save);
+    expect(save.textContent).toBe("저장하는 중");
+    expect(save.getAttribute("aria-busy")).toBe("true");
+    expect(status.textContent).toBe("");
+    await act(async () => { finish(); });
+    expect(api.editApp).toHaveBeenCalledWith("a", "새 이름", "");
+    expect(save.textContent).toBe("저장했어요");
+    expect(save.querySelector(".sp-draw-check")).toBeTruthy();
+    expect(status.textContent).toBe("앱 정보를 저장했어요.");
+    await act(async () => { vi.advanceTimersByTime(1500); });
+    expect(save.textContent).toBe("앱 정보 저장");
+    expect(status.textContent).toBe("");
+  });
+  it("editApp이 실패하면 저장했어요가 나오지 않고 오류가 보인다", async () => {
+    const api = fake();
+    vi.mocked(api.editApp).mockRejectedValueOnce(Error("down"));
+    open("/apps/a/settings", api);
+    const name = await screen.findByLabelText("앱 이름");
+    fireEvent.change(name, {target:{value:"새 이름"}});
+    const save = screen.getByRole("button", {name:"앱 정보 저장"});
+    const status = save.parentElement!.querySelector('[role="status"]')!;
+    fireEvent.click(save);
+    expect(await screen.findByRole("alert")).toHaveProperty("textContent", "변경을 마치지 못했어요. 다시 시도해 주세요.");
+    expect(save.textContent).toBe("앱 정보 저장");
+    expect(save.getAttribute("aria-busy")).toBe("false");
+    expect(status.textContent).toBe("");
+    expect(screen.queryByText("저장했어요")).toBeNull();
+  });
+});
 it.each([secret, "name=Jane Doe", "계정 user_id=sample"])("S10 requires a replacement for masked label %s before saving", async (labelName) => {
   const api = fake();
   vi.mocked(api.snapshot).mockResolvedValue({app,labels:[{id:"l",method:"GET",route:"/a",name:labelName,hidden:false}]});
