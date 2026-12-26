@@ -13,7 +13,7 @@ import { clauses, grade, hasKeyword, hasWord, isNegated, overlaps, summarize, ST
 import { JUDGE_PROMPT_VERSION, JUDGE_SCHEMA, JUDGE_SYSTEM, calibrate, judgePrompt, labeledExamples, modelJudge, parseVerdict, renderCalibration,
   ruleEchoJudge, scriptedJudge } from "./judge.mjs";
 import { BUDGET_LINE, DAILY_QUOTA_LINE, DEFAULT_BUDGET, DEFAULT_RPM, MAX_DEFER_WAIT_S, createGate, dailyExhausted, exitCodeFor, fakeModel,
-  guideLine, inspectError, loadScenarios, main, makeJudge, MODEL_NAME, nextCommand, paced, parseArgs, quotaResetKst, readPrevious, realModelSetup, rescorePrevious,
+  guideLine, inspectError, leftoverHint, loadScenarios, main, makeJudge, MODEL_NAME, nextCommand, paced, parseArgs, quotaResetKst, readPrevious, realModelSetup, rescorePrevious,
   renderMarkdown, runAll, runScenario, shellWord, totals, writeFileAtomic } from "./run.mjs";
 
 // 시나리오는 시험 안에서 읽는다(모양이 틀려도 이 파일을 불러온 investigate.test.mjs 전체가 멈추지 않게).
@@ -1123,6 +1123,12 @@ test("T185 guide: commas, @ and = are quoted for PowerShell, and an apostrophe o
   assert.equal(line, "12월 26일 오후 5시(태평양 시간 자정, 하루 한도가 풀림) 뒤 다시 돌리세요. 경로에 작은따옴표가 있어 붙여 넣을 명령을"
     + " 만들지 못했어요. 이번과 같은 옵션에 --resume과 --json으로 C:\\Users\\o'neil\\eval-real.json 파일을 넣어 직접 고쳐 주세요.");
   assert.match(guideLine(result, quoted, Date.parse("2026-12-25T16:51:53Z"), "darwin"), / --resume 'C:\\Users\\o'\\''neil\\eval-real\.json'/);
+  // T195: --json이 없던 실행은 쓴 파일이 없으므로 --resume을 넣으라고 하지 않는다(nextCommand와 같은 판단).
+  const noJson = parseArgs(["--model", "gemini", "--md", "C:\\Users\\o'neil\\eval.md"]);
+  assert.equal(nextCommand(noJson, "win32"), null);
+  assert.equal(guideLine(result, noJson, Date.parse("2026-12-25T16:51:53Z"), "win32"),
+    "12월 26일 오후 5시(태평양 시간 자정, 하루 한도가 풀림) 뒤 다시 돌리세요. 경로에 작은따옴표가 있어 붙여 넣을 명령을"
+    + " 만들지 못했어요. 이번과 같은 옵션에 --json으로 eval-real.json 파일을 넣어 직접 고쳐 주세요. (이번 결과는 --json이 없어 이어 받지 못해요)");
 });
 
 test("T181 fix1 guide: on a POSIX shell the quoted words come back exactly as given", { skip: process.platform === "win32" }, () => {
@@ -1218,6 +1224,36 @@ test("T188 cli: --ai-model and --judge-model take only names production's AI_MOD
   assert.throws(() => parseArgs(["--ai-model", "gemini-flash-lite-latest"]), /--ai-model은 --model gemini와 함께/);
   assert.throws(() => parseArgs(["--judge", "fake", "--judge-model", "gemini-flash-latest"]), /--judge-model은 --judge gemini와 함께/);
   assert.throws(() => parseArgs(["--model", "gemini", "--ai-model"]), /--ai-model 뒤에 값이 필요해요/);
+});
+
+test("T195 cli: the length in the message is the 63 the rule takes, and --ai-model with --calibrate is refused, not ignored", () => {
+  assert.throws(() => parseArgs(["--model", "gemini", "--ai-model", "a".repeat(64)]), /만 63글자까지 받아요/);
+  assert.throws(() => parseArgs(["--calibrate", "--judge", "gemini", "--model", "gemini", "--ai-model", "gemini-3.5-flash-lite"]),
+    /--ai-model은 조사 모델이라 --calibrate에서 쓰이지 않아요\. 심사자 모델은 --judge-model로 정해요/);
+  const calib = parseArgs(["--calibrate", "--judge", "gemini", "--judge-model", "gemini-3.5-flash-lite"]);
+  assert.equal(calib.judgeModel, "gemini-3.5-flash-lite", "the judge model is still the way to change calibration");
+});
+
+test("T195 resume: a result file that cannot be read points at leftover temp files of the same name", () => {
+  const dir = mkdtempSync(join(tmpdir(), "t195-"));
+  try {
+    const path = join(dir, "eval-real.json");
+    writeFileSync(path, "{\"scenarios\":[");
+    assert.throws(() => readPrevious(path), error => !error.message.includes(".tmp"));
+    writeFileSync(join(dir, ".eval-real.json.4321.tmp"), "{}");
+    writeFileSync(join(dir, ".eval-real.json.1234.tmp"), "{}");
+    writeFileSync(join(dir, ".eval-lite.json.9.tmp"), "{}");
+    assert.throws(() => readPrevious(path), error => {
+      assert.match(error.message, /^--resume 파일을 읽지 못했어요: /);
+      assert.ok(error.message.endsWith(". 쓰다 끊긴 결과가 남아 있을 수 있어요: " + join(dir, ".eval-real.json.1234.tmp") + ", "
+        + join(dir, ".eval-real.json.4321.tmp") + ". 내용이 온전한 파일을 eval-real.json 이름으로 바꿔 넣고 이어 돌리세요"), error.message);
+      assert.ok(!error.message.includes("eval-lite"), "another result's temp file is not listed");
+      return true;
+    });
+    assert.equal(leftoverHint(join(dir, "missing", "eval-real.json")), "", "an unreadable folder gives no hint");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });
 
 test("T188 real model: --ai-model wins over the key file's AI_MODEL, and the judge keeps the key file's model unless --judge-model", () => {
