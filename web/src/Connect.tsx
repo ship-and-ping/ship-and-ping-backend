@@ -1,4 +1,4 @@
-import { useContext, useEffect, useId, useLayoutEffect, useRef, useState, type FormEvent } from "react";
+import { useContext, useEffect, useId, useLayoutEffect, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
 import { Link } from "react-router-dom";
 import type { Gateway, Label, Snapshot } from "./data";
 import { buildConnectPrompt, connectRestriction, keyWarning, publicKeyOriginNotice, validateApp } from "./domain";
@@ -218,6 +218,16 @@ function NameEdit({ api, id, app, saved }: {
     backToButton.current = true;
     setOpen(false);
   }
+  // 취소와 같다: 저장하지 않고 이전 이름으로 돌려 닫고 초점은 '이름 고치기' 단추로 간다. 저장하는 중에는 취소 단추처럼 막는다.
+  function escape(e: KeyboardEvent) {
+    if (e.key !== "Escape" || busy) return;
+    e.preventDefault();
+    e.stopPropagation();
+    setName(visible);
+    setInvalid("");
+    setFailed(false);
+    close();
+  }
   async function submit(e: FormEvent) {
     e.preventDefault();
     if (busy) return;
@@ -249,7 +259,7 @@ function NameEdit({ api, id, app, saved }: {
   }
   return <div className="connect-name">
     {open ? (
-      <form className="connect-name-form sp-form-stack" noValidate onSubmit={submit} aria-busy={busy}>
+      <form className="connect-name-form sp-form-stack" noValidate onSubmit={submit} onKeyDown={escape} aria-busy={busy}>
         <TextField id="connect-app-name" label="앱 이름" required value={name} onChange={setName} autoFocus
           error={invalid || undefined} help="1~40자로 적어 주세요." disabled={busy} />
         {failed && <p role="alert">이름을 저장하지 못했어요. 고친 이름은 그대로예요. 다시 저장해 주세요.</p>}

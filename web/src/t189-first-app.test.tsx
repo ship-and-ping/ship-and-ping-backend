@@ -166,6 +166,101 @@ describe("첫 앱 자동 만들기", () => {
   });
 });
 
+// 같은 브라우저의 탭 둘: 탭마다 Gateway는 따로지만 서버(앱 목록, 첫 방문 표시)는 하나다.
+function twoTabs(log: string[]) {
+  const rows: AppSummary[] = [];
+  let visited = false;
+  const tab = (name: string): Gateway => {
+    const api = fake();
+    vi.mocked(api.apps).mockImplementation(async () => {
+      log.push(name + ":apps:" + rows.length);
+      return [...rows];
+    });
+    vi.mocked(api.firstVisit).mockImplementation(async () => {
+      log.push(name + ":firstVisit");
+      const first = !visited;
+      visited = true;
+      return first;
+    });
+    vi.mocked(api.create).mockImplementation(async () => {
+      log.push(name + ":create");
+      // 서버 왕복 사이에 다른 탭이 끼어들 틈을 준다.
+      await new Promise(resolve => setTimeout(resolve, 5));
+      rows.push({ ...app, id: "a" });
+      return "a";
+    });
+    return api;
+  };
+  return { one: tab("one"), two: tab("two") };
+}
+// 브라우저의 LockManager처럼 같은 이름의 요청을 하나씩 차례로 돌린다.
+function fakeLocks() {
+  const names: string[] = [];
+  let tail: Promise<unknown> = Promise.resolve();
+  const manager = {
+    request: (name: string, callback: () => Promise<unknown>) => {
+      names.push(name);
+      const run = tail.then(() => callback());
+      tail = run.catch(() => {});
+      return run;
+    },
+  };
+  Object.defineProperty(navigator, "locks", { value: manager, configurable: true });
+  return names;
+}
+
+describe("Web Locks로 탭끼리 차례 지키기", () => {
+  afterEach(() => {
+    Reflect.deleteProperty(navigator, "locks");
+  });
+
+  it("앞 탭이 첫 방문 표시를 읽고 앱을 다 만든 뒤에야 뒤 탭이 목록을 읽는다", async () => {
+    const names = fakeLocks();
+    const log: string[] = [];
+    const { one, two } = twoTabs(log);
+    const [first, second] = await Promise.all([makeFirstApp(one), makeFirstApp(two)]);
+    expect(names).toEqual(["ship-ping-first-app", "ship-ping-first-app"]);
+    // 앞 탭은 만들기 직전에 한 번 더 읽는다(다른 기기 대비). 뒤 탭의 읽기는 모두 앞 탭의 만들기 뒤다.
+    expect(log).toEqual(["one:apps:0", "one:firstVisit", "one:apps:0", "one:create", "two:apps:1", "two:firstVisit"]);
+    expect(first.kind).toBe("made");
+    // 뒤 탭은 빈 목록을 보지 않고, 첫 방문 표시가 이미 쓰여 앱이 있는 내 앱으로 간다.
+    expect(second).toEqual({ kind: "list" });
+  });
+
+  it("두 탭이 동시에 불러도 앱은 하나만 만든다", async () => {
+    fakeLocks();
+    const { one, two } = twoTabs([]);
+    await Promise.all([makeFirstApp(one), makeFirstApp(two)]);
+    expect(vi.mocked(one.create).mock.calls.length + vi.mocked(two.create).mock.calls.length).toBe(1);
+    expect(one.issue).toHaveBeenCalledTimes(1);
+    expect(two.issue).not.toHaveBeenCalled();
+  });
+
+  it("뒤 탭 화면은 빈 내 앱을 거치지 않고 앞 탭이 만든 앱이 든 내 앱을 보인다", async () => {
+    fakeLocks();
+    const { one, two } = twoTabs([]);
+    const ahead = makeFirstApp(one);
+    open("/login", two);
+    expect(await heading("내 앱")).toBeTruthy();
+    expect((await screen.findAllByText(firstAppName)).length).toBeGreaterThan(0);
+    expect(screen.queryByText("아직 등록한 앱이 없어요")).toBeNull();
+    expect((await ahead).kind).toBe("made");
+    expect(two.create).not.toHaveBeenCalled();
+  });
+
+  it("목록이나 첫 방문 표시를 읽지 못하면 앱을 만들지 않고 다시 시도 안내를 보인다", async () => {
+    fakeLocks();
+    const api = fake();
+    vi.mocked(api.firstVisit).mockRejectedValueOnce(new TypeError("Failed to fetch"));
+    open("/login", api);
+    expect(await heading("앱 목록을 불러오지 못했어요")).toBeTruthy();
+    expect(api.create).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: /다시/ }));
+    expect(await heading("연결하기")).toBeTruthy();
+    expect(api.create).toHaveBeenCalledTimes(1);
+  });
+});
+
 describe("연결하기 이름 고치기", () => {
   async function startEditing(api: Gateway) {
     open("/apps/a/connect", api);
@@ -212,6 +307,32 @@ describe("연결하기 이름 고치기", () => {
     fireEvent.click(screen.getByRole("button", { name: "이름 저장" }));
     expect(await screen.findByText("앱 이름을 적어 주세요(1~40자)")).toBeTruthy();
     expect(api.editApp).not.toHaveBeenCalled();
+  });
+
+  it("Esc를 누르면 저장하지 않고 이전 이름으로 닫고 이름 고치기 단추로 돌아간다", async () => {
+    const api = fake();
+    const input = await startEditing(api);
+    fireEvent.change(input, { target: { value: "다른 이름" } });
+    fireEvent.keyDown(input, { key: "Escape" });
+    expect(screen.queryByRole("textbox", { name: "앱 이름" })).toBeNull();
+    expect(api.editApp).not.toHaveBeenCalled();
+    const again = screen.getByRole("button", { name: "이름 고치기" });
+    expect(document.activeElement).toBe(again);
+    expect(screen.getByRole("navigation", { name: "현재 위치" }).textContent).toContain(firstAppName);
+    // 다시 펼치면 고치다 만 이름이 아니라 이전 이름이 들어 있다.
+    fireEvent.click(again);
+    expect((screen.getByRole("textbox", { name: "앱 이름" }) as HTMLInputElement).value).toBe(firstAppName);
+  });
+
+  it("저장하는 중에는 Esc로 닫지 않는다", async () => {
+    const api = fake();
+    vi.mocked(api.editApp).mockImplementation(() => new Promise<void>(() => {}));
+    const input = await startEditing(api);
+    fireEvent.change(input, { target: { value: "모임모아" } });
+    fireEvent.click(screen.getByRole("button", { name: "이름 저장" }));
+    fireEvent.keyDown(input, { key: "Escape" });
+    expect(screen.getByRole("textbox", { name: "앱 이름" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "저장하는 중" })).toBeTruthy();
   });
 
   it("취소하면 저장하지 않고 이름 고치기 단추로 돌아간다", async () => {

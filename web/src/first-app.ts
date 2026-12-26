@@ -21,7 +21,9 @@ export function createFailure(cause: unknown): string | null {
 }
 
 // 같은 탭 안의 중복(StrictMode 이중 실행, 다시 그리기)은 진행 중인 약속 하나를 나눠 쓴다.
-const running = new WeakMap<Gateway, Promise<FirstApp>>();
+// 뒤에 합류한 화면도 '만드는 중' 알림을 받도록 알림 받을 함수를 함께 둔다.
+type Running = { work: Promise<FirstApp>; making: boolean; notify: Set<() => void> };
+const running = new WeakMap<Gateway, Running>();
 
 async function make(api: Gateway): Promise<FirstApp> {
   try {
@@ -43,20 +45,47 @@ async function make(api: Gateway): Promise<FirstApp> {
   }
 }
 
+/** 같은 브라우저의 탭끼리 차례를 지키는 자물쇠 이름 */
+export const firstAppLock = "ship-ping-first-app";
+
 /**
- * 첫 앱을 하나만 만든다. 같은 브라우저의 다른 탭과는 Web Locks로 차례를 지켜, 뒤 탭은 앞 탭이 만든 앱을 목록에서 찾는다.
- * Web Locks가 없는 브라우저는 다시 읽기만으로 막는다. 다른 기기와 동시에 만드는 경우는 서버 쪽 막기가 없어 둘이 생길 수 있다.
+ * 목록 읽기, 첫 방문 표시 읽기, 만들기를 한 차례 안에서 한다.
+ * 목록·첫 방문 읽기가 실패하면 약속을 거절해 내 앱 확인 화면이 다시 시도 안내를 보이고, 만들기 실패만 failed로 바꾼다.
  */
-export function makeFirstApp(api: Gateway): Promise<FirstApp> {
+async function land(api: Gateway, making: () => void): Promise<FirstApp> {
+  const apps = await api.apps();
+  const first = await api.firstVisit();
+  if (!first) return { kind: "list" };
+  const same = apps.find((app) => app.name === firstAppName);
+  if (same) return { kind: "found", id: same.id, arrived: !!same.first_record_at };
+  if (apps.length) return { kind: "list" };
+  making();
+  return make(api);
+}
+
+/**
+ * 로그인 직후 갈 곳을 정하고, 처음 로그인했고 앱이 0개면 첫 앱을 하나만 만든다.
+ * 같은 브라우저의 다른 탭과는 Web Locks로 차례를 지킨다. 첫 방문 표시 읽기까지 자물쇠 안에서 하므로,
+ * 뒤 탭은 앞 탭이 앱을 다 만든 뒤에 목록을 읽어 빈 내 앱을 잠깐 보지 않는다.
+ * Web Locks가 없는 브라우저는 만들기 직전 다시 읽기만으로 막는다. 다른 기기와 동시에 만드는 경우는 서버 쪽 막기가 없어 둘이 생길 수 있다.
+ * making은 실제로 만들기를 시작할 때 한 번 불린다(이미 시작했으면 바로 불린다).
+ */
+export function makeFirstApp(api: Gateway, making: () => void = () => {}): Promise<FirstApp> {
   const current = running.get(api);
-  if (current) return current;
+  if (current) {
+    current.notify.add(making);
+    if (current.making) making();
+    return current.work;
+  }
+  const entry: Running = { work: Promise.resolve({ kind: "list" }), making: false, notify: new Set([making]) };
+  const started = () => {
+    entry.making = true;
+    entry.notify.forEach((tell) => tell());
+  };
   const locks = typeof navigator === "undefined" ? undefined : navigator.locks;
-  // await가 request의 약속 안 약속을 풀어 FirstApp 하나로 만든다. 자물쇠는 make가 끝날 때 풀린다.
-  const viaLock = async (manager: LockManager): Promise<FirstApp> => await manager.request("ship-ping-first-app", () => make(api));
-  const start = locks ? viaLock(locks) : make(api);
-  const work = start
-    .catch((): FirstApp => ({ kind: "failed", error: createFailure(undefined) ?? undefined }))
-    .finally(() => running.delete(api));
-  running.set(api, work);
-  return work;
+  // await가 request의 약속 안 약속을 풀어 FirstApp 하나로 만든다. 자물쇠는 land가 끝날 때 풀린다.
+  const viaLock = async (manager: LockManager): Promise<FirstApp> => await manager.request(firstAppLock, () => land(api, started));
+  entry.work = (locks ? viaLock(locks) : land(api, started)).finally(() => running.delete(api));
+  running.set(api, entry);
+  return entry.work;
 }

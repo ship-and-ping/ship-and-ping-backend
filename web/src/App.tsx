@@ -93,16 +93,11 @@ function AfterLogin({ api, enter }: { api: Gateway; enter: (id: string, key?: st
   useEffect(() => {
     let active = true;
     async function resolve() {
-      const apps = await api.apps();
-      if (!active) return;
-      const first = await api.firstVisit();
-      if (!(first && !apps.length)) {
-        if (active) setTarget({ to: "/apps" });
-        return;
-      }
-      // 첫 방문 표시는 이미 썼다. 이 화면이 사라져도 만들기는 끝까지 하고, 화면이 남아 있을 때만 옮겨 간다.
-      if (active) setMaking(true);
-      const made = await makeFirstApp(api);
+      // 목록 읽기·첫 방문 표시·만들기를 다른 탭과 차례로 한다(first-app.ts). 첫 방문 표시를 쓴 뒤에는
+      // 이 화면이 사라져도 만들기는 끝까지 하고, 화면이 남아 있을 때만 옮겨 간다.
+      const made = await makeFirstApp(api, () => {
+        if (active) setMaking(true);
+      });
       if (!active) return;
       if (made.kind === "made") enterRef.current(made.id, made.key);
       else if (made.kind === "found") setTarget({ to: "/apps/" + made.id + (made.arrived ? "" : "/connect") });
