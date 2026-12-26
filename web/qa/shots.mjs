@@ -28,7 +28,8 @@ const cases = [
   ["알림 목록 오류","/apps/notifications","error","[role=alert]"],
   ["기록 로딩","/apps/demo","loading",".monitor-loading"], ["기록 오류","/apps/demo","error","[role=alert]"],
   ["앱 설정","/apps/demo/settings","normal",".settings-sections"], ["내 계정","/account","normal",".account-page .sp-group.is-info"],
-  ["회원 가입","/signup","normal","input[name=confirm]"],
+  // T190: 가입 화면은 메일 코드가 먼저다. 비밀번호 가입 양식과 그 뒤 PC 확인 숫자 장면은 비밀번호로 가입 주소로 연다.
+  ["회원 가입","/signup?with=password","normal","input[name=confirm]"],
   ["새 비밀번호","/reset-password#type=recovery&access_token=qa-local-only&refresh_token=qa-local-only&expires_in=3600&token_type=bearer","normal","input[name=confirm]"],
   ["비밀번호 찾기","/forgot-password","normal","input[type=email]"],
   ["PC 로그인 승인","/login/approve?req=qa-request&proof=fixture","approval","input[inputmode=numeric]"],

@@ -44,8 +44,10 @@ function expectInBoxLabel(input: HTMLElement) {
 }
 
 describe("로그인·가입·비밀번호 찾기: 칸 안 이름표와 클레이 판", () => {
+  // T190: 로그인·가입은 메일 코드가 기본이라 비밀번호 양식 주소로 연다.
   function page(mode: "login" | "signup" | "forgot", api = gateway()) {
-    return render(<MemoryRouter><AuthPage api={api} mode={mode} /></MemoryRouter>);
+    const path = mode === "forgot" ? "/forgot-password" : "/" + mode + "?with=password";
+    return render(<MemoryRouter initialEntries={[path]}><AuthPage api={api} mode={mode} /></MemoryRouter>);
   }
   it.each(["login", "signup", "forgot"] as const)("%s 카드는 클레이 판이고 입력칸은 모두 칸 안 이름표다", mode => {
     const { container } = page(mode);
@@ -106,7 +108,7 @@ describe("메일 코드 로그인 · PC 로그인 승인", () => {
   it("메일 코드 로그인의 두 칸은 칸 안 이름표다", async () => {
     const api = { requestLoginCode: vi.fn(async () => {}), verifyLoginCode: vi.fn() };
     render(<OtpLogin api={api} />);
-    const mail = screen.getByLabelText("가입한 이메일") as HTMLInputElement;
+    const mail = screen.getByLabelText("이메일 주소") as HTMLInputElement;
     expectInBoxLabel(mail);
     fireEvent.change(mail, { target: { value: "member@example.invalid" } });
     fireEvent.submit(mail.closest("form")!);

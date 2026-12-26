@@ -1,5 +1,8 @@
 use super::{Supabase, error};
 use crate::ingest::key_hash;
+use crate::login::{
+    CodeStep, code_step, confirm_account_body, create_account_body, random_password,
+};
 use crate::mail::{Delivery, Transport, configured, send};
 use crate::notify::{Mail, install_mail, login_code_mail, setting};
 use futures_util::StreamExt;
@@ -133,32 +136,62 @@ async fn handle(mut req: Request, env: &Env, origin: &str, ctx: Context) -> Resu
     }
     let mut result = rpc(
         &db,
-        "consume_install_code",
+        "consume_login_code",
         json!({"p_ip":ip,"p_email":email,"p_proof":proof(&db,&email,code)}),
     )
     .await?;
-    let Some(uid) = result.json::<Option<uuid::Uuid>>().await? else {
+    let Some(step) = code_step(&result.json::<Value>().await?) else {
         return error(403, "invalid or expired code");
+    };
+    // T190: 코드를 맞힌 새 주소는 여기서 계정을 만든다. 메일 주인 확인은 방금 맞힌 코드가 대신한다.
+    let uid = match step {
+        CodeStep::Login(uid) => uid,
+        CodeStep::Create => {
+            let mut created = admin(
+                &db,
+                Method::Post,
+                "/auth/v1/admin/users",
+                create_account_body(&email),
+            )
+            .await?;
+            if created.status_code() != 200 {
+                return error(403, "request a new code");
+            }
+            let user = created.json::<Value>().await?;
+            let Some(uid) = user["id"]
+                .as_str()
+                .and_then(|id| uuid::Uuid::parse_str(id).ok())
+            else {
+                return error(503, "login unavailable");
+            };
+            uid
+        }
+        CodeStep::Confirm(uid) => {
+            let Some(password) = random_password() else {
+                return error(503, "login unavailable");
+            };
+            let confirmed = admin(
+                &db,
+                Method::Put,
+                &format!("/auth/v1/admin/users/{uid}"),
+                confirm_account_body(&password),
+            )
+            .await?;
+            if confirmed.status_code() != 200 {
+                return error(403, "request a new code");
+            }
+            uid
+        }
     };
     // Recovery generation requires an existing account, including if it was deleted between calls.
     // Supabase accepts this one-time hash via verifyOtp(type=email) and issues an OTP session.
-    let headers = Headers::new();
-    headers.set("apikey", &db.key)?;
-    headers.set("Content-Type", "application/json")?;
-    let mut init = RequestInit::new();
-    init.with_method(Method::Post)
-        .with_headers(headers)
-        .with_redirect(RequestRedirect::Manual)
-        .with_body(Some(
-            json!({"email":email,"type":"recovery"}).to_string().into(),
-        ));
-    let url = format!(
-        "{}/auth/v1/admin/generate_link",
-        db.url.trim_end_matches('/')
-    );
-    let mut reply = Fetch::Request(Request::new_with_init(&url, &init)?)
-        .send()
-        .await?;
+    let mut reply = admin(
+        &db,
+        Method::Post,
+        "/auth/v1/admin/generate_link",
+        json!({"email":email,"type":"recovery"}),
+    )
+    .await?;
     if reply.status_code() != 200 {
         return error(403, "request a new code");
     }
@@ -170,6 +203,21 @@ async fn handle(mut req: Request, env: &Env, origin: &str, ctx: Context) -> Resu
         return error(503, "login unavailable");
     };
     Response::from_json(&json!({"token_hash":hash}))
+}
+
+async fn admin(db: &Supabase, method: Method, path: &str, body: Value) -> Result<Response> {
+    let headers = Headers::new();
+    headers.set("apikey", &db.key)?;
+    headers.set("Content-Type", "application/json")?;
+    let mut init = RequestInit::new();
+    init.with_method(method)
+        .with_headers(headers)
+        .with_redirect(RequestRedirect::Manual)
+        .with_body(Some(body.to_string().into()));
+    let url = format!("{}{path}", db.url.trim_end_matches('/'));
+    Fetch::Request(Request::new_with_init(&url, &init)?)
+        .send()
+        .await
 }
 
 fn proof(db: &Supabase, email: &str, code: &str) -> String {

@@ -94,7 +94,8 @@ try {
           assert(fieldBox.y < 360);
           if (name === "login") {
             assert(await page.getByText("알림에서 온 문제를 열려면 로그인해 주세요.").isVisible());
-            assert((await page.getByRole("link", { name: "비밀번호 찾기" }).boundingBox()).y < 550);
+            // T190: 로그인 화면은 메일 코드가 먼저이고 비밀번호는 링크로 고른다.
+            assert((await page.getByRole("link", { name: "비밀번호로 로그인" }).boundingBox()).y < 550);
           }
         }
       }
@@ -175,6 +176,7 @@ async function checkApprovalTabs(browser) {
     await request.goto(origin + issue);
     // T99: 메일 링크 로그인은 뺐다. 승인 탭 흐름은 가입 확인 메일에서 시작한다.
     await request.getByRole("navigation", {name:"시작 메뉴"}).getByRole("link", {name:"회원 가입"}).click();
+    await request.getByRole("link", {name:"비밀번호로 가입"}).click();
     await request.getByLabel("이메일 주소").fill("member@example.invalid");
     await request.getByLabel("새 비밀번호").fill("example-only-password");
     await request.getByLabel("비밀번호 확인").fill("example-only-password");

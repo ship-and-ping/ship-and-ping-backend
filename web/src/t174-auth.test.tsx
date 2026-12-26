@@ -9,8 +9,8 @@ import { Shell } from "./Layout";
 
 afterEach(cleanup);
 const api = {} as Gateway;
-const page = (mode: "login" | "signup" | "forgot") =>
-  render(<MemoryRouter initialEntries={["/" + mode]}><AuthPage api={api} mode={mode}/></MemoryRouter>);
+const page = (mode: "login" | "signup" | "forgot", search = "") =>
+  render(<MemoryRouter initialEntries={["/" + mode + search]}><AuthPage api={api} mode={mode}/></MemoryRouter>);
 
 it.each(["login", "signup", "forgot"] as const)("%s 화면은 유리 카드 하나에 소개 칸(양)과 입력 칸을 둔다", mode => {
   const {container} = page(mode);
@@ -29,10 +29,18 @@ it.each(["login", "signup", "forgot"] as const)("%s 화면은 유리 카드 하�
   expect(card.querySelector(".auth-body h1")?.textContent).toBe({login:"쉽앤핑 시작하기", signup:"회원 가입", forgot:"비밀번호 찾기"}[mode]);
 });
 
-it("로그인 카드의 강조 채움 단추는 제출 하나다", () => {
+it.each(["login", "signup"] as const)("%s 카드의 첫 양식은 이메일로 시작이고 강조 단추는 코드 받기 하나다", mode => {
+  const {container} = page(mode);
+  const buttons = [...container.querySelectorAll<HTMLButtonElement>(".auth-body form > button")];
+  expect(buttons.map(button => button.textContent)).toEqual(["코드 받기"]);
+  expect(screen.getByRole("heading", {level:2}).textContent).toBe("이메일로 시작");
+  expect(screen.queryByLabelText("비밀번호")).toBeNull();
+});
+
+it("비밀번호 로그인 카드의 강조 채움 단추는 제출 하나다", () => {
   vi.stubEnv("VITE_GOOGLE_LOGIN_ENABLED", "true");
   try {
-    const {container} = page("login");
+    const {container} = page("login", "?with=password");
     const buttons = [...container.querySelectorAll<HTMLButtonElement>(".auth-body form > button")];
     expect(buttons.map(button => button.textContent)).toEqual(["로그인", "Google로 로그인"]);
     expect(buttons.filter(button => !button.classList.contains("secondary"))).toHaveLength(1);
