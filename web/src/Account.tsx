@@ -1,11 +1,9 @@
 import { useEffect, useRef, useState } from "react";
-import { Link } from "react-router-dom";
 import { AuthForm } from "./AuthPage";
-import { useToast } from "./Toast";
 import { LogoutButton } from "./LogoutButton";
 import type { Gateway } from "./data";
 import { displayText } from "./normalize";
-import { ErrorState, PageHead } from "./ui";
+import { DrawCheck, ErrorState, GroupList, GroupRow, PageHead, TextField } from "./ui";
 import { failureText } from "./net";
 import { LoadingRows } from "./Layout";
 
@@ -43,7 +41,12 @@ export function Account({
   const [stage, setStage] = useState<Stage>("account");
   const [input, setInput] = useState("");
   const [editingPassword, setEditingPassword] = useState(false);
-  const showToast = useToast();
+  const [passwordSaved, setPasswordSaved] = useState(false);
+  useEffect(() => {
+    if (!passwordSaved) return;
+    const timer = setTimeout(() => setPasswordSaved(false), 1500);
+    return () => clearTimeout(timer);
+  }, [passwordSaved]);
   const passwordButton = useRef<HTMLButtonElement>(null);
   // 불러오기 실패 이유 한 문장(net.ts failureText). 빈 글이면 실패 없음.
   const [error, setError] = useState("");
@@ -144,35 +147,40 @@ export function Account({
   const action = count ? "모든 앱과 기록을 지우고 탈퇴" : "계정을 지우고 탈퇴";
   return (
     // B4 내 계정(T173): 판 안 상자 없이 구역 제목(19)으로 나누고, 로그아웃·회원 탈퇴는 선 하나 아래 끝에
-    <div className="sp-body narrow sp-flat account-page">
+    // T184(시안 추천 B): 정보는 묶음 목록(이름 왼쪽, 값·화살표 오른쪽). 회원 탈퇴는 강조 단추가 아니라 위험 글자 단추
+    <div className="sp-body narrow sp-flat sp-clay account-page">
       <PageHead headingRef={title} title={stage === "account" ? "내 계정" : "회원 탈퇴"} app={null}
         trail={stage === "account" ? [["내 계정"]] : [["내 계정"], ["회원 탈퇴"]]} />
       {stage === "account" ? (
         <>
           <section className="panel">
             <h2>계정 정보</h2>
-            <dl className="sp-kv">
-              <dt>로그인 이메일</dt>
-              <dd>{email}</dd>
-              <dt>가입일</dt>
-              <dd>{new Date(info.joined).toLocaleDateString("ko-KR")}</dd>
-              <dt>로그인 방법</dt>
-              <dd>{info.method.split(", ").map(method => displayText(method)).join(", ")}</dd>
-              <dt>등록한 앱</dt>
-              <dd>{count}개 / 3개</dd>
-            </dl>
-            <Link to="/apps">내 앱 목록 보기</Link>{" "}
-            {!count && <Link to="/apps/new">앱 등록하기</Link>}
+            <GroupList className="is-info">
+              <GroupRow label="로그인 이메일" value={email} />
+              <GroupRow label="가입일" value={new Date(info.joined).toLocaleDateString("ko-KR")} />
+              <GroupRow label="로그인 방법" value={info.method.split(", ").map(method => displayText(method)).join(", ")} />
+              <GroupRow label="등록한 앱" value={count + "개 / 3개"} />
+            </GroupList>
+            <GroupList>
+              <GroupRow label="내 앱 목록 보기" to="/apps" />
+              {!count && <GroupRow label="앱 등록하기" to="/apps/new" />}
+            </GroupList>
           </section>
           <section className="panel">
             <h2>비밀번호</h2>
-            <button ref={passwordButton} className="secondary" aria-expanded={editingPassword} onClick={() => {
-              setEditingPassword(!editingPassword);
-            }}>{editingPassword ? "닫기" : info.hasPassword ? "비밀번호 바꾸기" : "비밀번호 만들기"}</button>
+            {/* 저장 뒤(1단계 저장 규칙): 줄 오른쪽에 체크와 저장했어요 1.5초, 낭독기에는 상태 줄. 같은 말의 토스트는 띄우지 않는다 */}
+            <GroupList>
+              <GroupRow label="비밀번호"
+                value={passwordSaved ? <span className="sp-row-saved"><DrawCheck />저장했어요</span> : undefined}
+                control={<button ref={passwordButton} className="sp-textbtn" aria-expanded={editingPassword} onClick={() => {
+                  setEditingPassword(!editingPassword);
+                }}>{editingPassword ? "닫기" : info.hasPassword ? "비밀번호 바꾸기" : "비밀번호 만들기"}</button>} />
+            </GroupList>
+            <span role="status" className="sp-vh">{passwordSaved ? "비밀번호를 저장했어요." : ""}</span>
             {editingPassword && <AuthForm api={api} mode="account" saved={() => {
               setEditingPassword(false);
               setInfo({ ...info, hasPassword: true });
-              showToast({ kind: "success", title: "비밀번호를 저장했어요." });
+              setPasswordSaved(true);
               passwordButton.current?.focus();
               retry(n => n + 1);
             }}/>}
@@ -180,34 +188,25 @@ export function Account({
           </section>
           <section className="panel">
             <h2>알림 받을 곳</h2>
-            {info.apps.map(({ id, name, settings }) => (
-              <p key={id}>
-                <Link to={"/apps/" + id + "/notifications"}>
-                  {displayText(name)}
-                </Link>
-                <br />
-                {settings.push && settings.subscribed && <>앱 푸시 켜짐<br /></>}
-                {settings.connected
-                  ? "슬랙 " + displayText(settings.channel ?? "")
-                  : settings.broken
-                    ? "슬랙 연결 끊김"
-                    : "슬랙 미연결"}
-                <br />
-                {settings.email || settings.broken
-                  ? "이메일 켜짐"
-                  : "이메일 꺼짐"}
-                {!(settings.push && settings.subscribed) && !settings.connected &&
-                  !settings.email &&
-                  !settings.broken &&
-                  <small> 받을 곳을 설정해 주세요.</small>}
-              </p>
-            ))}
+            {/* 앱마다 한 줄: 앱 이름 왼쪽, 받을 곳 요약은 아래 작은 글자, 줄 전체가 그 앱 알림 설정으로 가는 링크 */}
+            {count > 0 && <GroupList>
+              {info.apps.map(({ id, name, settings }) => {
+                const none = !(settings.push && settings.subscribed) && !settings.connected && !settings.email && !settings.broken;
+                return <GroupRow key={id} to={"/apps/" + id + "/notifications"} label={displayText(name)}
+                  sub={<>
+                    {[settings.push && settings.subscribed ? "앱 푸시 켜짐" : "",
+                      settings.connected ? "슬랙 " + displayText(settings.channel ?? "") : settings.broken ? "슬랙 연결 끊김" : "슬랙 미연결",
+                      settings.email || settings.broken ? "이메일 켜짐" : "이메일 꺼짐"].filter(Boolean).join(" · ")}
+                    {none && <strong className="sp-row-warn"> 받을 곳을 설정해 주세요.</strong>}
+                  </>} />;
+              })}
+            </GroupList>}
             {!count && <p>등록한 앱이 없어요.</p>}
           </section>
           <div className="actions sp-danger">
             <LogoutButton logout={logout} />
             <button
-              className="secondary danger"
+              className="sp-textbtn is-bad"
               onClick={() => setStage("confirm")}
             >
               회원 탈퇴
@@ -234,20 +233,16 @@ export function Account({
               되돌릴 수 없어요. 같은 이메일로 다시 가입하면 처음부터 시작해요.
             </li>
           </ul>
-          <p>“{email}”을 똑같이 적어 주세요.</p>
-          <label>
-            로그인 이메일 다시 입력
-            <input
-              autoComplete="off"
-              value={input}
-              disabled={stage !== "confirm"}
-              onChange={(e) => setInput(e.target.value)}
-            />
-          </label>
+          <p id="withdraw-hint">“{email}”을 똑같이 적어 주세요.</p>
+          <div className="sp-form-stack">
+            <TextField id="withdraw-email" label="로그인 이메일 다시 입력" describedBy="withdraw-hint" autoComplete="off"
+              value={input} disabled={stage !== "confirm"} onChange={setInput} />
+          </div>
+          {/* 탈퇴 단계(T184): 확인 → 진행 → 확인 중·실패·완료. 위험 행동은 강조 단추가 아니라 위험 글자 단추, 돌아가기는 보조 단추 */}
           {stage === "confirm" && (
-            <div className="actions">
+            <div className="sp-form-actions">
               <button
-                className="danger"
+                className="sp-textbtn is-bad"
                 disabled={!email || input !== email}
                 aria-disabled={!email || input !== email}
                 onClick={remove}
@@ -266,8 +261,8 @@ export function Account({
             </div>
           )}
           {stage === "deleting" && (
-            <div role="status" ref={progress} tabIndex={-1}>
-              <button disabled aria-busy="true">
+            <div role="status" ref={progress} tabIndex={-1} className="sp-form-actions">
+              <button className="sp-textbtn is-bad" disabled aria-busy="true">
                 탈퇴하는 중
               </button>
             </div>
@@ -282,7 +277,7 @@ export function Account({
               <p role="alert">
                 {stage === "limited" ? "잠시 뒤 다시 시도해 주세요." : "탈퇴를 마치지 못했어요. 계정은 아직 남아 있고 로그인도 돼요."}
               </p>
-              <button ref={retryButton} onClick={remove}>다시 시도</button>
+              <div className="sp-form-actions"><button ref={retryButton} className="sp-textbtn is-bad" onClick={remove}>다시 시도</button></div>
             </>
           )}
           {stage === "offline" && (
@@ -290,7 +285,7 @@ export function Account({
               <p role="alert">
                 결과를 확인하지 못했어요. 인터넷 연결을 확인하고 다시 시도해 주세요.
               </p>
-              <button ref={retryButton} onClick={remove}>다시 시도</button>
+              <div className="sp-form-actions"><button ref={retryButton} className="sp-textbtn is-bad" onClick={remove}>다시 시도</button></div>
             </>
           )}
           {stage === "signout_failed" && <LogoutButton failed logout={deviceOnly => done(exitResult.current,deviceOnly)} />}

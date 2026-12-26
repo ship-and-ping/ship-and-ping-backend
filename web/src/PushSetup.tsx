@@ -4,6 +4,7 @@ import type { AppSummary, Gateway } from "./data";
 import { configuredKey, currentSubscription, deniedHelp, requestPushPermission } from "./push";
 import { registerBrowserPush } from "./enable-push";
 import { displayText } from "./normalize";
+import { SelectField } from "./ui";
 
 export function finishedSetup(member:string) {
   try { return localStorage.getItem("ship-ping-install-complete") === member; } catch {return false;}
@@ -68,12 +69,16 @@ export function PushSetup({api,member}: {api:Gateway;member?:string}) {
   return <main className="install-page"><div className="install-wrap">
     <header className="install-intro"><h1 tabIndex={-1}>{ready === false ? "알림 준비 중" : "휴대폰 알림 켜기"}</h1>
       <p>{ready === false ? "쉽앤핑이 푸시 발송을 준비하고 있어요. 준비되면 알림 설정에서 켤 수 있어요." : "이 기기에서 알림을 받을 앱을 선택해 주세요."}</p></header>
-    <section className="panel install-card">
+    {/* T184: 칸 안 이름표 고르기 칸과 클레이 단추 단계. 강조 단추는 그 단계의 다음 행동 하나 */}
+    <section className="panel install-card sp-clay">
       {ready !== false && (!apps ? error ? <button onClick={()=>{setError("");setAttempt(n=>n+1);}}>다시 불러오기</button> :
         <p role="status">앱을 불러오는 중이에요.</p> : !apps.length ? <Link to="/apps/new">알림 받을 앱 등록하기</Link> :
         !supported ? <p>이 기기에서는 푸시를 쓸 수 없어요. 지원되는 휴대폰의 홈 화면 앱에서 열어 주세요.</p> : <>
-          <label>알림 받을 앱<select value={app} disabled={busy} onChange={e=>{setApp(e.target.value);setDevice("");setSent(false);setHelp(false);setError("");}}>
-            {apps.map(a=><option key={a.id} value={a.id}>{displayText(a.name)}</option>)}</select></label>
+          <div className="sp-form-stack install-pick">
+            <SelectField id="setup-app" label="알림 받을 앱" value={app} disabled={busy}
+              onChange={next=>{setApp(next);setDevice("");setSent(false);setHelp(false);setError("");}}>
+              {apps.map(a=><option key={a.id} value={a.id}>{displayText(a.name)}</option>)}</SelectField>
+          </div>
           {!device ? <button disabled={busy} onClick={enable}>알림 켜기</button> :
             <>{/* '안 왔어요' 뒤 다시 보내기는 보조 단추라 강조 단추는 '왔어요' 하나(T173) */}
               {(!sent || help) && <button className={sent ? "secondary" : undefined} disabled={busy} onClick={test}>시험 알림 보내기</button>}

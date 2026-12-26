@@ -62,11 +62,16 @@ it("내 계정 표: PC 100%는 두 칸 그대로, 한 열 쌓기는 글자 크�
   expect([...block(uiCode, at).matchAll(stack)]).toHaveLength(2);
   // 경계는 px가 아니라 em이라 휴대폰 글자 200%(약 576px)면 쌓이고, 보통 글자 PC(표 폭 600 이상)는 두 칸
   expect(uiCode).not.toMatch(/@container \(max-width: \d+px\)[^{]*\{[^}]*\.sp-kv/);
-  const account = readFileSync("src/Account.tsx", "utf8");
-  expect(account).toMatch(/className="sp-body narrow sp-flat account-page"/);
-  expect(account).toMatch(/<dl className="sp-kv">/);
   // 값 칸은 쌓인 뒤에도 낱말 중간이 아니라 칸 끝에서만 끊긴다
   expect(block(uiCode, at)).toMatch(/\.sp-kv > dd \{[^}]*overflow-wrap: anywhere;/);
+  // T184: 내 계정 정보는 표(sp-kv)에서 묶음 목록(is-info)으로 바뀌었다. 뜻은 같다:
+  // 넓으면 이름 왼쪽·값 오른쪽 한 줄, 좁거나 글자가 크면 값이 이름 아래로 내려가고 긴 값(이메일)은 자르지 않고 칸 끝에서 끊긴다.
+  const account = readFileSync("src/Account.tsx", "utf8");
+  expect(account).toMatch(/className="sp-body narrow sp-flat sp-clay account-page"/);
+  expect(account).toMatch(/<GroupList className="is-info">\s*<GroupRow label="로그인 이메일" value=\{email\} \/>/);
+  const clay = code(readFileSync("src/styles/clay.css", "utf8"));
+  expect(clay).toMatch(/\.sp-group\.is-info \.sp-row \{ flex-wrap: wrap;/);
+  expect(clay).toMatch(/\.sp-group\.is-info \.sp-row-value \{[^}]*white-space: normal; overflow-wrap: anywhere;/);
 });
 
 /** 여는 괄호부터 짝이 맞는 닫는 괄호까지의 본문 */
