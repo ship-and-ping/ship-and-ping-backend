@@ -13,7 +13,7 @@ import { appAddressHelp, appAddressLabel, validateApp } from "./domain";
 import { displayText } from "./normalize";
 import { failureText } from "./net";
 import { CurrentAppName, Landing, LoadingRows, MoreMenu, Shell } from "./Layout";
-import { EmptyState, ErrorState, Icon, InAppFrame, PageHead, Relogin } from "./ui";
+import { EmptyState, ErrorState, Icon, PageHead, Relogin, TextField } from "./ui";
 import { Sheep } from "./Sheep";
 import { sheepSize, sheepVars } from "./sheep-size";
 import { ExternalChecks } from "./ExternalChecks";
@@ -183,7 +183,6 @@ function Register({
   enter: (id: string, key?: string) => void;
 }) {
   const { apps, error: loadError, retry } = useApps(api);
-  const inApp = useContext(InAppFrame);
   const [name, setName] = useState("");
   const [url, setUrl] = useState("");
   const [errors, setErrors] = useState<ReturnType<typeof validateApp>>({});
@@ -231,10 +230,9 @@ function Register({
   }
   return (
     // B4 앱 등록(T173): 판 안 상자 없이 설명 → 입력 칸 둘(폭 480) → 강조 단추 하나
-    <div className="narrow sp-flat register-page">
+    // T182(시안 추천 A): 칸 안 이름표 입력칸 둘(폭 480) → 오른쪽 끝 강조 단추 하나 → 양식 아래 한 줄로 휴대폰 알림 안내
+    <div className="narrow sp-flat sp-clay register-page">
       <PageHead title="앱 등록" app={null} trail={[["앱 등록"]]} />
-      {/* 앱 모드에서는 '이 휴대폰 알림 켜기'가 양식보다 먼저 보여 주 행동(등록)이 두 번째가 됐다. 양식 아래로 내린다(T148 제안 P2). */}
-      {!inApp && <InstallEntry/>}
       <p>등록하면 코딩 AI에 붙여 넣을 연결 요청문을 드려요.</p>
       {loadError ? (
         <LoadError retry={retry} detail={loadError} />
@@ -245,31 +243,14 @@ function Register({
           무료 베타는 앱 3개까지예요. <Link to="/apps">내 앱 보기</Link>
         </p>
       ) : (
-        <form className="panel" noValidate onSubmit={submit}>
-          <label htmlFor="app-name">앱 이름 (필수)</label>
-          <input
-            id="app-name"
-            required
-            value={name}
-            aria-invalid={!!errors.name}
-            aria-describedby="name-help"
-            onChange={(e) => setName(e.target.value)}
-          />
-          <small id="name-help">{errors.name ?? "1~40자로 적어 주세요."}</small>
-          <label htmlFor="app-url">{appAddressLabel}</label>
-          <input
-            id="app-url"
-            type="url"
-            placeholder="https://"
-            value={url}
-            aria-invalid={!!errors.url}
-            aria-describedby="url-help"
-            onChange={(e) => setUrl(e.target.value)}
-          />
-          <small id="url-help">
-            {errors.url ?? appAddressHelp}
-          </small>
-          <button disabled={busy} aria-busy={busy}>{busy ? "등록하는 중" : "등록하고 연결하기"}</button>
+        <form className="panel sp-form-stack" noValidate onSubmit={submit}>
+          <TextField id="app-name" label="앱 이름" required value={name} onChange={setName}
+            error={errors.name} help="1~40자로 적어 주세요." />
+          <TextField id="app-url" label={appAddressLabel} optional="선택" type="url" placeholder="https://" value={url} onChange={setUrl}
+            error={errors.url} help={appAddressHelp} />
+          <div className="sp-form-actions">
+            <button disabled={busy} aria-busy={busy}>{busy ? "등록하는 중" : "등록하고 연결하기"}</button>
+          </div>
           {error && (
             <p role="alert">
               {error} <Link to="/apps">내 앱 보기</Link>
@@ -277,7 +258,8 @@ function Register({
           )}
         </form>
       )}
-      {inApp && <InstallEntry/>}
+      {/* '휴대폰으로 알림 받기'는 제목 밑에서 빼 양식 아래 한 줄 안내와 함께 둔다(시안 추천). 앱 모드는 '이 휴대폰 알림 켜기'(T148 P2) */}
+      <p className="sp-form-note"><span>알림은 휴대폰으로도 받을 수 있어요.</span><InstallEntry/></p>
     </div>
   );
 }

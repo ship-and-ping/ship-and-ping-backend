@@ -42,7 +42,6 @@ html[data-app-mode] .toast { background: var(--app-raise); }
    흐림 값은 켜고 끌 뿐 움직이지 않는다(transition은 그림자만) */
 [data-app-mode] .ax-top.is-scrolled {
   background: var(--app-top-scrolled); box-shadow: 0 1px 0 var(--app-top-edge);
-  -webkit-backdrop-filter: var(--sp-glass-filter); backdrop-filter: var(--sp-glass-filter);
 }
 [data-app-mode] .ax-top.has-back { padding-left: 4px; }
 [data-app-mode] .ax-top :is(h1, .ax-title) {
@@ -123,7 +122,6 @@ html[data-app-mode] .toast { background: var(--app-raise); }
   display: grid; grid-template-columns: repeat(3, 1fr);
   border-radius: var(--app-float-radius);
   background: var(--app-bar); box-shadow: var(--app-shadow-float);
-  -webkit-backdrop-filter: var(--sp-glass-filter); backdrop-filter: var(--sp-glass-filter);
 }
 [data-app-mode] .ax-nav a {
   min-height: var(--app-touch); display: flex; flex-direction: column; align-items: center; gap: 4px;
@@ -144,7 +142,6 @@ html[data-app-mode] .toast { background: var(--app-raise); }
   display: flex; gap: 8px; align-items: center;
   padding: 8px; border-radius: var(--app-float-radius);
   background: var(--app-bar); box-shadow: var(--app-shadow-float);
-  -webkit-backdrop-filter: var(--sp-glass-filter); backdrop-filter: var(--sp-glass-filter);
 }
 [data-app-mode] .ax-actbar .sp-copy { flex: 1; min-width: 0; margin: 0; }
 /* 복사 부품(.sp-copy, grid gap 12)의 빈 상태 칸이 간격만큼 높이를 늘려, 가운데 맞춘 더 보기 단추가 주 단추보다 아래로 어긋났다(T128).

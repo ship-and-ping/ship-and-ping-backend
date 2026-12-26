@@ -367,6 +367,46 @@ it("S10 keeps the failed deletion confirmation locked for retry", async () => {
   fireEvent.click(retry);
   expect(api.removeApp).toHaveBeenCalledTimes(2);
 });
+describe("앱 정보 저장 단추 상태(T182 수정 2)", () => {
+  it("저장하는 중 → 체크와 저장했어요, 낭독기 상태 줄 → 1.5초 뒤 원래 글자", async () => {
+    const api = fake();
+    let finish!: () => void;
+    vi.mocked(api.editApp).mockImplementation(() => new Promise<void>(resolve => { finish = resolve; }));
+    open("/apps/a/settings", api);
+    const name = await screen.findByLabelText("앱 이름");
+    fireEvent.change(name, {target:{value:"새 이름"}});
+    const save = screen.getByRole("button", {name:"앱 정보 저장"});
+    const status = save.parentElement!.querySelector('[role="status"]')!;
+    vi.useFakeTimers();
+    fireEvent.click(save);
+    expect(save.textContent).toBe("저장하는 중");
+    expect(save.getAttribute("aria-busy")).toBe("true");
+    expect(status.textContent).toBe("");
+    await act(async () => { finish(); });
+    expect(api.editApp).toHaveBeenCalledWith("a", "새 이름", "");
+    expect(save.textContent).toBe("저장했어요");
+    expect(save.querySelector(".sp-draw-check")).toBeTruthy();
+    expect(status.textContent).toBe("앱 정보를 저장했어요.");
+    await act(async () => { vi.advanceTimersByTime(1500); });
+    expect(save.textContent).toBe("앱 정보 저장");
+    expect(status.textContent).toBe("");
+  });
+  it("editApp이 실패하면 저장했어요가 나오지 않고 오류가 보인다", async () => {
+    const api = fake();
+    vi.mocked(api.editApp).mockRejectedValueOnce(Error("down"));
+    open("/apps/a/settings", api);
+    const name = await screen.findByLabelText("앱 이름");
+    fireEvent.change(name, {target:{value:"새 이름"}});
+    const save = screen.getByRole("button", {name:"앱 정보 저장"});
+    const status = save.parentElement!.querySelector('[role="status"]')!;
+    fireEvent.click(save);
+    expect(await screen.findByRole("alert")).toHaveProperty("textContent", "변경을 마치지 못했어요. 다시 시도해 주세요.");
+    expect(save.textContent).toBe("앱 정보 저장");
+    expect(save.getAttribute("aria-busy")).toBe("false");
+    expect(status.textContent).toBe("");
+    expect(screen.queryByText("저장했어요")).toBeNull();
+  });
+});
 it.each([secret, "name=Jane Doe", "계정 user_id=sample"])("S10 requires a replacement for masked label %s before saving", async (labelName) => {
   const api = fake();
   vi.mocked(api.snapshot).mockResolvedValue({app,labels:[{id:"l",method:"GET",route:"/a",name:labelName,hidden:false}]});
@@ -710,55 +750,48 @@ it("고른 앱 종류에 맞는 키와 요청문을 복사한다", async () => {
   const writeText = vi.fn().mockResolvedValue(undefined);
   Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText } });
   open("/apps/a/connect", api);
-  const select = (await screen.findByLabelText("내 앱 종류")) as HTMLSelectElement;
-  expect(select.value).toBe("unknown");
-  expect(within(select).getAllByRole("option").map(o => o.textContent)).toEqual([
-    "잘 모르겠어요 — AI가 판단", "Next.js","Node (Express 등)", "Java Spring",
-    "Python (FastAPI·Django·Flask)", "브라우저만 / Supabase 직접 호출", "기타 (Go 등)",
-  ]);
-  const keyChoice = () => screen.queryByRole("group", { name: "기록을 보내는 곳" });
+  // T182: 고르기 상자와 단추 둘을 '기록을 보내는 곳' 한 줄 선택 하나로 합쳤다. 서버 있음일 때만 서버 언어(내 앱 종류)를 고른다.
+  const keyChoice = await screen.findByRole("group", { name: "기록을 보내는 곳" });
   const copyPrompt = () => screen.queryByRole("button", { name: "연결 요청문 복사(키 포함)" });
-  // 기본(잘 모르겠어요)은 브라우저만/서버 있음 중 하나를 고르기 전에는 복사할 수 없다.
-  expect(keyChoice()).toBeTruthy();
-  expect(copyPrompt()).toBeNull();
-  expect(screen.queryByRole("button", { name: /키 재발급/ })).toBeNull();
-  // 종류를 고르면 키 버튼이 사라지고 종류가 키를 정한다.
-  fireEvent.change(select, { target: { value: "spring" } });
-  expect(keyChoice()).toBeNull();
-  expect(screen.queryByRole("button", { name: "브라우저만" })).toBeNull();
-  fireEvent.click(await screen.findByRole("button", { name: "서버 키 재발급" }));
-  fireEvent.click(await screen.findByRole("button", { name: "연결 요청문 복사(키 포함)" }));
-  await waitFor(() => expect(writeText).toHaveBeenLastCalledWith(buildConnectPrompt(secret, base, "spring")));
-  fireEvent.change(select, { target: { value: "browser" } });
-  expect(keyChoice()).toBeNull();
-  fireEvent.click(await screen.findByRole("button", { name: "수집 키 재발급" }));
-  fireEvent.click(await screen.findByRole("button", { name: "연결 요청문 복사(키 포함)" }));
-  await waitFor(() => expect(writeText).toHaveBeenLastCalledWith(buildConnectPrompt(pub, base, "browser")));
-  // 기타(Go 등)는 서버 키다.
-  fireEvent.change(select, { target: { value: "other" } });
-  expect(keyChoice()).toBeNull();
-  fireEvent.click(await screen.findByRole("button", { name: "연결 요청문 복사(키 포함)" }));
-  await waitFor(() => expect(writeText).toHaveBeenLastCalledWith(buildConnectPrompt(secret, base, "other")));
-  // 잘 모르겠어요로 돌아오면 다시 골라야 복사할 수 있다.
-  fireEvent.change(select, { target: { value: "unknown" } });
-  expect(copyPrompt()).toBeNull();
+  const select = () => screen.getByLabelText("내 앱 종류") as HTMLSelectElement;
+  // 고르기 전에는 복사할 수 없고 서버 언어 칸도 없다.
   for (const name of ["브라우저만", "서버 있음"])
-    expect(screen.getByRole("button", { name }).getAttribute("aria-pressed")).toBe("false");
+    expect(within(keyChoice).getByRole("button", { name }).getAttribute("aria-pressed")).toBe("false");
+  expect(copyPrompt()).toBeNull();
+  expect(screen.queryByLabelText("내 앱 종류")).toBeNull();
+  expect(screen.queryByRole("button", { name: /키 재발급/ })).toBeNull();
   // T150(T90 검수): 고르기 전에는 할 일로 안내하고, 고른 뒤에는 그 문장을 숨긴다.
   const choose = /브라우저만·서버 있음 중 하나를 고르면 요청문을 복사할 수 있어요/;
   expect(screen.getByText(choose)).toBeTruthy();
   expect(screen.queryByText(/복사할 수 없어요/)).toBeNull();
-  fireEvent.click(screen.getByRole("button", { name: "브라우저만" }));
-  expect(screen.queryByText(choose)).toBeNull();
-  fireEvent.click(await screen.findByRole("button", { name: "연결 요청문 복사(키 포함)" }));
-  await waitFor(() => expect(writeText).toHaveBeenLastCalledWith(buildConnectPrompt(pub, base, "unknown")));
+  // 서버 있음: 서버 언어 칸이 나오고 기본은 잘 모르겠어요. 브라우저만은 한 줄 선택이 맡아 목록에 없다.
   fireEvent.click(screen.getByRole("button", { name: "서버 있음" }));
+  expect(screen.queryByText(choose)).toBeNull();
+  expect(select().value).toBe("unknown");
+  expect(within(select()).getAllByRole("option").map(o => o.textContent)).toEqual([
+    "잘 모르겠어요 — AI가 판단", "Next.js","Node (Express 등)", "Java Spring",
+    "Python (FastAPI·Django·Flask)", "기타 (Go 등)",
+  ]);
+  fireEvent.click(await screen.findByRole("button", { name: "서버 키 재발급" }));
   fireEvent.click(await screen.findByRole("button", { name: "연결 요청문 복사(키 포함)" }));
   await waitFor(() => expect(writeText).toHaveBeenLastCalledWith(buildConnectPrompt(secret, base, "unknown")));
-  // 어떤 순서로 눌러도 브라우저만 + 서버 키 요청문은 복사되지 않는다.
-  fireEvent.change(select, { target: { value: "browser" } });
+  fireEvent.change(select(), { target: { value: "spring" } });
+  fireEvent.click(await screen.findByRole("button", { name: "연결 요청문 복사(키 포함)" }));
+  await waitFor(() => expect(writeText).toHaveBeenLastCalledWith(buildConnectPrompt(secret, base, "spring")));
+  // 기타(Go 등)는 서버 키다.
+  fireEvent.change(select(), { target: { value: "other" } });
+  fireEvent.click(await screen.findByRole("button", { name: "연결 요청문 복사(키 포함)" }));
+  await waitFor(() => expect(writeText).toHaveBeenLastCalledWith(buildConnectPrompt(secret, base, "other")));
+  // 브라우저만은 '브라우저만 / Supabase 직접 호출' 종류의 수집 키 요청문이고, 서버 언어 칸은 사라진다.
+  fireEvent.click(screen.getByRole("button", { name: "브라우저만" }));
+  expect(screen.queryByLabelText("내 앱 종류")).toBeNull();
+  fireEvent.click(await screen.findByRole("button", { name: "수집 키 재발급" }));
   fireEvent.click(await screen.findByRole("button", { name: "연결 요청문 복사(키 포함)" }));
   await waitFor(() => expect(writeText).toHaveBeenLastCalledWith(buildConnectPrompt(pub, base, "browser")));
+  // 다시 서버 있음으로 가면 고른 서버 언어가 남아 있다.
+  fireEvent.click(screen.getByRole("button", { name: "서버 있음" }));
+  expect(select().value).toBe("other");
+  // 어떤 순서로 눌러도 브라우저만 + 서버 키 요청문은 복사되지 않는다.
   for (const [text] of writeText.mock.calls as [string][])
     if (text.includes("내 앱 종류: 브라우저만")) expect(text).not.toContain("sp_srv_");
 });
@@ -767,12 +800,13 @@ it("앱 종류를 고르지 않고 복사하면 막지 않고 알린다(T90)", a
   const writeText = vi.fn().mockResolvedValue(undefined);
   Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText } });
   open("/apps/a/connect", api);
-  const select = (await screen.findByLabelText("내 앱 종류")) as HTMLSelectElement;
-  // 앱 종류 칸이 이 구역의 첫 입력이고, 기록을 보내는 곳 단추보다 앞에 있다.
-  const panel = select.closest("section")!;
-  expect(panel.querySelector("select, button")).toBe(select);
+  // 기록을 보내는 곳 한 줄 선택이 이 구역의 첫 입력이다(T90 → T182).
+  const choice = await screen.findByRole("group", { name: "기록을 보내는 곳" });
+  const panel = choice.closest("section")!;
+  expect(panel.querySelector("select, button")).toBe(within(choice).getByRole("button", { name: "브라우저만" }));
   expect(screen.queryByText(/아직 내 앱 종류를 고르지 않았어요/)).toBeNull();
   fireEvent.click(screen.getByRole("button", { name: "서버 있음" }));
+  const select = screen.getByLabelText("내 앱 종류") as HTMLSelectElement;
   fireEvent.click(await screen.findByRole("button", { name: "서버 키 재발급" }));
   fireEvent.click(await screen.findByRole("button", { name: "연결 요청문 복사(키 포함)" }));
   // 복사는 그대로 된다.
@@ -783,8 +817,13 @@ it("앱 종류를 고르지 않고 복사하면 막지 않고 알린다(T90)", a
   const remind = screen.getByText(/아직 내 앱 종류를 고르지 않았어요/);
   expect(select.getAttribute("aria-describedby")).toBe("stack-help " + remind.id);
   // 종류를 고르면 알림이 사라지고, 그 뒤 복사에는 알리지 않는다.
-  fireEvent.change(select, { target: { value: "browser" } });
+  fireEvent.change(select, { target: { value: "node" } });
   expect(screen.queryByText(/아직 내 앱 종류를 고르지 않았어요/)).toBeNull();
+  fireEvent.click(await screen.findByRole("button", { name: "연결 요청문 복사(키 포함)" }));
+  await waitFor(() => expect(writeText).toHaveBeenLastCalledWith(buildConnectPrompt(secret, base, "node")));
+  expect(screen.queryByText(/아직 내 앱 종류를 고르지 않았어요/)).toBeNull();
+  // 브라우저만은 종류가 정해진 선택이라 알리지 않는다.
+  fireEvent.click(screen.getByRole("button", { name: "브라우저만" }));
   fireEvent.click(await screen.findByRole("button", { name: "수집 키 재발급" }));
   fireEvent.click(await screen.findByRole("button", { name: "연결 요청문 복사(키 포함)" }));
   await waitFor(() => expect(writeText).toHaveBeenLastCalledWith(buildConnectPrompt(pub, base, "browser")));
@@ -795,13 +834,13 @@ it("잘 모르겠어요를 직접 고르고 복사하면 알리지 않는다(T90
   const writeText = vi.fn().mockResolvedValue(undefined);
   Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText } });
   open("/apps/a/connect", api);
-  const select = (await screen.findByLabelText("내 앱 종류")) as HTMLSelectElement;
+  fireEvent.click(await screen.findByRole("button", { name: "서버 있음" }));
+  const select = screen.getByLabelText("내 앱 종류") as HTMLSelectElement;
   fireEvent.change(select, { target: { value: "node" } });
   fireEvent.change(select, { target: { value: "unknown" } });
-  fireEvent.click(screen.getByRole("button", { name: "브라우저만" }));
-  fireEvent.click(await screen.findByRole("button", { name: "수집 키 재발급" }));
+  fireEvent.click(await screen.findByRole("button", { name: "서버 키 재발급" }));
   fireEvent.click(await screen.findByRole("button", { name: "연결 요청문 복사(키 포함)" }));
-  await waitFor(() => expect(writeText).toHaveBeenLastCalledWith(buildConnectPrompt(pub, base, "unknown")));
+  await waitFor(() => expect(writeText).toHaveBeenLastCalledWith(buildConnectPrompt(secret, base, "unknown")));
   expect(screen.queryByText(/아직 내 앱 종류를 고르지 않았어요/)).toBeNull();
   expect(screen.queryByText(/고르지 않아 ‘잘 모르겠어요’로 만들었어요/)).toBeNull();
 });
@@ -836,7 +875,7 @@ it("서버 키 복사는 현재 앱에 한정되고 요청문은 다시 복사�
   vi.useRealTimers();
   fireEvent.click(copy);
   expect(writeText.mock.calls[0][0]).toBe(writeText.mock.calls[1][0]);
-  expect(writeText.mock.calls[0][0]).toBe(buildConnectPrompt(pub, base));
+  expect(writeText.mock.calls[0][0]).toBe(buildConnectPrompt(pub, base, "browser"));
   expect(screen.getByText(publicKeyOriginNotice)).toBeTruthy();
   fireEvent.click(screen.getByRole("button", { name: "서버 있음" }));
   fireEvent.click(await screen.findByRole("button", { name: "서버 키 재발급" }));
@@ -891,7 +930,7 @@ it("클립보드가 막히면 직접 복사할 전문을 선택한다", async ()
   fireEvent.click(screen.getByRole("button", { name: "키 포함해서 보기" }));
   expect(document.activeElement).toBe(field);
   expect(field.selectionEnd - field.selectionStart).toBe(field.value.length);
-  expect(field.value).toBe(buildConnectPrompt(pub, base));
+  expect(field.value).toBe(buildConnectPrompt(pub, base, "browser"));
   fireEvent.click(screen.getByRole("button", { name: "닫기" }));
   expect(renderedDocument()).not.toContain(pub);
   expect(field.value).not.toContain(pub);
@@ -925,7 +964,7 @@ it("베타 정원이 차면 앱 등록 화면에 이유를 표시한다", async 
   const api = fake();
   vi.mocked(api.create).mockRejectedValue({ code: "PT409", message: "beta capacity reached" });
   open("/apps/new", api);
-  fireEvent.change(await screen.findByLabelText("앱 이름 (필수)"), {
+  fireEvent.change(await screen.findByLabelText("앱 이름"), {
     target: { value: "새 앱" },
   });
   fireEvent.click(screen.getByRole("button", { name: "등록하고 연결하기" }));
@@ -935,12 +974,12 @@ it("베타 정원이 차면 앱 등록 화면에 이유를 표시한다", async 
 it("등록한 수집 키는 미리 보기에서 가리고 화면을 다시 열면 폐기한다", async () => {
   const api = fake();
   open("/apps/new", api);
-  fireEvent.change(await screen.findByLabelText("앱 이름 (필수)"), {
+  fireEvent.change(await screen.findByLabelText("앱 이름"), {
     target: { value: " 내 앱 " },
   });
   fireEvent.click(screen.getByRole("button", { name: "등록하고 연결하기" }));
   // 등록 직후에도 앱 종류나 보내는 곳을 고르기 전에는 요청문이 나오지 않는다.
-  await screen.findByLabelText("내 앱 종류");
+  await screen.findByRole("group", { name: "기록을 보내는 곳" });
   expect(screen.queryByLabelText("연결 요청문 복사(키 포함) 전문")).toBeNull();
   fireEvent.click(screen.getByRole("button", { name: "브라우저만" }));
   const preview = (await screen.findByLabelText(
@@ -1334,12 +1373,16 @@ it("200개 한도를 넘긴 이름은 저장 성공으로 표시하지 않는다
   expect(screen.queryByDisplayValue("초과")).toBeNull();
 });
 describe("연결 요청문과 등록 입력", () => {
-  it.each(["/apps/new", "/apps/a/settings"])("%s 주소 칸에 선택 사항과 연결 방법을 안내한다", async path => {
+  // T182(시안 추천): 이름표 괄호 설명을 칸 안 작은 '선택'과 칸 아래 한 줄로 옮겼다. 둘 다 칸의 설명으로 읽힌다.
+  it.each([
+    ["/apps/new", "웹사이트나 스토어 링크. 비워 둬도 연결은 다음 단계의 키로 해요."],
+    ["/apps/a/settings", "웹사이트나 스토어 링크. 연결은 주소가 아니라 연결 키로 해요."],
+  ])("%s 주소 칸에 선택 사항과 연결 방법을 안내한다", async (path, help) => {
     open(path);
-    const field = await screen.findByLabelText("앱 주소 (선택 · 웹사이트나 스토어 링크)");
+    const field = await screen.findByLabelText("앱 주소");
     expect(field.getAttribute("placeholder")).toBe("https://");
-    expect(document.getElementById(field.getAttribute("aria-describedby")!)?.textContent)
-      .toBe("비워 둬도 돼요. 연결은 주소가 아니라 다음 단계의 연결 키로 해요.");
+    const described = field.getAttribute("aria-describedby")!.split(" ").map(id => document.getElementById(id)?.textContent);
+    expect(described).toEqual(["선택", help]);
   });
   it.each([
     "https://play.google.com/store/apps/details?id=com.example.app",
@@ -1349,6 +1392,9 @@ describe("연결 요청문과 등록 입력", () => {
   });
   it("휴대폰 앱의 연결 방식을 안내한다", async () => {
     open("/apps/a/connect");
+    // 고르기 전 한 줄 안내가 휴대폰 앱은 서버 있음이라고 알리고, 서버 있음을 고르면 서버 언어 칸 아래에 자세히 안내한다(T182).
+    expect(await screen.findByText(/휴대폰 앱이라면 서버 있음을 골라 주세요/)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "서버 있음" }));
     const guide = await screen.findByText(/휴대폰 앱\(플레이스토어·앱스토어\)이라면/);
     expect(guide.textContent?.trim()).toBe("고른 종류에 맞는 키와 설명만 요청문에 넣어요. 휴대폰 앱(플레이스토어·앱스토어)이라면 앱 서버에서 기록을 보내도록 서버 언어를 골라 주세요. 휴대폰 앱 코드는 바꾸지 않아도 돼요.");
     // T90: 이 안내는 앱 종류 칸의 설명으로 칸 바로 아래에 있다.
