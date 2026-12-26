@@ -4,6 +4,7 @@
 // CI는 가짜 심사자(규칙 따라 하기·대본)로 형식과 표만 시험한다.
 // 심사자 맞춤: 시나리오마다 사람이 판정을 붙인 예시(answer.json good_examples·wrong_examples의 human)에 규칙과 심사자를
 // 각각 돌려 사람과 몇 개 맞는지 세고, 규칙과 심사자가 다르면 "사람 확인 필요"로 표시한다.
+import { createHash } from "node:crypto";
 import { STATUS, STATUS_LABEL, grade } from "./grade.mjs";
 
 export const VERDICTS = Object.freeze([STATUS.hit, STATUS.partial, STATUS.miss]);
@@ -58,6 +59,15 @@ export function judgePrompt(answer, report) {
   ].join("\n");
   return { system: JUDGE_SYSTEM, user };
 }
+
+/**
+ * T185: 심사자 프롬프트 판. 심사 기준 문장(JUDGE_SYSTEM), 답 모양(JUDGE_SCHEMA), 보낼 글을 만드는 코드(judgePrompt)의 내용 해시라
+ * 손으로 올리지 않아도 바뀌면 달라진다. --resume이 다른 판의 심사 판정을 한 표에 섞지 않게 결과 파일에 남긴다.
+ * Windows 체크아웃의 줄바꿈(CRLF)이 해시를 바꾸지 않게 줄바꿈을 \n으로 맞춘다.
+ */
+export const JUDGE_PROMPT_VERSION = createHash("sha256")
+  .update(JSON.stringify([JUDGE_SYSTEM, JUDGE_SCHEMA, ...[judgePrompt, lineRange].map(fn => String(fn).replace(/\r\n/g, "\n"))]))
+  .digest("hex").slice(0, 12);
 
 const oneLine = text => text.replace(/\s+/g, " ").trim().slice(0, 200);
 
