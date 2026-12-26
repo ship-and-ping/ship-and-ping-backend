@@ -315,4 +315,16 @@ describe("공통 부품과 CSS 규칙", () => {
     expect(clay).toMatch(/\.sp-shell :is\(\.noti-page, \.account-page\) :is\(\.sp-form-actions, \.actions\) \{ justify-content: flex-start; \}/);
     expect(clay).toMatch(/\.sp-shell :is\(\.noti-page, \.account-page\) \.sp-form-actions > button \{ flex: none; \}/);
   });
+  it("2단계 화면도 1단계 수정 2의 오류 칸 초점 고리와 한 줄 선택 높이 44를 그대로 받는다: clay.css 밖 CSS가 덮지 않는다", () => {
+    const others = Object.entries(import.meta.glob("./styles/*.css", { query: "?raw", import: "default", eager: true }) as Record<string, string>)
+      .filter(([path]) => !path.endsWith("/clay.css"));
+    expect(others.length).toBeGreaterThan(5);
+    for (const [, css] of others) {
+      expect(strip(css)).not.toMatch(/\.sp-input-box[^{]*\{[^}]*box-shadow/);
+      expect(strip(css)).not.toMatch(/\.sp-seg[^{]*\{[^}]*min-height/);
+    }
+    // 2단계 화면의 입력칸은 모두 공통 TextField라 오류 칸이면 같은 is-err 칸이 된다
+    render(<TextField id="e" label="이메일" value="" onChange={() => {}} error="이메일을 적어 주세요." />);
+    expect(screen.getByLabelText("이메일").closest(".sp-input")!.classList.contains("is-err")).toBe(true);
+  });
 });
