@@ -45,7 +45,8 @@ describe("클레이 재질 토큰", () => {
   it("움직임은 동작 줄이기에서 모두 꺼지고, 3D 회전·기울기가 없다", () => {
     const css = strip(clayCss);
     const reduce = css.slice(css.indexOf("@media (prefers-reduced-motion: reduce)"));
-    for (const selector of [".sp-seg-thumb", ".sp-input-box", ".sp-cstep-dot .chk", ".sp-shell .sp-clay button"]) expect(reduce).toContain(selector);
+    // T184: 단추 규칙은 틀 밖 로그인·휴대폰 알림 켜기 화면도 받아 :is(.sp-shell, .pub-page, .install-page)로 묶였다
+    for (const selector of [".sp-seg-thumb", ".sp-input-box", ".sp-cstep-dot .chk", ":is(.sp-shell, .pub-page, .install-page) .sp-clay button"]) expect(reduce).toContain(selector);
     expect(reduce).toMatch(/transition: none/);
     expect(reduce).toMatch(/\.sp-draw-check path[^{]*\{ animation: none; \}/);
     expect(css).not.toMatch(/rotate[XYZ3]?\(|perspective|skew/);

@@ -2,6 +2,7 @@ import {useEffect, useState} from "react";
 import {Copy} from "./Connect";
 import {extraConnectPrompt} from "./server-prompt";
 import {type AppProfile, type profileAccess} from "./server-data";
+import {GroupList, GroupRow} from "./ui";
 
 const fields = {language:"언어",framework:"프레임워크",hosting:"호스팅",plan:"요금제",cpu_cores:"CPU 코어 수",memory_gb:"메모리 (GB)",database:"DB 종류",deploy:"배포 방법",rollback:"되돌리기 방법",metrics:"서버 지표 보는 법"} as const;
 // 수집 서버(worker telemetry.rs, DB valid_profile)가 받는 서비스 kind와 같아야 한다.
@@ -23,11 +24,12 @@ export function ProfileSettings({id,access}:{id:string; access?:ReturnType<typeo
     finally { setBusy(false); }
   }
   return <section className="panel"><h2>앱 프로필</h2>
-    {profile ? <><dl>{Object.entries(fields).map(([key,label]) => {
+    {/* T184(시안 추천 B): 정보는 묶음 목록(이름 왼쪽, 값 오른쪽). 지우기는 되돌릴 수 없어 위험 글자 단추 */}
+    {profile ? <><GroupList className="is-info">{Object.entries(fields).map(([key,label]) => {
       const value = profile[key as keyof typeof fields];
-      return value == null ? null : <div key={key}><dt>{label}</dt><dd>{value}</dd></div>;
-    })}{profile.services?.map((s,i) => <div key={i}><dt>{s.feature}</dt><dd>{s.name} ({serviceKindLabels[s.kind] ?? s.kind})</dd></div>)}</dl>
-    <button className="secondary" disabled={busy} onClick={remove}>프로필 지우기</button></>
+      return value == null ? null : <GroupRow key={key} label={label} value={String(value)} />;
+    })}{profile.services?.map((s,i) => <GroupRow key={"s"+i} label={s.feature} value={`${s.name} (${serviceKindLabels[s.kind] ?? s.kind})`} />)}</GroupList>
+    <button className="sp-textbtn is-bad" disabled={busy} onClick={remove}>프로필 지우기</button></>
     : <p>{profile === null || !access ? "아직 받은 프로필이 없어요." : error || "프로필을 확인하고 있어요."}</p>}
     {profile && error && <p role="alert">{error}</p>}
     <h3>추가 연결 요청문</h3><p>내 코딩 AI에 붙여 넣으면 기존 앱에 프로필과 서버 기록을 추가할 수 있어요.</p>

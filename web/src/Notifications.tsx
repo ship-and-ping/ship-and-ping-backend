@@ -7,7 +7,7 @@ import { failureText } from "./net";
 import { PushChannel } from "./PushChannel";
 import { InstallEntry } from "./InstallGuide";
 import { useToast } from "./Toast";
-import { ErrorState, Icon, PageHead, StatePill } from "./ui";
+import { DrawCheck, ErrorState, GroupList, GroupRow, Icon, PageHead, SelectField, StatePill } from "./ui";
 
 const ticketKey = "ship-ping-slack-state";
 type Props = { api: Gateway; origin: string };
@@ -70,8 +70,9 @@ export function Notifications({ api, origin }: Props) {
     if (selected) setHeading(selected);
   }, [selected, setHeading]);
   return (
-    // B4 알림 설정(T173): 앱 고르기 → 받을 곳 줄 목록(상자 없이 선 하나로 나눔). 강조 단추는 슬랙 시험 알림 하나
-    <div className="sp-page sp-flat noti-page">
+    // B4 알림 설정(T173): 앱 고르기 → 받을 곳 구역(상자 없이 선 하나로 나눔). 강조 단추는 슬랙 시험 알림 하나
+    // T184(시안 추천 B): 받을 곳마다 묶음 목록 줄(이름 왼쪽, 상태·스위치 오른쪽), 긴 설명은 첫 문장과 '자세히'
+    <div className="sp-page sp-flat sp-clay noti-page">
       <PageHead title="알림 설정" app={selected ? { id: selected.id, name: selected.name } : id ? undefined : null} trail={[["알림 설정"]]} />
       <InstallEntry here/>
       {message && <p role="alert">{message}</p>}
@@ -86,22 +87,20 @@ export function Notifications({ api, origin }: Props) {
         <p>알림을 받을 앱이 아직 없어요. <Link to="/apps/new">앱 등록하기</Link></p>
       ) : (
         <>
-          <label>
-            앱 고르기
-            <select
-              value={app}
-              onChange={(e) => {
+          {/* T184: 앱 고르기도 칸 안 이름표 칸(입력칸과 같은 폭·높이) */}
+          <div className="sp-form-stack">
+            <SelectField id="noti-app" label="앱 고르기" value={app ?? ""}
+              onChange={(next) => {
                 setMessage("");
-                navigate("/apps/" + e.target.value + "/notifications");
-              }}
-            >
+                navigate("/apps/" + next + "/notifications");
+              }}>
               {apps.map((a) => (
                 <option key={a.id} value={a.id}>
                   {displayText(a.name)}
                 </option>
               ))}
-            </select>
-          </label>
+            </SelectField>
+          </div>
           {app && apps.some((a) => a.id === app) && (
             <Settings key={id ?? "default"} app={app} api={api} origin={origin} />
           )}
@@ -121,7 +120,14 @@ function Settings({ app, api, origin }: Props & { app: string }) {
   const [attempt, setAttempt] = useState(0);
   const [loadState, setLoadState] = useState<"loading" | "ready" | "failed">("loading");
   const [loadError, setLoadError] = useState("");
-  const emailSwitch = useRef<HTMLButtonElement>(null);
+  const emailSwitch = useRef<HTMLInputElement>(null);
+  // 이메일 스위치 저장 상태(1단계 저장 버튼 규칙): 저장하는 중 → 체크와 저장했어요 1.5초 → 원래대로. 같은 말의 토스트는 띄우지 않는다
+  const [emailSaved, setEmailSaved] = useState<"" | "on" | "off">("");
+  useEffect(() => {
+    if (!emailSaved) return;
+    const timer = setTimeout(() => setEmailSaved(""), 1500);
+    return () => clearTimeout(timer);
+  }, [emailSaved]);
   function reload() {
     setLoadState("loading");
     setAttempt(n => n + 1);
@@ -162,7 +168,7 @@ function Settings({ app, api, origin }: Props & { app: string }) {
   async function saveEmail(enabled: boolean) {
     await api.emailSetting(app, enabled);
     setSettings(current => current && { ...current, email: enabled });
-    showToast({ kind: "success", title: enabled ? "이메일 알림이 켜졌어요." : "이메일 알림이 꺼졌어요." });
+    setEmailSaved(enabled ? "on" : "off");
   }
   async function disconnect() {
     await api.disconnectSlack(app);
@@ -201,36 +207,33 @@ function Settings({ app, api, origin }: Props & { app: string }) {
           <div className="dashboard-channels">
             <PushChannel api={api} app={app} settings={settings} reload={reload} />
             <section className="panel">
-              <header><h2>이메일</h2><small>로그인 메일</small></header>
-              <button
-                ref={emailSwitch}
-                role="switch"
-                className="notification-switch"
-                aria-label="이메일로도 받기"
-                aria-checked={settings.email}
-                disabled={busy}
-                onClick={() =>
-                  act("email", () => saveEmail(!settings.email))
-                }
-              >
-                이메일로도 받기 · {settings.email ? "켜짐" : "꺼짐"}
-                <span aria-hidden="true" />
-              </button>
-              <p>
-                {settings.broken
-                  ? "슬랙이 끊긴 동안은 꺼 두어도 이메일로 보내요."
-                  : "로그인한 이메일로 보내요."}
-              </p>
-              {feedbackArea === "email" && <p role="status">{pending === "email" ? "이메일 알림 설정을 저장하는 중이에요." : message}</p>}
+              <h2>이메일</h2>
+              {/* 켜고 끄는 곳은 묶음 목록 줄의 스위치(T184). 줄 이름이 스위치의 이름표, 저장 상태는 줄 오른쪽 값 자리에 */}
+              <GroupList footer={settings.broken
+                ? "슬랙이 끊긴 동안은 꺼 두어도 이메일로 보내요."
+                : "로그인한 이메일로 보내요."}>
+                <GroupRow label="이메일로도 받기" sub="로그인 메일" htmlFor="noti-email"
+                  value={pending === "email" ? "저장하는 중" : emailSaved ? <span className="sp-row-saved"><DrawCheck />저장했어요</span> : undefined}
+                  control={<input ref={emailSwitch} id="noti-email" type="checkbox" role="switch" className="sp-switch"
+                    checked={settings.email} aria-checked={settings.email} disabled={busy}
+                    onChange={() => { if (!busy) void act("email", () => saveEmail(!settings.email)); }} />} />
+              </GroupList>
+              {feedbackArea === "email" && <p role="status" className={pending === "email" || emailSaved ? "sp-vh" : undefined}>
+                {pending === "email" ? "이메일 알림 설정을 저장하는 중이에요."
+                  : emailSaved ? (emailSaved === "on" ? "이메일 알림이 켜졌어요." : "이메일 알림이 꺼졌어요.") : message}</p>}
             </section>
             <section className="panel">
-              <header><h2>슬랙</h2><small>팀용 · 선택</small></header>
+              <h2>슬랙</h2>
+              <GroupList footer={settings.connected ? "문제가 생길 때 한 번, 해결될 때 한 번 보내요." : undefined}>
+                <GroupRow label="슬랙" sub="팀용 · 선택"
+                  value={settings.connected ? <StatePill state="ok">연결됐어요</StatePill>
+                    : settings.broken ? <strong className="sp-pill bad" role="alert"><Icon name="alert" size={15} />연결이 끊겼어요</strong>
+                    : "연결 안 됨"} />
+              </GroupList>
               {settings.connected ? (
                 <>
-                  <StatePill state="ok">연결됐어요</StatePill>
                   <p>{displayText(settings.channel ?? "")} 채널로 보내요.</p>
-                  <p>문제가 생길 때 한 번, 해결될 때 한 번 보내요.</p>
-                  <div className="actions">
+                  <div className="sp-form-actions">
                     <button
                       disabled={busy}
                       onClick={() => act("test", testSlack)}
@@ -249,36 +252,36 @@ function Settings({ app, api, origin }: Props & { app: string }) {
               ) : (
                 <>
                   {settings.broken ? (
-                    <>
-                      <strong className="sp-pill bad" role="alert"><Icon name="alert" size={15} />연결이 끊겼어요</strong>
-                      <p>
-                        {displayText(settings.channel ?? "")} 채널에 다시 연결할
-                        때까지 로그인 이메일로 보내요.
-                      </p>
-                    </>
+                    <p>
+                      {displayText(settings.channel ?? "")} 채널에 다시 연결할
+                      때까지 로그인 이메일로 보내요.
+                    </p>
                   ) : (
                     <p>
                       슬랙에서 알림 받을 채널을 고르고 허용을 누르면 여기로
                       돌아와요.
                     </p>
                   )}
-                  <button className="secondary" disabled={busy} onClick={() => act("connect", connect)}>
-                    {pending === "connect" ? "슬랙 연결 요청 중" : settings.broken ? "슬랙 다시 연결" : "Slack에 추가"}
-                  </button>
+                  <div className="sp-form-actions">
+                    <button className="secondary" disabled={busy} onClick={() => act("connect", connect)}>
+                      {pending === "connect" ? "슬랙 연결 요청 중" : settings.broken ? "슬랙 다시 연결" : "Slack에 추가"}
+                    </button>
+                  </div>
                 </>
               )}
               {feedbackArea === "slack" && message && <p role="status">{message}</p>}
+              {/* 긴 도움말은 첫 문장만 보이고 나머지는 '자세히' 안에(1단계 앱 설정과 같은 접기) */}
+              <details className="sp-more">
+                <summary>슬랙 연결이 안 될 때</summary>
+                <p>
+                  무료 슬랙은 앱을 10개까지 추가할 수 있어요. 앱 하나를 지우거나
+                  이메일 알림을 켜세요. 회사 슬랙에서 앱 추가를 막았다면 관리자에게
+                  요청해 주세요.
+                </p>
+              </details>
             </section>
           </div>
           {loadState === "loading" && <p role="status">최신 상태를 불러오는 중이에요.</p>}
-          <details>
-            <summary>슬랙 연결이 안 될 때</summary>
-            <p>
-              무료 슬랙은 앱을 10개까지 추가할 수 있어요. 앱 하나를 지우거나
-              이메일 알림을 켜세요. 회사 슬랙에서 앱 추가를 막았다면 관리자에게
-              요청해 주세요.
-            </p>
-          </details>
         </>
       ) : loadState === "loading" ? (
         <LoadingRows>알림 설정을 불러오는 중이에요.</LoadingRows>

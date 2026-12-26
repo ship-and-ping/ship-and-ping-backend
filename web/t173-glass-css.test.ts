@@ -81,9 +81,10 @@ describe("T173 판 안 상자 줄이기(sp-flat)", () => {
     ["외부 확인", "App.tsx", /className="sp-page sp-flat probes-page"/],
     // 앱 등록·앱 설정·연결하기는 T182에서 클레이 부품(sp-clay)을 함께 붙였다. 판 안 상자 줄이기(sp-flat)는 그대로다.
     ["앱 등록", "App.tsx", /className="narrow sp-flat sp-clay register-page"/],
-    ["알림 설정", "Notifications.tsx", /className="sp-page sp-flat noti-page"/],
+    // 알림 설정·내 계정은 T184(박스 안 2단계)에서 sp-clay를 붙였다.
+    ["알림 설정", "Notifications.tsx", /className="sp-page sp-flat sp-clay noti-page"/],
     ["앱 설정", "AppSettings.tsx", /className="sp-body narrow sp-flat sp-clay appset-page"/],
-    ["내 계정", "Account.tsx", /className="sp-body narrow sp-flat account-page"/],
+    ["내 계정", "Account.tsx", /className="sp-body narrow sp-flat sp-clay account-page"/],
     ["연결하기", "Connect.tsx", /className="sp-page sp-flat sp-clay connect-page"/],
     ["깊게 추적", "DeepPage.tsx", /className="narrow deep-page sp-flat"/],
   ])("%s 화면은 sp-flat 감싸개를 쓴다", (_, file, pattern) => {
@@ -121,7 +122,11 @@ describe("T173 판 안 상자 줄이기(sp-flat)", () => {
     const deep = read("DeepPage.tsx");
     expect(deep).toMatch(/<button className="danger" disabled=\{busy\} aria-busy=\{busy\} onClick=\{remove\}>\{busy \? "삭제 중" : "삭제 확인"\}/);
     expect(deep).toMatch(/className="secondary danger" onClick=\{\(\) => setConfirmDelete\(true\)\}>기능 삭제/);
-    expect(read("Account.tsx")).toMatch(/className="danger"/);
+    // T184: 회원 탈퇴는 강조 단추가 아니라 위험 글자 단추(빨간 글자, 바탕 없음). 들어가기와 마지막 확인 모두
+    const account = read("Account.tsx");
+    expect(account).toMatch(/className="sp-textbtn is-bad"\s*onClick=\{\(\) => setStage\("confirm"\)\}/);
+    expect(account).toMatch(/className="sp-textbtn is-bad"\s*disabled=\{!email \|\| input !== email\}/);
+    expect(account).not.toMatch(/className="danger"/);
   });
   it("알림 설정의 받을 곳은 한 단 줄 목록이고 줄 사이를 선 하나로 나눈다", () => {
     expect(ui).toMatch(/\.sp-shell \.sp-flat \.dashboard-channels \{ grid-template-columns: minmax\(0, 1fr\); gap: 0; \}/);
