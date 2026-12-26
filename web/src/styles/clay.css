@@ -125,6 +125,10 @@
 .sp-shell .sp-clay .connect-copy { display: grid; gap: var(--sp-space-2); justify-items: start; }
 .sp-shell .sp-clay .connect-copy > .sp-copy { width: 100%; }
 .sp-shell .sp-clay .connect-copy > .sp-copy > button { justify-self: start; }
+/* 연결하기 머리의 이름 고치기(T189): 글자 단추 한 줄, 펼치면 칸 안 이름표 입력칸(폭 480)과 단추 둘. 넓으면 머리 오른쪽, 좁으면 다음 줄 */
+.connect-name { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-space-2); }
+.connect-name-form { width: min(100%, 30rem); }
+.connect-name-form > p[role="alert"] { margin: 0; color: var(--sp-bad-ink); }
 
 /* ---------- 애플식 한 줄 선택: 오목한 바탕 위에 고른 쪽 바탕이 미끄러진다(누르는 단추 자체가 높이 44, 바탕 여백 2px는 그 바깥) ---------- */
 .sp-shell .sp-seg-label { margin: 0 0 var(--sp-space-2); font-size: var(--sp-type-sub); font-weight: var(--sp-weight-bold); color: var(--sp-ink-2); }

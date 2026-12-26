@@ -12,9 +12,10 @@ import type { AppSummary, Gateway } from "./data";
 import { appAddressHelp, appAddressLabel, validateApp } from "./domain";
 import { displayText } from "./normalize";
 import { failureText } from "./net";
-import { CurrentAppName, Landing, LoadingRows, MoreMenu, Shell } from "./Layout";
+import { CurrentAppName, Landing, LoadingRows, MoreMenu, PublicBar, Shell } from "./Layout";
 import { EmptyState, ErrorState, Icon, PageHead, Relogin, TextField } from "./ui";
-import { Sheep } from "./Sheep";
+import { Sheep, SheepImage } from "./Sheep";
+import { createFailure, firstAppName, makeFirstApp } from "./first-app";
 import { sheepSize, sheepVars } from "./sheep-size";
 import { ExternalChecks } from "./ExternalChecks";
 import { AuthPage } from "./AuthPage";
@@ -77,17 +78,31 @@ function useApps(api: Gateway) {
 function LoadError({ retry, detail, level = "h2" }: { retry: () => void; detail?: string; level?: "h1" | "h2" }) {
   return <ErrorState level={level} title="앱 목록을 불러오지 못했어요" detail={detail} retry={retry} />;
 }
-function AfterLogin({ api }: { api: Gateway }) {
-  const [target, setTarget] = useState("");
+// 처음 로그인했고 앱이 0개면 앱 등록 화면 대신 '내 첫 앱'을 만들어 바로 연결하기로 보낸다(T189, 시안 B 1단계).
+// 실패하면 앱 등록 화면으로 가서 그 화면의 기존 오류 안내를 보인다. firstVisit은 한 번만 참이라 새로고침해도 다시 만들지 않는다.
+function AfterLogin({ api, enter }: { api: Gateway; enter: (id: string, key?: string) => void }) {
+  const [target, setTarget] = useState<{ to: string; state?: { firstAppError: string } }>();
+  const [making, setMaking] = useState(false);
   const [error, setError] = useState("");
   const [attempt, setAttempt] = useState(0);
+  // enter는 그릴 때마다 새로 만들어진다. 효과를 다시 돌리지 않도록 가장 최근 것을 ref로 읽는다.
+  const enterRef = useRef(enter);
+  useEffect(() => {
+    enterRef.current = enter;
+  });
   useEffect(() => {
     let active = true;
     async function resolve() {
-      const apps = await api.apps();
+      // 목록 읽기·첫 방문 표시·만들기를 다른 탭과 차례로 한다(first-app.ts). 첫 방문 표시를 쓴 뒤에는
+      // 이 화면이 사라져도 만들기는 끝까지 하고, 화면이 남아 있을 때만 옮겨 간다.
+      const made = await makeFirstApp(api, () => {
+        if (active) setMaking(true);
+      });
       if (!active) return;
-      const first = await api.firstVisit();
-      if (active) setTarget(first && !apps.length ? "/apps/new" : "/apps");
+      if (made.kind === "made") enterRef.current(made.id, made.key);
+      else if (made.kind === "found") setTarget({ to: "/apps/" + made.id + (made.arrived ? "" : "/connect") });
+      else if (made.kind === "list") setTarget({ to: "/apps" });
+      else setTarget({ to: "/apps/new", state: made.error ? { firstAppError: made.error } : undefined });
     }
     setError("");
     resolve().catch((cause) => {
@@ -98,11 +113,17 @@ function AfterLogin({ api }: { api: Gateway }) {
     };
   }, [api, attempt]);
   if (error) return <LoadError level="h1" detail={error} retry={() => setAttempt((n) => n + 1)} />;
-  return target ? (
-    <Navigate replace to={target} />
-  ) : (
-    <p role="status">내 앱을 확인하는 중</p>
-  );
+  if (target) return <Navigate replace to={target.to} state={target.state} />;
+  // 만드는 동안: 로그인 승인 화면과 같은 한 칸 클레이 판 안에 양 그림 한 장(움직이지 않는 그림)과 한 줄
+  if (making) return <>
+    <PublicBar showMenu={false}/>
+    <main id="main" className="public pub-page"><section className="login-approval sp-clay first-app-wait" aria-busy="true">
+      <SheepImage face="happy" size={64} />
+      <h1 tabIndex={-1}>{firstAppName}을 준비하고 있어요</h1>
+      <p role="status">곧 연결하기 화면으로 가요.</p>
+    </section></main>
+  </>;
+  return <p role="status">내 앱을 확인하는 중</p>;
 }
 function relative(date: string) {
   const minutes = Math.max(
@@ -186,7 +207,11 @@ function Register({
   const [name, setName] = useState("");
   const [url, setUrl] = useState("");
   const [errors, setErrors] = useState<ReturnType<typeof validateApp>>({});
-  const [error, setError] = useState("");
+  // 첫 앱 자동 만들기가 실패해 넘어왔으면 그 실패 안내를 처음부터 보인다(T189).
+  const { state: arrival } = useLocation();
+  const [error, setError] = useState(() =>
+    arrival && typeof arrival === "object" && "firstAppError" in arrival && typeof arrival.firstAppError === "string"
+      ? arrival.firstAppError : "");
   const [busy, setBusy] = useState(false);
   async function submit(e: FormEvent) {
     e.preventDefault();
@@ -214,16 +239,9 @@ function Register({
       }
       enter(id, key);
     } catch (cause) {
-      const message =
-        cause && typeof cause === "object" && "message" in cause ? cause.message : "";
-      if (message === "beta capacity reached")
-        setError("베타 정원이 찼어요");
-      else if (message === "app limit reached")
-        retry();
-      else
-        setError(
-          "앱 등록 결과를 확인하지 못했어요. 내 앱 목록을 먼저 확인해 주세요.",
-        );
+      const text = createFailure(cause);
+      if (text === null) retry();
+      else setError(text);
     } finally {
       setBusy(false);
     }
@@ -449,17 +467,18 @@ function AppRoutes({ api, ingest, appMode }: { api: Gateway; ingest: string; app
   const githubResume = githubCallbackPath();
   // 앱 모드에서 이 휴대폰 알림 설정을 마치지 않은 회원은 다시 로그인으로 돌아올 주소가 있어도 /phone-setup을 먼저 거친다.
   const needsPhoneSetup = !!user && standalone() && !finishedSetup(user);
+  const enterApp = (id: string, key?: string) => {
+    if (user) issued.current = { id, owner: user, key };
+    navigate("/apps/" + id + "/connect", { replace: true });
+  };
   const afterLogin = loginIssue ? <Navigate replace to={loginIssue}/> :
     loginReturn && !needsPhoneSetup ? <Navigate replace to={loginReturn}/> :
     githubResume ? <Navigate replace to={githubResume}/> :
-    needsPhoneSetup ? <Navigate replace to="/phone-setup"/> : <AfterLogin api={api}/>;
+    needsPhoneSetup ? <Navigate replace to="/phone-setup"/> : <AfterLogin api={api} enter={enterApp}/>;
   // /apps 바로 아래 고정 경로(앱이 아닌 페이지). 앱 모드의 :id(앱 개요)가 이 이름을 앱 ID로 잡아 오류 화면을 그리지 않도록
   // 웹·앱 모드 모두 이 목록을 :id보다 먼저 고정 경로로 둔다(T126). 새 고정 경로는 여기에만 더한다.
   const fixedPages: readonly (readonly [string, ReactNode])[] = user ? [
-    ["new", <Register api={api} enter={(id, key) => {
-      issued.current = { id, owner: user, key };
-      navigate("/apps/" + id + "/connect", { replace: true });
-    }}/>],
+    ["new", <Register api={api} enter={enterApp}/>],
     ["notifications", <Notifications api={api} origin={ingest} />],
     ["phone", <PhoneHandoff api={api}/>],
   ] : [];
