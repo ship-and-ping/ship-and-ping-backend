@@ -57,7 +57,7 @@ export function OriginLockPanel({ app, api }: { app: string; api: NonNullable<Ga
   return (
     <section className="panel">
       <h2>기록 받는 웹 주소</h2>
-      <p>{originLockCopy.intro}</p>
+      <p>{originLockCopy.lead}</p>
       {failed ? (
         <p role="alert">이 설정을 불러오지 못했어요.</p>
       ) : !loaded ? (
@@ -72,8 +72,14 @@ export function OriginLockPanel({ app, api }: { app: string; api: NonNullable<Ga
           </GroupList>
           <TextField id="origin-lock" multiline label="허용할 웹 주소" optional={`한 줄에 하나, 최대 ${maxAllowedOrigins}개`}
             placeholder={"https://example.com\nhttps://www.example.com"} value={text} onChange={setText}
-            help={originLockCopy.help} />
-          <p className="key-notice">{originLockCopy.warning}</p>
+            help={<>{originLockCopy.helpLine} {originLockCopy.warningLine}</>} />
+          {/* 긴 설명은 접어 둔다(시안 추천: 문단은 첫 문장만) */}
+          <details className="sp-more">
+            <summary>자세히</summary>
+            <p>{originLockCopy.intro}</p>
+            <p>{originLockCopy.help}</p>
+            <p>{originLockCopy.warning}</p>
+          </details>
           {error && <p role="alert">{error}</p>}
           {notice && <p role="status">{notice}</p>}
           <button className="secondary" disabled={busy} onClick={() => void save()}>

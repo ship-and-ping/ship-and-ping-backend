@@ -177,7 +177,10 @@ function Settings({ api, id }: { api: Gateway; id: string }) {
           <section className="panel">
             <h2>기능 이름표</h2>
             <p>AI가 붙인 이름이에요. 고칠 것만 고치세요.</p>
-            <p>주소 형태가 200개를 넘으면 새 주소를 ‘기타’로 모아요.</p>
+            <details className="sp-more">
+              <summary>자세히</summary>
+              <p>주소 형태가 200개를 넘으면 새 주소를 ‘기타’로 모아요.</p>
+            </details>
             {!snapshot.labels.some((l) => l.hidden) && (
               <p>숨긴 기능이 없어요.</p>
             )}
@@ -215,11 +218,11 @@ function Settings({ api, id }: { api: Gateway; id: string }) {
             return (
               <section className="panel" key={kind}>
                 <h2>{title}</h2>
-                <p>
-                  새 키를 만들면 이전 키는 24시간 뒤에 멈춰요. 그 안에 새 키로
-                  배포하세요.
-                </p>
-                <p>폐기하면 최대 5분 안에 이 키로 기록 받기가 멈춰요.</p>
+                <p>새 키를 만들면 이전 키는 24시간 뒤에 멈춰요.</p>
+                <details className="sp-more">
+                  <summary>자세히</summary>
+                  <p>24시간 안에 새 키로 배포하세요. 폐기하면 최대 5분 안에 이 키로 기록 받기가 멈춰요.</p>
+                </details>
                 {keys.some((k) => k.kind === kind) && <GroupList>{keys
                   .filter((k) => k.kind === kind)
                   .map((k) => (

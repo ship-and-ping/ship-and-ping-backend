@@ -50,8 +50,11 @@ export function currentStep(progress: Progress, arrived: boolean) {
   return 1 + progress.did;
 }
 
-export function ConnectSteps({ progress, arrived, children }: {
-  progress: ReturnType<typeof useConnectProgress>; arrived: boolean; children?: ReactNode;
+/** 기록을 보내는 곳을 고르기 전에는 복사 단추가 없으니 1단계 설명이 그 단추 대신 고를 일을 말한다(T182 수정 1). */
+export const chooseFirstHint = "먼저 기록을 보내는 곳을 골라 주세요";
+
+export function ConnectSteps({ progress, arrived, chosen = true, children }: {
+  progress: ReturnType<typeof useConnectProgress>; arrived: boolean; chosen?: boolean; children?: ReactNode;
 }) {
   const now = currentStep(progress, arrived);
   const rail = useRef<HTMLElement>(null);
@@ -82,7 +85,7 @@ export function ConnectSteps({ progress, arrived, children }: {
           </span>
           <span className="sp-cstep-text">
             <span className="sp-cstep-name">{name}<span className="sp-vh">, {word[state]}</span></span>
-            {sub && state !== "done" && <span className="sp-cstep-sub">{sub}</span>}
+            {sub && state !== "done" && <span className="sp-cstep-sub">{i === 0 && !chosen ? chooseFirstHint : sub}</span>}
           </span>
           {state === "now" && (i === 1 || i === 2)
             ? <button type="button" className="sp-cstep-did" aria-label={`${i + 1}단계 ${name}, 했어요`}

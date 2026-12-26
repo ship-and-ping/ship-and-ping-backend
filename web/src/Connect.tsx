@@ -427,7 +427,7 @@ export function Connect({
           )}
           {/* T182(시안 추천): 연결 4단계를 왼쪽(휴대폰은 위) 세로 자리로 옮겨 순서를 먼저 보이게 한다 */}
           <div className="connect-split">
-            <ConnectSteps progress={progress} arrived={arrived}>
+            <ConnectSteps progress={progress} arrived={arrived} chosen={!!kind}>
               {late && (
                 <details open>
                   <summary>기록이 안 와요?</summary>
@@ -446,7 +446,12 @@ export function Connect({
             <section className="panel connect-main">
               <h2>연결 요청문</h2>
               {/* 기록을 보내는 곳이 이 구역에서 가장 먼저 보이게 설명보다 위에 둔다(T90 → T182 한 줄 선택). */}
-              <p id="send-to-label" className="sp-seg-label">기록을 보내는 곳</p>
+              {/* 고르기 전(T182 수정 1): 아무것도 안 고른 한 줄 선택이 고장 난 듯 보이지 않게 '먼저 골라 주세요' 이름표와 테두리 강조.
+                  이름표는 눈으로만 보인다. 낭독기에는 아래 도움말 줄(send-to-help)이 같은 뜻을 읽힌다. */}
+              <div className="sp-seg-head">
+                <p id="send-to-label" className="sp-seg-label">기록을 보내는 곳</p>
+                {!kind && <span className="sp-seg-badge" aria-hidden="true">먼저 골라 주세요</span>}
+              </div>
               <Segmented labelledBy="send-to-label" describedBy="send-to-help" disabled={busy}
                 options={[["pub", "브라우저만"], ["srv", "서버 있음"]] as const} value={kind}
                 onChange={next => setKind(next)} />

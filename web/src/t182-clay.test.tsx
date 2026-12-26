@@ -5,7 +5,9 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testi
 import { MemoryRouter } from "react-router-dom";
 import { useState } from "react";
 import { Connect } from "./Connect";
-import { connectStepsKey } from "./ConnectSteps";
+import { chooseFirstHint, connectStepsKey } from "./ConnectSteps";
+import { OriginLockPanel } from "./OriginLock";
+import { originLockCopy } from "./domain";
 import { ToastProvider } from "./Toast";
 import { GroupList, GroupRow, Segmented, TextField } from "./ui";
 import type { Gateway, Snapshot } from "./data";
@@ -269,5 +271,61 @@ describe("연결 4단계: 하나 하면 바뀌는 형식", () => {
     expect(copy.textContent).toBe("복사했어요");
     await act(async () => { vi.advanceTimersByTime(1); });
     expect(copy.textContent).toBe("연결 요청문 복사(키 포함)");
+  });
+});
+
+describe("T182 수정 1: 연결하기 고르기 전 안내", () => {
+  const pub = "sp_pub_" + "0".repeat(64);
+  const app = { id: "a", name: "모임모아", url: "", created_at: new Date().toISOString(), first_record_at: null } as Snapshot["app"];
+  const gateway = {
+    snapshot: vi.fn(async () => ({ app, labels: [] })),
+    issue: vi.fn(async () => pub),
+    save: vi.fn(async () => []),
+  } as unknown as Gateway;
+  it("고르기 전에는 1단계 설명이 고를 일을 말하고, 한 줄 선택은 테두리 강조와 '먼저 골라 주세요' 이름표를 단다", async () => {
+    const { container } = render(<MemoryRouter><ToastProvider><Connect api={gateway} id="a" ingest="https://ingest.example" initialKey={pub} /></ToastProvider></MemoryRouter>);
+    const rail = await screen.findByRole("navigation", { name: "연결 4단계" });
+    const first = within(rail).getAllByRole("listitem")[0];
+    expect(first.textContent).toContain(chooseFirstHint);
+    expect(first.textContent).not.toContain("요청문 복사 단추를 누르면 체크돼요");
+    // 고르기 전에는 가리킬 복사 단추가 없다
+    expect(screen.queryByRole("button", { name: "연결 요청문 복사(키 포함)" })).toBeNull();
+    const group = screen.getByRole("group", { name: "기록을 보내는 곳" });
+    expect(group.hasAttribute("data-unchosen")).toBe(true);
+    expect(container.querySelector(".sp-seg-badge")?.textContent).toBe("먼저 골라 주세요");
+    fireEvent.click(screen.getByRole("button", { name: "브라우저만" }));
+    await screen.findByRole("button", { name: "연결 요청문 복사(키 포함)" });
+    expect(first.textContent).toContain("요청문 복사 단추를 누르면 체크돼요");
+    expect(group.hasAttribute("data-unchosen")).toBe(false);
+    expect(container.querySelector(".sp-seg-badge")).toBeNull();
+  });
+  it("고르기 전 테두리 강조는 CSS에 있고 고르면 사라진다(data-unchosen에만 건다)", () => {
+    expect(strip(clayCss)).toMatch(/\.sp-seg\[data-unchosen\] \{ box-shadow: 0 0 0 2px var\(--sp-accent\)/);
+  });
+});
+
+describe("T182 수정 1: 앱 설정 폭 하나, 단추 정렬 하나, 긴 문단 접기", () => {
+  const css = strip(clayCss);
+  it("구역 안 모든 것(입력칸 묶음 · 입력칸 · 묶음 목록 · 스위치 줄 · 단추 줄)이 같은 최대 폭 변수를 쓴다", () => {
+    expect(css).toMatch(/\.sp-shell \.appset-page \{ --sp-appset-w: 35rem; \}/);
+    expect(css).toMatch(/\.sp-shell \.appset-page \.settings-sections > \.panel > \* \{ max-width: var\(--sp-appset-w\); \}/);
+    expect(css).toMatch(/\.sp-shell \.appset-page \.sp-form-stack, \.sp-shell \.appset-page \.sp-form-actions, \.sp-shell \.appset-page \.sp-group \{ max-width: var\(--sp-appset-w\); \}/);
+  });
+  it("주 단추와 보조 단추가 같은 규칙으로 왼쪽에서 시작한다(휴대폰도 같다)", () => {
+    expect(css).toMatch(/\.sp-shell \.appset-page \.sp-form-actions, \.sp-shell \.appset-page \.actions \{ justify-content: flex-start; \}/);
+    expect(css).toMatch(/\.sp-shell \.appset-page \.sp-form-actions > button \{ flex: none; \}/);
+  });
+  it("기록 받는 웹 주소는 첫 문장과 칸 아래 한 줄만 보이고 긴 설명은 '자세히' 안에 있다", async () => {
+    const api = { get: vi.fn(async () => ({ enabled: false, origins: [] })), save: vi.fn(async () => {}) };
+    const { container } = render(<ToastProvider><OriginLockPanel app="a" api={api} /></ToastProvider>);
+    await screen.findByRole("checkbox", { name: "이 웹 주소에서 온 기록만 받기" });
+    const panel = container.querySelector("section")!;
+    expect(panel.querySelector(":scope > p")?.textContent).toBe(originLockCopy.lead);
+    expect(container.querySelector(".key-notice")).toBeNull();
+    const more = container.querySelector("details.sp-more")!;
+    expect(more.hasAttribute("open")).toBe(false);
+    expect(more.querySelector("summary")?.textContent).toBe("자세히");
+    for (const text of [originLockCopy.intro, originLockCopy.help, originLockCopy.warning]) expect(more.textContent).toContain(text);
+    expect(container.querySelector(".sp-input-help")?.textContent).toBe(originLockCopy.helpLine + " " + originLockCopy.warningLine);
   });
 });

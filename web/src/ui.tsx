@@ -206,7 +206,7 @@ export function Segmented<T extends string>({ label, labelledBy, options, value,
     box.current?.querySelectorAll<HTMLButtonElement>("button")[next]?.focus();
   }
   return <div ref={box} id={id} className="sp-seg" role="group" aria-label={label} aria-labelledby={labelledBy}
-    aria-describedby={describedBy} onKeyDown={move}
+    aria-describedby={describedBy} onKeyDown={move} data-unchosen={index < 0 ? "" : undefined}
     style={{ "--seg-n": options.length, "--seg-i": Math.max(0, index) } as CSSProperties}>
     <span className="sp-seg-thumb" aria-hidden="true" data-shown={index >= 0 ? "" : undefined} />
     {options.map(([key, name], i) => <button key={key} type="button" data-key={key} aria-pressed={value === key}

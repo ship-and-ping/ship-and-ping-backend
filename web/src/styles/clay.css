@@ -120,6 +120,14 @@
   transition: transform var(--sp-dur-swap) var(--sp-ease-move), opacity var(--sp-dur-press) ease;
 }
 .sp-seg-thumb[data-shown] { opacity: 1; }
+/* 고르기 전(T182 수정 1): 강조색 테두리와 '먼저 골라 주세요' 이름표로 고를 곳임을 보인다. 고르면 테두리와 이름표가 사라진다 */
+.sp-seg[data-unchosen] { box-shadow: 0 0 0 2px var(--sp-accent), var(--sp-clay-trough-in); }
+.sp-seg-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--sp-space-1) var(--sp-space-2); margin: 0 0 var(--sp-space-2); }
+.sp-shell .sp-seg-head > .sp-seg-label { margin: 0; }
+.sp-shell .sp-seg-badge {
+  display: inline-block; padding: 1px var(--sp-space-2); border-radius: 999px;
+  background: var(--sp-accent-soft); color: var(--sp-accent-ink); font-size: var(--sp-type-caption); font-weight: var(--sp-weight-bold);
+}
 .sp-shell .sp-clay .sp-seg > button, .sp-shell .sp-seg > button {
   position: relative; z-index: 1; min-height: 40px; padding: 0 var(--sp-space-3); border: 0; border-radius: 8px;
   background: transparent; color: var(--sp-ink); box-shadow: none;
@@ -207,6 +215,18 @@
 .sp-shell .sp-clay .sp-csteps-reset { margin-left: calc(-1 * var(--sp-space-2)); color: var(--sp-ink-2); font-weight: var(--sp-weight-medium); }
 .sp-csteps-rail details { margin-top: var(--sp-space-4); }
 .connect-main { min-width: 0; }
+
+/* ---------- 앱 설정(T182 수정 1): 한 화면 안 폭은 하나(시안 추천 기둥 560), 단추는 모두 왼쪽 정렬 ----------
+   구역 안 바로 아래 것(입력칸 묶음·입력칸·묶음 목록·스위치 줄·문단·단추 줄)이 모두 같은 최대 폭을 쓴다.
+   주 단추('앱 정보 저장')도 보조 단추와 같은 줄 규칙: 왼쪽에서 시작하고 글자 폭만큼. 휴대폰에서도 같다. */
+.sp-shell .appset-page { --sp-appset-w: 35rem; }
+.sp-shell .appset-page .settings-sections > .panel > * { max-width: var(--sp-appset-w); }
+.sp-shell .appset-page .sp-form-stack, .sp-shell .appset-page .sp-form-actions, .sp-shell .appset-page .sp-group { max-width: var(--sp-appset-w); }
+.sp-shell .appset-page .sp-form-actions, .sp-shell .appset-page .actions { justify-content: flex-start; }
+.sp-shell .appset-page .sp-form-actions > button { flex: none; }
+/* '자세히' 접기: 긴 설명 문단을 첫 문장 아래 글자 단추 하나로 */
+.sp-shell .sp-more > summary { display: inline-flex; align-items: center; min-height: var(--sp-touch); color: var(--sp-accent-ink); font-weight: var(--sp-weight-medium); cursor: pointer; }
+.sp-shell .sp-more > p { margin: 0 0 var(--sp-space-2); font-size: var(--sp-type-sub); color: var(--sp-ink-2); }
 
 /* ---------- 첫 기록 들어옴: 상태 줄 글자색이 부드럽게 바뀐다(양 반응은 Sheep.tsx happy) ---------- */
 .sp-shell .sp-clay section.hero-card.is-line h2 { transition: color 320ms ease; }
