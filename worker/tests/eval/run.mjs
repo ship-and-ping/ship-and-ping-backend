@@ -752,13 +752,21 @@ export function realModelSetup(env = process.env, keyFile = KEY_FILE) {
   return { key: vars.GEMINI_API_KEY, aiModel: vars.AI_MODEL, label: model.name + "/" + model.model };
 }
 
-const shellWord = word => (/^[\w./:@,=-]+$/.test(word) ? word : `"${word.replace(/(["\\$`])/g, "\\$1")}"`);
+/**
+ * T181 수정 1: 명령 한 낱말을 셸에 그대로 붙여 넣을 수 있게 쓴다. 안전한 글자만 있으면 그대로, 아니면 작은따옴표로 감싼다.
+ * 작은따옴표 안은 zsh·bash·PowerShell 모두 글자 그대로라 Windows 경로의 역슬래시를 한 번만 쓴다(예전 큰따옴표 방식은
+ * 역슬래시를 두 번 찍었고, PowerShell 큰따옴표는 $·`를 풀어 버린다). 안의 작은따옴표만 셸마다 달라 PowerShell은 '', 그 밖은 '\''.
+ */
+export function shellWord(word, platform = process.platform) {
+  if (/^[\w./:@,=-]+$/.test(word)) return word;
+  return "'" + word.replaceAll("'", platform === "win32" ? "''" : "'\\''") + "'";
+}
 
 /**
  * T181: 다음에 이어 돌릴 명령. 이번과 같은 옵션에 --resume <결과 json>을 붙인다(결과 json이 다음 실행의 입력이자 출력).
  * --json이 없으면 이어 받을 파일이 없으므로 eval-real.json에 남기는 명령을 준다.
  */
-export function nextCommand(options) {
+export function nextCommand(options, platform = process.platform) {
   const json = options.json ?? "eval-real.json";
   const parts = ["node", "tests/eval/run.mjs", "--model", options.model];
   if (options.judge !== "off") parts.push("--judge", options.judge);
@@ -770,7 +778,7 @@ export function nextCommand(options) {
   if (options.json) parts.push("--resume", json);
   if (options.md) parts.push("--md", options.md);
   parts.push("--json", json);
-  return parts.map(shellWord).join(" ");
+  return parts.map(word => shellWord(word, platform)).join(" ");
 }
 
 /** 다음 태평양 시간 자정(무료 등급 하루 한도가 풀리는 때)을 한국 시간으로. 예: "12월 26일 오후 5시". */

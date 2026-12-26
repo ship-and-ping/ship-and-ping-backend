@@ -1,6 +1,7 @@
 // T162 AI 조사 채점 기반 시험(docs/ai-eval.md). CI 목록(worker.yml)에 이 파일을 따로 넣지 않고
 // investigate.test.mjs가 불러 같은 node --test 실행에서 돈다. 실제 모델은 부르지 않는다.
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -12,7 +13,7 @@ import { JUDGE_SCHEMA, JUDGE_SYSTEM, calibrate, judgePrompt, labeledExamples, mo
   ruleEchoJudge, scriptedJudge } from "./judge.mjs";
 import { BUDGET_LINE, DAILY_QUOTA_LINE, DEFAULT_BUDGET, DEFAULT_RPM, MAX_DEFER_WAIT_S, createGate, dailyExhausted, exitCodeFor, fakeModel,
   inspectError, loadScenarios, main, makeJudge, nextCommand, paced, parseArgs, quotaResetKst, readPrevious, realModelSetup, renderMarkdown,
-  runAll, runScenario, totals } from "./run.mjs";
+  runAll, runScenario, shellWord, totals } from "./run.mjs";
 
 // 시나리오는 시험 안에서 읽는다(모양이 틀려도 이 파일을 불러온 investigate.test.mjs 전체가 멈추지 않게).
 let cached;
@@ -945,6 +946,11 @@ test("T181 main: a result from another model, prompt or judge is refused before 
   }
 });
 
+// 임시 폴더 경로는 맥에선 따옴표 없이, Windows에선 역슬래시 때문에 작은따옴표로 감싸여 나온다(T181 수정 1).
+const RESUME_LINE = new RegExp(" 뒤 다시: node tests/eval/run\\.mjs --model gemini --judge gemini --runs 3 --wait"
+  + " --resume ('[^']+eval-real\\.json'|\\S+eval-real\\.json) --md ('[^']+eval-real\\.md'|\\S+eval-real\\.md)"
+  + " --json ('[^']+eval-real\\.json'|\\S+eval-real\\.json)$");
+
 test("T181 main: the 01:51 real result resumes as is, keeping the four measured runs of ① and ② and starting at ③", async () => {
   const name = "gemini/gemini-flash-latest";
   await withFakeGoogle(dailyReply, async ({ dir, google, main }) => {
@@ -959,9 +965,30 @@ test("T181 main: the 01:51 real result resumes as is, keeping the four measured 
     assert.deepEqual(two.runs.map(run => [run.status, Boolean(run.judge_unmeasured), Boolean(run.skipped)]),
       [[STATUS.hit, false, false], [STATUS.hit, true, false], ["unmeasured", false, true]]);
     assert.deepEqual(three.runs.map(run => [run.failure, Boolean(run.skipped)]), [["daily_quota", false], ["daily_quota", true], ["daily_quota", true]]);
-    assert.match(result.next_command, / 뒤 다시: node tests\/eval\/run\.mjs --model gemini --judge gemini --runs 3 --wait --resume .+eval-real\.json --md .+eval-real\.md --json .+eval-real\.json$/);
+    assert.match(result.next_command, RESUME_LINE);
     assert.equal(exitCodeFor(result), 3);
   });
+});
+
+test("T181 fix1 guide: a Windows temp path is single-quoted with single backslashes and still matches the resume line", () => {
+  const dir = "C:\\Users\\user\\AppData\\Local\\Temp\\t168-lsaVhK";
+  const options = parseArgs(["--model", "gemini", "--judge", "gemini", "--runs", "3", "--wait", "--resume", dir + "\\eval-real.json",
+    "--md", dir + "\\eval-real.md", "--json", dir + "\\eval-real.json"]);
+  const command = nextCommand(options, "win32");
+  assert.equal(command, "node tests/eval/run.mjs --model gemini --judge gemini --runs 3 --wait"
+    + ` --resume '${dir}\\eval-real.json' --md '${dir}\\eval-real.md' --json '${dir}\\eval-real.json'`);
+  assert.ok(!command.includes("\\\\"), "each backslash is printed once, as PowerShell and zsh read it inside single quotes");
+  assert.match("12월 26일 오후 5시(태평양 시간 자정, 하루 한도가 풀림) 뒤 다시: " + command, RESUME_LINE);
+  assert.equal(nextCommand(options, "darwin"), command, "the same words on macOS: backslashes stay literal in zsh single quotes");
+  assert.equal(shellWord("it's $HOME `x`.json", "win32"), "'it''s $HOME `x`.json'", "PowerShell doubles the apostrophe");
+  assert.equal(shellWord("it's $HOME `x`.json", "darwin"), "'it'\\''s $HOME `x`.json'", "zsh closes, escapes and reopens");
+});
+
+test("T181 fix1 guide: on a POSIX shell the quoted words come back exactly as given", { skip: process.platform === "win32" }, () => {
+  const words = ["C:\\Users\\user\\eval-real.json", "결과 파일.json", "it's $HOME `whoami` \"q\".json", "/tmp/plain-eval.json"];
+  const line = words.map(word => shellWord(word, "darwin")).join(" ");
+  const out = execFileSync("/bin/sh", ["-c", "printf '%s\\n' " + line], { encoding: "utf8" });
+  assert.deepEqual(out.split("\n").slice(0, -1), words);
 });
 
 test("T181 resume: a kept run whose judge call failed gets only the judge again", async () => {
@@ -983,7 +1010,7 @@ test("T181 guide: the next command repeats this run's options with --resume, and
   "node tests/eval/run.mjs --model gemini --judge gemini --runs 3 --wait --resume eval-real.json --md eval-real.md --json eval-real.json");
   assert.equal(nextCommand({ model: "gemini", judge: "off", runs: 1, only: ["02-external-delay"], wait: false, rpm: 10, budget: 9,
     json: "결과 파일.json", md: null }),
-  "node tests/eval/run.mjs --model gemini --runs 1 --scenario 02-external-delay --rpm 10 --budget 9 --resume \"결과 파일.json\" --json \"결과 파일.json\"");
+  "node tests/eval/run.mjs --model gemini --runs 1 --scenario 02-external-delay --rpm 10 --budget 9 --resume '결과 파일.json' --json '결과 파일.json'");
   assert.equal(quotaResetKst(Date.parse("2026-12-25T16:51:53Z")), "12월 26일 오후 5시", "01:51 KST: the same day at 17:00 (PST)");
   assert.equal(quotaResetKst(Date.parse("2026-12-26T08:30:00Z")), "12월 27일 오후 5시", "just after the reset: the next day");
   assert.equal(quotaResetKst(Date.parse("2026-07-01T00:00:00Z")), "7월 1일 오후 4시", "summer time (PDT)");
