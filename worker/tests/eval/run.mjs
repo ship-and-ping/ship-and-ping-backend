@@ -176,7 +176,10 @@ const RATE_FALLBACK_S = [30, 60, 120];
 const MAX_RATE_WAIT_S = 300;
 // 이 실패로 끝난 판은 모델 품질이 아니라 한도·요청 문제라 '측정 못 함'으로 센다(daily_quota는 하루 한도 소진).
 // budget(T181)은 이번 실행의 요청 예산을 다 써서 멈춘 판이다.
-export const UNMEASURED = new Set(["rate_limited", "ai_http", "ai_unavailable", "daily_quota", "budget"]);
+// T187: timeout도 넣는다. 2026-12-25·26 실제 채점의 틀림 3판은 모두 호출 4번이 503·시간 초과로 끝나 보고서가 없었다.
+// 시간 초과는 503과 같은 과부하 구간에 몰렸고 입력 크기와 상관이 없었다(1738바이트도 90초를 넘었다, docs/ai-eval.md 3절).
+// 모델이 답을 내지 않았으니 답의 품질로 셀 수 없다. 대신 표 아래에 시간 초과 판 수를 따로 남긴다.
+export const UNMEASURED = new Set(["rate_limited", "ai_http", "ai_unavailable", "daily_quota", "budget", "timeout"]);
 export const DAILY_QUOTA_LINE = "하루 한도 소진, 내일 다시(태평양 시간 자정, 한국 시간 오후 4~5시에 풀린다)";
 
 // T181: 한 번 실행에서 보낼 실제 모델 요청 수의 기본 상한. 2026-12-26 01:51 사용자 PC 실행에서 이 무료 프로젝트의
@@ -190,6 +193,29 @@ export const BUDGET_LINE = "이번 실행의 모델 요청 예산을 다 써서 
 export const MAX_DEFER_WAIT_S = Math.max(...RETRY_DELAYS_S);
 // 측정한 판: 이어 돌릴 때 그대로 두는 판.
 const MEASURED = new Set(["hit", "partial", "miss"]);
+
+/**
+ * T187: 이전 결과 파일의 판을 지금 규칙으로 다시 센다. 보고서 없이 측정 못 함 사유로 끝났는데 틀림으로 적힌 판
+ * (T187 전 결과의 시간 초과 판)을 측정 못 함으로 바꾸고 그 시나리오의 요약을 다시 낸다. 바꾼 판은 이어 돌릴 때 다시 돈다.
+ * 받은 값은 건드리지 않고 새 값을 돌려준다. 여러 번 불러도 결과가 같다.
+ * @returns { value, changed } changed는 바꾼 판 수
+ */
+export function rescorePrevious(previous) {
+  if (!previous) return { value: previous, changed: 0 };
+  let changed = 0;
+  const scenarios = previous.scenarios.map(item => {
+    let touched = false;
+    const runs = item.runs.map(run => {
+      if (run.status !== "miss" || run.report || !UNMEASURED.has(run.failure)) return run;
+      touched = true;
+      changed += 1;
+      return { ...run, status: "unmeasured", why: "측정 못 함(" + failureDetail(run.failure, run.model_error_facts ?? []) + ")",
+        rescored: "T187" };
+    });
+    return touched ? { ...item, summary: { ...item.summary, ...summarize(runs) }, runs } : item;
+  });
+  return { value: changed ? { ...previous, scenarios } : previous, changed };
+}
 
 /**
  * 하루 한도 소진인가. Google 오류 본문 QuotaFailure의 quotaId에 PerDay가 있으면(예: GenerateRequestsPerDayPerProjectPerModel-FreeTier)
@@ -517,7 +543,9 @@ export async function runScenario(scenario, { model, run = 0, key, aiModel, wait
  * @param options.paceModel 조사 모델도 문지기를 지나는지(실제 조사 모델일 때 참). 거짓이면 조사는 간격 없이 돈다.
  */
 export async function runAll(scenarios, { runs = 3, makeModel, key, aiModel, waitRetry = false, modelLabel, judge, gate,
-  paceModel = true, previous = null, judgeCost = 0, onProgress } = {}) {
+  paceModel = true, previous: given = null, judgeCost = 0, onProgress } = {}) {
+  // T187: T187 전 결과의 시간 초과 판(틀림으로 적힘)은 측정 못 함으로 바꿔 다시 돌린다.
+  const previous = rescorePrevious(given).value;
   const startedAt = new Date().toISOString();
   // T181: 한 판이 쓸 수 있는 가장 많은 요청 수(운영 호출 4번 + 심사자 1번). 남은 예산이 이보다 적으면 그 판을 시작하지 않는다.
   // 429 다시 시도는 미리 셀 수 없어 문지기가 예산에서 막는다(그 판은 측정 못 함으로 남아 다음에 다시 돈다).
@@ -719,7 +747,7 @@ export function renderMarkdown(result) {
     ...(result.pacing ? [`- 요청 간격: 분당 ${result.pacing.rpm}번(${result.pacing.interval_ms}ms), 모델 요청 ${result.pacing.requests}번, ` +
       `429 다시 시도 ${result.pacing.rate_retries}번` +
       (Number.isSafeInteger(result.pacing.budget) ? `, 이번 실행 예산 ${result.pacing.budget}번` : "") +
-      `. 측정 못 함은 한도·요청 문제(rate_limited·ai_http·ai_unavailable·하루 한도·예산)로 답을 못 받은 판이다.`] : []),
+      `. 측정 못 함은 한도·요청 문제(rate_limited·ai_http·ai_unavailable·timeout·하루 한도·예산)로 답을 못 받은 판이다.`] : []),
     // T181: 여러 번에 나눠 돌린 결과면 실행마다 시각과 돌린 판 수를 남긴다.
     ...((result.sessions?.length ?? 0) > 1 ? [`- 나눠 돌림 ${result.sessions.length}번: ` + result.sessions.map(session =>
       `${session.finished_at ?? "시각 모름"} ${session.ran}판` + (session.requests === null ? "" : `(요청 ${session.requests}번)`)).join(", ")] : []),
@@ -745,6 +773,10 @@ export function renderMarkdown(result) {
   const sum = totals(result);
   if (result.daily_quota) lines.push("", DAILY_QUOTA_LINE);
   if (result.stopped === "budget") lines.push("", BUDGET_LINE);
+  // T187: 시간 초과는 측정 못 함으로 세지만 운영에서도 답 없이 끝날 판이라 따로 보인다.
+  const timeouts = result.scenarios.reduce((total, item) =>
+    total + item.runs.filter(run => run.status === "unmeasured" && run.failure === "timeout").length, 0);
+  if (timeouts) lines.push("", `측정 못 함 중 시간 초과 ${timeouts}판(보고서 없이 끝남, 운영이었다면 답 없이 끝났을 판이다)`);
   if (sum.judge_unmeasured) lines.push("", `심사자 측정 못 함 ${sum.judge_unmeasured}판(심사자 모델 호출 실패, 사람 확인 필요에도 센다)`);
   lines.push("", `맞음 ${sum.hit} / 측정한 판 ${sum.measured} (측정 못 함 ${sum.unmeasured})`);
   if (result.next_command) lines.push("", result.next_command);
@@ -912,6 +944,9 @@ export async function main(argv = process.argv.slice(2), { env = process.env, ke
     for (const line of checkPrevious(previous, { model: investigator?.label ?? "fake-fixed", judge: judge?.label ?? null })) {
       warn("eval: 경고: " + line + "\n");
     }
+    // T187: 이전 결과의 시간 초과 판을 측정 못 함으로 다시 세면 그 판은 이번에 다시 돈다.
+    const rescored = rescorePrevious(previous).changed;
+    if (rescored) warn(`eval: 이전 결과에서 보고서 없이 끝난 틀림 ${rescored}판을 측정 못 함으로 다시 세어 이번에 다시 돌려요(T187).\n`);
   }
   // T185: 임시 파일에 쓰고 이름을 바꿔 끼운다(쓰는 도중 끊겨도 이어 받을 파일이 잘리지 않는다).
   const write = result => {
