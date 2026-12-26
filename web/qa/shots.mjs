@@ -74,6 +74,8 @@ const flow = [
   [5,"키가 든 연결 요청문","prompt"], [5,"복사 실패 후 가린 요청문","masked"],
   [20,"새 키로 교체","replacement"], [15,"슬랙 미설정","unconfigured"],
   [25,"휴대폰 확인 숫자 불일치","approval-mismatch"],
+  // T189: 저절로 만든 '내 첫 앱'의 이름을 연결하기 머리에서 고치는 중. 기존 번호를 밀지 않게 끝에 둔다.
+  [5,"연결하기 이름 고치기","rename"],
 ].map(([index,title,variant]) => {
   const [,path,state,ready] = cases[index];
   return [title,path,variant ?? state,ready];
@@ -352,7 +354,7 @@ async function prepareScene(page,state) {
       if (await where.count()) await where.getByRole("button",{name:"브라우저만"}).click();
       await page.getByRole("button",{name:/키 재발급$|요청문 복사\(/}).first().waitFor();
       const reissue = page.getByRole("button",{name:/키 재발급$/});
-      if (await reissue.count()) await reissue.first().click();
+      if (await reissue.count()) await pressButton(page,reissue.first());
     }
     const copy = page.getByRole("button",{name:/요청문 복사\(/}).first();
     await copy.waitFor();
@@ -364,6 +366,10 @@ async function prepareScene(page,state) {
       await copy.click();
       await button("키 포함해서 보기").waitFor();
     }
+  } else if (state === "rename") {
+    // 연결하기 머리의 글자 단추를 눌러 칸 안 이름표 입력칸을 펼친다(Connect.tsx NameEdit, T189). 저장은 하지 않는다.
+    await button("이름 고치기").click();
+    await page.getByRole("textbox",{name:"앱 이름"}).fill("모임모아 베타");
   } else if (state === "unconfigured") {
     await button("Slack에 추가").click();
     await page.getByText(/슬랙 연결이 아직 준비되지 않았어요/).waitFor();
@@ -381,6 +387,31 @@ async function prepareScene(page,state) {
     await button("모든 앱과 기록을 지우고 탈퇴").click();
     const expected = {deleting:"탈퇴하는 중", failed:"탈퇴를 마치지 못했어요.", done:"탈퇴를 마쳤어요"};
     await page.getByText(expected[state],{exact:false}).first().waitFor();
+  }
+}
+
+// 포인터 클릭이 8초 안에 안 되면(Windows Edge에서 연결하기 재발급 단추가 30초 동안 '보이고 켜져 있고 멈춰 있음'
+// 확인을 통과하지 못했다, T189 수정 1) 그때 단추 상태를 적고 키보드로 누른다. 꺼져 있으면 누르지 않고 이유와 함께 멈춘다.
+// 적은 줄(QA_PRESS_FALLBACK)이 실제 원인을 가리키면 화면이나 이 함수를 그에 맞게 고친다.
+async function pressButton(page,locator) {
+  try {
+    await locator.click({timeout:8000});
+    return;
+  } catch (cause) {
+    const info = await locator.evaluate(el => {
+      const box = el.getBoundingClientRect();
+      const x = box.left + box.width / 2, y = box.top + box.height / 2;
+      const top = document.elementFromPoint(x,y);
+      const style = getComputedStyle(el);
+      return { disabled: el.matches(":disabled"), ariaDisabled: !!el.closest("[aria-disabled=true]"),
+        box: [box.left,box.top,box.width,box.height].map(Math.round), viewport: [innerWidth,innerHeight],
+        scroll: [scrollX,scrollY], visibility: style.visibility, transition: style.transition, animation: style.animationName,
+        covered: top && top !== el && !el.contains(top) ? top.outerHTML.slice(0,160) : null };
+    }).catch(() => ({ detached: true }));
+    console.warn("QA_PRESS_FALLBACK", JSON.stringify(info), String(cause).split("\n")[0]);
+    if (info.detached || info.disabled || info.ariaDisabled) throw cause;
+    await locator.focus();
+    await page.keyboard.press("Enter");
   }
 }
 
