@@ -2,18 +2,18 @@
 // investigate.test.mjs가 불러 같은 node --test 실행에서 돈다. 실제 모델은 부르지 않는다.
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { PROMPT_VERSION, SYSTEM } from "../../src/investigate/prompt.js";
 import { RETRY_DELAYS_S, TIMING } from "../../src/investigate/index.js";
 import { clauses, grade, hasKeyword, hasWord, isNegated, overlaps, summarize, STATUS } from "./grade.mjs";
-import { JUDGE_SCHEMA, JUDGE_SYSTEM, calibrate, judgePrompt, labeledExamples, modelJudge, parseVerdict, renderCalibration,
+import { JUDGE_PROMPT_VERSION, JUDGE_SCHEMA, JUDGE_SYSTEM, calibrate, judgePrompt, labeledExamples, modelJudge, parseVerdict, renderCalibration,
   ruleEchoJudge, scriptedJudge } from "./judge.mjs";
 import { BUDGET_LINE, DAILY_QUOTA_LINE, DEFAULT_BUDGET, DEFAULT_RPM, MAX_DEFER_WAIT_S, createGate, dailyExhausted, exitCodeFor, fakeModel,
-  inspectError, loadScenarios, main, makeJudge, nextCommand, paced, parseArgs, quotaResetKst, readPrevious, realModelSetup, renderMarkdown,
-  runAll, runScenario, shellWord, totals } from "./run.mjs";
+  guideLine, inspectError, loadScenarios, main, makeJudge, nextCommand, paced, parseArgs, quotaResetKst, readPrevious, realModelSetup,
+  renderMarkdown, runAll, runScenario, shellWord, totals, writeFileAtomic } from "./run.mjs";
 
 // 시나리오는 시험 안에서 읽는다(모양이 틀려도 이 파일을 불러온 investigate.test.mjs 전체가 멈추지 않게).
 let cached;
@@ -946,6 +946,106 @@ test("T181 main: a result from another model, prompt or judge is refused before 
   }
 });
 
+test("T185 main: --resume without --json writes back into the resume file, and the next command resumes from it", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "t185-"));
+  try {
+    const json = join(dir, "old.json");
+    writeFileSync(json, JSON.stringify(earlierResult(), null, 2));
+    const argv = ["--model", "fake", "--runs", "3", "--budget", "12", "--resume", json];
+    assert.equal(parseArgs(argv).json, json);
+    const wallNow = () => Date.parse("2026-12-25T16:51:53Z");
+    const result = await main(argv, { out: () => {}, wallNow });
+    assert.equal(result.stopped, "budget");
+    const saved = readPrevious(json);
+    assert.equal(saved.sessions.length, 2);
+    assert.equal(totals(saved).measured, 4 + 9, "the four earlier measured runs and the nine new ones are in the same file");
+    const command = nextCommand(parseArgs(argv));
+    assert.ok(command.includes(" --resume " + shellWord(json) + " --json " + shellWord(json)), command);
+    assert.ok(result.next_command.endsWith(command), "no warning that this run cannot be resumed");
+    assert.deepEqual(readdirSync(dir), ["old.json"], "no temp file is left behind");
+    const again = await main(argv, { out: () => {}, wallNow });
+    assert.deepEqual(totals(again), { hit: 14, measured: 15, unmeasured: 0, runs: 15, judge_unmeasured: 0 });
+    assert.equal(readPrevious(json).sessions.length, 3);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("T185 main: a result judged with another judge prompt is refused before any run, an older file without one gets a warning", async () => {
+  assert.match(JUDGE_PROMPT_VERSION, /^[0-9a-f]{12}$/);
+  const dir = mkdtempSync(join(tmpdir(), "t185-"));
+  try {
+    const json = join(dir, "eval.json");
+    const argv = ["--model", "fake", "--judge", "fake", "--runs", "3", "--resume", json];
+    const changed = JSON.stringify({ ...earlierResult({ judge: "fake-rule-echo" }), judge_prompt: "000000000000" });
+    writeFileSync(json, changed);
+    const warned = [];
+    await assert.rejects(main(argv, { out: () => {}, warn: text => warned.push(text) }),
+      new RegExp("심사자 프롬프트 판 000000000000 ≠ 지금 " + JUDGE_PROMPT_VERSION));
+    assert.equal(readFileSync(json, "utf8"), changed, "the file is left as it was");
+    assert.deepEqual(warned, []);
+    // T185 전 파일(판 정보 없음)은 받고 경고 한 줄을 낸다. 새로 쓴 파일에는 지금 판이 남는다.
+    writeFileSync(json, JSON.stringify(earlierResult({ judge: "fake-rule-echo" })));
+    const result = await main(argv, { out: () => {}, warn: text => warned.push(text) });
+    assert.equal(warned.length, 1);
+    assert.match(warned[0], /^eval: 경고: 이전 결과에 심사자 프롬프트 판이 없어요\(T185 전 파일\)/);
+    assert.equal(result.judge_prompt, JUDGE_PROMPT_VERSION);
+    assert.equal(readPrevious(json).judge_prompt, JUDGE_PROMPT_VERSION);
+    const quiet = [];
+    await main(argv, { out: () => {}, warn: text => quiet.push(text) });
+    assert.deepEqual(quiet, [], "the same judge prompt resumes without a warning");
+    // 심사자를 끈 결과 파일 모양은 그대로다(판 칸을 더하지 않는다).
+    const off = await runAll([byKind("code_error")], { runs: 1 });
+    assert.ok(!("judge_prompt" in off));
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("T185 write: the result file is replaced whole through a temp file, and a Windows rename that keeps failing falls back safely", () => {
+  const dir = mkdtempSync(join(tmpdir(), "t185-"));
+  const busy = code => () => { throw Object.assign(new Error("busy " + code), { code }); };
+  try {
+    const path = join(dir, "eval-real.json");
+    const only = () => assert.deepEqual(readdirSync(dir), ["eval-real.json"]);
+    writeFileSync(path, "{\"day\":1}\n");
+    writeFileAtomic(path, "{\"day\":2}\n");
+    assert.equal(readFileSync(path, "utf8"), "{\"day\":2}\n");
+    only();
+    // 임시 파일을 쓰는 도중 끊겨도 원래 파일은 온전하다.
+    const cut = (file, text) => { writeFileSync(file, text.slice(0, 3)); throw Object.assign(new Error("killed"), { code: "EIO" }); };
+    assert.throws(() => writeFileAtomic(path, "{\"day\":3}\n", { writeFileSync: cut }), /killed/);
+    assert.equal(readFileSync(path, "utf8"), "{\"day\":2}\n");
+    only();
+    // Windows: 다른 프로그램이 잡고 있어 이름 바꾸기가 두 번 실패하면 쉬었다 다시 한다.
+    let fails = 2;
+    const slept = [];
+    writeFileAtomic(path, "3\n", { platform: "win32", sleep: ms => slept.push(ms),
+      renameSync: (from, to) => (fails-- > 0 ? busy("EPERM")() : renameSync(from, to)) });
+    assert.equal(readFileSync(path, "utf8"), "3\n");
+    assert.deepEqual(slept, [50, 100]);
+    only();
+    // 끝내 실패하면 원래 파일에 직접 쓰고 임시 파일을 지운다.
+    writeFileAtomic(path, "4\n", { platform: "win32", sleep: () => {}, renameSync: busy("EACCES") });
+    assert.equal(readFileSync(path, "utf8"), "4\n");
+    only();
+    // 직접 쓰기도 실패하면 온전한 결과가 든 임시 파일을 남기고 그 자리를 알린다.
+    const locked = (file, text) => (file === path ? busy("EBUSY")() : writeFileSync(file, text));
+    assert.throws(() => writeFileAtomic(path, "5\n", { platform: "win32", sleep: () => {}, renameSync: busy("EPERM"), writeFileSync: locked }),
+      /eval-real\.json에 쓰지 못했어요\(EBUSY\)\. 온전한 결과가 .*\.tmp에 남아 있어요/);
+    const temp = readdirSync(dir).find(name => name.endsWith(".tmp"));
+    assert.equal(readFileSync(join(dir, temp), "utf8"), "5\n");
+    assert.equal(readFileSync(path, "utf8"), "4\n");
+    rmSync(join(dir, temp));
+    // 맥·리눅스에서 이름 바꾸기 실패는 그대로 던지고 임시 파일을 남기지 않는다.
+    assert.throws(() => writeFileAtomic(path, "6\n", { platform: "darwin", renameSync: busy("EPERM") }), /busy EPERM/);
+    assert.equal(readFileSync(path, "utf8"), "4\n");
+    only();
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 // 임시 폴더 경로는 맥에선 따옴표 없이, Windows에선 역슬래시 때문에 작은따옴표로 감싸여 나온다(T181 수정 1).
 const RESUME_LINE = new RegExp(" 뒤 다시: node tests/eval/run\\.mjs --model gemini --judge gemini --runs 3 --wait"
   + " --resume ('[^']+eval-real\\.json'|\\S+eval-real\\.json) --md ('[^']+eval-real\\.md'|\\S+eval-real\\.md)"
@@ -980,12 +1080,34 @@ test("T181 fix1 guide: a Windows temp path is single-quoted with single backslas
   assert.ok(!command.includes("\\\\"), "each backslash is printed once, as PowerShell and zsh read it inside single quotes");
   assert.match("12월 26일 오후 5시(태평양 시간 자정, 하루 한도가 풀림) 뒤 다시: " + command, RESUME_LINE);
   assert.equal(nextCommand(options, "darwin"), command, "the same words on macOS: backslashes stay literal in zsh single quotes");
-  assert.equal(shellWord("it's $HOME `x`.json", "win32"), "'it''s $HOME `x`.json'", "PowerShell doubles the apostrophe");
   assert.equal(shellWord("it's $HOME `x`.json", "darwin"), "'it'\\''s $HOME `x`.json'", "zsh closes, escapes and reopens");
 });
 
+test("T185 guide: commas, @ and = are quoted for PowerShell, and an apostrophe on Windows gives a fix-it-yourself line", () => {
+  for (const platform of ["win32", "darwin"]) {
+    assert.equal(shellWord("01-intermittent-error,02-external-delay", platform), "'01-intermittent-error,02-external-delay'");
+    assert.equal(shellWord("@eval.json", platform), "'@eval.json'");
+    assert.equal(shellWord("a=b.json", platform), "'a=b.json'");
+    assert.equal(shellWord("--model", platform), "--model");
+  }
+  const options = parseArgs(["--model", "gemini", "--scenario", "01-intermittent-error,02-external-delay", "--json", "eval-real.json"]);
+  assert.equal(nextCommand(options, "win32"), "node tests/eval/run.mjs --model gemini --runs 3"
+    + " --scenario '01-intermittent-error,02-external-delay' --resume eval-real.json --json eval-real.json");
+  // Git Bash와 PowerShell이 안의 작은따옴표를 서로 반대로 읽으므로 Windows에서는 명령을 만들지 않는다.
+  for (const word of ["it's.json", "it‘s.json", "it’s.json"]) assert.equal(shellWord(word, "win32"), null, word);
+  assert.equal(shellWord("it’s.json", "darwin"), "'it’s.json'", "a curly quote is plain text inside zsh single quotes");
+  const quoted = parseArgs(["--model", "gemini", "--json", "C:\\Users\\o'neil\\eval-real.json"]);
+  assert.equal(nextCommand(quoted, "win32"), null);
+  const result = { daily_quota: true, scenarios: [{ summary: { hit: 0, runs: 1, unmeasured: 1, judge_unmeasured: 0 } }] };
+  const line = guideLine(result, quoted, Date.parse("2026-12-25T16:51:53Z"), "win32");
+  assert.equal(line, "12월 26일 오후 5시(태평양 시간 자정, 하루 한도가 풀림) 뒤 다시 돌리세요. 경로에 작은따옴표가 있어 붙여 넣을 명령을"
+    + " 만들지 못했어요. 이번과 같은 옵션에 --resume과 --json으로 C:\\Users\\o'neil\\eval-real.json 파일을 넣어 직접 고쳐 주세요.");
+  assert.match(guideLine(result, quoted, Date.parse("2026-12-25T16:51:53Z"), "darwin"), / --resume 'C:\\Users\\o'\\''neil\\eval-real\.json'/);
+});
+
 test("T181 fix1 guide: on a POSIX shell the quoted words come back exactly as given", { skip: process.platform === "win32" }, () => {
-  const words = ["C:\\Users\\user\\eval-real.json", "결과 파일.json", "it's $HOME `whoami` \"q\".json", "/tmp/plain-eval.json"];
+  const words = ["C:\\Users\\user\\eval-real.json", "결과 파일.json", "it's $HOME `whoami` \"q\".json", "/tmp/plain-eval.json",
+    "01-intermittent-error,02-external-delay", "@a=b.json"];
   const line = words.map(word => shellWord(word, "darwin")).join(" ");
   const out = execFileSync("/bin/sh", ["-c", "printf '%s\\n' " + line], { encoding: "utf8" });
   assert.deepEqual(out.split("\n").slice(0, -1), words);
