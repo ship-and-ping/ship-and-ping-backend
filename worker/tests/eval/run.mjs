@@ -5,14 +5,17 @@
 // - 모델: 가짜(시나리오 fake.json의 고정 응답) 또는 실제(model/index.js의 제공자, 키는 worker/.dev.vars.eval).
 // 사용(worker/에서): node tests/eval/run.mjs [--runs 3] [--scenario 01-intermittent-error] [--model fake|gemini]
 //                    [--judge off|fake|gemini] [--calibrate] [--json 결과.json] [--md 결과.md] [--wait] [--rpm 5]
+//                    [--budget 18] [--resume 이전결과.json]
 // --rpm(T168): 실제 모델 요청 사이 최소 간격(분당 횟수, 기본 5). 429는 기다렸다 판마다 3번까지 다시, 하루 한도면 멈춘다.
 // 한도·요청 문제로 답을 못 받은 판은 '측정 못 함'으로 따로 세고, 하나라도 있으면 종료 코드 3.
 // --judge: 규칙 채점 위에 AI 심사자를 더한다(T164, 기본 off). --calibrate: 조사 대신 사람 판정 예시로 규칙·심사자를 맞대 본다.
+// --resume·--budget(T181): 하루 한도 안에서 나눠 돌린다. 이전 결과의 측정한 판은 두고 나머지만 돌리며, 이번 실행의
+// 모델 요청 수(조사·심사자·다시 시도)를 예산 안에 묶는다. 멈추면 다음에 돌릴 명령을 그대로 출력한다.
 // 키·토큰은 출력하지 않는다. 실행기 로그에도 원래 코드·키를 남기지 않는다(index.js 규칙).
 import { existsSync, readFileSync, readdirSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { runInvestigation } from "../../src/investigate/index.js";
+import { RETRY_DELAYS_S, runInvestigation } from "../../src/investigate/index.js";
 import { PROMPT_VERSION } from "../../src/investigate/prompt.js";
 import { chooseModel } from "../../src/investigate/model/index.js";
 import { byteLength } from "../../src/investigate/select.js";
@@ -171,8 +174,21 @@ export const RATE_RETRIES = 3;
 const RATE_FALLBACK_S = [30, 60, 120];
 const MAX_RATE_WAIT_S = 300;
 // 이 실패로 끝난 판은 모델 품질이 아니라 한도·요청 문제라 '측정 못 함'으로 센다(daily_quota는 하루 한도 소진).
-export const UNMEASURED = new Set(["rate_limited", "ai_http", "ai_unavailable", "daily_quota"]);
+// budget(T181)은 이번 실행의 요청 예산을 다 써서 멈춘 판이다.
+export const UNMEASURED = new Set(["rate_limited", "ai_http", "ai_unavailable", "daily_quota", "budget"]);
 export const DAILY_QUOTA_LINE = "하루 한도 소진, 내일 다시(태평양 시간 자정, 한국 시간 오후 4~5시에 풀린다)";
+
+// T181: 한 번 실행에서 보낼 실제 모델 요청 수의 기본 상한. 2026-12-26 01:51 사용자 PC 실행에서 이 무료 프로젝트의
+// gemini-flash-latest는 21번째 요청에 하루 한도 429를 줬다(하루 20번 안팎, 관측값). 실패한 요청(503·시간 초과)도
+// 한도에 세어지는지 몰라 보낸 요청을 모두 세고, 관측값이 어림이라 2번을 남겨 18로 둔다(docs/ai-eval.md 6절).
+export const DEFAULT_BUDGET = 18;
+export const BUDGET_LINE = "이번 실행의 모델 요청 예산을 다 써서 남은 판은 다음에 돌린다";
+// T181: --wait일 때 운영 다시 시도(defer) 사이 대기. 운영(T138 RETRY_DELAYS_S 2·5·10분)과 같은 값을 쓰고,
+// 429 다시 시도 시각처럼 더 긴 값은 운영 단계의 가장 긴 값(10분)에서 자른다. 전에는 60초로 잘라 503 과부하 구간 안에서
+// 호출 4번을 3분 남짓에 다 써 버렸다(2026-12-26 ① 2번째 판).
+export const MAX_DEFER_WAIT_S = Math.max(...RETRY_DELAYS_S);
+// 측정한 판: 이어 돌릴 때 그대로 두는 판.
+const MEASURED = new Set(["hit", "partial", "miss"]);
 
 /**
  * 하루 한도 소진인가. Google 오류 본문 QuotaFailure의 quotaId에 PerDay가 있으면(예: GenerateRequestsPerDayPerProjectPerModel-FreeTier)
@@ -224,11 +240,15 @@ export async function inspectError(response, key) {
  * - 오류 기록: 실제 fetch 응답이 실패면 inspectError 값을 lastError에 둔다(조사·심사자 결과에 붙인다).
  * - 하루 한도: 한 번 소진을 보면 exhausted가 켜지고, 그 뒤 호출은 나가지 않고 바로 rate_limited를 돌려준다.
  */
-export function createGate({ rpm = DEFAULT_RPM, now = Date.now, sleep: wait = sleep, retries = RATE_RETRIES, key } = {}) {
-  const interval = rpm > 0 ? Math.ceil(60_000 / rpm) : 0;
+export function createGate({ rpm = DEFAULT_RPM, now = Date.now, sleep: wait = sleep, retries = RATE_RETRIES, key, budget = null,
+  spacing = true } = {}) {
+  // spacing이 거짓이면(가짜 모델에 예산만 걸 때) 간격을 두지 않는다.
+  const interval = spacing && rpm > 0 ? Math.ceil(60_000 / rpm) : 0;
   let next = -Infinity;
   const gate = {
     rpm, interval_ms: interval, retries, now, sleep: wait, exhausted: false, lastError: null,
+    // T181: 이번 실행의 요청 예산(null이면 없음). 다 쓰면 budget_hit이 켜지고 그 뒤 요청은 나가지 않는다.
+    budget, budget_hit: false,
     // model_ms: 모델 호출에 걸린 시간만(간격·429 대기 제외).
     stats: { requests: 0, rate_retries: 0, rate_wait_ms: 0, paced_wait_ms: 0, model_ms: 0 },
     async pace() {
@@ -271,6 +291,11 @@ export function paced(model, gate, { patchFetch = false } = {}) {
     async investigate(args) {
       for (let attempt = 0; ; attempt++) {
         if (gate.exhausted) return { ok: false, reason: "rate_limited", daily: true };
+        // T181: 예산을 넘는 요청은 보내지 않는다(429 다시 시도도 센다). 운영 실행기는 이 실패를 다시 부르지 않는다.
+        if (gate.budget !== null && gate.stats.requests >= gate.budget) {
+          gate.budget_hit = true;
+          return { ok: false, reason: "budget" };
+        }
         await gate.pace();
         gate.lastError = null;
         const started = gate.now();
@@ -400,6 +425,7 @@ function describeFact(fact) {
 
 function failureDetail(failure, facts) {
   if (failure === "daily_quota") return DAILY_QUOTA_LINE;
+  if (failure === "budget") return BUDGET_LINE;
   const last = [...facts].reverse().find(fact => fact.reason === failure);
   return last ? describeFact(last) : failure;
 }
@@ -408,7 +434,7 @@ function failureDetail(failure, facts) {
  * 시나리오 한 번 돌리기: 운영처럼 ① 수집 → ② 호출을 한 실행에서 하고, 일시 실패면 defer 뒤 다음 회차처럼 다시 부른다.
  * @param options.model 제공자({ name, model, investigate }). 없으면 fake.json 응답을 run번째부터 쓰는 가짜 모델.
  * @param options.key 실제 모델 키(gemini). 주면 generativelanguage.googleapis.com만 실제로 나간다.
- * @param options.waitRetry 다시 시도 전에 실제로 기다릴지(실제 모델용, 최대 60초).
+ * @param options.waitRetry 다시 시도 전에 실제로 기다릴지(실제 모델용). 운영 defer 간격(2·5·10분)을 따르고 최대 10분.
  */
 export async function runScenario(scenario, { model, run = 0, key, aiModel, waitRetry = false, gate, paceModel = true } = {}) {
   const env = {
@@ -440,13 +466,20 @@ export async function runScenario(scenario, { model, run = 0, key, aiModel, wait
   globalThis.fetch = fakeFetch(scenario, state, outbound, passThrough);
   console.log = console.error = console.warn = (...args) => logs.push(args.join(" "));
   const wallStarted = Date.now();
+  const ranAt = new Date(wallStarted).toISOString();
+  let deferWait = 0;
   try {
     await runInvestigation(env, deps);
     for (let round = 0; !state.report && !state.failure && state.claims.call.length && round < MAX_CALLS; round++) {
-      // 하루 한도면 남은 회차도 막히므로 더 부르지 않는다.
-      if (gate?.exhausted) break;
+      // 하루 한도면 남은 회차도 막히므로 더 부르지 않는다. 예산을 다 썼어도 같다(T181).
+      if (gate?.exhausted || paceGate?.budget_hit) break;
       const last = state.deferred[state.deferred.length - 1];
-      if (waitRetry && last) await sleep(Math.min(last.delay_s, 60) * 1000);
+      if (waitRetry && last) {
+        // T181: 운영 defer 간격(503이면 2·5·10분) 그대로 기다린다. 문지기가 있으면 그 시계로 잰다(시험이 주입한다).
+        const ms = Math.min(last.delay_s, MAX_DEFER_WAIT_S) * 1000;
+        deferWait += ms;
+        await (gate?.sleep ?? sleep)(ms);
+      }
       await runInvestigation(env, deps);
     }
   } finally {
@@ -455,6 +488,7 @@ export async function runScenario(scenario, { model, run = 0, key, aiModel, wait
   }
   if (!state.saved && !state.failure) state.failure = "not_collected";
   if (!state.report && gate?.exhausted) state.failure = "daily_quota";
+  else if (!state.report && paceGate?.budget_hit) state.failure = "budget";
   const failure = state.report ? null : state.failure ?? (tally.errors.at(-1) ?? "no_report");
   let result = grade(state.report, scenario.answer, { failure });
   // T168: 한도·요청 문제로 답을 못 받은 판은 틀림이 아니라 측정 못 함이다.
@@ -463,10 +497,10 @@ export async function runScenario(scenario, { model, run = 0, key, aiModel, wait
   }
   const files = Array.isArray(state.saved?.p_files) ? state.saved.p_files : [];
   return {
-    scenario: scenario.name, run, ...result,
+    scenario: scenario.name, run, ran_at: ranAt, ...result,
     calls: tally.calls, input_tokens: tally.input_tokens, output_tokens: tally.output_tokens, thoughts: tally.thoughts,
     elapsed_ms: tally.elapsed_ms, wait_ms: tally.wait_ms, wall_ms: Date.now() - wallStarted,
-    rate_retries: (gate?.stats.rate_retries ?? 0) - retriesBefore,
+    rate_retries: (gate?.stats.rate_retries ?? 0) - retriesBefore, defer_wait_ms: deferWait,
     failure: state.report ? null : failure, model_errors: tally.errors, model_error_facts: tally.error_facts,
     sent_files: files.filter(file => !file.excluded && !file.note).map(file => file.path),
     excluded_files: files.filter(file => file.excluded).map(file => file.path + ":" + file.excluded),
@@ -482,48 +516,131 @@ export async function runScenario(scenario, { model, run = 0, key, aiModel, wait
  * @param options.paceModel 조사 모델도 문지기를 지나는지(실제 조사 모델일 때 참). 거짓이면 조사는 간격 없이 돈다.
  */
 export async function runAll(scenarios, { runs = 3, makeModel, key, aiModel, waitRetry = false, modelLabel, judge, gate,
-  paceModel = true } = {}) {
-  const out = [];
-  for (const scenario of scenarios) {
-    const results = [];
-    for (let run = 0; run < runs; run++) {
-      // T168: 하루 한도를 본 뒤 남은 판은 돌리지 않고 측정 못 함으로 둔다.
-      if (gate?.exhausted) {
-        results.push(skippedRun(scenario, run));
-        continue;
-      }
-      const result = await runScenario(scenario, { model: makeModel?.(), run, key, aiModel, waitRetry, gate, paceModel });
+  paceModel = true, previous = null, judgeCost = 0, onProgress } = {}) {
+  const startedAt = new Date().toISOString();
+  // T181: 한 판이 쓸 수 있는 가장 많은 요청 수(운영 호출 4번 + 심사자 1번). 남은 예산이 이보다 적으면 그 판을 시작하지 않는다.
+  // 429 다시 시도는 미리 셀 수 없어 문지기가 예산에서 막는다(그 판은 측정 못 함으로 남아 다음에 다시 돈다).
+  const runCost = (gate && paceModel ? MAX_CALLS : 0) + judgeCost;
+  const fits = need => !gate || gate.budget === null || gate.budget - gate.stats.requests >= need;
+  // T181: 이전 결과에서 측정한 판(맞음·부분·틀림)은 그대로 두고, 측정 못 함·안 돌린 판만 다시 돌려 runs를 채운다.
+  const before = new Map((previous?.scenarios ?? []).map(item => [item.name, item.runs ?? []]));
+  const plans = scenarios.map(scenario => {
+    const keep = (before.get(scenario.name) ?? []).filter(run => MEASURED.has(run.status))
+      .map(run => ({ ...run, ran_at: run.ran_at ?? previous.generated_at ?? null }));
+    return { scenario, keep, fresh: [], want: Math.max(0, runs - keep.length) };
+  });
+  let stop = null;
+  const assemble = () => {
+    const out = plans.map(({ scenario, keep, fresh, want }) => {
+      const left = Array.from({ length: want - fresh.length }, () => skippedRun(scenario, 0, stop ?? "pending"));
+      const results = [...keep, ...fresh, ...left].map((run, index) => ({ ...run, run: index }));
+      const summary = summarize(results);
       if (judge) {
-        // 보고서가 없는 실행(조사 실패)은 틀림이 분명해 심사하지 않는다.
-        const said = result.report ? await judge.judge({ answer: scenario.answer, report: result.report }) : { verdict: null, reason: null };
-        // T168: 심사자 모델 호출이 실패하면(model_rate_limited·model_ai_http 등) 심사자 판정은 측정 못 함이다.
-        // 답 모양이 틀린 것(parseVerdict 오류)은 심사자 품질이라 여기 넣지 않는다.
-        const judgeUnmeasured = Boolean(result.report) && typeof said.error === "string" && said.error.startsWith("model_");
-        Object.assign(result, { judge: said.verdict ?? null, judge_reason: said.reason ?? said.error ?? null,
-          needs_human: Boolean(result.report) && said.verdict !== result.status, judge_unmeasured: judgeUnmeasured });
+        summary.judge_hit = results.filter(item => item.judge === "hit").length;
+        summary.needs_human = results.filter(item => item.needs_human).length;
+        summary.judge_unmeasured = results.filter(item => item.judge_unmeasured).length;
       }
-      results.push(result);
-    }
-    const summary = summarize(results);
-    if (judge) {
-      summary.judge_hit = results.filter(item => item.judge === "hit").length;
-      summary.needs_human = results.filter(item => item.needs_human).length;
-      summary.judge_unmeasured = results.filter(item => item.judge_unmeasured).length;
-    }
-    out.push({ name: scenario.name, title: scenario.title, kind: scenario.answer.kind,
-      reconstructed: scenario.reconstructed.length > 0, summary, runs: results });
+      return { name: scenario.name, title: scenario.title, kind: scenario.answer.kind,
+        reconstructed: scenario.reconstructed.length > 0, summary, runs: results };
+    });
+    // --scenario로 고르지 않은 이전 시나리오도 결과에서 빠지지 않게 그대로 옮긴다.
+    const loaded = new Set(out.map(item => item.name));
+    const carried = (previous?.scenarios ?? []).filter(item => !loaded.has(item.name));
+    const session = { started_at: startedAt, finished_at: new Date().toISOString(), requests: gate?.stats.requests ?? null,
+      budget: gate?.budget ?? null, ran: plans.reduce((sum, plan) => sum + plan.fresh.length, 0), stopped: stop };
+    return { generated_at: session.finished_at, prompt_version: PROMPT_VERSION, model: modelLabel ?? "fake-fixed",
+      judge: judge?.label ?? null, runs, daily_quota: Boolean(gate?.exhausted), stopped: stop,
+      ...(gate ? { pacing: { rpm: gate.rpm, interval_ms: gate.interval_ms, budget: gate.budget, ...gate.stats } } : {}),
+      sessions: [...previousSessions(previous), session],
+      scenarios: [...out, ...carried].sort((a, b) => a.name.localeCompare(b.name)) };
+  };
+  for (;;) {
+    const open = plans.filter(plan => plan.fresh.length < plan.want);
+    if (!open.length) break;
+    // T168: 하루 한도를 본 뒤 남은 판은 돌리지 않고 측정 못 함으로 둔다. T181: 예산이 모자라도 같다.
+    if (gate?.exhausted) { stop = "daily_quota"; break; }
+    if (gate?.budget_hit || !fits(runCost)) { stop = "budget"; break; }
+    // T181: 판이 적은 시나리오부터(한 번도 측정하지 못한 시나리오가 먼저), 같으면 이름 순. 한 판마다 다시 고른다.
+    const count = plan => plan.keep.length + plan.fresh.length;
+    const plan = open.sort((a, b) => count(a) - count(b) || a.scenario.name.localeCompare(b.scenario.name))[0];
+    const run = count(plan);
+    const result = await runScenario(plan.scenario, { model: makeModel?.(), run, key, aiModel, waitRetry, gate, paceModel });
+    if (judge) await judgeRun(judge, plan.scenario, result);
+    plan.fresh.push(result);
+    await onProgress?.(assemble());
   }
-  return { generated_at: new Date().toISOString(), prompt_version: PROMPT_VERSION, model: modelLabel ?? "fake-fixed",
-    judge: judge?.label ?? null, runs, daily_quota: Boolean(gate?.exhausted),
-    ...(gate ? { pacing: { rpm: gate.rpm, interval_ms: gate.interval_ms, ...gate.stats } } : {}), scenarios: out };
+  // T181: 이전 결과에서 조사는 측정했지만 심사자 호출만 실패한 판은 보고서가 있으니 심사자만 다시 부른다.
+  for (const plan of judge ? plans : []) {
+    for (const result of plan.keep) {
+      if (stop || !result.judge_unmeasured || !result.report) continue;
+      if (gate?.exhausted) stop = "daily_quota";
+      else if (gate?.budget_hit || !fits(judgeCost)) stop = "budget";
+      else {
+        await judgeRun(judge, plan.scenario, result);
+        result.judged_at = new Date().toISOString();
+        await onProgress?.(assemble());
+      }
+    }
+  }
+  if (!stop && gate?.exhausted) stop = "daily_quota";
+  return assemble();
 }
 
-function skippedRun(scenario, run) {
-  return { scenario: scenario.name, run, status: "unmeasured", kind_ok: false, location_ok: false, red_flags: [],
-    why: "측정 못 함(" + DAILY_QUOTA_LINE + ", 돌리지 않음)", skipped: true,
+/** 심사자 판정을 실행 결과에 붙인다. 보고서가 없는 실행(조사 실패)은 틀림이 분명해 심사하지 않는다. */
+async function judgeRun(judge, scenario, result) {
+  const said = result.report ? await judge.judge({ answer: scenario.answer, report: result.report }) : { verdict: null, reason: null };
+  // T168: 심사자 모델 호출이 실패하면(model_rate_limited·model_ai_http·model_budget 등) 심사자 판정은 측정 못 함이다.
+  // 답 모양이 틀린 것(parseVerdict 오류)은 심사자 품질이라 여기 넣지 않는다.
+  const judgeUnmeasured = Boolean(result.report) && typeof said.error === "string" && said.error.startsWith("model_");
+  Object.assign(result, { judge: said.verdict ?? null, judge_reason: said.reason ?? said.error ?? null,
+    needs_human: Boolean(result.report) && said.verdict !== result.status, judge_unmeasured: judgeUnmeasured });
+}
+
+/** 이전 결과의 실행 기록. T181 전 결과 파일(sessions 없음)은 맨 위 값으로 한 줄을 만든다. */
+function previousSessions(previous) {
+  if (!previous) return [];
+  if (Array.isArray(previous.sessions)) return previous.sessions;
+  return [{ started_at: null, finished_at: previous.generated_at ?? null, requests: previous.pacing?.requests ?? null, budget: null,
+    ran: (previous.scenarios ?? []).reduce((sum, item) => sum + (item.runs ?? []).filter(run => !run.skipped).length, 0),
+    stopped: previous.daily_quota ? "daily_quota" : null }];
+}
+
+const SKIPPED_WHY = {
+  daily_quota: "측정 못 함(" + DAILY_QUOTA_LINE + ", 돌리지 않음)",
+  budget: "측정 못 함(" + BUDGET_LINE + ", 돌리지 않음)",
+  pending: "측정 못 함(아직 돌리지 않음)",
+};
+
+/** 돌리지 않은 판. reason: daily_quota(하루 한도), budget(이번 예산 끝), pending(실행 중 저장한 결과의 남은 판). */
+function skippedRun(scenario, run, reason = "daily_quota") {
+  return { scenario: scenario.name, run, ran_at: null, status: "unmeasured", kind_ok: false, location_ok: false, red_flags: [],
+    why: SKIPPED_WHY[reason], skipped: true,
     calls: 0, input_tokens: 0, output_tokens: 0, thoughts: 0, elapsed_ms: 0, wait_ms: 0, wall_ms: 0, rate_retries: 0,
-    failure: "daily_quota", model_errors: [], model_error_facts: [], sent_files: [], excluded_files: [],
+    failure: reason, model_errors: [], model_error_facts: [], sent_files: [], excluded_files: [],
     payload_bytes: 0, redactions: 0, report: null, logs: [] };
+}
+
+/** --resume 파일 읽기. 채점 결과 모양(scenarios[].runs[])이 아니면 거절한다(심사자 맞춤 결과 등). */
+export function readPrevious(path) {
+  let value;
+  try {
+    value = readJson(path);
+  } catch (error) {
+    throw new Error("--resume 파일을 읽지 못했어요: " + path + " (" + error.message + ")");
+  }
+  if (!Array.isArray(value?.scenarios) || !value.scenarios.every(item => typeof item?.name === "string" && Array.isArray(item.runs))) {
+    throw new Error("--resume 파일이 채점 결과 모양이 아니에요(scenarios[].runs[]): " + path);
+  }
+  return value;
+}
+
+/** T181: 프롬프트 판·조사 모델·심사자가 다른 결과는 섞지 않는다. */
+export function checkPrevious(previous, { model, judge }) {
+  const differ = [];
+  if (previous.prompt_version !== PROMPT_VERSION) differ.push(`프롬프트 판 ${previous.prompt_version} ≠ 지금 ${PROMPT_VERSION}`);
+  if (previous.model !== model) differ.push(`모델 ${previous.model} ≠ 지금 ${model}`);
+  if ((previous.judge ?? null) !== (judge ?? null)) differ.push(`심사자 ${previous.judge ?? "꺼짐"} ≠ 지금 ${judge ?? "꺼짐"}`);
+  if (differ.length) throw new Error("--resume 결과와 섞을 수 없어요(" + differ.join(", ") + "). 새 결과 파일로 처음부터 돌리세요.");
 }
 
 /** 전체 집계: 맞음, 측정한 판(측정 못 함을 뺀 판), 측정 못 함, 심사자 호출이 실패한 판(judge_unmeasured). */
@@ -544,7 +661,12 @@ export function renderMarkdown(result) {
     result.model === "fake-fixed" ? "- 가짜 모델: 고정 응답이라 실행기·채점이 도는지만 본다. 토큰은 바이트/4 어림값이다." : "- 실제 모델 결과다.",
     ...(judged ? [`- 심사자: ${result.judge}. 규칙과 심사자 판정이 다른 실행은 사람 확인 필요로 센다.`] : []),
     ...(result.pacing ? [`- 요청 간격: 분당 ${result.pacing.rpm}번(${result.pacing.interval_ms}ms), 모델 요청 ${result.pacing.requests}번, ` +
-      `429 다시 시도 ${result.pacing.rate_retries}번. 측정 못 함은 한도·요청 문제(rate_limited·ai_http·ai_unavailable·하루 한도)로 답을 못 받은 판이다.`] : []),
+      `429 다시 시도 ${result.pacing.rate_retries}번` +
+      (Number.isSafeInteger(result.pacing.budget) ? `, 이번 실행 예산 ${result.pacing.budget}번` : "") +
+      `. 측정 못 함은 한도·요청 문제(rate_limited·ai_http·ai_unavailable·하루 한도·예산)로 답을 못 받은 판이다.`] : []),
+    // T181: 여러 번에 나눠 돌린 결과면 실행마다 시각과 돌린 판 수를 남긴다.
+    ...((result.sessions?.length ?? 0) > 1 ? [`- 나눠 돌림 ${result.sessions.length}번: ` + result.sessions.map(session =>
+      `${session.finished_at ?? "시각 모름"} ${session.ran}판` + (session.requests === null ? "" : `(요청 ${session.requests}번)`)).join(", ")] : []),
     "", `| 시나리오 | ${STATUS_LABEL.hit} | ${STATUS_LABEL.partial} | ${STATUS_LABEL.miss} | 1건당 호출 | 입력 토큰 | 출력 토큰 | 모델 시간(ms) | 보낸 파일 | 마지막 판정 | 측정 못 함 |` +
       (judged ? " 심사자 맞음 | 사람 확인 필요 |" : ""),
     "|---|---|---|---|---|---|---|---|---|---|---|" + (judged ? "---|---|" : ""),
@@ -552,24 +674,32 @@ export function renderMarkdown(result) {
   for (const item of result.scenarios) {
     const s = item.summary, last = item.runs[item.runs.length - 1];
     lines.push(`| ${cell(item.title)}${item.reconstructed ? " (재구성 포함)" : ""} | ${s.hit} | ${s.partial} | ${s.miss} | ${s.calls} | ` +
-      `${s.input_tokens} | ${s.output_tokens} | ${s.elapsed_ms} | ${cell(last?.sent_files.join(", "))} | ${cell(last?.why)} | ${s.unmeasured ?? 0} |` +
+      `${s.input_tokens} | ${s.output_tokens} | ${s.elapsed_ms} | ${cell((last?.sent_files ?? []).join(", "))} | ${cell(last?.why)} | ${s.unmeasured ?? 0} |` +
       (judged ? ` ${s.judge_hit} | ${s.needs_human} |` : ""));
   }
   // T168 할 일 4: 모델 오류(상태 코드·오류 이름·메시지 앞부분)를 판마다 남긴다. 키·요청 본문은 들어 있지 않다.
   const notes = result.scenarios.flatMap(item => item.runs.flatMap(run => (run.model_error_facts ?? [])
     .map(fact => `- ${item.name} ${run.run + 1}번째 판: ${describeFact(fact)}`)));
   if (notes.length) lines.push("", "## 모델 오류 기록", "", ...notes);
+  // T181: 판마다 언제 돌렸는지. 이어 돌린 결과에서 어느 날 잰 판인지 가른다.
+  const times = result.scenarios.flatMap(item => item.runs.filter(run => !run.skipped)
+    .map(run => `- ${item.name} ${run.run + 1}번째 판: ${run.ran_at ?? "시각 모름"} ${STATUS_LABEL[run.status] ?? "측정 못 함"}` +
+      (run.judged_at ? ` (심사자 다시 ${run.judged_at})` : "")));
+  if (times.length) lines.push("", "## 판마다 돌린 시각", "", ...times);
   const sum = totals(result);
   if (result.daily_quota) lines.push("", DAILY_QUOTA_LINE);
+  if (result.stopped === "budget") lines.push("", BUDGET_LINE);
   if (sum.judge_unmeasured) lines.push("", `심사자 측정 못 함 ${sum.judge_unmeasured}판(심사자 모델 호출 실패, 사람 확인 필요에도 센다)`);
   lines.push("", `맞음 ${sum.hit} / 측정한 판 ${sum.measured} (측정 못 함 ${sum.unmeasured})`);
+  if (result.next_command) lines.push("", result.next_command);
   return lines.join("\n") + "\n";
 }
 
 // ---------------------------------------------------------------- 명령줄
 
 export function parseArgs(argv) {
-  const options = { runs: 3, only: [], model: "fake", json: null, md: null, wait: false, judge: "off", calibrate: false, rpm: DEFAULT_RPM };
+  const options = { runs: 3, only: [], model: "fake", json: null, md: null, wait: false, judge: "off", calibrate: false, rpm: DEFAULT_RPM,
+    budget: null, resume: null };
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i], next = () => {
       if (i + 1 >= argv.length) throw new Error(arg + " 뒤에 값이 필요해요");
@@ -584,8 +714,14 @@ export function parseArgs(argv) {
     else if (arg === "--judge") options.judge = next();
     else if (arg === "--calibrate") options.calibrate = true;
     else if (arg === "--rpm") options.rpm = Number(next());
+    else if (arg === "--budget") options.budget = Number(next());
+    else if (arg === "--resume") options.resume = next();
     else throw new Error("모르는 옵션 " + arg);
   }
+  if (options.budget !== null && (!Number.isSafeInteger(options.budget) || options.budget < 1 || options.budget > 10_000)) {
+    throw new Error("--budget은 1~10000 사이 정수");
+  }
+  if (options.resume !== null && options.calibrate) throw new Error("--resume은 --calibrate와 함께 쓰지 않아요");
   if (!Number.isFinite(options.rpm) || options.rpm <= 0 || options.rpm > 1000) throw new Error("--rpm은 0보다 크고 1000 이하");
   if (!Number.isSafeInteger(options.runs) || options.runs < 1 || options.runs > 20) throw new Error("--runs는 1~20");
   if (!["fake", "gemini"].includes(options.model)) throw new Error("--model은 fake 또는 gemini");
@@ -616,15 +752,78 @@ export function realModelSetup(env = process.env, keyFile = KEY_FILE) {
   return { key: vars.GEMINI_API_KEY, aiModel: vars.AI_MODEL, label: model.name + "/" + model.model };
 }
 
-/** 명령줄 실행. 두 번째 인자는 시험용이다: env·keyFile(실제 모델 준비), clock({ now, sleep }, 문지기 시계), out(표 출력). */
+/**
+ * T181 수정 1: 명령 한 낱말을 셸에 그대로 붙여 넣을 수 있게 쓴다. 안전한 글자만 있으면 그대로, 아니면 작은따옴표로 감싼다.
+ * 작은따옴표 안은 zsh·bash·PowerShell 모두 글자 그대로라 Windows 경로의 역슬래시를 한 번만 쓴다(예전 큰따옴표 방식은
+ * 역슬래시를 두 번 찍었고, PowerShell 큰따옴표는 $·`를 풀어 버린다). 안의 작은따옴표만 셸마다 달라 PowerShell은 '', 그 밖은 '\''.
+ */
+export function shellWord(word, platform = process.platform) {
+  if (/^[\w./:@,=-]+$/.test(word)) return word;
+  return "'" + word.replaceAll("'", platform === "win32" ? "''" : "'\\''") + "'";
+}
+
+/**
+ * T181: 다음에 이어 돌릴 명령. 이번과 같은 옵션에 --resume <결과 json>을 붙인다(결과 json이 다음 실행의 입력이자 출력).
+ * --json이 없으면 이어 받을 파일이 없으므로 eval-real.json에 남기는 명령을 준다.
+ */
+export function nextCommand(options, platform = process.platform) {
+  const json = options.json ?? "eval-real.json";
+  const parts = ["node", "tests/eval/run.mjs", "--model", options.model];
+  if (options.judge !== "off") parts.push("--judge", options.judge);
+  parts.push("--runs", String(options.runs));
+  if (options.only.length) parts.push("--scenario", options.only.join(","));
+  if (options.wait) parts.push("--wait");
+  if (options.rpm !== DEFAULT_RPM) parts.push("--rpm", String(options.rpm));
+  if (options.budget !== null) parts.push("--budget", String(options.budget));
+  if (options.json) parts.push("--resume", json);
+  if (options.md) parts.push("--md", options.md);
+  parts.push("--json", json);
+  return parts.map(word => shellWord(word, platform)).join(" ");
+}
+
+/** 다음 태평양 시간 자정(무료 등급 하루 한도가 풀리는 때)을 한국 시간으로. 예: "12월 26일 오후 5시". */
+export function quotaResetKst(nowMs = Date.now()) {
+  const la = new Intl.DateTimeFormat("en-US", { timeZone: "America/Los_Angeles", year: "numeric", month: "numeric", day: "numeric" })
+    .formatToParts(new Date(nowMs)).reduce((acc, part) => ({ ...acc, [part.type]: Number(part.value) }), {});
+  const hourInLa = ms => Number(new Intl.DateTimeFormat("en-US", { timeZone: "America/Los_Angeles", hour: "numeric", hourCycle: "h23" })
+    .format(new Date(ms)));
+  // 태평양 시간은 UTC-8(겨울) 또는 UTC-7(여름)이라 다음 날 자정은 UTC 8시나 7시다.
+  const reset = [8, 7].map(hour => Date.UTC(la.year, la.month - 1, la.day + 1, hour)).find(ms => hourInLa(ms) === 0);
+  const kst = new Intl.DateTimeFormat("en-US", { timeZone: "Asia/Seoul", month: "numeric", day: "numeric", hour: "numeric", hourCycle: "h23" })
+    .formatToParts(new Date(reset)).reduce((acc, part) => ({ ...acc, [part.type]: Number(part.value) }), {});
+  const half = kst.hour < 12 ? "오전" : "오후";
+  return `${kst.month}월 ${kst.day}일 ${half} ${kst.hour % 12 || 12}시`;
+}
+
+/**
+ * T181: 멈출 때 마지막 안내 줄. 측정 못 함이나 심사자 측정 못 함이 남아 있을 때만 준다. 하루 한도·예산으로 멈췄으면
+ * 한도가 풀린 뒤, 그 밖(503·429 다시 시도 소진 등)이면 잠시 뒤 다시 돌리라고 한다.
+ */
+export function guideLine(result, options, nowMs = Date.now()) {
+  if (!Array.isArray(result?.scenarios) || !result.scenarios.every(item => item.summary)) return null;
+  const sum = totals(result);
+  if (!sum.unmeasured && !sum.judge_unmeasured) return null;
+  const when = result.daily_quota || result.stopped === "budget"
+    ? `${quotaResetKst(nowMs)}(태평양 시간 자정, 하루 한도가 풀림) 뒤 다시: ` : "측정 못 함이 남았어요. 잠시 뒤 다시: ";
+  return when + nextCommand(options) + (options.json ? "" : " (이번 결과는 --json이 없어 이어 받지 못해요)");
+}
+
+/** 명령줄 실행. 두 번째 인자는 시험용이다: env·keyFile(실제 모델 준비), clock({ now, sleep }, 문지기 시계), out(표 출력),
+ * wallNow(안내 줄의 한도 풀리는 시각 계산용 현재 시각). */
 export async function main(argv = process.argv.slice(2), { env = process.env, keyFile = KEY_FILE, clock = {},
-  out = text => process.stdout.write(text) } = {}) {
+  out = text => process.stdout.write(text), wallNow = Date.now } = {}) {
   const options = parseArgs(argv);
   const scenarios = loadScenarios({ only: options.only });
+  // 이전 결과는 모델을 부르기 전에 읽고 검사한다(모양이 틀리면 요청 없이 멈춘다).
+  const previous = options.resume ? readPrevious(options.resume) : null;
   const usesReal = options.model === "gemini" || options.judge === "gemini";
   const real = usesReal ? realModelSetup(env, keyFile) : null;
   // T168: 실제 모델을 하나라도 쓰면 문지기 하나를 조사·심사자가 함께 쓴다. 가짜만이면 간격 없이 바로 돈다(CI 그대로).
-  const gate = real ? createGate({ rpm: options.rpm, key: real.key, ...clock }) : undefined;
+  // T181: 실제 모델이면 요청 예산(기본 DEFAULT_BUDGET)을 건다. 심사자 맞춤은 --budget을 줄 때만 건다.
+  // 가짜만인데 --budget을 주면 간격 없는 문지기로 가짜 조사도 예산에 센다(나눠 돌리기 시험용).
+  const budget = options.calibrate ? options.budget : options.budget ?? (real ? DEFAULT_BUDGET : null);
+  const gate = real ? createGate({ rpm: options.rpm, key: real.key, budget, ...clock })
+    : budget !== null ? createGate({ rpm: options.rpm, spacing: false, budget, ...clock }) : undefined;
   const judge = makeJudge(options.judge, env, keyFile, gate);
   if (options.calibrate) {
     const result = await calibrate(scenarios, judge);
@@ -636,6 +835,11 @@ export async function main(argv = process.argv.slice(2), { env = process.env, ke
     return result;
   }
   const investigator = options.model === "gemini" ? real : null;
+  if (previous) checkPrevious(previous, { model: investigator?.label ?? "fake-fixed", judge: judge?.label ?? null });
+  const write = result => {
+    if (options.md) writeFileSync(options.md, renderMarkdown(result));
+    if (options.json) writeFileSync(options.json, JSON.stringify(result, null, 2) + "\n");
+  };
   const result = await runAll(scenarios, {
     runs: options.runs, key: investigator?.key, aiModel: investigator?.aiModel, waitRetry: options.wait,
     // 실제 모델은 실행마다 운영과 같은 chooseModel(env)로 만든다. 가짜는 runScenario가 시나리오 응답으로 만든다.
@@ -643,11 +847,15 @@ export async function main(argv = process.argv.slice(2), { env = process.env, ke
       ? () => chooseModel({ GEMINI_API_KEY: investigator.key, ...(investigator.aiModel ? { AI_MODEL: investigator.aiModel } : {}) })
       : undefined,
     // T168: 심사자만 실제 모델이어도 문지기를 넘겨 하루 한도를 결과와 종료 코드에 반영한다. 가짜 조사는 간격 없이 돈다.
-    modelLabel: investigator?.label, judge, gate, paceModel: Boolean(investigator),
+    // T181: 가짜 조사에 예산만 건 문지기면 가짜 조사도 문지기를 지난다(실제 키가 없으니 간격 없이 예산·한도만 본다).
+    modelLabel: investigator?.label, judge, gate, paceModel: Boolean(investigator) || (Boolean(gate) && !real),
+    previous, judgeCost: options.judge === "gemini" ? 1 : 0,
+    // T181: 판마다 결과를 파일에 쓴다. 도중에 멈춰도(창 닫힘 등) 그때까지 잰 판은 --resume으로 이어 받는다.
+    onProgress: write,
   });
+  result.next_command = guideLine(result, options, wallNow());
   const markdown = renderMarkdown(result);
-  if (options.md) writeFileSync(options.md, markdown);
-  if (options.json) writeFileSync(options.json, JSON.stringify(result, null, 2) + "\n");
+  write(result);
   out(markdown);
   return result;
 }
