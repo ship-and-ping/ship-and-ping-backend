@@ -89,6 +89,10 @@ select throws_ok($$select choose_ai_repo(current_setting('test.mine')::uuid,9201
 select throws_ok($$select set_ai_enabled(current_setting('test.theirs')::uuid,false)$$,'42501',null,'set_ai_enabled: other app denied');
 select throws_ok($$select unlink_ai_repo(current_setting('test.theirs')::uuid,true)$$,'42501',null,'unlink_ai_repo: other app denied');
 select throws_ok($$select ai_activity(current_setting('test.theirs')::uuid,null)$$,'42501',null,'ai_activity: other app denied');
+-- T199 대화: 남의 앱·문제는 404와 같은 빈 결과(null)
+select is(chat_thread(current_setting('test.theirs')::uuid,null),null::jsonb,'chat_thread: other app reads nothing');
+select is(chat_thread(current_setting('test.mine')::uuid,current_setting('test.incident')::uuid),null::jsonb,
+ 'chat_thread: other incident under own app reads nothing');
 select is((select success_durations(stored) from their_bucket),'{}'::jsonb,'success_durations: other app row reads nothing');
 
 -- 사건 단위 함수: 남의 incident id는 42501
@@ -131,10 +135,12 @@ select ok(exists(select from private.slack_states where app_id=current_setting('
 select ok((select enabled from private.app_repos where app_id=current_setting('test.theirs')::uuid),'victim AI repo still linked and enabled');
 select ok(not exists(select from private.app_repos where app_id=current_setting('test.mine')::uuid),'attacker app has no victim repo');
 
--- 권한 목록 회귀 방지: 회원이 부를 수 있는 SECURITY DEFINER 함수는 이 33개뿐이고, 익명은 하나도 없다.
+-- 권한 목록 회귀 방지: 회원이 부를 수 있는 SECURITY DEFINER 함수는 이 36개뿐이고, 익명은 하나도 없다.
+-- T199: 대화 읽기·새로 시작하기·보낸 내용 보기 3개(docs/adr/2026-12-27-ai-chat-stage-b.md 8.2 권한 표).
 select set_eq($$select p.proname::text from pg_proc p join pg_namespace n on n.oid=p.pronamespace
  where n.nspname='public' and p.prosecdef and has_function_privilege('authenticated',p.oid,'execute')$$,
  array['ai_activity','ai_report','ai_sent_payload','ai_usage','choose_ai_repo','list_ai_repos','set_ai_enabled','unlink_ai_repo',
+  'chat_thread','clear_chat_thread','chat_sent',
   'cleanup_push_target','confirm_feature_names','consume_slack_state','delete_deep_feature','demo_insights',
   'disconnect_slack','dismiss_incident','incident_prompt_context','incident_verification','issue_ai_key','issue_key',
   'list_ai_keys','list_push_devices','notification_settings','queue_test_notification','queue_test_push',
@@ -144,6 +150,14 @@ select set_eq($$select p.proname::text from pg_proc p join pg_namespace n on n.o
 select is_empty($$select p.oid::regprocedure::text from pg_proc p join pg_namespace n on n.oid=p.pronamespace
  where n.nspname='public' and p.prosecdef and has_function_privilege('anon',p.oid,'execute')$$,
  'anonymous role cannot run any definer function');
+-- T199: 대화 서비스 키 RPC는 Worker만, 내부 함수는 아무도 직접 부르지 못한다(8.2).
+select ok(bool_and(has_function_privilege('service_role',f,'execute') and not has_function_privilege('authenticated',f,'execute')
+ and not has_function_privilege('anon',f,'execute')),'chat worker RPCs are service-only')
+ from unnest(array['start_chat(uuid,uuid,uuid,text,uuid)','chat_read(uuid,jsonb)','start_chat_call(uuid)',
+  'finish_chat_answer(uuid,jsonb,jsonb,jsonb)','fail_chat_answer(uuid,text)']) f;
+select ok(bool_and(not has_function_privilege('service_role',f,'execute') and not has_function_privilege('authenticated',f,'execute')),
+ 'chat internals have no execute grant') from unnest(array['private.read_tool(uuid,text,jsonb)',
+  'private.feature_rows(uuid,uuid,timestamptz)','private.chat_sweep()','private.chat_settle(uuid,boolean)']) f;
 select ok(has_function_privilege('service_role','lookup_key_access(text)','execute')
  and not has_function_privilege('authenticated','lookup_key_access(text)','execute')
  and not has_function_privilege('anon','lookup_key_access(text)','execute'),'only the worker reads key access');
