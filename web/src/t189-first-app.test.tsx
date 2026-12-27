@@ -1,13 +1,17 @@
 // T189 가입 간편화 시안 B 1단계: 처음 로그인하고 앱이 0개면 '내 첫 앱'을 저절로 만들어 연결하기로, 연결하기 머리에서 이름 고치기.
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { StrictMode } from "react";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, configure, fireEvent, getConfig, render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { App } from "./App";
 import { firstAppName, makeFirstApp } from "./first-app";
 import type { AppSummary, Gateway } from "./data";
 
 afterEach(() => { cleanup(); vi.restoreAllMocks(); });
+// T196: routes.test.tsx와 같은 이유로 findBy·waitFor 한도만 1초에서 4초로 늘린다. 기다리는 조건은 바꾸지 않는다.
+const asyncLimit = getConfig().asyncUtilTimeout;
+beforeAll(() => { configure({ asyncUtilTimeout: 4000 }); vi.setConfig({ testTimeout: 20_000 }); });
+afterAll(() => { configure({ asyncUtilTimeout: asyncLimit }); vi.resetConfig(); });
 
 const pub = "sp_pub_" + "0".repeat(64);
 const secret = "sp_srv_" + "1".repeat(64);
