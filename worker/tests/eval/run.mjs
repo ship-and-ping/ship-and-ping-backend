@@ -853,13 +853,18 @@ export function parseArgs(argv) {
       throw new Error(flag + "는 영문 소문자·숫자·-·.만 63글자까지 받아요(운영 AI_MODEL과 같은 모양). 예: gemini-flash-lite-latest");
     }
   }
-  // 가짜 모델에는 바꿀 이름이 없다. 받고 무시하면 결과 파일에는 fake-fixed만 남아 그 모델로 잰 줄 착각한다.
-  if (options.aiModel !== null && options.model !== "gemini") throw new Error("--ai-model은 --model gemini와 함께 써요");
+  // T196: 모델 이름 옵션의 거절 이유는 모아서 한 번에 알린다. 하나씩 던지면 하나를 고친 뒤 다음 이유가 또 나왔다.
+  const reasons = [];
   // T195: 심사자 맞춤은 조사를 돌리지 않아 조사 모델이 쓰이지 않는다. 받고 무시하면 그 모델로 맞춘 줄 착각한다.
+  // 이때는 --ai-model을 빼는 것이 답이라 --model gemini를 더하라는 안내는 내지 않는다.
   if (options.aiModel !== null && options.calibrate) {
-    throw new Error("--ai-model은 조사 모델이라 --calibrate에서 쓰이지 않아요. 심사자 모델은 --judge-model로 정해요");
+    reasons.push("--ai-model은 조사 모델이라 --calibrate에서 쓰이지 않아요. 심사자 모델은 --judge-model로 정해요");
+  } else if (options.aiModel !== null && options.model !== "gemini") {
+    // 가짜 모델에는 바꿀 이름이 없다. 받고 무시하면 결과 파일에는 fake-fixed만 남아 그 모델로 잰 줄 착각한다.
+    reasons.push("--ai-model은 --model gemini와 함께 써요");
   }
-  if (options.judgeModel !== null && options.judge !== "gemini") throw new Error("--judge-model은 --judge gemini와 함께 써요");
+  if (options.judgeModel !== null && options.judge !== "gemini") reasons.push("--judge-model은 --judge gemini와 함께 써요");
+  if (reasons.length > 0) throw new Error(reasons.join("\n"));
   return options;
 }
 

@@ -1,5 +1,5 @@
-import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { afterAll, afterEach, beforeAll, describe, expect, it, onTestFinished, vi } from "vitest";
+import { cleanup, configure, fireEvent, getConfig, render, screen, waitFor, within } from "@testing-library/react";
 import { MemoryRouter, useLocation } from "react-router-dom";
 import { App } from "./App";
 import { axisCount } from "./Chart";
@@ -8,6 +8,12 @@ import type { Gateway } from "./data";
 import type { Monitor } from "./monitor-data";
 
 afterEach(cleanup);
+// T196: 앱 전체를 그려 머리글이 뜨기를 기다리는 findBy·waitFor의 기본 한도는 1초다. Windows에서 web 전체를
+// 돌리면 jsdom 71개가 동시에 떠 첫 그리기가 1초를 넘길 때가 있다. 기다리는 조건은 그대로 두고 한도만 4초로 늘린다.
+// 조건이 맞는 순간 끝나므로 정상 실행은 느려지지 않는다. 시험 하나에 여러 번 기다려도 끝나도록 시험 한도도 늘린다.
+const asyncLimit = getConfig().asyncUtilTimeout;
+beforeAll(() => { configure({ asyncUtilTimeout: 4000 }); vi.setConfig({ testTimeout: 20_000 }); });
+afterAll(() => { configure({ asyncUtilTimeout: asyncLimit }); vi.resetConfig(); });
 
 const at = (minutes: number) => new Date(Date.now() - minutes * 60000).toISOString();
 const app = { id: "a", name: "모임모아", first_record_at: at(600), created_at: at(900), issues: 1, last: at(1) };

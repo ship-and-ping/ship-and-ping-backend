@@ -1234,6 +1234,24 @@ test("T195 cli: the length in the message is the 63 the rule takes, and --ai-mod
   assert.equal(calib.judgeModel, "gemini-3.5-flash-lite", "the judge model is still the way to change calibration");
 });
 
+test("T196 cli: model name refusals come in one message, not one after another", () => {
+  const refusal = argv => {
+    try { parseArgs(argv); } catch (error) { return error.message; }
+    assert.fail("expected a refusal: " + argv.join(" "));
+  };
+  // --model 없이 --calibrate와 --ai-model: 예전에는 --model gemini를 더하라고 한 뒤에야 --calibrate 이유가 나왔다.
+  const calibrate = refusal(["--calibrate", "--judge", "gemini", "--ai-model", "gemini-3.5-flash-lite"]);
+  assert.match(calibrate, /--ai-model은 조사 모델이라 --calibrate에서 쓰이지 않아요/);
+  assert.doesNotMatch(calibrate, /--model gemini와 함께/, "adding --model gemini would only lead to the next refusal");
+  // 조사 모델과 심사자 모델을 둘 다 잘못 주면 두 이유가 한 번에 나온다.
+  const both = refusal(["--ai-model", "gemini-3.5-flash-lite", "--judge", "fake", "--judge-model", "gemini-flash-latest"]);
+  assert.match(both, /--ai-model은 --model gemini와 함께 써요/);
+  assert.match(both, /--judge-model은 --judge gemini와 함께 써요/);
+  assert.equal(both.split("\n").length, 2);
+  // 맞는 조합은 그대로 받는다.
+  assert.equal(parseArgs(["--model", "gemini", "--ai-model", "gemini-3.5-flash-lite"]).aiModel, "gemini-3.5-flash-lite");
+});
+
 test("T195 resume: a result file that cannot be read points at leftover temp files of the same name", () => {
   const dir = mkdtempSync(join(tmpdir(), "t195-"));
   try {

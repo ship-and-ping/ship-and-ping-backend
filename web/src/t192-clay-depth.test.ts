@@ -334,17 +334,18 @@ describe("세부 상태", () => {
     expect(winning(save, "transform", "no-preference")).toBe("translateY(2px)");
     expect(winning(save, "transform", "reduce")).toBe("none");
   });
-  it("수정 2: 로그인의 보조 모양 주 단추(--sp-clay-tint)는 누를 때도 테두리를 남긴다", () => {
-    const button = h("button", { "data-active": "" }, "비밀번호로 로그인");
+  it("T196: 메일 코드 로그인(T190)의 실제 단추는 공통 누름 규칙을 받는다", () => {
+    const submit = h("button", { "data-active": "" }, "코드 받기");
+    const resend = h("button", { type: "button", class: "secondary", "data-active": "" }, "코드 다시 받기");
     document.body.replaceChildren(
       h("main", { class: "pub-page" },
         h("div", { class: "auth-card sp-clay" },
           h("section", { class: "auth-body" },
-            h("div", { class: "otp-login" }),
-            h("form", { class: "auth-form" }, button)))));
-    expect(winning(button, "box-shadow", "no-preference")).toBe("var(--sp-clay-sec-press)");
-    expect(value(blocks.light, "--sp-clay-sec-press")).toMatch(/^0 0 0 1px var\(--sp-clay-sec-ring\)/);
-    expect(winning(button, "transform", "no-preference")).toBe("translateY(2px)");
+            h("form", { class: "otp-login" }, submit, resend)))));
+    expect(winning(submit, "box-shadow", "no-preference")).toBe("var(--sp-clay-press)");
+    expect(winning(submit, "transform", "no-preference")).toBe("translateY(2px)");
+    expect(winning(resend, "box-shadow", "no-preference")).toBe("var(--sp-clay-sec-press)");
+    expect(clay).not.toMatch(/:has\(\.otp-login\)/);
   });
   it("강제 색 모드: 그림자 대신 테두리를 남긴다(입력칸 · 묶음 목록 · 단추 · 고른 쪽 · 지금 메뉴 줄)", () => {
     const forced = clay.slice(clay.indexOf("@media (forced-colors: active)"));
