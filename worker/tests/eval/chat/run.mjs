@@ -10,17 +10,29 @@
 // --wait: 한도·요청 문제(503·시간 초과 등)로 답을 못 받은 질문을 운영 조사 다시 시도 간격(2·5·10분)만큼 기다렸다 다시 묻는다.
 // 키·토큰·보낸 글 원문은 출력하지 않는다. 결과 파일에는 답 문장과 근거 칸만 남긴다(기록은 가짜 묶음이다).
 import { readFileSync } from "node:fs";
+import { registerHooks } from "node:module";
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { serveChat } from "../../../src/chat/index.js";
 import { CHAT_PROMPT_VERSION } from "../../../src/chat/prompt.js";
 import { RETRY_DELAYS_S } from "../../../src/investigate/index.js";
-import { isStrong } from "../../../src/investigate/issue.js";
-import { shapeToolData } from "../../../src/read-tools.js";
 import { BUDGET_LINE, DAILY_QUOTA_LINE, DEFAULT_BUDGET, DEFAULT_RPM, KEY_FILE, MAX_RATE_WAIT_S, MODEL_NAME, RATE_FALLBACK_S,
   UNMEASURED, createGate, dailyExhausted, leftoverHint, quotaResetKst, realModelSetup, shellWord, writeFileAtomic } from "../run.mjs";
 import { APP, INCIDENT_KEYS, NOW, chatRead, incidentFeature } from "./bundle.mjs";
 import { GROUP_LABEL, STATUS_LABEL, checkQuestion, gradeAnswer, leaks, summarize } from "./grade.mjs";
+
+// entry.js가 serveChat에 넘기는 두 함수(주입 의심 검사 isStrong, 조회 결과 후처리 shapeToolData)는 web/src의 .ts를 부른다.
+// web 파일은 확장자 없이 서로를 불러 node가 바로 읽지 못하므로 T10 스크립트(scripts/t10-prompts.mjs)와 같은 해석 훅을 건다.
+registerHooks({
+  resolve(specifier, context, next) {
+    if (specifier.startsWith(".") && context.parentURL?.includes("/web/src/") && !specifier.includes(".", 2)) {
+      return next(specifier + ".ts", context);
+    }
+    return next(specifier, context);
+  },
+});
+const { isStrong } = await import("../../../src/investigate/issue.js");
+const { shapeToolData } = await import("../../../src/read-tools.js");
 
 const here = dirname(fileURLToPath(import.meta.url));
 export const QUESTIONS_FILE = join(here, "questions.json");
