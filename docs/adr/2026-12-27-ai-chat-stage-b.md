@@ -179,7 +179,7 @@ A단계는 코드를 허용 목록 레포에서만 보냈다. 대화는 코드�
 
 - MCP `get_feature_metrics`·`get_status`가 쓰는 `private.ai_metrics`(`20261128005601_mcp_read.sql` 8~36행)는 5m·1h 범위만 받아 `speed_buckets`(곧 `stats_5m`)와 `attempts`만 읽는다. 7일 넘는 기간을 읽는 MCP 도구는 아직 없다.
 - 문제 요청문의 평소 요청량(`20261128005201_incident_context.sql` 137~140행)은 "보관 정리로 한 시간이 1h와 5m 테이블에 나뉠 수 있다"는 주석과 함께 두 테이블을 같이 읽는다. `demo_insights`(`20261127004800_demo_insights.sql` 52·67~73행)는 30일을 `stats_5m`과 `stats_1h`로 함께 읽고, 실패가 있는 시간 칸은 `success_hist`, 없으면 `hist`로 성공 시간을 센다.
-- 새 도구는 `ai_metrics`와 같은 계산을 쓰고 출처만 넓힌다. 요약 행과 `attempts`를 기능 종류로 거르지 않고 함께 세고, 분위수는 `private.duration_points`와 `private.duration_quantiles`, 평소 값은 `public.baselines`다. 그래서 같은 시간 범위라면 `get_feature_metrics`와 같은 값이 나온다. B1 pgTAP이 최근 1시간을 두 도구로 읽어 요청·실패 수와 p50·p95가 같은지 확인한다.
+- 새 도구는 `ai_metrics`와 같은 계산을 쓰고 출처만 넓힌다. 요약 행과 `attempts`를 기능 종류로 거르지 않고 함께 세고, 분위수는 `private.duration_points`와 `private.duration_quantiles`, 평소 값은 `public.baselines`다. 그래서 같은 시간 범위라면 `get_feature_metrics`와 같은 값이 나온다. B1 pgTAP이 최근 1시간을 두 도구로 읽어 요청·실패 수와 p50·p95가 같은지 확인한다. 칸 맞추기(T199에서 정함, T197-4 낮음 2): 시험 행은 5분 요약을 `date_bin('5 minutes', now())` 칸에만, `attempts`를 `now()`에만 넣고 `get_feature_trend` 24h의 마지막 칸(`date_bin('1 hour', now())`)과 `get_feature_metrics` 1h를 비교한다. 그 칸은 언제나 두 범위에 함께 들어가므로 시험이 도는 시각에 따라 깨지지 않는다.
 
 **기간(모두 한국 시간 기준)**:
 
@@ -298,6 +298,7 @@ AI는 문장마다 종류를 낸다.
 | C. 대화 전용 Google 프로젝트·키를 하나 더 만들기 | 버림. 무료 한도를 늘리려고 프로젝트를 나누는 것은 약관 위반으로 보일 수 있다 |
 
 - **B1이 할 일**: 매니저가 정한 값을 `worker/wrangler.toml`의 `AI_CHAT_MODEL`에 넣는다. B1 시작 때 값이 아직 없으면 매니저에게 묻는다. 전체 하루 대화 호출 상한 `chat_daily_call_cap`(기본 12)도 같은 때 매니저가 그 모델의 무료 하루 한도에 맞춰 정한다. 조사 모델과 같은 모델이 되면 조사 몫이 남도록 낮춘다.
+- **정해진 값(2026-12-27 매니저 결정, T199 반영)**: `AI_CHAT_MODEL = "gemini-3.5-flash-lite"`(그날 채점에서 실제로 응답한 이름), `chat_daily_call_cap` 기본 **200**(무료 하루 한도가 Flash보다 훨씬 크다). 조사 모델은 바꾸지 않는다.
 - **변수가 비었을 때**: `geminiModel`은 이름이 비었거나 모양이 틀리면 조사 기본 모델(`gemini-flash-latest`)로 바꾼다. 대화가 그대로 쓰면 조용히 조사 몫을 쓰게 되므로, `worker/src/chat/`는 `AI_CHAT_MODEL`이 `geminiModel`과 같은 모양 검사를 통과할 때만 켜지고 아니면 503 `chat_off`로 끝낸다.
 - `model/gemini.js`는 고치지 않는다. 대화는 `gemini({ ...env, AI_MODEL: env.AI_CHAT_MODEL })`로 같은 구현을 쓴다. 이름 검사(`geminiModel`)와 생각 설정(`thinkingConfig`)도 그대로 적용된다. 호출 하나의 45초는 `investigate({ …, timeoutMs: 45000 })`로 넘긴다.
 - **출력 상한은 8,192토큰**(`gemini.js`의 `maxOutputTokens` 상수 그대로)으로 정한다. 4,096으로 줄이려면 `geminiRequest`에 인자를 더해야 해서 A단계 조사 경로와 그 시험을 건드리게 된다. 줄여서 얻는 것도 적다. 이 상한에는 생각 토큰이 함께 들어 4,096이면 생각이 길어진 답이 잘려 `bad_response`가 날 수 있고, 무료 등급에는 토큰 요금이 없으며, 답 길이는 서버가 2,000자로 자른다(8.3). 하루 한도는 요청 수로 막히므로 출력 상한은 한도 계산과도 상관이 없다.
@@ -374,7 +375,6 @@ create function private.chat_settle_before_delete() returns trigger
 language plpgsql set search_path='' as $$
 begin
   if old.role = 'assistant' and old.status = 'answering' then
-    perform pg_advisory_xact_lock(7114, 0);
     perform private.chat_settle_row(old, true);
   end if;
   return old;
@@ -383,7 +383,8 @@ create trigger chat_messages_settle before delete on private.chat_messages
   for each row execute function private.chat_settle_before_delete();
 ```
 
-- **지울 때 몫을 먼저 정리한다**: 돌려주기는 답 행을 읽어 `calls_reserved − ai_calls`를 계산하므로 답 행이 먼저 지워지면 `chat_settle`도 `chat_sweep`도 행을 찾지 못하고, 외래 키가 없는 `ai_usage`의 잡은 행만 남아 그날 끝까지 몫이 묶인다. 그래서 `answering` 답 행이 지워지는 모든 길에서 지우기 전 트리거가 남은 호출 몫과 질문 수를 돌려준다. 답 행에는 아직 끝나지 않은 결과가 없으므로 실패로 끝난 경우와 같이 질문 수도 돌려준다. 트리거는 전체 잠금만 잡는다(`chat_sweep`과 같은 이유). `clear_chat_thread`는 계정 잠금과 전체 잠금을 잡은 뒤 지운다.
+- **지울 때 몫을 먼저 정리한다**: 돌려주기는 답 행을 읽어 `calls_reserved − ai_calls`를 계산하므로 답 행이 먼저 지워지면 `chat_settle`도 `chat_sweep`도 행을 찾지 못하고, 외래 키가 없는 `ai_usage`의 잡은 행만 남아 그날 끝까지 몫이 묶인다. 그래서 `answering` 답 행이 지워지는 모든 길에서 지우기 전 트리거가 남은 호출 몫과 질문 수를 돌려준다. 답 행에는 아직 끝나지 않은 결과가 없으므로 실패로 끝난 경우와 같이 질문 수도 돌려준다. `clear_chat_thread`는 계정 잠금과 전체 잠금을 잡은 뒤 지운다.
+- **잠금 순서(T199에서 정함, T197-4 낮음 1)**: 모든 RPC는 계정 잠금 → 전체 잠금 → 답 행 한 방향으로만 잡고(`finish_chat_answer`·`fail_chat_answer`는 잠금 없이 계정만 읽은 뒤 advisory 잠금, 그다음 `for update`), 지우기 전 트리거는 이미 행 잠금을 쥔 채 돌므로 advisory 잠금을 잡지 않는다. 트리거의 돌려주기 행은 셈을 줄이기만 하고 `(job_id, kind)` 유일 색인으로 한 번만 들어가므로 잠금 없이도 한도를 넘게 만들 수 없다. 행 → 전체 순서가 없어져 앱 삭제·연결 끊기와 끝내는 RPC가 겹쳐도 교착이 나지 않는다.
 - 트리거만 두고 `clear_chat_thread`를 막지 않으면 사용자가 답을 기다리다 "새로 시작하기"를 눌러 Worker가 쓰던 답이 사라진다. 그래서 `clear_chat_thread`는 그 대화에 잠금이 살아 있는 `answering` 행이 있으면 지우지 않고 `busy`로 거절한다(8.2). 잠금이 지난 행은 트리거가 정리하며 지운다. cascade 삭제는 막을 수 없으므로 트리거가 맡고, 그 뒤 Worker의 `start_chat_call`·`finish_chat_answer`는 답 행이 없어 거절되며 Worker는 SSE `error` `interrupted`로 닫는다.
 - B1 시험(`chat_stage_b.sql`): 몫 2를 잡은 답 행이 있는 대화에서 잠금을 지나게 한 뒤 `clear_chat_thread`, 문제 삭제, `unlink_ai_repo`를 각각 해서 `chat_call_refund n=2`와 `chat_refund`가 한 행씩 생기는지, 잠금이 살아 있으면 `clear_chat_thread`가 거절하는지, 답 쓰는 중 계정 탈퇴가 실패하지 않는지 본다.
 
