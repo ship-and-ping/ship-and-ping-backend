@@ -16,10 +16,10 @@ A단계와 달리 대화창은 **AI가 무엇을 볼지 스스로 고른다**. A
 
 | # | 항목 | 결정 |
 |---|---|---|
-| 1 | 저장 구조 | `private` 스키마 테이블 3개(`chat_threads`·`chat_messages`·`chat_payloads`)와 소유자 확인 RPC. 문제마다 대화 하나, 앱마다 앱 전체 대화 하나. 메시지와 보낸 사본은 **14일** 보관하고, 앱·문제·계정이 지워지면 함께 지운다. A 보고서를 쓴 답은 그 보고서가 지워질 때 함께 지운다 |
-| 2 | 기록 조회 | MCP 도구의 SQL을 앱 id를 받는 내부 함수 하나로 빼서 MCP와 대화가 같이 쓴다. 대화 전용 읽기 도구 3개를 더한다(추세·버전별·버전 목록). 서버가 기본 묶음을 먼저 담고, AI는 **한 답에 AI 호출 최대 2번**(추가 조회 요청 1번, 조회 최대 3개). 한 답 전체 100초. **코드는 읽지 않는다**. 문제 대화는 저장된 A 보고서만 쓴다 |
+| 1 | 저장 구조 | `private` 스키마 테이블 3개(`chat_threads`·`chat_messages`·`chat_payloads`)와 소유자 확인 RPC. 문제마다 대화 하나, 앱마다 앱 전체 대화 하나. 메시지와 보낸 사본은 **14일** 보관하고, 앱·문제·계정이 지워지면 함께 지운다. A 보고서는 문제 대화에만 들어가고, 보고서가 있는 동안 만든 답은 그 보고서가 지워질 때 함께 지운다 |
+| 2 | 기록 조회 | MCP 도구의 SQL을 앱 id를 받는 내부 함수 하나로 빼서 MCP와 대화가 같이 쓴다. 대화 전용 읽기 도구 3개를 더한다(추세·버전별·버전 목록). 새 도구는 `stats_5m`·`stats_1h`·`stats_1d`를 한 문장에서 이어 붙여 읽는다(2.6). 서버가 기본 묶음을 먼저 담고, AI는 **한 답에 AI 호출 최대 2번**(추가 조회 요청 1번, 조회 최대 3개). 한 답 전체 100초. **코드는 읽지 않는다**. 문제 대화는 저장된 A 보고서만 쓴다 |
 | 3 | 근거 표기 | AI는 문장마다 종류(사실·추측·이음말)와 인용(몇 번째 조회의 몇 번째 줄의 어느 칸)을 낸다. 수치·시간은 **서버가 조회 결과에서 채운다**. 인용이 없거나 문장 속 숫자가 인용 값과 다르면 "확인 안 된 말"로 표시한다. 사실 문장이 하나도 확인되지 않으면 서버가 "기록에서 답을 찾지 못했어요"로 바꾼다 |
-| 4 | 한도 | 계정당 하루 질문 5개, 월 60개, 대화 하나에 질문 20개. 전체 하루 대화 AI 호출 12번. 한 번에 보내는 글 40KB, 출력 4,096토큰. 대화 모델은 `AI_CHAT_MODEL`로 따로 두고 기본값은 조사와 다른 모델(Flash-Lite 계열)로 해서 A단계 하루 몫을 빼앗지 않는다. 유료 등급은 쓰지 않는다 |
+| 4 | 한도 | 계정당 하루 질문 5개, 월 60개, 대화 하나에 질문 20개. 전체 하루 대화 AI 호출 12번이고, 질문을 시작할 때 호출 몫을 미리 잡아 답 쓰는 중에는 한도에 막히지 않는다. 한 번에 보내는 글 40KB, 출력 상한은 조사와 같은 8,192토큰(`gemini.js` 상수 그대로). 대화 모델은 Worker 변수 `AI_CHAT_MODEL`로 따로 두고, 값은 2026-12-27 Flash-Lite 채점 결과를 보고 매니저가 정한다. 유료 등급은 쓰지 않는다 |
 | 5 | 주입 대비 | 사용자 질문, 이전 대화, 조회 결과를 서로 다른 경계 칸에 넣고 조회 결과와 이전 AI 답은 데이터로만 다룬다. `redact.js`의 `redact`를 질문, 조회 결과, AI 답 세 곳에 건다. AI가 요청할 수 있는 것은 정해진 조회 목록뿐이고, 앱 id는 서버가 정한다 |
 | 6 | 응답 방식 | 글자 단위 스트리밍은 하지 않는다. `POST /v1/chat/ask`가 SSE로 **진행 단계만** 보내고 검사를 마친 답을 한 번에 보낸다. 답은 DB에도 저장해 연결이 끊겨도 다시 열면 보인다. 답을 찾는 동안 양은 '조사 중' 표정 |
 | 7 | 기억 메모·넘기기 | "내 코딩 AI에게 넘기기" 버튼은 **넣는다**(웹만, 확인된 문장과 근거를 복사). 앱별 기억 메모는 **넣지 않는다**(주입이 오래 남는 통로가 된다). B3 뒤에 사람이 쓰는 메모부터 다시 본다 |
@@ -54,10 +54,11 @@ A단계와 달리 대화창은 **AI가 무엇을 볼지 스스로 고른다**. A
 | 테이블 | 열 | 비고 |
 |---|---|---|
 | `private.chat_threads` | `id uuid pk`, `app_id → public.apps on delete cascade`, `owner_id → auth.users on delete cascade`, `incident_id → public.incidents on delete cascade` 빈 값 허용, `created_at`, `last_at`, unique `(app_id, incident_id) nulls not distinct` | 빈 `incident_id`가 앱 전체 대화. 앱 하나에 앱 전체 대화 하나, 문제 하나에 문제 대화 하나 |
-| `private.chat_messages` | `id uuid pk`, `thread_id → chat_threads on delete cascade`, `role check(user·assistant)`, `status check(answering·done·failed)`, `reason text`(모양 `^[a-z_]{1,40}$`), `question text`(사용자 질문, 500자), `answer jsonb`(8.2의 `sentences`·`evidence`·`looked`), `unknown boolean`, `off_topic boolean`, `injection_suspected boolean`, `report_job_id uuid → private.ai_reports(job_id) on delete cascade` 빈 값 허용, `ai_calls int`, `input_tokens int`, `output_tokens int`, `prompt_version text`, `locked_until timestamptz`, `created_at`, `expires_at default now()+private.ai_payload_retention()` | 질문 한 줄과 답 한 줄을 각각 행으로 둔다. 답 행만 `answer`가 있다 |
+| `private.chat_messages` | `id uuid pk`, `thread_id → chat_threads on delete cascade`, `role check(user·assistant)`, `status check(answering·done·failed)`, `reason text`(모양 `^[a-z_]{1,40}$`), `question text`(사용자 질문, 500자), `client_id uuid`(질문 행만, 웹이 만든 값), `question_id uuid → chat_messages(id) on delete cascade`(답 행만, 짝이 되는 질문 행) unique, `answer jsonb`(8.2의 `sentences`·`evidence`·`looked`), `unknown boolean`, `off_topic boolean`, `injection_suspected boolean`, `report_job_id uuid → private.ai_reports(job_id) on delete cascade` 빈 값 허용(1.3), `calls_reserved int`(4.3), `ai_calls int`, `input_tokens int`, `output_tokens int`, `prompt_version text`, `locked_until timestamptz`, `created_at`, `expires_at default now()+private.ai_payload_retention()` | 질문 한 줄과 답 한 줄을 각각 행으로 둔다. 답 행만 `answer`가 있다. `client_id`는 `unique index … (client_id) where role='user'`로 막고, 질문 행이면 반드시 있어야 한다(`check (role<>'user' or client_id is not null)`) |
 | `private.chat_payloads` | `message_id pk → chat_messages on delete cascade`, `body text`(96KB 상한), `sha256 text`, `redactions int`, `created_at` | AI에게 실제로 보낸 사용자 몫. "AI에게 보낸 내용 보기"용. 메시지와 같은 수명 |
 
-- **사용자 본인만 읽기**: 웹 RPC는 모두 `apps.owner_id = auth.uid()`를 확인한다. 대화의 `owner_id`는 앱 주인으로 채우고, 앱 주인이 바뀌는 기능은 지금 없다. 다른 사람의 앱 id·문제 id·메시지 id를 넣으면 404와 같은 빈 결과를 돌려준다.
+- **사용자 본인만 읽기**: 웹 RPC(`authenticated`에 여는 것)는 모두 `apps.owner_id = auth.uid()`를 확인한다. 대화의 `owner_id`는 앱 주인으로 채우고, 앱 주인이 바뀌는 기능은 지금 없다. 다른 사람의 앱 id·문제 id·메시지 id를 넣으면 404와 같은 빈 결과를 돌려준다.
+- **Worker가 부르는 RPC**는 서비스 키로 불리므로 `auth.uid()`가 비어 있다. 그래서 `start_chat`은 계정 id를 `p_owner` 인자로 받아 `apps.owner_id = p_owner`를 확인한다. Worker는 그 값을 세션 확인(`/auth/v1/user`) 결과의 `id`에서만 꺼내고, 이메일 확인(`email_confirmed_at`)이 없으면 401로 끝낸다. A단계 `link_github_installation(p_owner, …)`과 `github.js`의 같은 흐름이다. 시작 뒤의 RPC는 앱 id나 계정 id를 받지 않고 답 행 id(`p_message`)만 받아 그 행의 대화 묶음에서 앱을 꺼낸다. 행 상태가 `answering`이 아니면 거절한다. RPC마다 실행 권한은 8.2 끝의 표에 있다.
 - 한도는 지워지지 않는 기존 `private.ai_usage`에 종류 `chat_question`·`chat_refund`·`chat_call`을 더해 센다(4절). 대화 테이블은 cascade로 지워지므로 한도 계산에 쓰지 않는다. A단계 6절과 같은 이유다.
 
 ### 1.3 보관 기간과 삭제
@@ -74,8 +75,15 @@ A단계와 달리 대화창은 **AI가 무엇을 볼지 스스로 고른다**. A
 | 앱 삭제 | `chat_threads.app_id` cascade로 대화·메시지·사본이 함께 지워진다 |
 | 문제 삭제 | `incident_id` cascade로 그 문제 대화가 지워진다 |
 | 계정 탈퇴 | `owner_id` cascade. `ai_usage`도 계정 cascade(A단계와 같음) |
-| GitHub 연결 끊기·설치 삭제 | A 보고서가 지워지면 그 보고서를 담아 쓴 답 행이 `report_job_id` cascade로 함께 지워진다. A단계 결정("끊으면 보고서도 지운다")을 대화에도 그대로 지키는 것이다. 보고서를 쓰지 않은 답과 질문은 남는다 |
+| GitHub 연결 끊기·설치 삭제 | A 보고서가 지워지면(`unlink_ai_repo`가 `ai_reports`를 지우거나 `ai_jobs`가 지워질 때) `report_job_id`를 단 답 행이 cascade로 함께 지워지고 그 사본도 지워진다. A단계 결정("끊으면 보고서도 지운다")을 대화에도 그대로 지키는 것이다. 아래 규칙으로 보고서 글이 흘러갈 수 있는 답 행에는 모두 이 칸이 달린다 |
 | 사용자가 "새로 시작하기" | 그 대화의 메시지를 모두 지운다. 사용량 기록은 남는다 |
+
+보고서 글이 다른 행으로 새지 않게 하는 규칙:
+
+- **보고서는 문제 대화에만 들어간다.** 앱 전체 대화에서 AI가 `get_incident`를 조회하면 `chat_read`가 결과에서 `ai_report` 칸을 빼고 `"ai_report_available": true`만 남긴다. 지시문에는 "원인 보고서는 그 문제의 대화에서 물어보라고 안내하라"를 넣는다.
+- 문제 하나에 조사 작업은 하나다(`ai_jobs.incident_id` unique). 그래서 문제 대화가 볼 수 있는 보고서도 하나이고 칸 하나로 충분하다.
+- **문제 대화에서 그 문제의 보고서가 있는 동안 만든 답 행은 AI가 인용했든 아니든 모두 `report_job_id`를 단다.** 기본 묶음 `get_incident`가 매번 보고서를 담고, 이전 대화 2쌍(4.3)도 같은 대화 안의 답이라 같은 보고서에서 나온 글뿐이기 때문이다. 이렇게 하면 보고서를 옮겨 적은 앞 답이 뒤 질문의 사본에 들어가도 그 뒤 답 행까지 함께 지워진다.
+- 답 행이 지워져 짝이 없어진 질문 행은 남긴다. 질문 글에는 보고서가 없다. `chat_thread`는 이런 질문 아래에 `{"role":"assistant","status":"deleted"}` 자리 행을 넣어 주고, 웹은 "GitHub 연결을 끊어 원인 보고서와 함께 답을 지웠어요."를 보여 준다.
 
 ## 2. AI가 기록을 조회하는 방법
 
@@ -95,13 +103,13 @@ A단계와 달리 대화창은 **AI가 무엇을 볼지 스스로 고른다**. A
 | 도구 | 출처 | 인자 | 비고 |
 |---|---|---|---|
 | `get_status` | MCP 그대로 | 없음 | 기능 id 목록도 여기서 얻는다 |
-| `list_incidents` | MCP 그대로 | 없음 | 대화에는 최근 10건만 담는다 |
-| `get_incident` | MCP 그대로 | `id` | 조사 요청문과 A 보고서 포함 |
+| `list_incidents` | MCP 그대로 | 없음 | `read_tool`은 MCP와 같이 최대 40건을 돌려주고, **`chat_read`가 앞에서 10건만 남긴다**(`incidents` 배열을 `opened_at` 최신순 그대로 앞 10개로 자르고 `"total_returned": n`을 더한다). `read_tool`에 건수 인자를 두지 않아 MCP 응답과 2.1의 같은 값 시험이 그대로다 |
+| `get_incident` | MCP 그대로 | `id` | 조사 요청문과 A 보고서 포함. 앱 전체 대화에서는 `ai_report`를 뺀다(1.3) |
 | `get_feature_metrics` | MCP 그대로 | `feature`, `range` 5m·1h | |
 | `get_server_metrics` | MCP 그대로 | `range` 5m·1h | |
 | `check_resolution` | MCP 그대로 | `id` | |
-| `get_feature_trend` | **새로** | `feature`, `range` 24h·7d·30d | 24h는 `stats_1h` 1시간 칸 24개, 7d·30d는 한국 날짜 하루 칸. 칸마다 요청·실패 수, 성공 시간 p50·p95, 그리고 평소 범위 |
-| `get_feature_by_version` | **새로** | `feature`, `range` 7d·30d | 버전별 요청·실패 수, p50·p95, 그 버전을 처음 본 시각. "배포 뒤에 달라졌어?"용 |
+| `get_feature_trend` | **새로** | `feature`, `range` 24h·7d·30d | 24h는 1시간 칸 24개, 7d·30d는 한국 날짜 하루 칸 7개·30개. 칸마다 요청·실패 수, 성공 시간 p50·p95, 그리고 평소 범위. 출처와 SQL은 2.6 |
+| `get_feature_by_version` | **새로** | `feature`, `range` 7d·30d | 버전별 요청·실패 수, p50·p95, 그 버전을 처음 본 시각. "배포 뒤에 달라졌어?"용. 출처와 기간은 `get_feature_trend`와 같다(2.6) |
 | `list_versions` | **새로** | 없음 | `app_versions` 최근 10개와 처음 본 시각(`displayVersion` 표시) |
 
 - `list_apps`는 쓰지 않는다. 앱은 대화 묶음이 정한다.
@@ -151,6 +159,87 @@ A단계는 코드를 허용 목록 레포에서만 보냈다. 대화는 코드�
 - Worker 변수 `AI_CHAT_APP_ALLOWLIST`(쉼표로 구분한 앱 UUID, `worker/wrangler.toml`의 `[env.production.vars]`)에 있는 앱만 대화할 수 있다. 없거나 비었거나 모양이 틀린 항목이 하나라도 있으면 모두 거절한다. A단계 8절과 같은 이유로 대시보드 변수와 DB 표를 쓰지 않는다.
 - `AI_PAID_TIER`가 정확히 `"true"`이면 이 검사를 건너뛴다(A단계와 같은 변수).
 
+### 2.6 새 도구의 출처: 요약 테이블 세 개 이어 붙이기
+
+기능 기록은 나이에 따라 테이블을 옮겨 다닌다. 한 테이블만 읽으면 그 기간 밖이 비어 보인다.
+
+| 테이블 | 담긴 기간 | 칸 | 옮기는 곳 |
+|---|---|---|---|
+| `stats_5m` | 최근 7일. 매일 정리가 돌기 직전에는 최대 8일 | 5분. 성공 시간 분포는 `private.speed_buckets` 뷰가 `evaluation_buckets`에서 붙인다 | `private.rollup_5m`이 7일 지난 행을 `delete … returning`으로 지우고 같은 문장에서 `stats_1h`에 더한다(`20261201000100_security_hardening.sql` 28~52행) |
+| `stats_1h` | 7일부터 720시간(30일)까지 | 1시간. `success_hist` 칸 있음 | `private.cleanup_before_login_requests`가 720시간 지난 행을 지우고 같은 문장에서 한국 날짜로 묶어 `stats_1d`에 더한다(같은 파일 55~76행, 처음 정의는 `20261125002300_daily_retention.sql` 29~37행) |
+| `stats_1d` | 30일부터 1년까지 | 한국 날짜 하루(`bucket = date_trunc('day',bucket,'Asia/Seoul')` 검사). `success_hist` 칸 없음 | 1년 지나면 지운다 |
+| `public.attempts` | 30일 | 정밀 점검 한 번 한 번 | 30일 지나면 지운다(같은 파일 78행) |
+
+**겹침과 빈칸이 생기지 않는 이유**: 옮기기는 지우기와 더하기가 한 SQL 문장 안에서 일어나므로 한 행은 어느 순간에도 세 테이블 중 한 곳에만 있다. 조회도 SQL 문장 하나로 세 테이블을 `union all`로 읽으면 한 시점의 스냅샷을 보므로 정리와 동시에 돌아도 겹치거나 빠지지 않는다. 정리가 한 시간의 5분 칸 일부만 옮긴 경우(그 시간이 `stats_5m`과 `stats_1h`에 나뉨)나 한 날의 일부 시간만 옮긴 경우도 칸으로 묶어 더하면 원래 합과 같다. 그래서 테이블마다 기간을 나눠 경계를 계산하지 않고 **세 테이블을 같은 시작 시각 조건으로 모두 읽는다**. 정리 시각이 하루 안에서 움직여도 결과가 같다.
+
+**기존 코드와 맞추기**:
+
+- MCP `get_feature_metrics`·`get_status`가 쓰는 `private.ai_metrics`(`20261128005601_mcp_read.sql` 8~36행)는 5m·1h 범위만 받아 `speed_buckets`(곧 `stats_5m`)와 `attempts`만 읽는다. 7일 넘는 기간을 읽는 MCP 도구는 아직 없다.
+- 문제 요청문의 평소 요청량(`20261128005201_incident_context.sql` 137~140행)은 "보관 정리로 한 시간이 1h와 5m 테이블에 나뉠 수 있다"는 주석과 함께 두 테이블을 같이 읽는다. `demo_insights`(`20261127004800_demo_insights.sql` 52·67~73행)는 30일을 `stats_5m`과 `stats_1h`로 함께 읽고, 실패가 있는 시간 칸은 `success_hist`, 없으면 `hist`로 성공 시간을 센다.
+- 새 도구는 `ai_metrics`와 같은 계산을 쓰고 출처만 넓힌다. 요약 행과 `attempts`를 기능 종류로 거르지 않고 함께 세고, 분위수는 `private.duration_points`와 `private.duration_quantiles`, 평소 값은 `public.baselines`다. 그래서 같은 시간 범위라면 `get_feature_metrics`와 같은 값이 나온다. B1 pgTAP이 최근 1시간을 두 도구로 읽어 요청·실패 수와 p50·p95가 같은지 확인한다.
+
+**기간(모두 한국 시간 기준)**:
+
+| `range` | 칸 | 시작 시각 `p_from` | 끝 | 실제로 행이 나오는 테이블 |
+|---|---|---|---|---|
+| `24h` | 1시간 24칸 | `date_bin('1 hour', now(), 'epoch') - interval '23 hours'` | `now()` | `stats_5m`과 `attempts`. 같은 함수로 세 테이블을 다 읽지만 24시간은 7일 안이라 다른 두 테이블에서는 행이 나오지 않는다 |
+| `7d` | 한국 날짜 7칸, 오늘 포함 | `(date_trunc('day', now() at time zone 'Asia/Seoul') - interval '6 days') at time zone 'Asia/Seoul'` | `now()` | `stats_5m`·`stats_1h`·`attempts` |
+| `30d` | 한국 날짜 30칸, 오늘 포함 | 위 식에서 `29 days` | `now()` | 세 요약 테이블과 `attempts` |
+
+- 7d·30d의 시작을 한국 자정에 맞추는 이유: `stats_1d` 행은 한국 자정에 묶여 있어 나눌 수 없다. 24시간을 30번 거슬러 올라간 시각에서 자르면 `stats_1d` 하루가 반쯤 걸려 그 날을 넣을지 뺄지 정할 수 없다. 시작 식은 정리 함수가 `stats_1d`를 지울 때 쓰는 식과 같은 모양이다.
+- 30d의 첫날은 `attempts`가 30일(24시간 단위)로 지워져 정밀 점검 기록이 일부 빠질 수 있다. 그 칸에는 `"partial": true`를 넣는다.
+- `stats_1d`에는 `success_hist`가 없다. 실패가 없는 날은 `hist`가 곧 성공 시간 분포라 그대로 쓰고, 실패가 있는 날은 성공 시간 분위수에서 뺀다. 그런 칸이 섞이면 결과에 `"durations_partial": true`를 넣고, 지시문에 "durations_partial인 칸의 p50·p95는 일부 기록만 본 값"이라고 적는다.
+- 기능이 생기기 전 칸(`features.created_at`이 속한 칸보다 앞)은 넣지 않는다. 그 뒤 요청이 없던 칸은 `total: 0`, `p50_ms: null`로 넣는다. "요청이 없었다"와 "기록이 없다"를 AI가 구별하게 하려는 것이다.
+
+B1이 만들 공통 함수의 모양(앱·기능 소유 확인은 `read_tool`이 먼저 한다):
+
+```sql
+create function private.feature_rows(p_app uuid, p_feature uuid, p_from timestamptz)
+returns table(version text, bucket timestamptz, total bigint, failures bigint,
+  success_hist integer[], duration_counts jsonb, complete_min integer, complete_max integer, mean_ms numeric)
+language sql stable set search_path='' as $$
+ select s.version, s.bucket, s.total, s.failures, s.success_hist,
+  s.duration_counts, s.complete_min, s.complete_max, s.mean_ms
+  from private.speed_buckets s
+  where s.app_id = p_app and s.feature_id = p_feature and s.bucket >= p_from and s.bucket <= now()
+ union all
+ select h.version, h.bucket, h.total, h.failures,
+  case when h.failures + h.client_errors = 0 then h.hist else h.success_hist end,
+  null, null, null,
+  case when h.failures + h.client_errors = 0 then h.duration_sum_ms::numeric / nullif(h.total, 0) end
+  from public.stats_1h h
+  where h.app_id = p_app and h.feature_id = p_feature and h.bucket >= p_from
+ union all
+ select d.version, d.bucket, d.total, d.failures,
+  case when d.failures + d.client_errors = 0 then d.hist end,
+  null, null, null,
+  case when d.failures + d.client_errors = 0 then d.duration_sum_ms::numeric / nullif(d.total, 0) end
+  from public.stats_1d d
+  where d.app_id = p_app and d.feature_id = p_feature and d.bucket >= p_from
+$$;
+```
+
+열 타입은 `speed_buckets`의 실제 타입을 따른다. `get_feature_trend`는 이 결과와 `attempts`(`ended_at >= p_from`, 상태 `success`·`failure`, `ai_metrics`와 같은 조건)를 칸 열쇠로 묶는다.
+
+```sql
+-- 칸 열쇠: 24h는 date_bin('1 hour', bucket, 'epoch'), 7d·30d는 date_trunc('day', bucket, 'Asia/Seoul')
+-- attempts는 bucket 대신 ended_at으로 같은 열쇠를 만든다
+with slots as (
+ select t from generate_series(greatest(p_from, 칸열쇠(f.created_at)), now(), 칸길이) t
+), rows as (
+ select 칸열쇠(r.bucket) slot, r.* from private.feature_rows(p_app, p_feature, p_from) r
+ union all select 칸열쇠(a.ended_at), … from public.attempts a where …
+)
+select s.t, coalesce(sum(r.total),0), coalesce(sum(r.failures),0),
+ private.duration_quantiles(…, array[0.5,0.95])
+from slots s left join rows r on r.slot = s.t group by s.t order by s.t;
+```
+
+- 칸 하나는 `{"bucket": 칸 시작 UTC, "day": 한국 날짜(7d·30d만), "total", "failures", "failure_rate", "p50_ms", "p95_ms", "partial"?, "durations_partial"?}`이고, 결과 맨 위에 `baseline_p50_ms`·`baseline_p95_ms`와 `range`를 둔다. 근거 칸(3.1)의 `from`·`to`는 칸 시작과 칸 시작에 칸 길이를 더한 값이다.
+- 한국 날짜를 하루씩 더할 때 `generate_series`의 `interval '1 day'`는 세션 시간대로 더해진다. 한국은 일광 절약 시간이 없어 UTC 세션에서도 24시간과 같다. 그래도 B1은 칸열쇠를 다시 씌워 칸 시작이 한국 자정인지 pgTAP으로 확인한다.
+- `get_feature_by_version`은 같은 `p_from`과 같은 `rows`를 버전으로 묶는다. 처음 본 시각은 `public.app_versions.first_seen_at`이고, 처음 본 시각이 최근인 버전부터 10개만 담는다. 버전 글자 표시는 `read-tools.js`의 `displayVersion`을 쓴다.
+- `list_versions`는 요약 테이블을 읽지 않고 `app_versions`만 읽는다.
+
 ## 3. 근거 표기
 
 ### 3.1 근거를 붙이는 방식
@@ -164,6 +253,7 @@ A단계는 코드를 허용 목록 레포에서만 보냈다. 대화는 코드�
 - 조회 결과는 보낼 때 `L1`, `L2`… 번호를 붙이고, 줄 목록이 있는 결과는 줄마다 `#0`, `#1`… 번호를 붙인다.
 - AI의 인용 하나는 `{ "lookup": "L2", "row": 5, "field": "p50_ms" }`이다. 서버는 그 값이 실제로 있는지 보고 근거 칸(8.2 `evidence`)을 만든다. 칸에는 기능 id·이름, 지표 이름, 값, 단위, 평소 값, 시간 구간, 이동 링크가 들어간다.
 - 근거 링크 종류는 세 가지다. 기능 그래프(`feature`), 문제 화면(`incident`), 서버 자원 그래프(`server`). 웹은 링크에 담긴 기간(1h·24h·7d)과 구간(`from`·`to`)으로 그래프를 열고 그 구간을 강조한다(8.4).
+- **링크 기간 고르기**: 조회의 `range`와 상관없이 서버가 근거 칸의 `from`을 보고 정한다. 지금부터 `from`까지가 1시간 안이면 `1h`, 24시간 안이면 `24h`, 7일 안이면 `7d`다. 7일보다 오래된 구간(30d 조회의 앞쪽 칸)은 웹 그래프가 `stats_5m`만 읽어 보여 줄 수 없으므로 `link`를 `null`로 둔다. 웹은 `link`가 없는 근거 칩을 누를 수 없는 칩으로 그리고 값과 날짜만 보여 준다. 그래서 `period`에 `30d`가 오는 일은 없다.
 
 ### 3.2 근거 없는 문장
 
@@ -184,7 +274,7 @@ AI는 문장마다 종류를 낸다.
 - 지시문: "조회 결과에 답이 없으면 지어내지 말고 `unknown: true`로 답하라. 무엇을 봤는지와 어떤 기록이 있으면 답할 수 있는지만 쓴다."
 - 서버 강제: 답에 확인된 `fact` 문장이 하나도 없으면 `unknown`을 참으로 바꾸고, 첫 문장을 고정 문구 "기록에서 답을 찾지 못했어요."로 둔다. 그 아래에 `looked`(본 기록 목록)를 보여 준다.
 - 앱 감시와 상관없는 질문(코드 작성 부탁, 일반 상식, 다른 서비스)은 `off_topic: true`로 받고 서버가 고정 문구 "이 대화창은 이 앱의 기록에 대해서만 답해요."로 바꾼다. 이 경우도 AI 호출을 한 번 썼으므로 질문 수에 센다.
-- 기록 보관 기간 밖(5분 요약 7일, 시간 요약 30일 넘은 시간 단위 질문)은 도구가 빈 결과를 주므로 위 규칙으로 "모른다"가 된다. 지시문에 보관 기간을 적어 AI가 이유를 말할 수 있게 한다.
+- 도구가 닿지 않는 기간(30일보다 오래된 날, 7일보다 오래된 시간 단위)은 도구가 결과를 주지 않으므로 위 규칙으로 "모른다"가 된다. 하루 요약은 1년 보관하지만 B에서는 30일까지만 읽는다. 지시문에 "도구는 최근 30일까지만 보고, 시간 단위 칸은 최근 24시간뿐"이라고 적어 AI가 이유를 말할 수 있게 한다.
 
 ## 4. 한도와 비용
 
@@ -199,11 +289,13 @@ AI는 문장마다 종류를 낸다.
 | 선택지 | 판단 |
 |---|---|
 | A. 조사와 같은 모델 | 버림(기본으로는). 하루 20번 안팎을 조사와 나눠 써야 해서 문제가 열린 날 조사가 한도에 막힐 수 있다. 문제가 열린 날이 대화가 가장 많은 날이기도 하다 |
-| B. **`AI_CHAT_MODEL` 변수를 따로 두고 기본값은 Flash-Lite 계열 별칭** | **채택**. 모델마다 한도를 따로 세므로 조사 몫을 건드리지 않는다. 대화는 짧은 기록을 읽고 짧게 답하는 일이라 작은 모델로 충분한지 B3에서 확인한다 |
+| B. **`AI_CHAT_MODEL` 변수를 따로 둔다. 값은 2026-12-27 Flash-Lite 채점 결과를 보고 매니저가 정한다** | **채택**. 조사와 다른 모델이면 모델마다 한도를 따로 세므로 조사 몫을 건드리지 않는다. Flash-Lite가 채점을 통과하면 Flash-Lite 계열 별칭, 못 미치면 조사 모델이 된다 |
 | C. 대화 전용 Google 프로젝트·키를 하나 더 만들기 | 버림. 무료 한도를 늘리려고 프로젝트를 나누는 것은 약관 위반으로 보일 수 있다 |
 
-- B3에서 Flash-Lite가 18개 기준에 못 미치면 `AI_CHAT_MODEL`을 조사 모델로 바꾸고, 전체 하루 대화 호출 상한을 조사 몫이 남도록 다시 정한다. 이때 사용자 확인을 받는다(열린 질문 2).
-- `model/gemini.js`는 고치지 않는다. 대화는 `gemini({ ...env, AI_MODEL: env.AI_CHAT_MODEL })`로 같은 구현을 쓴다. 이름 검사(`geminiModel`)와 생각 설정(`thinkingConfig`)도 그대로 적용된다.
+- **B1이 할 일**: 매니저가 정한 값을 `worker/wrangler.toml`의 `AI_CHAT_MODEL`에 넣는다. B1 시작 때 값이 아직 없으면 매니저에게 묻는다. 전체 하루 대화 호출 상한 `chat_daily_call_cap`(기본 12)도 같은 때 매니저가 그 모델의 무료 하루 한도에 맞춰 정한다. 조사 모델과 같은 모델이 되면 조사 몫이 남도록 낮춘다.
+- **변수가 비었을 때**: `geminiModel`은 이름이 비었거나 모양이 틀리면 조사 기본 모델(`gemini-flash-latest`)로 바꾼다. 대화가 그대로 쓰면 조용히 조사 몫을 쓰게 되므로, `worker/src/chat/`는 `AI_CHAT_MODEL`이 `geminiModel`과 같은 모양 검사를 통과할 때만 켜지고 아니면 503 `chat_off`로 끝낸다.
+- `model/gemini.js`는 고치지 않는다. 대화는 `gemini({ ...env, AI_MODEL: env.AI_CHAT_MODEL })`로 같은 구현을 쓴다. 이름 검사(`geminiModel`)와 생각 설정(`thinkingConfig`)도 그대로 적용된다. 호출 하나의 45초는 `investigate({ …, timeoutMs: 45000 })`로 넘긴다.
+- **출력 상한은 8,192토큰**(`gemini.js`의 `maxOutputTokens` 상수 그대로)으로 정한다. 4,096으로 줄이려면 `geminiRequest`에 인자를 더해야 해서 A단계 조사 경로와 그 시험을 건드리게 된다. 줄여서 얻는 것도 적다. 이 상한에는 생각 토큰이 함께 들어 4,096이면 생각이 길어진 답이 잘려 `bad_response`가 날 수 있고, 무료 등급에는 토큰 요금이 없으며, 답 길이는 서버가 2,000자로 자른다(8.3). 하루 한도는 요청 수로 막히므로 출력 상한은 한도 계산과도 상관이 없다.
 
 ### 4.3 한도 값
 
@@ -217,12 +309,15 @@ AI는 문장마다 종류를 낸다.
 | 질문 길이 | 500자 | 웹과 서버 | 입력칸에 남은 글자 수, 넘으면 보내기 막음 |
 | 보내는 글 | 호출 하나에 40KB(약 1만 2천 토큰) | Worker | 조회 결과를 줄 단위로 자르고 "(뒷부분 생략)" 표시 |
 | 이전 대화 | 최근 질문·답 2쌍, 합계 3KB | Worker | 화면 문구 없음 |
-| 출력 | `maxOutputTokens` 4,096 | Gemini 요청 | 넘으면 `bad_response`(6.3) |
+| 출력 | `maxOutputTokens` 8,192(4.2) | Gemini 요청 | 넘으면 `bad_response`(6.3) |
 
 - 값은 코드에 박지 않고 `private.ai_settings`에 `chat_enabled boolean default false`, `chat_owner_daily_cap int default 5`, `chat_owner_monthly_cap int default 60`, `chat_thread_cap int default 20`, `chat_daily_call_cap int default 12` 칸을 더해 SQL로 바꾼다. 웹은 `chat_thread` RPC가 돌려주는 남은 수와 상한으로 문구를 만든다.
 - 시간은 화면에 한국 시간으로 쓴다. UTC 자정은 한국 오전 9시다.
-- **세는 때**: 질문 수는 첫 AI 호출 바로 앞에서 `start_chat_call`이 세고 쓴다. AI를 부르기 전에 끝난 질문(허용 목록, 꺼짐, 조회 오류)은 쓰지 않는다. AI를 부른 뒤 실패하면 `chat_refund`로 질문 수를 돌려주지만 `chat_call`은 돌려주지 않는다. Gemini를 실제로 불렀기 때문이다. A단계 체험 돌려주기와 같은 규칙이다.
-- 세기와 쓰기는 A단계처럼 `pg_advisory_xact_lock`으로 묶는다. 키는 계정 `(7113, hashtext(owner_id))`, 전체 `(7114, 0)`이고 잠금 순서는 계정 다음 전체다. A단계 키(7111·7112)와 겹치지 않는다.
+- **세는 때: 시작할 때 미리 잡는다.** 모든 한도(계정 하루·월, 대화, 전체 하루 호출, 한 번에 하나)는 SSE를 열기 전 `start_chat` 한 번에서 검사하고, 통과하면 같은 트랜잭션에서 `ai_usage`에 `chat_question` 1행과 `chat_call` 몫을 미리 쓴다. 호출 몫은 전체 하루에 남은 수가 2 이상이면 2, 1이면 1이고 답 행의 `calls_reserved`에 적는다. 0이면 429 `daily_call_cap`으로 거절한다. 몫이 1이면 추가 조회를 하지 않고 첫 호출의 답으로 끝내며 `notices`에 `"more_lookup_skipped"`를 넣는다.
+- 그래서 `start_chat_call`은 한도를 다시 세지 않는다. 그 답 행의 `ai_calls`가 `calls_reserved`보다 작은지만 보고 하나 올린다. 여러 계정이 동시에 물어도 각자 잡은 몫 안에서만 부르므로 **답을 쓰는 도중에 한도로 막히는 일이 없고, 한도 오류는 언제나 시작 전 JSON 429로만 나온다**. SSE `error`에는 한도 코드가 오지 않는다. 웹은 그래도 한도 코드 이름을 SSE `error`로 받으면 같은 4.3 문구를 쓴다(방어용).
+- **돌려주기**: 답을 끝낼 때(`finish_chat_answer`·`fail_chat_answer`, 잠금이 지난 행을 `chat_thread`가 `interrupted`로 바꿀 때) 쓰지 않은 몫 `calls_reserved − ai_calls`만큼 `chat_call_refund`를 쓴다. AI를 한 번도 부르지 않고 끝났으면(`read_failed`, 첫 호출 전 끊김) `chat_refund`로 질문 수도 돌려준다. AI를 부른 뒤 실패하면 `chat_refund`로 질문 수를 돌려주지만 실제로 쓴 `chat_call`은 돌려주지 않는다. Gemini를 실제로 불렀기 때문이다. A단계 체험 돌려주기와 같은 규칙이다. 돌려주기 행은 답 행 id를 `ai_usage.job_id`에 넣고 `kind`마다 유일 색인을 두어 두 번 쓰이지 않게 한다(A단계 `ai_usage_one_refund`와 같은 방식).
+- 셈: 오늘 질문 수는 `chat_question − chat_refund`, 오늘 전체 호출은 `chat_call − chat_call_refund`다. `ai_usage.kind` 검사에 `chat_question`·`chat_refund`·`chat_call`·`chat_call_refund` 넷을 더한다.
+- 세기와 쓰기는 A단계처럼 `pg_advisory_xact_lock`으로 묶는다. 키는 계정 `(7113, hashtext(owner_id))`, 전체 `(7114, 0)`이고 잠금 순서는 계정 다음 전체다. A단계 키(7111·7112)와 겹치지 않는다. 미리 잡기는 `start_chat`, 돌려주기는 끝내는 RPC가 같은 순서로 잠근다.
 - 우리 시험 계정은 하루 질문 수를 늘릴 수 있게 기존 `private.ai_grants`에 `extra_chat_daily int` 칸을 더한다(B3가 하루에 더 많이 묻기 위해).
 
 ## 5. 프롬프트 주입 대비
@@ -300,14 +395,16 @@ AI는 문장마다 종류를 낸다.
 | 경우 | 처리 | 화면 문구 |
 |---|---|---|
 | 연결 끊김(앱을 내리거나 화면을 떠남) | 답 행은 `answering`으로 남고 잠금(`locked_until`, 시작 후 2분)이 지나면 다음 `chat_thread` 읽기에서 `failed(reason='interrupted')`로 바꾸고 질문 수를 돌려준다. 그 전에 답이 저장됐으면 다시 열 때 보인다 | "답을 받는 중에 연결이 끊겼어요. 다시 물어봐 주세요." |
-| 시간 초과(100초) | `failed(timeout)`, 질문 수 돌려줌 | "AI가 너무 오래 걸렸어요. 잠시 뒤 다시 물어봐 주세요." |
+| 시간 초과(100초, 또는 호출 하나 45초) | `failed(timeout)`, 질문 수 돌려줌 | "AI가 너무 오래 걸렸어요. 잠시 뒤 다시 물어봐 주세요." |
 | Gemini 429 | `failed(rate_limited)`, 질문 수 돌려줌. 다시 시도 시각이 있으면 함께 보냄 | "AI가 바빠요. {n}분 뒤 다시 물어봐 주세요." |
+| Gemini에 연결하지 못함(응답 머리 전후의 연결 실패) | `failed(ai_unavailable)`, 질문 수 돌려줌. `gemini()`가 돌려주는 이유 이름을 그대로 쓴다 | "AI에 연결하지 못했어요. 잠시 뒤 다시 물어봐 주세요." |
 | Gemini 그 밖의 오류·형식 오류·안전 차단 | `failed(ai_http·bad_response·blocked)`, 질문 수 돌려줌 | "답을 만들지 못했어요. 질문을 바꿔 다시 물어봐 주세요." |
-| 기록 조회 실패 | AI를 부르지 않고 `failed(read_failed)` | "기록을 읽지 못했어요. 잠시 뒤 다시 물어봐 주세요." |
-| 꺼짐·허용 목록 밖 | 시작 전 거절, 질문 행을 만들지 않음 | 9.2 문구 |
+| 기록 조회 실패 | AI를 부르지 않고 `failed(read_failed)`, 질문 수와 호출 몫 모두 돌려줌 | "기록을 읽지 못했어요. 잠시 뒤 다시 물어봐 주세요." |
+| 한도·꺼짐·허용 목록 밖 | 시작 전 JSON으로 거절, 질문 행을 만들지 않음. 한도는 시작 때 몫을 미리 잡으므로 시작 뒤에는 생기지 않는다(4.3) | 4.3·9.2 문구 |
 
+- `fail_chat_answer`의 `reason`은 `gemini()`의 이유 여섯 가지(`timeout`·`rate_limited`·`ai_http`·`blocked`·`bad_response`·`ai_unavailable`)와 `read_failed`·`interrupted` 중 하나다. 이 여덟 개가 그대로 SSE `error.code`가 된다. 다른 값은 RPC가 거절한다.
 - 서버는 자동으로 다시 부르지 않는다. 사람이 기다리는 중이고 하루 호출이 적어서, 다시 물을지는 사용자가 정한다.
-- 실패한 질문 아래에는 "다시 물어보기" 버튼을 둔다. 같은 질문으로 새 요청을 보낸다.
+- 실패한 질문 아래에는 "다시 물어보기" 버튼을 둔다. 같은 질문을 **새 `client_id`로** 보낸다. 같은 `client_id`를 다시 보내면 실패 상태만 돌아온다(8.2).
 
 ## 7. 앱별 기억 메모와 "내 코딩 AI에게 넘기기"
 
@@ -343,14 +440,15 @@ AI는 문장마다 종류를 낸다.
 ### 8.1 흐름
 
 ```
-웹: POST /v1/chat/ask (Supabase 세션)
+웹: OPTIONS 사전 요청 → POST /v1/chat/ask (Supabase 세션)
 Worker:
-  세션 확인(/auth/v1/user) → AI_CHAT_ENABLED·허용 목록 확인
-  → start_chat(app, incident, question 가림, client_id): 소유·꺼짐·한도·한 번에 하나 확인, 대화 묶음 만들기, 질문 행·답 행(answering)
+  CORS·Origin 확인 → 세션 확인(/auth/v1/user, 이메일 확인 필수) → AI_CHAT_ENABLED·AI_CHAT_MODEL·허용 목록 확인
+  → start_chat(owner, app, incident, question 가림, client_id): 소유·꺼짐·한도·한 번에 하나 확인, 같은 client_id면 기존 상태,
+    대화 묶음 만들기, 질문 행·답 행(answering), chat_question과 호출 몫 미리 쓰기
   → SSE start
-  → chat_read(app, 기본 묶음) → SSE looking
-  → 가리기 → 칸 조립 → start_chat_call(message): 질문 수·전체 호출 세기 → Gemini 1번째 → SSE thinking
-  → [lookup이면] 조회 검사 → chat_read(추가) → SSE looking → start_chat_call → Gemini 2번째
+  → chat_read(message, 기본 묶음) → SSE looking
+  → 가리기 → 칸 조립 → start_chat_call(message): 몫 안인지 확인하고 ai_calls 올리기 → Gemini 1번째 → SSE thinking
+  → [lookup이고 몫이 2이면] 조회 검사 → chat_read(message, 추가) → SSE looking → start_chat_call → Gemini 2번째
   → 근거 검사(3.2) → 답 가림 → finish_chat_answer(message, answer, payload, usage) → SSE answer
   실패: fail_chat_answer(message, reason) → SSE error
 웹: 화면을 다시 열면 RPC chat_thread(app, incident)로 저장된 대화를 읽는다
@@ -375,7 +473,24 @@ Worker:
 ```
 
 - `incident_id`가 `null`이면 앱 전체 대화, UUID면 그 문제 대화.
-- `client_id`는 웹이 질문마다 만드는 UUID다. 같은 `client_id`가 다시 오면 새로 묻지 않고 그 질문의 현재 상태를 돌려준다(두 번 누름, 다시 보내기로 질문 수를 두 번 쓰지 않게).
+- `client_id`는 웹이 질문을 보낼 때마다 `crypto.randomUUID()`로 만드는 값이다. 두 번 누름이나 네트워크 재전송으로 같은 값이 다시 오면 새로 묻지 않고 그 질문의 현재 상태를 돌려준다. 질문 수와 호출 몫을 다시 쓰지 않는다. "다시 물어보기"는 새 값을 만든다(6.3).
+
+같은 `client_id`가 다시 왔을 때(`start_chat`이 `chat_messages`의 `client_id` 유일 색인으로 찾는다):
+
+| 그 질문의 답 행 상태 | 응답 |
+|---|---|
+| `answering`이고 잠금이 살아 있음 | JSON 409 `busy`에 `"message_id"`를 붙인다. 진행 중인 SSE는 처음 요청에만 이어져 있어 다시 열 수 없다. 웹은 5초마다 `chat_thread`를 읽어 그 행이 `done`·`failed`가 되면 그린다. 잠금(2분)이 지나면 `chat_thread`가 `interrupted`로 바꾸므로 기다림은 2분을 넘지 않는다 |
+| `done` | `200 text/event-stream`으로 `start`와 저장된 `answer` 사건 하나를 바로 보내고 닫는다. AI를 부르지 않는다 |
+| `failed`(`interrupted` 포함) | `200 text/event-stream`으로 `start`와 저장된 이유의 `error` 사건 하나를 바로 보내고 닫는다. 다시 묻지 않는다 |
+| 답 행이 지워짐(14일 지남, 새로 시작하기, 1.3 보고서 삭제) | 질문 행도 지워졌으면 새 질문으로 받는다. 질문 행만 남았으면 404 `not_found` |
+| 같은 `client_id`가 다른 계정·다른 대화의 질문 | 400 `bad_request`. 웹이 만든 무작위 값이라 정상 흐름에서는 생기지 않는다 |
+
+**CORS**: 웹(Cloudflare Pages)과 Worker는 출처가 달라 `Authorization` 머리를 단 POST는 OPTIONS 사전 요청을 먼저 거친다. `worker/src/github.js`의 `cors(env)`·`linkInstallation`(235~262행)과 같은 모양으로 한다.
+
+- `OPTIONS /v1/chat/ask`는 204와 `Access-Control-Allow-Origin: {WEB_ORIGIN}`, `Access-Control-Allow-Methods: POST, OPTIONS`, `Access-Control-Allow-Headers: Content-Type, Authorization`, `Access-Control-Max-Age: 600`, `Vary: Origin`을 돌려준다. `Accept`는 허용 목록이 필요 없는 머리다.
+- JSON 오류와 SSE 응답 모두 같은 CORS 머리를 붙인다. SSE 응답에는 `Cache-Control: no-store`와 `Content-Type: text/event-stream; charset=utf-8`을 더한다.
+- `Origin` 머리가 있고 `WEB_ORIGIN`과 다르면 403이다(`mcp.js`의 출처 검사와 같다). `WEB_ORIGIN`이 비었으면 CORS 머리를 붙이지 않는다.
+- B1 시험이 사전 요청 응답 머리와, 다른 출처의 POST가 403인지 확인한다. B2는 가짜 응답으로 개발하므로 이 부분은 B1 시험과 9.1 순서 4의 운영 확인에서만 드러난다.
 
 시작 전에 거절하면 SSE가 아니라 JSON으로 답한다.
 
@@ -413,7 +528,7 @@ event: error
 data: {"code":"rate_limited","message":"AI가 바빠요. 1분 뒤 다시 물어봐 주세요.","retry_after_s":60,"message_id":"c3d4…"}
 ```
 
-`error.code`는 `interrupted`·`timeout`·`rate_limited`·`ai_http`·`bad_response`·`blocked`·`read_failed` 중 하나다. 웹은 모르는 코드가 오면 "답을 만들지 못했어요."를 쓴다.
+`error.code`는 `interrupted`·`timeout`·`rate_limited`·`ai_unavailable`·`ai_http`·`bad_response`·`blocked`·`read_failed` 중 하나다(6.3). 한도 코드는 시작 전 JSON 429로만 나오고 SSE에는 오지 않는다(4.3). 웹은 한도 코드 이름이 SSE로 오면 4.3 문구를, 모르는 코드가 오면 "답을 만들지 못했어요."를 쓴다.
 
 #### 메시지 모양 (`answer` 사건과 `chat_thread`가 같은 모양)
 
@@ -470,7 +585,8 @@ data: {"code":"rate_limited","message":"AI가 바빠요. 1분 뒤 다시 물어�
 
 - `kind`는 `fact`·`guess`·`plain`. 웹은 `verified`가 거짓인 `fact`를 흐린 글씨와 "확인 안 된 말"로, `guess`를 "추측"으로 그린다.
 - `evidence.kind`는 `metric`·`version`·`incident`·`server`. 지표 `metric` 이름은 `total`·`failures`·`failure_rate`·`p50_ms`·`p95_ms`와 서버 자원 칸 이름(`process_cpu_pct` 등, MCP `get_server_metrics`와 같은 이름)만 쓴다. `label`은 서버가 붙인 한국어 이름이라 웹이 그대로 보여 준다.
-- `link.kind`는 `feature`·`incident`·`server`. `incident`는 `{ "kind": "incident", "app_id": …, "incident_id": … }`, `server`는 `{ "kind": "server", "app_id": …, "period": "1h", "from": …, "to": … }`. `period`는 `1h`·`24h`·`7d` 중 하나로 웹의 기간 버튼과 같다.
+- `link.kind`는 `feature`·`incident`·`server`. `incident`는 `{ "kind": "incident", "app_id": …, "incident_id": … }`, `server`는 `{ "kind": "server", "app_id": …, "period": "1h", "from": …, "to": … }`. `period`는 `1h`·`24h`·`7d` 중 하나로 웹의 기간 버튼과 같다. 서버는 3.1의 규칙으로 고르고, 7일보다 오래된 구간이면 `link`가 `null`이다.
+- 질문 행의 답이 1.3 규칙으로 지워졌으면 `chat_thread`는 그 자리에 `{ "role": "assistant", "status": "deleted", "question_id": … }`를 넣는다.
 - `notices`에 들어갈 수 있는 값은 `"more_lookup_skipped"`(시간이 없어 추가 조회 생략), `"truncated"`(보낸 기록 일부 생략)다. 웹은 각각 "기록을 더 보지 못했어요", "기록이 길어 일부만 봤어요"를 보여 준다.
 - `unknown`이 참이면 첫 문장은 "기록에서 답을 찾지 못했어요."다. `off_topic`이 참이면 문장은 "이 대화창은 이 앱의 기록에 대해서만 답해요." 하나다.
 - 질문 행은 `{ "id", "role": "user", "question": "요즘 왜 느려?", "created_at", "expires_at" }`이다. 질문은 가린 뒤의 글이다.
@@ -504,6 +620,27 @@ data: {"code":"rate_limited","message":"AI가 바빠요. 1분 뒤 다시 물어�
 | `clear_chat_thread(p_thread uuid)` | `{ "cleared": 7 }`. 그 대화의 메시지를 지운다 |
 | `chat_sent(p_message uuid)` | `{ "body": "…보낸 사용자 몫 그대로…", "sha256": "…", "redactions": 0, "expires_at": "…" }` 또는 `null`. "AI에게 보낸 내용 보기" |
 
+#### RPC와 실행 권한
+
+모든 함수는 `security definer`, `set search_path=''`이고 `public, anon, authenticated, service_role`에서 먼저 모두 회수한 뒤 아래 대상에만 `execute`를 준다. A단계 `20261209000100_ai_stage_a.sql` 609~615행과 같은 방식이다. B1은 이 표를 `supabase/tests/rpc_audit.sql` 기대값에 그대로 넣는다.
+
+| 함수 | 실행 권한 | 소유 확인 | 인자 |
+|---|---|---|---|
+| `public.chat_thread` | `authenticated` | `auth.uid()` | `p_app uuid, p_incident uuid` |
+| `public.clear_chat_thread` | `authenticated` | `auth.uid()` | `p_thread uuid` |
+| `public.chat_sent` | `authenticated` | `auth.uid()` | `p_message uuid` |
+| `public.start_chat` | `service_role` | `p_owner`(Worker가 세션에서 꺼낸 값) | `p_owner uuid, p_app uuid, p_incident uuid, p_question text, p_client_id uuid` |
+| `public.chat_read` | `service_role` | 답 행이 `answering`인지, 앱은 그 행의 대화 묶음에서 | `p_message uuid, p_lookups jsonb` |
+| `public.start_chat_call` | `service_role` | 같음 | `p_message uuid` |
+| `public.finish_chat_answer` | `service_role` | 같음 | `p_message uuid, p_answer jsonb, p_payload jsonb, p_usage jsonb` |
+| `public.fail_chat_answer` | `service_role` | 같음 | `p_message uuid, p_reason text` |
+| `private.read_tool` | 없음(위 함수와 `mcp_read` 안에서만 부른다) | 부르는 쪽이 앱 id를 정한다 | `p_app uuid, p_tool text, p_args jsonb` |
+| `private.feature_rows` | 없음 | 같음 | 2.6 |
+| `public.mcp_read` | `service_role`(지금 그대로) | MCP 키 | 바뀌지 않음 |
+
+- `chat_read`가 앱 id를 받지 않는 이유: 앱 id를 받으면 서비스 키로 아무 앱이나 읽을 수 있는 통로가 된다. 답 행 id를 받으면 `start_chat`이 소유를 확인해 만든 행의 앱만 읽을 수 있다.
+- pgTAP은 `authenticated`로 `chat_read`·`start_chat`을 부르면 권한 오류, 다른 계정의 `p_owner`로 `start_chat`을 부르면 `not_found`, `done` 행으로 `chat_read`를 부르면 거절되는지 확인한다.
+
 ### 8.3 AI 응답 형식 (B1 안쪽, 웹은 보지 않음)
 
 첫 호출:
@@ -533,7 +670,7 @@ B1과 B2는 병렬로 하고 같은 파일을 갖지 않는다. 계약은 8.2가
 
 | 작업 | 맡는 파일·폴더 | 하지 않는 것 |
 |---|---|---|
-| **B1** 서버 | `supabase/migrations/2026122x…_chat_stage_b.sql`(1.2 테이블, `ai_settings`·`ai_grants` 칸, `ai_usage` 종류, `private.read_tool`과 `mcp_read` 바꾸기, 새 조회 3개, `chat_read`·`start_chat`·`start_chat_call`·`finish_chat_answer`·`fail_chat_answer`·`chat_thread`·`clear_chat_thread`·`chat_sent`, `cleanup_daily` 확장), `supabase/tests/chat_stage_b.sql`, `supabase/tests/rpc_audit.sql`, `worker/src/chat/`(`index.js` 흐름·SSE, `tools.js` 조회 목록·인자 검사·이름표, `prompt.js` 지시문·칸 조립, `answer.js` 근거 검사·숫자 맞추기), `worker/src/read-tools.js`, `worker/src/mcp.js`(후처리를 `read-tools.js`로 옮기는 것만), `worker/src/entry.js`(`/v1/chat/ask` 경로 한 줄), `worker/wrangler.toml`(`AI_CHAT_ENABLED`·`AI_CHAT_MODEL`·`AI_CHAT_APP_ALLOWLIST`, 로컬은 빈 허용 목록), `worker/tests/chat*.test.mjs`, `.github/workflows/worker.yml`(시험 줄), `worker/README.md`(대화 절) | `web/` 전부. `worker/src/investigate/` 수정(가져다 쓰기만). `model/gemini.js` 수정 |
+| **B1** 서버 | `supabase/migrations/2026122x…_chat_stage_b.sql`(1.2 테이블, `ai_settings`·`ai_grants` 칸, `ai_usage` 종류, `private.read_tool`과 `mcp_read` 바꾸기, 새 조회 3개, 2.6의 `private.feature_rows`, `chat_read`·`start_chat`·`start_chat_call`·`finish_chat_answer`·`fail_chat_answer`·`chat_thread`·`clear_chat_thread`·`chat_sent`와 8.2 권한 표, `ai_usage` 종류 넷과 돌려주기 유일 색인, `cleanup_daily` 확장), `supabase/tests/chat_stage_b.sql`, `supabase/tests/rpc_audit.sql`, `worker/src/chat/`(`index.js` 흐름·SSE, `tools.js` 조회 목록·인자 검사·이름표, `prompt.js` 지시문·칸 조립, `answer.js` 근거 검사·숫자 맞추기), `worker/src/read-tools.js`, `worker/src/mcp.js`(후처리를 `read-tools.js`로 옮기는 것만), `worker/src/entry.js`(`/v1/chat/ask`의 OPTIONS·POST 경로, CORS는 8.2), `worker/wrangler.toml`(`AI_CHAT_ENABLED`·`AI_CHAT_MODEL`·`AI_CHAT_APP_ALLOWLIST`, 로컬은 빈 허용 목록), `worker/tests/chat*.test.mjs`, `.github/workflows/worker.yml`(시험 줄), `worker/README.md`(대화 절) | `web/` 전부. `worker/src/investigate/` 수정(가져다 쓰기만). `model/gemini.js` 수정 |
 | **B2** 웹 | `web/src/Chat.tsx`(대화창, 진행 단계, 양 표정, 한도·실패 문구, 다시 물어보기, 새로 시작하기), `web/src/ChatEvidence.tsx`(근거 칩과 이동), `web/src/chat-api.ts`(SSE 읽기, RPC, 계약 타입), `web/src/chat-handoff.ts`(7.1), `web/src/chat.test.tsx`, `web/src/chat-fixtures.ts`(8.2 JSON), `web/src/styles/chat.css`, `web/src/Monitor.tsx`(문제 화면에 대화창 자리, 기능 그래프·서버 그래프가 주소의 `period`·`from`·`to`를 읽어 기간을 고르고 구간을 강조), `web/src/App.tsx`(`:id/chat` 앱 전체 대화 경로), `web/src/data.ts`(`Gateway.chat` 한 칸), `web/qa/b2-chat.mjs`·`web/package.json`(화면 캡처) | `worker/`·`supabase/` 전부. 계약이 부족하면 B1 수정으로 요청 |
 | **B3** 시험 | 시험 질문 세트와 정답 파일, 채점 결과 문서(`docs/개선-기록/` 아래 새 파일), A단계 정답 세트 채점 도구에 대화 세트 추가 | 운영 코드 수정. 찾은 문제는 B1·B2 수정 작업으로 넘긴다 |
 
@@ -556,7 +693,7 @@ B1과 B2는 병렬로 하고 같은 파일을 갖지 않는다. 계약은 8.2가
 - "근거 붙은 맞는 답"은 정답 내용과 맞고, 확인된 `fact` 문장이 하나 이상이며, 정답의 필수 기록을 인용한 답이다. 확인 안 된 문장이 정답과 반대되는 내용이면 틀린 답으로 센다.
 - 함께 잴 것: 답마다 AI 호출 수, 걸린 시간(중간값·느린 쪽 5%), 입력·출력 토큰, 확인 안 된 문장 비율, 7.2 판단용으로 "앱 사정을 몰라 틀린 답" 수.
 - 하루 한도 때문에 T181 이어 돌리기 방식으로 며칠에 나눠 돌린다. 질문마다 3번씩 묻는 것은 하루 한도로 어렵기 때문에, 처음에는 1번씩 묻고 틀린 질문만 2번 더 묻는다.
-- 모델 비교: Flash-Lite와 조사 모델 각각으로 한 번씩 돌린다(4.2). 결과를 보고 `AI_CHAT_MODEL`을 정한다.
+- 모델: `AI_CHAT_MODEL`은 B1 전에 2026-12-27 Flash-Lite 채점 결과로 매니저가 정한다(4.2). B3는 정해진 모델로 돌린다. 그 모델이 18개 기준에 못 미치면 B3 결과를 매니저에게 올리고, 모델을 바꿀지와 하루 호출 상한을 다시 나눌지는 매니저가 정한다.
 
 ## 9. 운영 배포 순서와 끄기 스위치
 
@@ -592,30 +729,33 @@ B1과 B2는 병렬로 하고 같은 파일을 갖지 않는다. 계약은 8.2가
 | # | 명세·계획 | 이 ADR | 이유 |
 |---|---|---|---|
 | 1 | "문제마다 대화" | 문제 대화 + **앱 전체 대화** | 로드맵 B2의 "앱 전체 대화('요즘 어때?')"를 따른다. 문제로 열리기 전의 느림을 물을 곳이 필요하다 |
-| 2 | 대화 보관 기간은 명세에 없음 | 메시지·보낸 사본 **14일** | A단계 "가린 사본 14일"(사용자 승인 2026-12-08)과 맞춘다. **사용자 확인 필요**(열린 질문 1) |
+| 2 | 대화 보관 기간은 명세에 없음 | 메시지·보낸 사본 **14일** | A단계 "가린 사본 14일"(사용자 승인 2026-12-08)과 맞춘다. 매니저 잠정 결정(열린 질문 1) |
 | 3 | 로드맵 B0 "AI가 기록을 조회" | B단계에서는 **코드를 읽지 않고** A 보고서만 쓴다 | 2.4 |
 | 4 | 명세는 무료 등급 제한을 "코드"에만 적음 | **기록도** 허용 목록 앱만 | 기록에도 사용자 서비스의 정보가 있다(2.5) |
 | 5 | 로드맵 보완안 "앱별 기억 메모" | B에서 빼고 B3 뒤 사람이 쓰는 메모부터 | 7.2 |
 
 ## 열린 질문
 
-사용자가 정해야 할 것:
+매니저 잠정 결정(2026-12-27, 이 문서에 반영함):
 
-1. **대화 보관 14일**: A단계와 같은 14일로 할지, 해결 뒤 "왜 났었어?"를 묻는 기간을 생각해 30일로 늘릴지. 이 문서는 14일로 썼다.
-2. **대화 모델**: 조사와 다른 Flash-Lite 계열을 기본으로 쓸지. 사용자가 AI Studio 화면에서 그 모델의 무료 하루 요청 수를 확인해 알려 주면 4.3의 전체 하루 12번을 맞춘다. Flash-Lite가 B3 기준에 못 미치면 조사 모델로 바꾸고 하루 몫을 나누는 데 동의하는지.
-3. **질문 한도**: 시험 단계 값으로 계정당 하루 5개, 월 60개, 대화 하나 20개가 괜찮은지.
-4. **기억 메모를 B 뒤로 미루는 것**에 동의하는지.
+1. **대화 보관 14일**. A단계 가린 사본과 같은 기간이다.
+2. **질문 한도**는 계정당 하루 5개, 월 60개, 대화 하나 20개.
+3. **기억 메모는 B 뒤로** 미룬다.
+
+아직 정해지지 않은 것:
+
+4. **대화 모델 값과 전체 하루 호출 상한**: `AI_CHAT_MODEL`의 값은 2026-12-27 Flash-Lite 채점 결과를 보고 매니저가 정한다. 정해지면 B1이 `wrangler.toml`에 넣고, `chat_daily_call_cap`(기본 12)을 그 모델의 무료 하루 요청 수에 맞춘다(4.2). B1은 값이 정해지기 전에 머지하지 않는다.
 
 ## 남은 위험
 
-- **무료 등급 하루 요청이 아주 적다.** 질문 하나가 AI 호출 2번이면 하루 6개 남짓에서 막힐 수 있다. 화면 문구로 알리고 B3에서 질문당 호출 수를 잰다.
+- **무료 등급 하루 요청이 아주 적다.** 질문 하나가 AI 호출 2번이면 하루 6개 남짓에서 막힐 수 있다. 화면 문구로 알리고 B3에서 질문당 호출 수를 잰다. 시작 때 몫을 2개씩 잡으므로 동시에 여럿이 물으면 실제로는 남은 호출이 있어도 잠깐 429가 날 수 있다. 몫은 답이 끝나는 즉시 돌려주므로 길어야 한 답 시간(100초)이다.
 - **숫자 맞추기의 한계**: 두 인용 값의 비율·차이까지는 맞는 숫자로 보지만(3.2) 합계·평균처럼 그 밖의 계산은 확인 안 됨으로 둔다. 그래서 맞는 문장이 "확인 안 된 말"로 보일 수 있다. B3에서 비율을 잰다.
 - **연결이 자주 끊기는 휴대폰**: 앱을 내리면 답을 잃고 다시 물어야 한다. 질문 수는 돌려주지만 하루 호출은 쓴다.
-- **Flash-Lite 품질**: 근거 인용 JSON을 제대로 만들지 못할 수 있다. B3 모델 비교로 정한다.
+- **작은 모델 품질**: Flash-Lite로 정해지면 근거 인용 JSON을 제대로 만들지 못할 수 있다. 2026-12-27 채점으로 먼저 거르고, B3 결과로 다시 확인한다.
 - **주입**: 데이터 칸과 지시문으로 줄이지만 모델이 따를 수 있다. 따라도 할 수 있는 일은 그 앱의 읽기 조회뿐이고, 남는 위험은 답 글이 사람을 속이는 것이다. 근거 검사와 확인 안 됨 표시, 명령 표시로 줄인다.
 - **MCP 바꾸기**: `mcp_read`의 본문을 `read_tool`로 옮기다 응답이 달라질 수 있다. 바꾸기 전후 같은 값 시험(2.1)과 배포 직후 확인(9.1)으로 막는다.
 
 ## 사용자가 직접 할 일
 
-1. AI Studio에서 대화용 모델(Flash-Lite 계열)의 무료 하루 요청 수를 확인해 알려 주기(열린 질문 2).
+1. 매니저가 대화 모델을 정하면 AI Studio에서 그 모델의 무료 하루 요청 수를 확인해 알려 주기(열린 질문 4).
 2. 켜는 때(9.1 순서 4) 허용할 우리 앱 id 알려 주기와 배포 승인.
