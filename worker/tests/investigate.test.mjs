@@ -1390,12 +1390,16 @@ test("T134: category means whether code must be fixed; an outside cause is chang
   assert.match(SYSTEM, /외부 서비스·네트워크·부하처럼 코드 밖에서 온 원인이라 코드 고장이 아니면 change/);
 });
 
-test("T202: no files is not a reason for unknown, and records stopping together is change", () => {
+test("T202: only an app-down incident is judged from record facts without files, and its cause lists every candidate", () => {
   assert.equal(PROMPT_VERSION, "a1-2026-12-27", "the prompt version moved with the text");
-  assert.match(SYSTEM, /보낸 파일이 없으면 문제 요청문의 기록 사실로 판단한다/);
-  assert.match(SYSTEM, /앱 프로세스가 멈췄거나 호스트·네트워크가 끊긴 것이다/);
-  assert.match(SYSTEM, /unknown은 기록 사실로도 코드 안 원인인지 밖 원인인지 가를 수 없을 때만 쓴다/);
-  assert.ok(!SYSTEM.includes("모르면 unknown"), "the broad 'unknown if unsure' rule is gone");
+  assert.match(SYSTEM, /요청 기록과 서버 기록이 같은 분에 함께 끊긴 사건이면 보낸 파일이 없어도 문제 요청문의 기록 사실로 판단한다/);
+  // 수정 1: 하나로 단정하지 않고 요청문 판단 순서의 세 번째 후보(수집 키·전송 설정)도 확인할 후보로 남긴다.
+  assert.match(SYSTEM, /앱 프로세스 멈춤이나 호스트·네트워크 끊김 가능성을 쓰고 하나로 단정하지 않는다/);
+  assert.match(SYSTEM, /수집 키·전송 설정 문제도 같은 모양으로 보이므로 next_check에 확인할 후보로 함께 적는다/);
+  assert.ok(!SYSTEM.includes("끊긴 것이다"), "the old line that decided the cause is gone");
+  // 수정 1: 앱 멈춤 밖의 조사는 예전 규칙 그대로다.
+  assert.match(SYSTEM, /코드 고장이 아니면 change\. 모르면 unknown\./);
+  assert.ok(!SYSTEM.includes("unknown은 기록 사실로도"), "the narrowed unknown rule is gone");
 });
 
 test("model choice is by AI_PROVIDER, default gemini, unknown providers refused", () => {
