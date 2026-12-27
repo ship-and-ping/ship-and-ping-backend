@@ -1,7 +1,7 @@
 // T199 대화 고정 지시문, 응답 형식, 사용자 몫 조립(docs/adr/2026-12-27-ai-chat-stage-b.md 3·5.1·8.3).
 // 고정 지시문은 공개 상수라 보낸 사본에는 판 번호(CHAT_PROMPT_VERSION)만 남긴다. 바꾸면 판 번호를 올린다.
 import { newBoundary } from "../investigate/prompt.js";
-import { redact } from "../investigate/redact.js";
+import { isSecretName, redact } from "../investigate/redact.js";
 import { TOOLS } from "./tools.js";
 
 export const CHAT_PROMPT_VERSION = "b1-2026-12-28";
@@ -121,16 +121,100 @@ export function rowsOf(tool, data) {
 }
 
 // T206: 조회 한 줄을 JSON 한 줄 그대로 redact에 넣으면 2000자(MAX_LINE)를 넘는 줄이 [가림:긴 줄]로 통째 가려졌다
-// (get_incident). 칸마다 한 줄로 펴고(들여쓴 JSON) 글 값 속 \n 뒤에 실제 줄바꿈을 넣는다. 그러면 redact가 원문과 같은
-// 줄 단위로 모든 규칙을 거친다. 가린 뒤 buildChatPayload의 clean이 다시 한 줄로 잇는다.
-// 줄바꿈 없이 2000자를 넘는 값 하나는 A단계 조사와 같이 긴 줄로 가린다.
-const ESCAPED_NEWLINE = /(?<!\\)((?:\\\\)*)\\n/g;
-export const rowText = value => JSON.stringify(value, null, 1).replace(ESCAPED_NEWLINE, "$1\\n\n");
+// (get_incident). T206 수정 1: 들여쓴 JSON을 줄로 나눠 넣던 방식은 JSON 이스케이프(\")와 원래 줄바꿈 때문에
+// 여러 줄 따옴표 비밀값과 접힌 헤더의 둘째 줄을 놓쳤다. 이제 줄 하나를 통째로 넣지 않고 글 값마다 따로 가린다.
+// ① 칸 이름이 비밀 이름(isSecretName)이거나 헤더 이름이면 그 아래 값은 모두 가린다(main의 한 줄 방식과 같은 범위).
+// ② 그 밖의 글 값은 PEM 블록과 여러 줄 base64 덩어리를 먼저 가리고 원문 줄바꿈 그대로 redact에 넣는다.
+//    값이 줄 처음에서 시작하므로 줄 처음 규칙도 첫 줄부터 걸리고, 따옴표가 이스케이프되지 않아 열린 따옴표도 이어진다.
+// ③ redact가 어떤 줄을 줄 끝까지 가렸으면(비밀 짝·헤더) 그 값의 나머지 줄도 모두 가린다. main에서는 같은 규칙이
+//    이스케이프된 \n을 넘어 그 줄 끝까지 가렸다.
+// 가린 사본으로 JSON 한 줄을 다시 만든다. 줄바꿈 없이 2000자를 넘는 값 하나는 A단계와 같이 긴 줄로 가린다.
+const mark = kind => `[가림:${kind}]`;
+const HEADER_NAME = /(?<![A-Za-z0-9_])(?:authorization|cookie)$/i;
+const secretKey = key => isSecretName(key) || HEADER_NAME.test(key);
+// main의 따옴표 값 규칙(redact.js QUOTED)이 남기던 값: 빈 값, 값 전체가 ${NAME}, 이미 가린 자리.
+const KEPT_SECRET = /^(?:\s*|\$\{[A-Z_][A-Z0-9_]*\}|\[가림:[\s\S]*)$/;
+const PEM_BLOCK = /-----BEGIN ([A-Z0-9 ]{1,60})-----[\s\S]*?(?:-----END \1-----|$)/g;
+const BASE64_LINE = /^[ \t]*[A-Za-z0-9+/_-]+={0,2}[ \t]*\r?$/;
+const BASE64_MIN = 60;
+const BASE64_LINES = 3;
+const LINE_END_MASK = /\[가림:(?:값|헤더)\]$/;
+
+// 줄마다 base64 글자만 있고 마지막 줄 말고는 60자 이상인 줄이 3줄 이상 이어지면 그 덩어리를 가린다. 한 번 훑는다.
+function maskBase64Runs(lines) {
+  const out = [];
+  let count = 0;
+  for (let n = 0; n < lines.length;) {
+    let end = n;
+    while (end < lines.length && BASE64_LINE.test(lines[end]) && lines[end].trim().length >= BASE64_MIN) end++;
+    if (end > n && end < lines.length && lines[end].trim() && BASE64_LINE.test(lines[end])) end++; // 짧은 끝 줄
+    if (end - n >= BASE64_LINES) {
+      out.push(mark("긴 값"));
+      count++;
+      n = end;
+    } else {
+      out.push(lines[n]);
+      n++;
+    }
+  }
+  return { lines: out, count };
+}
+
+/** 글 값 하나를 가린다. @returns {{ text, count }} */
+export function maskText(value) {
+  let count = 0;
+  let text = value.replace(PEM_BLOCK, (_, label) => {
+    count++;
+    return mark(/PRIVATE KEY/.test(label) ? "개인 키" : "인증서");
+  });
+  if (text.includes("\n")) {
+    const runs = maskBase64Runs(text.split("\n"));
+    count += runs.count;
+    text = runs.lines.join("\n");
+  }
+  const masked = redact(text);
+  count += masked.count;
+  const lines = masked.text.split("\n");
+  const cut = lines.findIndex(line => LINE_END_MASK.test(line.trimEnd()));
+  if (cut >= 0 && cut < lines.length - 1) {
+    const rest = lines.slice(cut + 1);
+    if (rest.some(line => line.trim() && line.trim() !== mark("값"))) count++;
+    lines.splice(cut + 1, rest.length, mark("값"));
+  }
+  return { text: lines.join("\n"), count };
+}
+
+/** 조회 줄 하나(객체)를 가린 사본으로 바꾼다. strip은 경계 문자열을 지운다. @returns {{ row, count }} */
+export function maskRow(row, strip = text => text) {
+  let count = 0;
+  const text = value => {
+    const masked = maskText(strip(value));
+    count += masked.count;
+    return masked.text;
+  };
+  const walk = (value, secret) => {
+    if (value === null || value === undefined) return value;
+    if (secret) {
+      if (typeof value === "string" && KEPT_SECRET.test(value)) return value;
+      count++;
+      return mark("값");
+    }
+    if (typeof value === "string") return text(value);
+    if (Array.isArray(value)) return value.map(item => walk(item, false));
+    if (typeof value === "object") {
+      const out = {};
+      for (const [key, inner] of Object.entries(value)) out[text(key)] = walk(inner, secretKey(key));
+      return out;
+    }
+    return value;
+  };
+  return { row: walk(row, false), count };
+}
 
 const argText = args => Object.entries(args ?? {}).map(([key, value]) => `${key}="${String(value)}"`).join(" ");
 
 /** 조회 한 칸의 머리와 줄들(가린 뒤). */
-function lookupLines(entry, clean) {
+function lookupLines(entry, rowLine) {
   const head = `조회 ${entry.name} ${entry.tool}${entry.args && Object.keys(entry.args).length ? " " + argText(entry.args) : ""}`;
   if (entry.rejected) return { head, lines: ["조회 거절: " + entry.rejected] };
   const status = entry.result?.status;
@@ -138,8 +222,8 @@ function lookupLines(entry, clean) {
   if (status !== 200) return { head, lines: ["조회 거절: 인자가 틀림"] };
   const { top, rows } = rowsOf(entry.tool, entry.result.data);
   const lines = [];
-  if (top) lines.push("#top " + clean(rowText(top)));
-  rows.forEach((row, index) => lines.push(`#${index} ` + clean(rowText(row))));
+  if (top) lines.push("#top " + rowLine(top));
+  rows.forEach((row, index) => lines.push(`#${index} ` + rowLine(row)));
   if (!rows.length) lines.push("(줄 없음)");
   return { head, lines };
 }
@@ -155,7 +239,7 @@ export function buildChatPayload({ question, history = [], entries, now = new Da
   const clean = text => {
     const masked = redact(strip(text));
     redactions += masked.count;
-    return masked.text.replace(/\r?\n[ \t]*/g, " ");
+    return masked.text.replace(/\r?\n/g, " ");
   };
   const kst = new Date(now.getTime() + 9 * 3600_000).toISOString().slice(0, 16).replace("T", " ");
   const out = [`지금 시각: ${kst} (한국 시간)`, `<<<${boundary} 사용자 질문>>>`, strip(question), `<<<${boundary} 끝>>>`];
@@ -168,7 +252,12 @@ export function buildChatPayload({ question, history = [], entries, now = new Da
   let remaining = LIMITS.payloadBytes - byteLength(out.join("\n")) - 64;
   let truncated = false;
   const scanned = [];
-  const blocks = entries.map(entry => lookupLines(entry, clean));
+  const rowLine = row => {
+    const masked = maskRow(row, strip);
+    redactions += masked.count;
+    return strip(JSON.stringify(masked.row));
+  };
+  const blocks = entries.map(entry => lookupLines(entry, rowLine));
   blocks.forEach((block, index) => {
     const budget = Math.floor(remaining / (blocks.length - index));
     const head = `<<<${boundary} ${block.head}>>>`;
