@@ -475,11 +475,61 @@ test("T206: a long get_incident row reaches the model line by line, secrets stil
   assert.ok(!payload.body.includes("A".repeat(2500)));
 });
 
-// T206 수정 1: 글 값마다 가리는 방식이 main의 한 줄 방식(JSON.stringify 한 줄을 redact)보다 약하지 않은지 본다.
-// 각 경우의 비밀 조각이 AI 입력에 하나도 남지 않고, main에서 남는 조각의 부분집합인지(지금은 둘 다 빈 목록이거나 main만 남김).
+// T206 수정 1·2: 글 값마다 가리는 방식이 main의 한 줄 방식(JSON.stringify 한 줄을 redact)보다 약하지 않은지 본다.
+// main 방식 결과와 새 방식 결과를 둘 다 만들어 "새 방식에 남은 비밀 조각 ⊆ main에 남은 비밀 조각"을 확인한다.
+// weakerThanMain은 새 방식에만 남은 조각 목록이다. 비어야 한다.
 const mainLine = row => redact(JSON.stringify(row)).text;
 const chatBody = row => buildChatPayload({ question: "q", entries: [{ name: "L1", tool: "get_incident", args: {},
   result: { status: 200, data: row } }] }, "B".repeat(16)).body;
+const weakerThanMain = (row, secrets, body = chatBody(row)) => {
+  const main = mainLine(row);
+  return secrets.filter(secret => body.includes(secret) && !main.includes(secret));
+};
+
+test("T206 fix2: array elements, fields and planted marks are never weaker than the single-line way", () => {
+  const filler = Array.from({ length: 60 }, (_, n) => `${n + 1}번째 로그 줄이다. 요청이 실패했다.`);
+  const cases = [
+    // 원소 사이에서 블록 값 상태가 이어져야 한다(main에서는 같은 줄이라 가려졌다).
+    { name: "block scalar across array elements", row: { id: INCIDENT, lines: ["password: |", "  arrayBlock41"] },
+      secrets: ["arrayBlock41"] },
+    { name: "open quote across array elements", row: { id: INCIDENT, lines: ["시작", "API_KEY=\"quoteHead52", "quoteTail53\""] },
+      secrets: ["quoteHead52", "quoteTail53"], kept: ["시작"] },
+    { name: "indented value across array elements", row: { id: INCIDENT, lines: ["client_secret:", "  indentNext64"] },
+      secrets: ["indentNext64"] },
+    // 2000자를 넘는 줄은 보장 장치 없이 원소 잇기만으로 가려야 한다.
+    { name: "block scalar across array elements in a long row", row: { id: INCIDENT,
+      lines: [...filler, "password: |", "  longArray75", ...filler] }, secrets: ["longArray75"], kept: ["1번째 로그 줄이다"] },
+    // 칸 사이: main은 짝 뒤를 줄 끝까지 가려 다음 칸 값도 가렸다. 보장 장치가 그 값을 통째로 가린다.
+    { name: "pair opening a double quote at the end of a field", row: { id: INCIDENT, note: "run with password=\"", next: "crossField86" },
+      secrets: ["crossField86"] },
+    { name: "pair opening a single quote at the end of a field", row: { id: INCIDENT, note: "run token='", next: "crossQuote87" },
+      secrets: ["crossQuote87"] },
+    // 원문에 심은 "[가림:"이 가리기를 건너뛰게 하지 못한다.
+    { name: "planted mark under a secret key", row: { id: INCIDENT, api_token: "[가림:값] plantedKey91" },
+      secrets: ["plantedKey91"] },
+    { name: "planted mark in a quoted pair", row: { id: INCIDENT, message: "설정\nconfig password=\"[가림:값]plantedPair92\"" },
+      secrets: ["plantedPair92"] },
+    { name: "planted mark in a header", row: { id: INCIDENT, message: "Cookie: [가림:헤더]\n  plantedFold93" },
+      secrets: ["plantedFold93"] },
+  ];
+  for (const item of cases) {
+    const body = chatBody(item.row);
+    assert.deepEqual(weakerThanMain(item.row, item.secrets, body), [], item.name + ": not weaker than the single-line way");
+    assert.deepEqual(item.secrets.filter(secret => body.includes(secret)), [], item.name);
+    for (const text of item.kept ?? []) assert.ok(body.includes(text), item.name + ": keeps " + text);
+  }
+  // 칸 사이 경우는 값 단위 규칙만으로는 다음 칸이 남는다. 보장 장치가 그 칸을 통째로 가렸는지 본다.
+  // main이 짝 뒤를 줄 끝까지 가려 다음 칸 이름도 남지 않았으므로 칸 이름까지 가린다.
+  assert.ok(chatBody(cases[4].row).includes('"[가림:값]":"[가림:값]"'));
+  // 단정이 실제로 실패할 수 있는지: 가리지 않은 JSON을 새 방식 결과로 넣으면 main이 가린 조각이 목록에 나온다.
+  for (const item of [cases[0], cases[1], cases[4]]) {
+    assert.deepEqual(weakerThanMain(item.row, item.secrets, JSON.stringify(item.row)), item.secrets, item.name + ": the check can fail");
+  }
+  // 원문의 "[가림:"은 다른 표시로 바뀌어 AI에게도 가린 자리로 보이지 않는다.
+  assert.ok(!chatBody({ id: INCIDENT, note: "사용자가 [가림:값]을 입력했다" }).includes("[가림:값]을 입력했다"));
+  // 비밀 이름이 아닌 평범한 배열은 그대로 남는다.
+  assert.ok(chatBody({ id: INCIDENT, tags: ["저장", "목록"] }).includes('"tags":["저장","목록"]'));
+});
 const base64Lines = (bytes, width) => {
   const text = Buffer.from(Array.from({ length: bytes }, (_, n) => (n * 37 + 11) % 256)).toString("base64");
   return text.match(new RegExp(`.{1,${width}}`, "g"));
@@ -505,13 +555,16 @@ test("T206 fix1: multi-line secrets, folded headers, wrapped base64 and PEM bloc
       message: "인증서:\n-----BEGIN CERTIFICATE-----\n" + cert.join("\n") + "\n-----END CERTIFICATE-----\n다음" },
       secrets: cert.filter(part => part.length > 20), kept: ["인증서:", "다음"] },
   ];
+  // 2000자 이하 줄에서는 보장 장치가 main이 일부라도 가린 글 값을 통째로 가리므로 남는 글(kept)은 보지 않는다.
+  // 같은 경우를 2000자 넘는 줄로도 넣어, 보장 장치 없이 값 단위 규칙만으로 가리고 남길 글은 남기는지 본다.
+  const pad = "로그 ".repeat(800);
   for (const item of cases) {
     const body = chatBody(item.row);
-    const left = item.secrets.filter(secret => body.includes(secret));
-    assert.deepEqual(left, [], item.name);
-    const mainLeft = item.secrets.filter(secret => mainLine(item.row).includes(secret));
-    assert.ok(left.every(secret => mainLeft.includes(secret)), item.name + ": not weaker than the single-line way");
-    for (const text of item.kept ?? []) assert.ok(body.includes(text), item.name + ": keeps " + text);
+    assert.deepEqual(item.secrets.filter(secret => body.includes(secret)), [], item.name);
+    assert.deepEqual(weakerThanMain(item.row, item.secrets, body), [], item.name + ": not weaker than the single-line way");
+    const long = chatBody({ ...item.row, pad });
+    assert.deepEqual(item.secrets.filter(secret => long.includes(secret)), [], item.name + " in a long row");
+    for (const text of item.kept ?? []) assert.ok(long.includes(text), item.name + ": keeps " + text);
   }
   // 76자씩 나뉜 base64는 줄마다 2000자 아래라 긴 줄 규칙만으로는 남았다. 덩어리 가림이 실제로 걸리는지 본다.
   assert.match(chatBody(cases[4].row), /\[가림:긴 값\]/);

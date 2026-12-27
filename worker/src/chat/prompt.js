@@ -1,7 +1,7 @@
 // T199 대화 고정 지시문, 응답 형식, 사용자 몫 조립(docs/adr/2026-12-27-ai-chat-stage-b.md 3·5.1·8.3).
 // 고정 지시문은 공개 상수라 보낸 사본에는 판 번호(CHAT_PROMPT_VERSION)만 남긴다. 바꾸면 판 번호를 올린다.
 import { newBoundary } from "../investigate/prompt.js";
-import { isSecretName, redact } from "../investigate/redact.js";
+import { MAX_LINE, isSecretName, redact } from "../investigate/redact.js";
 import { TOOLS } from "./tools.js";
 
 export const CHAT_PROMPT_VERSION = "b1-2026-12-28";
@@ -121,53 +121,61 @@ export function rowsOf(tool, data) {
 }
 
 // T206: 조회 한 줄을 JSON 한 줄 그대로 redact에 넣으면 2000자(MAX_LINE)를 넘는 줄이 [가림:긴 줄]로 통째 가려졌다
-// (get_incident). T206 수정 1: 들여쓴 JSON을 줄로 나눠 넣던 방식은 JSON 이스케이프(\")와 원래 줄바꿈 때문에
-// 여러 줄 따옴표 비밀값과 접힌 헤더의 둘째 줄을 놓쳤다. 이제 줄 하나를 통째로 넣지 않고 글 값마다 따로 가린다.
-// ① 칸 이름이 비밀 이름(isSecretName)이거나 헤더 이름이면 그 아래 값은 모두 가린다(main의 한 줄 방식과 같은 범위).
-// ② 그 밖의 글 값은 PEM 블록과 여러 줄 base64 덩어리를 먼저 가리고 원문 줄바꿈 그대로 redact에 넣는다.
-//    값이 줄 처음에서 시작하므로 줄 처음 규칙도 첫 줄부터 걸리고, 따옴표가 이스케이프되지 않아 열린 따옴표도 이어진다.
-// ③ redact가 어떤 줄을 줄 끝까지 가렸으면(비밀 짝·헤더) 그 값의 나머지 줄도 모두 가린다. main에서는 같은 규칙이
-//    이스케이프된 \n을 넘어 그 줄 끝까지 가렸다.
-// 가린 사본으로 JSON 한 줄을 다시 만든다. 줄바꿈 없이 2000자를 넘는 값 하나는 A단계와 같이 긴 줄로 가린다.
+// (get_incident). 그래서 줄 하나를 통째로 넣지 않고 글 값마다 원문 줄바꿈 그대로 가린다(T206 수정 1).
+// ① 칸 이름이 비밀 이름(isSecretName)이거나 헤더 이름이면 그 아래 값은 모두 가린다.
+// ② 그 밖의 글 값은 PEM 블록과 여러 줄 base64 덩어리를 먼저 가리고 redact에 넣는다. 값이 줄 처음에서 시작하므로
+//    줄 처음 규칙이 첫 줄부터 걸리고, 따옴표가 이스케이프되지 않아 열린 따옴표도 이어진다.
+// ③ redact가 어떤 줄을 줄 끝까지 가렸으면(비밀 짝·헤더) 그 글의 나머지 줄도 모두 가린다.
+// ④ 배열 안에서 이어지는 글 원소는 실제 줄바꿈으로 이어 한 글로 가린다. 원소 사이에서 줄 상태(password: | 다음 원소)가
+//    끊기지 않는다(T206 수정 2). 가리기는 줄 수를 바꾸지 않으므로 가린 글을 원소마다 원래 줄 수대로 다시 나눈다.
+//    한 객체의 칸 이름도 같은 방법으로 이어 한 번에 가린다.
+// ⑤ 원문의 "[가림:"은 "<가림:"으로 바꿔 넣는다. 이미 가린 자리를 남기는 규칙이 원문 글자에 속지 않는다(수정 2).
+// 보장 장치(T206 수정 2): 같은 줄을 main 방식(JSON 한 줄을 redact)으로도 가려 본다. 그 줄이 2000자 이하이면
+// main 결과에서 원래 모습이 하나라도 사라진 글 값과 칸 이름은 새 방식에서도 통째로 가린다. 그래서 2000자 이하 줄에서는
+// main이 가린 비밀 조각을 새 방식이 남길 수 없다. 2000자를 넘는 줄은 main이 통째로 가리던 경우라 ①~⑤로만 가린다.
+// 줄바꿈 없이 2000자를 넘는 글 하나는 A단계와 같이 긴 줄로 가린다.
 const mark = kind => `[가림:${kind}]`;
 const HEADER_NAME = /(?<![A-Za-z0-9_])(?:authorization|cookie)$/i;
 const secretKey = key => isSecretName(key) || HEADER_NAME.test(key);
-// main의 따옴표 값 규칙(redact.js QUOTED)이 남기던 값: 빈 값, 값 전체가 ${NAME}, 이미 가린 자리.
-const KEPT_SECRET = /^(?:\s*|\$\{[A-Z_][A-Z0-9_]*\}|\[가림:[\s\S]*)$/;
+// 비밀 이름 칸에서 남기는 값: 빈 값, 값 전체가 ${NAME}. 가린 자리처럼 보이는 값도 가린다(수정 2).
+const KEPT_SECRET = /^(?:\s*|\$\{[A-Z_][A-Z0-9_]*\})$/;
+const PLANTED_MARK = /\[가림:/g;
+const ANY_MARK = /\[가림:[^\]]*\]/g;
 const PEM_BLOCK = /-----BEGIN ([A-Z0-9 ]{1,60})-----[\s\S]*?(?:-----END \1-----|$)/g;
 const BASE64_LINE = /^[ \t]*[A-Za-z0-9+/_-]+={0,2}[ \t]*\r?$/;
 const BASE64_MIN = 60;
 const BASE64_LINES = 3;
 const LINE_END_MASK = /\[가림:(?:값|헤더)\]$/;
+const lineCount = text => text.split("\n").length;
 
-// 줄마다 base64 글자만 있고 마지막 줄 말고는 60자 이상인 줄이 3줄 이상 이어지면 그 덩어리를 가린다. 한 번 훑는다.
+// 줄마다 base64 글자만 있고 마지막 줄 말고는 60자 이상인 줄이 3줄 이상 이어지면 그 덩어리를 가린다. 줄 수는 그대로다.
 function maskBase64Runs(lines) {
-  const out = [];
+  const out = lines.slice();
   let count = 0;
   for (let n = 0; n < lines.length;) {
     let end = n;
     while (end < lines.length && BASE64_LINE.test(lines[end]) && lines[end].trim().length >= BASE64_MIN) end++;
     if (end > n && end < lines.length && lines[end].trim() && BASE64_LINE.test(lines[end])) end++; // 짧은 끝 줄
     if (end - n >= BASE64_LINES) {
-      out.push(mark("긴 값"));
+      out.fill("", n, end);
+      out[n] = mark("긴 값");
       count++;
       n = end;
-    } else {
-      out.push(lines[n]);
-      n++;
-    }
+    } else n++;
   }
   return { lines: out, count };
 }
 
-/** 글 값 하나를 가린다. @returns {{ text, count }} */
+/** 글 하나를 가린다. 줄 수는 그대로다. @returns {{ text, count }} */
 export function maskText(value) {
+  const input = String(value).replace(PLANTED_MARK, "<가림:");
+  const total = lineCount(input);
   let count = 0;
-  let text = value.replace(PEM_BLOCK, (_, label) => {
+  let text = input.replace(PEM_BLOCK, (block, label) => {
     count++;
-    return mark(/PRIVATE KEY/.test(label) ? "개인 키" : "인증서");
+    return mark(/PRIVATE KEY/.test(label) ? "개인 키" : "인증서") + "\n".repeat(lineCount(block) - 1);
   });
-  if (text.includes("\n")) {
+  if (total > 1) {
     const runs = maskBase64Runs(text.split("\n"));
     count += runs.count;
     text = runs.lines.join("\n");
@@ -175,22 +183,73 @@ export function maskText(value) {
   const masked = redact(text);
   count += masked.count;
   const lines = masked.text.split("\n");
+  // redact의 토큰 규칙(Bearer 뒤 공백)은 줄바꿈을 넘을 수 있다. 그러면 줄을 맞출 수 없어 모든 줄을 가린다.
+  if (lines.length !== total) return { text: Array(total).fill(mark("값")).join("\n"), count: count + 1 };
   const cut = lines.findIndex(line => LINE_END_MASK.test(line.trimEnd()));
-  if (cut >= 0 && cut < lines.length - 1) {
-    const rest = lines.slice(cut + 1);
-    if (rest.some(line => line.trim() && line.trim() !== mark("값"))) count++;
-    lines.splice(cut + 1, rest.length, mark("값"));
+  if (cut >= 0) {
+    let changed = false;
+    for (let n = cut + 1; n < lines.length; n++) {
+      if (!lines[n].trim()) continue;
+      if (lines[n].trim() !== mark("값")) changed = true;
+      lines[n] = mark("값");
+    }
+    if (changed) count++;
   }
   return { text: lines.join("\n"), count };
+}
+
+// 글 여러 개를 줄바꿈으로 이어 redact 한 번으로 가리고 원래 줄 수대로 다시 나눈다. 앞 글의 줄 상태가 다음 글로 이어진다.
+function maskJoined(texts) {
+  const masked = maskText(texts.join("\n"));
+  const lines = masked.text.split("\n");
+  let at = 0;
+  return { texts: texts.map(text => lines.slice(at, at += lineCount(text)).join("\n")), count: masked.count };
+}
+
+// 겹치는 것까지 센 개수. 가린 결과에 나온 자리는 모두 원문의 같은 자리에서 왔으므로 이 수는 가리면 줄기만 한다.
+function occurrences(haystack, needle) {
+  let total = 0;
+  for (let at = haystack.indexOf(needle); at >= 0; at = haystack.indexOf(needle, at + 1)) total++;
+  return total;
+}
+
+// main 방식으로 가렸을 때 원래 모습이 하나라도 사라진 글(칸 이름 포함)의 모음. 줄이 2000자를 넘으면 null.
+function mainMasked(row, strip) {
+  const line = strip(JSON.stringify(row));
+  if (line.length > MAX_LINE) return null;
+  // 가린 자리를 JSON 글 안에 날로 나오지 않는 \u0000으로 바꿔, 가린 자리 글자가 새 일치를 만들지 못하게 한다.
+  // 원문에 심은 "[가림:…]"도 여기서 지워지므로 그런 글 값은 사라진 것으로 센다.
+  const kept = redact(line).text.replace(ANY_MARK, "\u0000");
+  const lost = new Set();
+  const visit = value => {
+    if (typeof value === "string") {
+      const needle = JSON.stringify(strip(value));
+      // 원문 줄에서 찾지 못하면(경계 지우기가 걸친 경우) 사라진 것으로 본다.
+      if (value && !lost.has(value) && occurrences(kept, needle) < Math.max(1, occurrences(line, needle))) lost.add(value);
+    } else if (Array.isArray(value)) value.forEach(visit);
+    else if (value && typeof value === "object") {
+      for (const [key, inner] of Object.entries(value)) {
+        visit(key);
+        visit(inner);
+      }
+    }
+  };
+  visit(row);
+  return lost;
 }
 
 /** 조회 줄 하나(객체)를 가린 사본으로 바꾼다. strip은 경계 문자열을 지운다. @returns {{ row, count }} */
 export function maskRow(row, strip = text => text) {
   let count = 0;
-  const text = value => {
-    const masked = maskText(strip(value));
+  const lost = mainMasked(row, strip) ?? new Set();
+  const texts = raws => {
+    const masked = maskJoined(raws.map(strip));
     count += masked.count;
-    return masked.text;
+    return masked.texts.map((text, index) => {
+      if (!lost.has(raws[index]) || text === mark("값")) return text;
+      count++;
+      return mark("값");
+    });
   };
   const walk = (value, secret) => {
     if (value === null || value === undefined) return value;
@@ -199,11 +258,28 @@ export function maskRow(row, strip = text => text) {
       count++;
       return mark("값");
     }
-    if (typeof value === "string") return text(value);
-    if (Array.isArray(value)) return value.map(item => walk(item, false));
+    if (typeof value === "string") return texts([value])[0];
+    if (Array.isArray(value)) {
+      const out = [];
+      for (let n = 0; n < value.length;) {
+        let end = n;
+        while (end < value.length && typeof value[end] === "string") end++;
+        if (end > n) {
+          out.push(...texts(value.slice(n, end)));
+          n = end;
+        } else out.push(walk(value[n++], false));
+      }
+      return out;
+    }
     if (typeof value === "object") {
+      const entries = Object.entries(value);
+      const names = entries.length ? texts(entries.map(([key]) => key)) : [];
       const out = {};
-      for (const [key, inner] of Object.entries(value)) out[text(key)] = walk(inner, secretKey(key));
+      entries.forEach(([key, inner], index) => {
+        let name = names[index];
+        for (let n = 2; Object.hasOwn(out, name); n++) name = `${names[index]}${n}`; // 가린 이름이 겹치면 번호를 붙인다
+        out[name] = walk(inner, secretKey(key));
+      });
       return out;
     }
     return value;
