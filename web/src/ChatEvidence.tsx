@@ -27,14 +27,14 @@ export function evidenceText(e: ChatEvidence): string {
 
 /**
  * 문장 뒤 근거 칩. link가 있으면 눌러서 그래프 구간(또는 문제 화면)으로 간다.
- * link가 없는 근거(7일보다 오래된 구간, 3.1)는 누를 수 없는 칩으로 값과 날짜만 보인다.
+ * link가 없는 근거(7일보다 오래된 구간, 3.1)와 link의 앱이 지금 대화의 앱과 다른 근거는 누를 수 없는 칩으로 값과 날짜만 보인다.
  */
-export function EvidenceChips({ refs, evidence }: { refs: string[]; evidence: ChatEvidence[] }) {
+export function EvidenceChips({ app, refs, evidence }: { app: string; refs: string[]; evidence: ChatEvidence[] }) {
   const items = refs.flatMap(ref => evidence.find(e => e.id === ref) ?? []);
   if (!items.length) return null;
   return <span className="chat-chips">
     {items.map(e => {
-      const label = evidenceText(e), to = chatLinkPath(e.link);
+      const label = evidenceText(e), to = e.link?.app_id === app ? chatLinkPath(e.link) : null;
       return to
         ? <Link key={e.id} className="chat-chip" to={to} aria-label={"근거 그래프 보기: " + label}>{label}</Link>
         : <span key={e.id} className="chat-chip is-static">{label}</span>;

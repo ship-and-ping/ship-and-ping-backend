@@ -8,7 +8,7 @@ import { Chat, ChatEntry, ChatPage } from "./Chat";
 import { chartFocus } from "./Monitor";
 import {
   busyText, chatApi, chatLinkPath, chatOffText, clearBusyText, deletedText, handoffHead, notAllowedText, offTopicText,
-  parseSse, unknownCodeText, type ChatApi,
+  parseSse, readEvents, unknownCodeText, type ChatApi, type ChatEvent,
 } from "./chat-api";
 import { chatHandoff } from "./chat-handoff";
 import { chatMessage } from "./chat-api";
@@ -112,6 +112,18 @@ describe("SSE 진행 단계", () => {
     expect(events).toEqual([{ type: "stage", stage: "thinking", lookups: [] }]);
     expect(rest).toBe("event: answer\ndata: {");
   });
+
+  it("CRLF의 \\r와 \\n이 두 조각으로 나뉘어 와도 사건 하나로 읽는다", async () => {
+    const crlf = sseBody().replaceAll("\n", "\r\n");
+    const cut = crlf.indexOf("event: answer\r") + "event: answer\r".length;
+    const parts = [crlf.slice(0, cut), crlf.slice(cut)];
+    const stream = new ReadableStream<Uint8Array>({ start(c) { for (const p of parts) c.enqueue(encoder.encode(p)); c.close(); } });
+    const events: ChatEvent[] = [];
+    expect(await readEvents(sse(stream), e => events.push(e))).toBe(true);
+    expect(events.map(e => e.type)).toEqual(["start", "stage", "stage", "answer"]);
+    // 조각 끝의 \r는 정규화하지 않고 남긴다
+    expect(parseSse(parts[0]).rest).toBe("event: answer\r");
+  });
 });
 
 describe("근거 칩", () => {
@@ -144,6 +156,18 @@ describe("근거 칩", () => {
     const chips = await screen.findAllByText(/장소 목록 보기 성공 시간 중간값 1\.4초/);
     expect(chips[0].tagName).toBe("SPAN");
     expect(chips[0].className).toContain("is-static");
+    expect(screen.getAllByRole("link", { name: /버전 3f2a91c/ })).toHaveLength(1);
+  });
+
+  it("link의 앱이 지금 대화의 앱과 다르면 누를 수 없는 칩이다", async () => {
+    const other = "99999999-0000-4000-8000-000000000000";
+    const stray = { ...answerMessage, evidence: [{ ...answerMessage.evidence[0], link: { ...answerMessage.evidence[0].link, app_id: other } },
+      answerMessage.evidence[1]] };
+    const { api } = setup({ thread: { ...threadJson, messages: [questionMessage, stray] } });
+    show(api);
+    const chips = await screen.findAllByText(/장소 목록 보기 성공 시간 중간값 1\.4초/);
+    expect(chips.every(c => c.tagName === "SPAN" && c.className.includes("is-static"))).toBe(true);
+    expect(document.querySelector('a[href*="' + other + '"]')).toBeNull();
     expect(screen.getAllByRole("link", { name: /버전 3f2a91c/ })).toHaveLength(1);
   });
 
@@ -277,6 +301,15 @@ describe("한도·끄기·허용 목록 밖", () => {
     expect(await screen.findByText("장소 목록 보기가 어제 오후 3시부터 느려졌어요.")).toBeTruthy();
     expect(screen.queryByText(busyText)).toBeNull();
     expect(calls.filter(c => c.name === "chat_thread").length).toBeGreaterThanOrEqual(2);
+  });
+
+  it("409 busy의 message_id가 error 밖 맨 위에 있어도 읽는다(ADR 8.2에 자리가 없어 B1과 맞출 것)", async () => {
+    const busy = () => new Response(JSON.stringify({ error: { code: "busy", message: "" }, message_id: fixtureAnswerId }),
+      { status: 409, headers: { "content-type": "application/json" } });
+    const { api } = setup({ respond: busy });
+    const refused = await api.ask({ app_id: fixtureApp, incident_id: null, question: "요즘 왜 느려?", client_id: crypto.randomUUID() }, () => {})
+      .then(() => null, (e: unknown) => e as { code: string; message_id: string | null });
+    expect(refused).toMatchObject({ code: "busy", message_id: fixtureAnswerId });
   });
 });
 
@@ -412,6 +445,37 @@ describe("내 코딩 AI에게 넘기기", () => {
     const text = chatHandoff("요즘 왜 느려?", answer, null);
     expect(text).not.toMatch(/sk_spai_|sp_(ingest|server|browser)_|sb_secret_|@|session-token/);
     expect(text).not.toContain("이 문제의 원인 요청문");
+  });
+
+  it("방금 받은 답의 넘기기 글에는 서버가 가린 질문만 들어간다", async () => {
+    const writeText = vi.fn(async (value: string) => void value);
+    Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText } });
+    const secret = "sk-ant-api03-" + "abcdefghijklmnopqrstuvwx";
+    const masked = { ...questionMessage, question: "키 [가림] 넣었는데 왜 안 돼?" };
+    let asked = false;
+    const { api } = setup({ respond: () => { asked = true; return sse(sseBody()); },
+      rpc: name => name === "chat_thread" ? { data: asked ? { ...threadJson, messages: [masked, answerMessage] } : emptyThreadJson } : { data: null } });
+    show(api);
+    await ask("키 " + secret + " 넣었는데 왜 안 돼?");
+    fireEvent.click(await screen.findByRole("button", { name: /내 코딩 AI에게 넘기기/ }));
+    await waitFor(() => expect(writeText).toHaveBeenCalledTimes(1));
+    const text = writeText.mock.calls[0][0];
+    expect(text).toContain("질문: 키 [가림] 넣었는데 왜 안 돼?");
+    expect(text).not.toContain(secret);
+    // 질문 행도 서버가 저장한 글로 바뀌어 화면 어디에도(단추 이름 포함) 원문이 남지 않는다
+    const labels = Array.from(document.querySelectorAll("[aria-label]"), e => e.getAttribute("aria-label")).join("\n");
+    expect(document.body.textContent + labels).not.toContain(secret);
+  });
+
+  it("가린 질문을 다시 읽지 못하면 넘기기 단추를 그리지 않는다", async () => {
+    let asked = false;
+    const { api } = setup({ respond: () => { asked = true; return sse(sseBody()); },
+      rpc: name => name === "chat_thread" ? (asked ? { error: { code: "XX000" } } : { data: emptyThreadJson }) : { data: null } });
+    show(api);
+    await ask("키 sk-ant-api03-zzzz 넣었는데 왜 안 돼?");
+    expect(await screen.findByText("장소 목록 보기가 어제 오후 3시부터 느려졌어요.")).toBeTruthy();
+    await act(async () => {});
+    expect(screen.queryByRole("button", { name: /내 코딩 AI에게 넘기기/ })).toBeNull();
   });
 
   it("넘기기 단추가 답마다 있다", async () => {

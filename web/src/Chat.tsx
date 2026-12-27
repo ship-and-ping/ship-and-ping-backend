@@ -104,13 +104,24 @@ export function Chat({ api, app, incident, face = "normal", issuePrompt, fallbac
   function append(question: string, questionId: string | null, threadId: string | null, answer: ChatAnswer, usage: ChatUsage | null) {
     setThread(current => {
       if (!current) return current;
-      const asked: ChatQuestion = { id: questionId ?? "asked-" + answer.id, role: "user", question, created_at: null, expires_at: null };
+      // 화면에서 친 원래 글이다. 서버가 가린 질문(chat_thread)을 받기 전까지 넘기기 글에 쓰지 않는다(ADR 7.1).
+      const asked: ChatQuestion = { id: questionId ?? "asked-" + answer.id, role: "user", question, created_at: null, expires_at: null, local: true };
       // 실패로 끝나면 질문 수를 돌려주므로(4.3) 남은 수는 그대로다. 답에 사용량이 없을 때만 화면에서 하나 올린다.
       const counted = answer.status === "done" ? 1 : 0;
       const next = usage ?? { ...current.usage, today_used: current.usage.today_used + counted,
         month_used: current.usage.month_used + counted, thread_used: current.usage.thread_used + counted };
       return { ...current, thread_id: current.thread_id ?? threadId, messages: [...current.messages, asked, answer], usage: next };
     });
+  }
+
+  /** 방금 물은 질문 행을 서버가 저장한(가린) 질문으로 바꾼다. 읽지 못하면 원래 글을 둔 채 넘기기 단추만 숨긴다. */
+  async function savedQuestion(questionId: string) {
+    try {
+      const next = await api.thread(app, incident);
+      const saved = next?.messages.find(m => m.role === "user" && m.id === questionId);
+      if (!mounted.current || !saved) return;
+      setThread(current => current && { ...current, messages: current.messages.map(m => m.role === "user" && m.id === questionId ? saved : m) });
+    } catch { /* 다시 열면 chat_thread의 가린 질문으로 그린다 */ }
   }
 
   async function send(question: string) {
@@ -135,6 +146,7 @@ export function Chat({ api, app, incident, face = "normal", issuePrompt, fallbac
           setPending(p => p && { ...p, stage: event.stage, lookups: event.stage === "looking" ? event.lookups : p.lookups });
         } else if (event.type === "answer") {
           append(clean, questionId, threadId, event.message, event.usage);
+          if (questionId) void savedQuestion(questionId);
         } else {
           append(clean, questionId, threadId, failedAnswer(questionId, event.code, event.retry_after_s, event.message_id ?? messageId), null);
         }
@@ -220,7 +232,7 @@ export function Chat({ api, app, incident, face = "normal", issuePrompt, fallbac
     {rows.length > 0 && <ol className="chat-log" aria-label="주고받은 대화">
       {rows.map(({ question, answer }, n) => <li key={(question?.id ?? "") + "/" + (answer?.id ?? n)} className="chat-turn">
         {question && <p className="chat-question"><span className="sp-vh">내 질문: </span>{question.question}</p>}
-        {answer && <Answer api={api} answer={answer} question={question?.question ?? ""} usage={usage} issuePrompt={issuePrompt}
+        {answer && <Answer api={api} app={app} answer={answer} question={question && !question.local ? question.question : null} usage={usage} issuePrompt={issuePrompt}
           retry={question && answer.status === "failed" && !asking && !blocked && !cap ? () => void send(question.question) : undefined} />}
       </li>)}
     </ol>}
@@ -247,8 +259,11 @@ export function Chat({ api, app, incident, face = "normal", issuePrompt, fallbac
   </section>;
 }
 
-function Answer({ api, answer, question, usage, issuePrompt, retry }: {
-  api: ChatApi; answer: ChatAnswer; question: string; usage: ChatUsage; issuePrompt?: string | null; retry?: () => void;
+function Answer({ api, app, answer, question, usage, issuePrompt, retry }: {
+  api: ChatApi; app: string; answer: ChatAnswer;
+  /** 서버가 저장한(가린) 질문. 아직 받지 못했으면 null이고 넘기기 단추를 그리지 않는다. */
+  question: string | null;
+  usage: ChatUsage; issuePrompt?: string | null; retry?: () => void;
 }) {
   if (answer.status === "deleted") return <p className="chat-answer is-gone">{deletedText}</p>;
   if (answer.status === "answering") return <p className="chat-answer is-gone" role="status">답을 쓰고 있어요. 잠시 뒤 다시 열면 보여요.</p>;
@@ -266,15 +281,15 @@ function Answer({ api, answer, question, usage, issuePrompt, retry }: {
         {s.kind === "guess" && <span className="chat-tag">추측</span>}
         {unverified && <span className="chat-tag is-warn">확인 안 된 말</span>}
         <span className="chat-text">{s.text}</span>
-        {!unverified && <EvidenceChips refs={s.refs} evidence={answer.evidence} />}
+        {!unverified && <EvidenceChips app={app} refs={s.refs} evidence={answer.evidence} />}
         {looksLikeCommand(s.text) && <small className="chat-command"><span aria-hidden="true">⚠ </span>{aiCommandNotice}</small>}
       </p>;
     })}
     {answer.notices.map(n => <p key={n} className="chat-meta">{noticeText[n]}</p>)}
     {answer.unknown && answer.looked.length > 0 && <p className="chat-meta">본 기록: {answer.looked.map(l => l.label).join(", ")}</p>}
     {!answer.off_topic && <div className="chat-actions">
-      <Copy compact variant="text" title="내 코딩 AI에게 넘기기" label={"내 코딩 AI에게 넘기기: " + question}
-        text={chatHandoff(question, answer, issuePrompt)} />
+      {question !== null && <Copy compact variant="text" title="내 코딩 AI에게 넘기기" label={"내 코딩 AI에게 넘기기: " + question}
+        text={chatHandoff(question, answer, issuePrompt)} />}
       <SentPayload api={api} message={answer.id} />
     </div>}
   </div>;

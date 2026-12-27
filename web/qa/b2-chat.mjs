@@ -38,7 +38,11 @@ export async function captureChat({ browser, server, origin, dir }) {
       await page.goto(origin + path, { waitUntil: "domcontentloaded" });
       const chat = page.locator("section.chat");
       await chat.waitFor({ timeout: 12000 });
-      await chat.getByText("장소 목록 보기가 어제 오후 3시부터 느려졌어요.").waitFor();
+      // 두 답이 같은 첫 문장으로 시작하므로(chat-fixtures.ts) 답마다 하나뿐인 문장으로 기다리고, 대화가 두 쌍인지 센다.
+      await chat.getByText("그 시각 성공 시간 중간값은 1.4초로 평소 0.2초의 7배예요.").waitFor();
+      await chat.getByText("그때 실패가 300건 났어요.").waitFor();
+      const turns = await chat.getByRole("list", { name: "주고받은 대화" }).getByRole("listitem").count();
+      if (turns !== 2) throw Error(title + ": 주고받은 대화가 두 쌍이 아니다 (" + turns + ")");
       if (await chat.getByText("확인 안 된 말").count() !== 1) throw Error(title + ": '확인 안 된 말' 표시가 하나가 아니다");
       if (width === 390) {
         // 휴대폰: 입력칸이 아래 탭 막대 위에 있어야 한다(T193 --sp-tab-room).

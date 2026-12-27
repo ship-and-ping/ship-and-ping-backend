@@ -38,7 +38,11 @@ export interface ChatAnswer {
   /** SSE error에서만 온다. "AI가 바빠요. {n}분 뒤"의 n을 만든다. */
   retry_after_s?: number | null;
 }
-export interface ChatQuestion { id: string; role: "user"; question: string; created_at: string | null; expires_at: string | null }
+export interface ChatQuestion {
+  id: string; role: "user"; question: string; created_at: string | null; expires_at: string | null;
+  /** 화면에서 방금 친 원래 글이면 참. 서버가 가리기 전의 글이라 넘기기 글에 쓰지 않는다. */
+  local?: boolean;
+}
 export type ChatMessage = ChatQuestion | ChatAnswer;
 export interface ChatUsage {
   today_used: number; today_limit: number; month_used: number; month_limit: number;
@@ -182,8 +186,10 @@ function chatEvent(name: string, data: unknown): ChatEvent | null {
  * 끝나지 않은 마지막 사건 글은 rest로 돌려준다.
  */
 export function parseSse(buffer: string): { events: ChatEvent[]; rest: string } {
-  const blocks = buffer.replace(/\r\n?/g, "\n").split("\n\n");
-  const rest = blocks.pop() ?? "";
+  // 끝의 \r는 다음 조각의 \n과 한 줄 끝일 수 있어 그대로 rest에 남긴다. 미리 \n으로 바꾸면 사건이 두 덩이로 쪼개진다.
+  const held = buffer.endsWith("\r") ? "\r" : "";
+  const blocks = (held ? buffer.slice(0, -1) : buffer).replace(/\r\n?/g, "\n").split("\n\n");
+  const rest = (blocks.pop() ?? "") + held;
   const events = blocks.flatMap(block => {
     let name = "message";
     const data: string[] = [];
@@ -271,9 +277,10 @@ export function chatApi(client: SupabaseClient, origin: string, fetchImpl: typeo
         body: JSON.stringify(body),
       });
       if (!response.ok || !(response.headers.get("content-type") ?? "").includes("text/event-stream")) {
-        const payload = record(record(await response.json().catch(() => null)).error);
+        const json = record(await response.json().catch(() => null)), payload = record(json.error);
+        // ADR 8.2는 409 busy에 message_id를 붙인다고만 하고 자리를 정하지 않았다. error 안을 먼저 보고 맨 위도 받는다(B1과 맞출 것).
         throw new ChatRefused(text(payload.code, 40) || (response.ok ? "unknown" : String(response.status)), response.status,
-          isoTime(payload.resets_at), id(payload.message_id));
+          isoTime(payload.resets_at), id(payload.message_id) ?? id(json.message_id));
       }
       return readEvents(response, onEvent);
     },
