@@ -43,7 +43,10 @@ async fn handle(mut req: Request, env: &Env) -> Result<Response> {
     };
     let path = req.path();
     let tail = path.trim_start_matches("/v1/login-requests");
-    let ip = key_hash(&req.headers().get("CF-Connecting-IP")?.unwrap_or_default());
+    // T194: 메일 코드 쪽과 같은 묶음으로 센다. IPv6는 /64 하나가 한 접속 주소다.
+    let ip = key_hash(&crate::login::ip_group(
+        &req.headers().get("CF-Connecting-IP")?.unwrap_or_default(),
+    ));
     let mut body = Value::Null;
     if req.method() == Method::Post {
         let mut bytes = Vec::new();
