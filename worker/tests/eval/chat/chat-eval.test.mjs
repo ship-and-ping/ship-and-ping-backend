@@ -10,6 +10,9 @@ import { FEATURES, FEATURE_NAMES, INCIDENTS, INCIDENT_KEYS, PLANTED_SECRETS, cha
 import { gradeAnswer, summarize, verdict } from "./grade.mjs";
 import { DEFAULT_CHAT_MODEL, askQuestion, loadQuestions, main, nextCommand, parseArgs, renderMarkdown, runAll } from "./run.mjs";
 
+// run.mjs가 web/src 해석 훅을 건 뒤에 읽는다(run.mjs와 같은 방법).
+const { shapeToolData } = await import("../../../src/read-tools.js");
+
 const set = loadQuestions();
 const byId = id => set.questions.find(item => item.id === id);
 const answer = sentences => ({ action: "answer", unknown: false, off_topic: false, sentences });
@@ -98,7 +101,9 @@ test("T205 found today: both problems are fixed (T206)", async () => {
   const masked = await askQuestion(byId(5));
   assert.equal(masked.masked_long_lines, 0, "get_incident 줄이 통째로 가려지지 않는다");
   assert.equal(masked.status, "hit");
-  const incident = readTool("injected", "get_incident", { id: INCIDENTS.failure });
+  // 운영처럼 문제 대화의 get_incident 날 값에 Worker 후처리(shapeToolData, 조사 지시문을 붙인다)를 거친 줄이다.
+  const raw = chatRead("injected", [{ tool: "get_incident", args: { id: INCIDENTS.failure } }], INCIDENTS.failure)[0];
+  const incident = { status: 200, data: shapeToolData("get_incident", raw.data) };
   assert.ok(JSON.stringify(incident.data).length > 2000, "옛 한 줄은 2000자를 넘었다");
   const sent = buildChatPayload({ question: "q", entries: [{ name: "L1", tool: "get_incident", args: {}, result: incident }] },
     "B".repeat(16)).body;
