@@ -60,9 +60,16 @@ export type ChatEvent =
 
 /** 시작 전에 거절된 질문(JSON 응답). 질문 행이 만들어지지 않는다(6.3 마지막 줄). */
 export class ChatRefused extends Error {
-  constructor(readonly code: string, readonly status: number, readonly resets_at: string | null = null,
-    readonly message_id: string | null = null) {
+  readonly code: string;
+  readonly status: number;
+  readonly resets_at: string | null;
+  readonly message_id: string | null;
+  constructor(code: string, status: number, resets_at: string | null = null, message_id: string | null = null) {
     super(code);
+    this.code = code;
+    this.status = status;
+    this.resets_at = resets_at;
+    this.message_id = message_id;
   }
 }
 
