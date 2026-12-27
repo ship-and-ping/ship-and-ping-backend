@@ -76,7 +76,10 @@ A단계와 달리 대화창은 **AI가 무엇을 볼지 스스로 고른다**. A
 | 문제 삭제 | `incident_id` cascade로 그 문제 대화가 지워진다 |
 | 계정 탈퇴 | `owner_id` cascade. `ai_usage`도 계정 cascade(A단계와 같음) |
 | GitHub 연결 끊기·설치 삭제 | A 보고서가 지워지면(`unlink_ai_repo`가 `ai_reports`를 지우거나 `ai_jobs`가 지워질 때) `report_job_id`를 단 답 행이 cascade로 함께 지워지고 그 사본도 지워진다. A단계 결정("끊으면 보고서도 지운다")을 대화에도 그대로 지키는 것이다. 아래 규칙으로 보고서 글이 흘러갈 수 있는 답 행에는 모두 이 칸이 달린다 |
-| 사용자가 "새로 시작하기" | 그 대화의 메시지를 모두 지운다. 사용량 기록은 남는다 |
+| 사용자가 "새로 시작하기" | 그 대화의 메시지를 모두 지운다. 사용량 기록은 남는다. 답을 쓰는 중인 행(`answering`이고 잠금이 살아 있음)이 있으면 지우지 않고 거절한다(8.2) |
+| 대화 사용량 기록(`ai_usage`의 `chat_` 종류) | `cleanup_daily()`가 `chat_call`·`chat_call_refund`는 `at`이 2일 지나면, `chat_question`·`chat_refund`는 `at`이 지난달 1일(UTC)보다 앞서면 지운다. 하루 호출 셈은 오늘만, 월 질문 셈은 이번 달만 읽기 때문이다(4.3) |
+
+어느 길로 지우든 `answering` 답 행이 지워질 때는 **지우기 전에 그 행의 몫을 먼저 돌려준다**. `chat_messages`의 지우기 전 트리거가 `chat_settle`과 같은 돌려주기를 하므로 새로 시작하기, 문제·앱 삭제 cascade, 보고서 삭제 cascade, 14일 정리 모두 같은 규칙을 따른다(4.3).
 
 보고서 글이 다른 행으로 새지 않게 하는 규칙:
 
@@ -336,26 +339,53 @@ alter table private.ai_usage add constraint ai_usage_chat_job check
 create unique index ai_usage_one_chat on private.ai_usage(job_id, kind)
   where kind in ('chat_question','chat_refund','chat_call','chat_call_refund');
 
--- 돌려주기는 여기 한 곳뿐이다. finish_chat_answer(false), fail_chat_answer(true), chat_sweep(true)이 부른다.
+-- 돌려주기 본문은 여기 한 곳뿐이다. 행을 이미 손에 쥔 쪽(아래 chat_settle, 지우기 전 트리거)이 부른다.
+-- 계정 탈퇴 cascade 중이면 돌려줄 계정이 없으므로 쓰지 않는다(그 계정의 ai_usage도 함께 지워진다).
+create function private.chat_settle_row(m private.chat_messages, p_return_question boolean) returns void
+language plpgsql set search_path='' as $$
+begin
+  if m.calls_reserved > m.ai_calls then
+    insert into private.ai_usage(owner_id, kind, n, job_id, at)
+    select u.owner_id, 'chat_call_refund', m.calls_reserved - m.ai_calls, m.id, u.at
+    from private.ai_usage u where u.job_id = m.id and u.kind = 'chat_call'
+      and exists (select 1 from auth.users a where a.id = u.owner_id)
+    on conflict do nothing;
+  end if;
+  if p_return_question then
+    insert into private.ai_usage(owner_id, kind, n, job_id, at)
+    select u.owner_id, 'chat_refund', 1, m.id, u.at
+    from private.ai_usage u where u.job_id = m.id and u.kind = 'chat_question'
+      and exists (select 1 from auth.users a where a.id = u.owner_id)
+    on conflict do nothing;
+  end if;
+end $$;
+
+-- finish_chat_answer(false), fail_chat_answer(true), chat_sweep(true)이 부른다.
 create function private.chat_settle(p_message uuid, p_return_question boolean) returns void
 language plpgsql set search_path='' as $$
 declare m private.chat_messages;
 begin
   select * into m from private.chat_messages where id = p_message for update;
-  if m.calls_reserved > m.ai_calls then
-    insert into private.ai_usage(owner_id, kind, n, job_id, at)
-    select u.owner_id, 'chat_call_refund', m.calls_reserved - m.ai_calls, p_message, u.at
-    from private.ai_usage u where u.job_id = p_message and u.kind = 'chat_call'
-    on conflict do nothing;
-  end if;
-  if p_return_question then
-    insert into private.ai_usage(owner_id, kind, n, job_id, at)
-    select u.owner_id, 'chat_refund', 1, p_message, u.at
-    from private.ai_usage u where u.job_id = p_message and u.kind = 'chat_question'
-    on conflict do nothing;
-  end if;
+  if found then perform private.chat_settle_row(m, p_return_question); end if;
 end $$;
+
+-- 답 쓰는 중에 답 행이 지워지면(새로 시작하기, 문제·앱·보고서 cascade, 14일 정리) 지우기 전에 몫을 돌려준다.
+create function private.chat_settle_before_delete() returns trigger
+language plpgsql set search_path='' as $$
+begin
+  if old.role = 'assistant' and old.status = 'answering' then
+    perform pg_advisory_xact_lock(7114, 0);
+    perform private.chat_settle_row(old, true);
+  end if;
+  return old;
+end $$;
+create trigger chat_messages_settle before delete on private.chat_messages
+  for each row execute function private.chat_settle_before_delete();
 ```
+
+- **지울 때 몫을 먼저 정리한다**: 돌려주기는 답 행을 읽어 `calls_reserved − ai_calls`를 계산하므로 답 행이 먼저 지워지면 `chat_settle`도 `chat_sweep`도 행을 찾지 못하고, 외래 키가 없는 `ai_usage`의 잡은 행만 남아 그날 끝까지 몫이 묶인다. 그래서 `answering` 답 행이 지워지는 모든 길에서 지우기 전 트리거가 남은 호출 몫과 질문 수를 돌려준다. 답 행에는 아직 끝나지 않은 결과가 없으므로 실패로 끝난 경우와 같이 질문 수도 돌려준다. 트리거는 전체 잠금만 잡는다(`chat_sweep`과 같은 이유). `clear_chat_thread`는 계정 잠금과 전체 잠금을 잡은 뒤 지운다.
+- 트리거만 두고 `clear_chat_thread`를 막지 않으면 사용자가 답을 기다리다 "새로 시작하기"를 눌러 Worker가 쓰던 답이 사라진다. 그래서 `clear_chat_thread`는 그 대화에 잠금이 살아 있는 `answering` 행이 있으면 지우지 않고 `busy`로 거절한다(8.2). 잠금이 지난 행은 트리거가 정리하며 지운다. cascade 삭제는 막을 수 없으므로 트리거가 맡고, 그 뒤 Worker의 `start_chat_call`·`finish_chat_answer`는 답 행이 없어 거절되며 Worker는 SSE `error` `interrupted`로 닫는다.
+- B1 시험(`chat_stage_b.sql`): 몫 2를 잡은 답 행이 있는 대화에서 잠금을 지나게 한 뒤 `clear_chat_thread`, 문제 삭제, `unlink_ai_repo`를 각각 해서 `chat_call_refund n=2`와 `chat_refund`가 한 행씩 생기는지, 잠금이 살아 있으면 `clear_chat_thread`가 거절하는지, 답 쓰는 중 계정 탈퇴가 실패하지 않는지 본다.
 
 - 남은 몫이 2여도 `chat_call_refund`는 `n = 2`인 한 행이라 유일 색인에 걸리지 않는다. 같은 답을 두 번 끝내려 하면(끝내는 RPC와 정리가 겹침) 두 번째 행은 `on conflict do nothing`으로 버려지고 트랜잭션은 실패하지 않는다. 색인을 `(job_id, 순번)`으로 두는 방식은 순번을 매기는 규칙이 하나 더 생기고, 돌려주기 행을 몫마다 다른 `kind`로 나누는 방식은 셈 식이 길어져 버렸다.
 - 돌려주기 행의 `at`은 돌려주는 시각이 아니라 **잡은 행의 시각**이다. UTC 자정 직전에 잡고 자정 뒤에 돌려줄 때 오늘 셈이 어제 쓴 몫만큼 줄어드는 일을 막는다.
@@ -378,6 +408,15 @@ end $$;
 - 매분 도는 cron에 맡기지 않은 이유: 잡힌 몫이 누군가를 막는 때는 `start_chat`이 한도를 셀 때뿐이다. 그 순간 같은 잠금 안에서 먼저 정리하면 잠금이 지난 몫은 다른 질문을 한 번도 막지 못한다. 화면의 남은 수도 `chat_thread`가 같은 정리를 먼저 하므로 맞다. cron으로 하려면 매분 도는 Rust `claim_evaluation_apps` 경로나 A단계 `investigate/` 실행기에 대화 정리를 끼워야 하는데, 앞의 것은 점검 판정과 대화를 한 실패 경로로 묶고 뒤의 것은 B1이 고치지 않기로 한 폴더다(8.4). cron이 돌아도 최대 1분은 묶이므로 시작 때 정리보다 나을 것도 없다. 살아 있는 잠금의 몫만 세는 만료 계산 방식은 한도 셈마다 `chat_messages`를 함께 읽어야 해서, 대화 테이블은 cascade로 지워지므로 한도에 쓰지 않는다는 1.2 규칙과 부딪혀 버렸다.
 - `chat_sweep`은 전체 잠금만 잡고 다른 계정의 계정 잠금은 잡지 않는다. 전체 잠금 뒤에 계정 잠금을 잡으면 "계정 다음 전체" 순서가 깨져 교착이 날 수 있다. 모든 셈은 전체 잠금을 잡은 뒤에 하므로 정리가 쓰는 돌려주기 행은 어느 셈과도 앞뒤가 정해진다.
 - 셈: 오늘 질문 수는 `chat_question`의 `sum(n)`에서 `chat_refund`의 `sum(n)`을 뺀 값, 오늘 전체 호출은 `chat_call`에서 `chat_call_refund`를 같은 식으로 뺀 값이다. 기간 조건은 `at`이다.
+- **대화 사용량 행 보관**: 하루 호출 셈은 오늘 행만, 월 질문 셈은 이번 달 행만 읽는다. A단계를 본떠 `chat_` 종류를 모두 2일 뒤 지우면 월 한도가 이틀치만 세어져 사실상 꺼지므로 종류마다 따로 지운다. `cleanup_daily()` 확장에 아래 두 줄을 더한다. 돌려주기 행의 `at`은 잡은 행의 `at`과 같으므로 잡기와 돌려주기 짝은 언제나 같은 날 함께 지워져 셈이 한쪽만 남지 않는다.
+
+```sql
+delete from private.ai_usage where kind in ('chat_call','chat_call_refund') and at < now() - interval '2 days';
+delete from private.ai_usage where kind in ('chat_question','chat_refund')
+  and at < date_trunc('month', now(), 'UTC') - interval '1 month';
+```
+
+- 질문 행은 지난달 것까지 남긴다. 달이 바뀐 직후 지난달 사용량을 확인할 수 있게 하려는 것이고, 계정마다 많아야 월 60행 남짓이다.
 - 세기와 쓰기는 A단계처럼 `pg_advisory_xact_lock`으로 묶는다. 키는 계정 `(7113, hashtext(owner_id))`, 전체 `(7114, 0)`이고 잠금 순서는 계정 다음 전체다. A단계 키(7111·7112)와 겹치지 않는다. 미리 잡기는 `start_chat`, 돌려주기는 끝내는 RPC가 같은 순서로 잠그고, `chat_sweep`은 위처럼 전체 잠금만 잡는다.
 - 우리 시험 계정은 하루 질문 수를 늘릴 수 있게 기존 `private.ai_grants`에 `extra_chat_daily int` 칸을 더한다(B3가 하루에 더 많이 묻기 위해).
 
@@ -504,7 +543,7 @@ end $$;
 웹: OPTIONS 사전 요청 → POST /v1/chat/ask (Supabase 세션)
 Worker:
   CORS·Origin 확인 → 세션 확인(/auth/v1/user, 이메일 확인 필수) → AI_CHAT_ENABLED·AI_CHAT_MODEL·허용 목록 확인
-  → start_chat(owner, app, incident, question 가림, client_id): 소유 확인 → 같은 client_id면 기존 상태(아래 검사 건너뜀)
+  → start_chat(owner, app, incident, question 가림, client_id): 소유 확인 → 같은 client_id면 기존 상태(아래 검사 건너뜀, 잠금 지난 answering이면 잠금 두 개 → chat_sweep 뒤 interrupted)
     → 꺼짐 확인 → 잠금 두 개 → chat_sweep → 한도·한 번에 하나 확인 → 대화 묶음 만들기, 질문 행·답 행(answering), chat_question과 호출 몫 미리 쓰기
   → SSE start
   → chat_read(message, 기본 묶음) → SSE looking
@@ -540,6 +579,7 @@ Worker:
 
 | 그 질문의 답 행 상태 | 응답 |
 |---|---|
+| `answering`이고 잠금이 지남(아직 아무도 정리하지 않음) | `start_chat`이 계정 잠금과 전체 잠금을 잡고 `chat_sweep`을 불러 그 행을 `failed(interrupted)`로 바꾸고 몫을 돌려준 뒤, 아래 `failed` 줄과 같이 `200 text/event-stream`으로 `start`와 `error` `interrupted` 사건 하나를 보내고 닫는다. 다시 묻지 않는다 |
 | `answering`이고 잠금이 살아 있음 | JSON 409 `busy`에 `"message_id"`를 붙인다. 진행 중인 SSE는 처음 요청에만 이어져 있어 다시 열 수 없다. 웹은 5초마다 `chat_thread`를 읽어 그 행이 `done`·`failed`가 되면 그린다. 잠금(2분)이 지나면 `chat_thread`가 `interrupted`로 바꾸므로 기다림은 2분을 넘지 않는다 |
 | `done` | `200 text/event-stream`으로 `start`와 저장된 `answer` 사건 하나를 바로 보내고 닫는다. AI를 부르지 않는다 |
 | `failed`(`interrupted` 포함) | `200 text/event-stream`으로 `start`와 저장된 이유의 `error` 사건 하나를 바로 보내고 닫는다. 다시 묻지 않는다 |
@@ -673,12 +713,13 @@ data: {"code":"rate_limited","message":"AI가 바빠요. 1분 뒤 다시 물어�
 - `enabled`가 거짓이면 웹은 입력칸을 숨기고 9.2 문구를 보여 준다. 지난 메시지는 보여 준다.
 - `service_paused`가 참이면 전체 하루 호출을 다 쓴 것이다.
 - 이 RPC는 남은 수를 세기 전에 `private.chat_sweep`을 불러 모든 계정에서 잠금이 지난 `answering` 행을 `failed(interrupted)`로 바꾸고 남은 몫과 질문 수를 돌려준다(4.3).
+- 그래서 `chat_thread`는 읽기 RPC지만 쓰기를 한다. **`volatile`(기본값)로 만들고 `stable`을 붙이지 않는다.** A단계 `public.ai_usage()`·`ai_report()`는 `stable`이라 그대로 본뜨면 안 된다. PostgREST는 `stable`·`immutable` 함수를 POST로 불러도 읽기 전용 트랜잭션에서 실행하므로, 정리할 행이 있을 때만 호출이 실패해 대화 화면이 열리지 않는다. B1 시험은 잠금이 지난 행을 넣고 `chat_thread`를 불러 성공하는지와 `pg_proc.provolatile = 'v'`인지 본다. 쓰기를 하는 다른 RPC(`clear_chat_thread`와 서비스 키 RPC 전부)도 같다.
 
 #### 그 밖의 RPC
 
 | RPC | 돌려주는 것 |
 |---|---|
-| `clear_chat_thread(p_thread uuid)` | `{ "cleared": 7 }`. 그 대화의 메시지를 지운다 |
+| `clear_chat_thread(p_thread uuid)` | `{ "cleared": 7 }`. 그 대화의 메시지를 지운다. 잠금이 살아 있는 `answering` 행이 있으면 지우지 않고 `{ "cleared": 0, "error": "busy" }`를 돌려주며 웹은 "앞 질문의 답을 쓰고 있어요. 끝나면 다시 시작해 주세요."를 보여 준다. 잠금이 지난 행은 지우기 전 트리거가 몫을 돌려준다(4.3) |
 | `chat_sent(p_message uuid)` | `{ "body": "…보낸 사용자 몫 그대로…", "sha256": "…", "redactions": 0, "expires_at": "…" }` 또는 `null`. "AI에게 보낸 내용 보기" |
 
 #### RPC와 실행 권한
@@ -731,7 +772,7 @@ B1과 B2는 병렬로 하고 같은 파일을 갖지 않는다. 계약은 8.2가
 
 | 작업 | 맡는 파일·폴더 | 하지 않는 것 |
 |---|---|---|
-| **B1** 서버 | `supabase/migrations/2026122x…_chat_stage_b.sql`(1.2 테이블, `ai_settings`·`ai_grants` 칸, `ai_usage` 종류, `private.read_tool`과 `mcp_read` 바꾸기, 새 조회 3개, 2.6의 `private.feature_rows`, `chat_read`·`start_chat`·`start_chat_call`·`finish_chat_answer`·`fail_chat_answer`·`chat_thread`·`clear_chat_thread`·`chat_sent`와 8.2 권한 표, `ai_usage` 종류 넷과 `n` 칸·`ai_usage_one_chat` 색인, `private.chat_settle`·`private.chat_sweep`(4.3), `cleanup_daily` 확장), `supabase/tests/chat_stage_b.sql`, `supabase/tests/rpc_audit.sql`, `worker/src/chat/`(`index.js` 흐름·SSE, `tools.js` 조회 목록·인자 검사·이름표, `prompt.js` 지시문·칸 조립, `answer.js` 근거 검사·숫자 맞추기), `worker/src/read-tools.js`, `worker/src/mcp.js`(후처리를 `read-tools.js`로 옮기는 것만), `worker/src/entry.js`(`/v1/chat/ask`의 OPTIONS·POST 경로, CORS는 8.2), `worker/wrangler.toml`(`AI_CHAT_ENABLED`·`AI_CHAT_MODEL`·`AI_CHAT_APP_ALLOWLIST`, 로컬은 빈 허용 목록), `worker/tests/chat*.test.mjs`, `.github/workflows/worker.yml`(시험 줄), `worker/README.md`(대화 절) | `web/` 전부. `worker/src/investigate/` 수정(가져다 쓰기만). `model/gemini.js` 수정 |
+| **B1** 서버 | `supabase/migrations/2026122x…_chat_stage_b.sql`(1.2 테이블, `ai_settings`·`ai_grants` 칸, `ai_usage` 종류, `private.read_tool`과 `mcp_read` 바꾸기, 새 조회 3개, 2.6의 `private.feature_rows`, `chat_read`·`start_chat`·`start_chat_call`·`finish_chat_answer`·`fail_chat_answer`·`chat_thread`·`clear_chat_thread`·`chat_sent`와 8.2 권한 표, `ai_usage` 종류 넷과 `n` 칸·`ai_usage_one_chat` 색인, `private.chat_settle_row`·`private.chat_settle`·`private.chat_sweep`과 지우기 전 트리거 `chat_messages_settle`(4.3), `cleanup_daily` 확장(메시지 14일과 `chat_` 사용량 행 두 기간)), `supabase/tests/chat_stage_b.sql`, `supabase/tests/rpc_audit.sql`, `worker/src/chat/`(`index.js` 흐름·SSE, `tools.js` 조회 목록·인자 검사·이름표, `prompt.js` 지시문·칸 조립, `answer.js` 근거 검사·숫자 맞추기), `worker/src/read-tools.js`, `worker/src/mcp.js`(후처리를 `read-tools.js`로 옮기는 것만), `worker/src/entry.js`(`/v1/chat/ask`의 OPTIONS·POST 경로, CORS는 8.2), `worker/wrangler.toml`(`AI_CHAT_ENABLED`·`AI_CHAT_MODEL`·`AI_CHAT_APP_ALLOWLIST`, 로컬은 빈 허용 목록), `worker/tests/chat*.test.mjs`, `.github/workflows/worker.yml`(시험 줄), `worker/README.md`(대화 절) | `web/` 전부. `worker/src/investigate/` 수정(가져다 쓰기만). `model/gemini.js` 수정 |
 | **B2** 웹 | `web/src/Chat.tsx`(대화창, 진행 단계, 양 표정, 한도·실패 문구, 다시 물어보기, 새로 시작하기), `web/src/ChatEvidence.tsx`(근거 칩과 이동), `web/src/chat-api.ts`(SSE 읽기, RPC, 계약 타입), `web/src/chat-handoff.ts`(7.1), `web/src/chat.test.tsx`, `web/src/chat-fixtures.ts`(8.2 JSON), `web/src/styles/chat.css`, `web/src/Monitor.tsx`(문제 화면에 대화창 자리, 기능 그래프·서버 그래프가 주소의 `period`·`from`·`to`를 읽어 기간을 고르고 구간을 강조), `web/src/App.tsx`(`:id/chat` 앱 전체 대화 경로), `web/src/data.ts`(`Gateway.chat` 한 칸), `web/qa/b2-chat.mjs`·`web/package.json`(화면 캡처) | `worker/`·`supabase/` 전부. 계약이 부족하면 B1 수정으로 요청 |
 | **B3** 시험 | 시험 질문 세트와 정답 파일, 채점 결과 문서(`docs/개선-기록/` 아래 새 파일), A단계 정답 세트 채점 도구에 대화 세트 추가 | 운영 코드 수정. 찾은 문제는 B1·B2 수정 작업으로 넘긴다 |
 
