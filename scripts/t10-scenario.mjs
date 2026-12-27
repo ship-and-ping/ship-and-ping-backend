@@ -153,26 +153,30 @@ try {
   assert.equal((await guide()).status,429);
   const requestCode = email => mobile("/v1/install-code",{email});
   const verifyCode = code => mobile("/v1/install-code/verify",{email:a.email,code});
-  async function getCode() {
+  // T190: 새 주소와 회원 주소가 같은 제목·같은 응답의 코드 메일을 받는다.
+  async function getCode(to=a.email) {
     for (let i=0;i<100;i++) {
-      const mail=messages.find(m=>m.payload.subject==="쉽앤핑 홈 화면 앱 로그인 코드");
+      const mail=messages.find(m=>m.payload.subject==="쉽앤핑 시작 코드"&&m.payload.to?.[0]===to);
       if (mail) return mail.payload.text.match(/\b[0-9]{6}/)[0];
       await wait(50);
     }
     throw Error("Test code mail did not arrive");
   }
+  const newcomer="absent@example.invalid";
   messages.length=0;
   heldCodeMail = new Promise(resolve=>{releaseCodeMail=resolve;});
-  let code;
+  let code, newcomerCode;
   try {
-    const absent=await requestCode("absent@example.invalid");
+    const absent=await requestCode(newcomer);
     const member=await requestCode(a.email);
     assert.equal(absent.status,202);
     assert.equal(member.status,202);
     assert.equal(await absent.text(),await member.text());
     code=await getCode(); // response returned while Resend was still blocked
-    assert.deepEqual(messages.map(m=>m.payload.to),[[a.email]]);
+    newcomerCode=await getCode(newcomer);
+    assert.deepEqual(messages.map(m=>m.payload.to[0]).sort(),[newcomer,a.email].sort());
   } finally {releaseCodeMail();heldCodeMail=undefined;}
+  assert.equal(Number(sql(`select count(*) from auth.users where email='${newcomer}'`)),0);
   const wrong=String((Number(code)+1)%1_000_000).padStart(6,"0");
   for (let i=0;i<5;i++) assert.equal((await verifyCode(wrong)).status,403);
   assert.equal((await verifyCode(code)).status,403);
@@ -192,6 +196,13 @@ try {
   const signedIn=data(await client(keys.PUBLISHABLE_KEY).auth.verifyOtp({type:"email",token_hash}));
   assert.equal(signedIn.user.id,a.user.id);
   assert.equal((await verifyCode(code)).status,403);
+  // T190: 새 주소는 코드를 맞히면 Worker가 확인된 계정을 만들고 바로 로그인한다.
+  const joined=await mobile("/v1/install-code/verify",{email:newcomer,code:newcomerCode});
+  assert.equal(joined.status,200);
+  const newcomerSession=data(await client(keys.PUBLISHABLE_KEY).auth.verifyOtp({type:"email",token_hash:(await joined.json()).token_hash}));
+  assert.equal(newcomerSession.user.email,newcomer);
+  assert.ok(newcomerSession.user.email_confirmed_at);
+  assert.equal((await mobile("/v1/install-code/verify",{email:newcomer,code:newcomerCode})).status,403);
   messages.length=0;
   const version = execFileSync(
     "git",

@@ -114,7 +114,7 @@ it("기존 세션으로 요청 번호만 열면 메일 링크를 안내한다", 
 it("로그인은 이메일과 비밀번호뿐이고 메일 링크 버튼은 없다", async () => {
   vi.stubEnv("VITE_GOOGLE_LOGIN_ENABLED", "");
   try {
-    open("/login", fake(null));
+    open("/login?with=password",fake(null));
     expect(await screen.findByRole("button", {name:"로그인"})).toBeTruthy();
     expect(screen.queryByRole("button", {name:/메일 링크/})).toBeNull();
     expect(screen.queryByRole("separator", {name:"또는"})).toBeNull();
@@ -125,7 +125,8 @@ const mailLinkFailed = "메일 링크를 확인할 수 없어요. 가입 중이�
 it("예전 로그인 링크가 실패해 돌아오면 가입·로그인 둘 다 맞는 길을 안내한다", async () => {
   window.history.replaceState(null, "", "/login#error=access_denied&error_code=otp_expired");
   try {
-    open("/login", fake(null));
+    // T190: 메일 링크 실패로 돌아오면 안내가 있는 비밀번호 양식이 저절로 열린다.
+    open("/login",fake(null));
     expect(await screen.findByText(mailLinkFailed)).toBeTruthy();
     expect(screen.queryByText(/더 이상 쓰지 않아요/)).toBeNull();
     expect(screen.getByRole("button", {name:"로그인"})).toBeTruthy();
@@ -133,7 +134,7 @@ it("예전 로그인 링크가 실패해 돌아오면 가입·로그인 둘 다 
 });
 it("승인 요청 없이 보낸 가입 확인 링크가 만료돼 돌아와도 다시 가입하는 길을 안내한다", async () => {
   const api = fake(null);
-  open("/signup", api);
+  open("/signup?with=password",api);
   fireEvent.change(await screen.findByLabelText("이메일 주소"), {target:{value:"member@example.invalid"}});
   fireEvent.change(screen.getByLabelText("새 비밀번호"), {target:{value:"example phrase"}});
   fireEvent.change(screen.getByLabelText("비밀번호 확인"), {target:{value:"example phrase"}});
@@ -143,7 +144,7 @@ it("승인 요청 없이 보낸 가입 확인 링크가 만료돼 돌아와도 �
   // signUp 대체 경로의 emailRedirectTo(/login)로 만료 오류가 query에 붙어 돌아온다.
   window.history.replaceState(null, "", "/login?error=access_denied&error_code=otp_expired&error_description=Email+link+is+invalid+or+has+expired");
   try {
-    open("/login", fake(null));
+    open("/login",fake(null));
     expect(await screen.findByText(mailLinkFailed)).toBeTruthy();
     expect(screen.getAllByRole("link", {name:"회원 가입"}).length).toBeGreaterThan(0);
   } finally { window.history.replaceState(null, "", "/"); }
@@ -165,7 +166,7 @@ it("홈 화면 앱에서도 알림에서 들어온 문제를 설치 안내보다
     sessionStorage.setItem("ship-ping-login-issue",issuePath);
     const member = fake();
     vi.mocked(member.monitor).mockRejectedValue(Error("not available"));
-    openWithPath("/login",member);
+    openWithPath("/login?with=password",member);
     await waitFor(()=>expect(screen.getByTestId("path").textContent).toBe(issuePath));
   } finally { home.mockRestore(); sessionStorage.removeItem("ship-ping-login-issue"); }
 });
@@ -175,7 +176,7 @@ it("로그아웃 상태로 GitHub 설치에서 돌아오면 로그인 뒤 연결
     await waitFor(()=>expect(screen.getByTestId("path").textContent).toBe("/login"));
     expect(screen.getByText("GitHub 연결을 마치려면 로그인해 주세요.")).toBeTruthy();
     cleanup();
-    openWithPath("/login", fake());
+    openWithPath("/login?with=password", fake());
     await waitFor(()=>expect(screen.getByTestId("path").textContent).toBe("/github/setup"));
     expect(sessionStorage.getItem("ship-ping-github-callback")).toBeNull();
   } finally { sessionStorage.removeItem("ship-ping-github-callback"); }
@@ -205,6 +206,8 @@ it("가입 메일을 요청한 브라우저의 새 탭에서 승인하면 원래
   const requestTab = openWithPath(issuePath + "?source=mail#extra", guest);
   await screen.findByText(issueHint);
   fireEvent.click(within(screen.getByRole("navigation", {name:"시작 메뉴"})).getByRole("link", {name:"회원 가입"}));
+  // T190: 가입 화면은 메일 코드가 먼저다. 기존 메일 링크 가입·PC 승인은 비밀번호로 가입에서 그대로 쓴다.
+  fireEvent.click(await screen.findByRole("link", {name:"비밀번호로 가입"}));
   fireEvent.change(await screen.findByLabelText("이메일 주소"), {target:{value:"member@example.invalid"}});
   fireEvent.change(screen.getByLabelText("새 비밀번호"), {target:{value:"example phrase"}});
   fireEvent.change(screen.getByLabelText("비밀번호 확인"), {target:{value:"example phrase"}});
@@ -282,20 +285,20 @@ it("알림 문제 경로만 새로고침 후 로그인에서 한 번 복원하�
   vi.mocked(member.monitor).mockRejectedValue(Error("not available"));
   let session!: (id: string | null) => void;
   member.listen = callback => { session = callback; return () => {}; };
-  const second = openWithPath("/login", member);
+  const second = openWithPath("/login?with=password", member);
   await screen.findByText(issueHint);
   await act(async () => session("another-member"));
   await screen.findByRole("heading", { name: "기록을 불러오지 못했어요" });
   expect(screen.getByTestId("path").textContent).toBe(issuePath);
   second.unmount();
-  openWithPath("/login", fake());
+  openWithPath("/login?with=password", fake());
   await waitFor(() => expect(screen.getByTestId("path").textContent).toBe("/apps"));
 });
 
 it.each(["//outside.invalid/path", "https://outside.invalid", "/account", "/apps/a/issues/%2Foutside"])(
   "저장된 값 %s은 알림 문제 경로로 사용하지 않는다", async value => {
     sessionStorage.setItem("ship-ping-login-issue", value);
-    openWithPath("/login", fake());
+    openWithPath("/login?with=password", fake());
     await waitFor(() => expect(screen.getByTestId("path").textContent).toBe("/apps"));
     expect(sessionStorage.getItem("ship-ping-login-issue")).toBeNull();
   },
@@ -304,7 +307,7 @@ it("설정된 Google 보조 버튼은 이메일 없이 인증을 시작한다", 
   vi.stubEnv("VITE_GOOGLE_LOGIN_ENABLED", "true");
   try {
     const api = fake(null);
-    open("/login", api);
+    open("/login?with=password",api);
     const google = await screen.findByRole("button", {name:"Google로 로그인"});
     expect(google.classList.contains("secondary")).toBe(true);
     fireEvent.click(google);
@@ -312,7 +315,7 @@ it("설정된 Google 보조 버튼은 이메일 없이 인증을 시작한다", 
   } finally { vi.unstubAllEnvs(); }
 });
 it("비밀번호 토글은 초점과 입력값을 유지하고 표시 상태를 읽어 준다", async () => {
-  open("/login", fake(null));
+  open("/login?with=password",fake(null));
   const field = await screen.findByLabelText<HTMLInputElement>("비밀번호");
   const toggle = screen.getByRole("button", {name:"비밀번호 보기", pressed:false});
   fireEvent.change(field, {target:{value:"test-only"}});
@@ -327,7 +330,7 @@ it("비밀번호 토글은 초점과 입력값을 유지하고 표시 상태를 
 it("잘못된 로그인은 계정 유무를 드러내지 않는다", async () => {
   const api = fake(null);
   vi.mocked(api.passwordLogin).mockRejectedValue(Error());
-  open("/login", api);
+  open("/login?with=password",api);
   fireEvent.change(await screen.findByLabelText("이메일 주소"), {target:{value:"member@example.invalid"}});
   fireEvent.change(screen.getByLabelText("비밀번호"), {target:{value:"incorrect"}});
   fireEvent.click(screen.getByRole("button", {name:"로그인"}));
@@ -475,7 +478,7 @@ it.each([false,true])("로그아웃 실패 시 계정 화면을 유지하고 선
   expect(account.getByText("이 기기에서 알림 내용은 가려지지만, 다시 로그인하기 전까지 '쉽앤핑 알림이 있어요' 표시가 올 수 있어요.")).toBeTruthy();
   expect(account.getByRole("heading",{name:"내 계정"})).toBeTruthy();
   fireEvent.click(account.getByRole("button",{name:deviceOnly ? "그래도 이 기기에서 로그아웃" : "다시 시도"}));
-  await screen.findByRole("heading",{name:"로그인"});
+  await screen.findByRole("heading",{name:"이메일로 시작"});
   expect(api.logout).toHaveBeenLastCalledWith({deviceOnly});
   const title = await screen.findByText(deviceOnly ? "이 기기에서 로그아웃했어요" : "로그아웃했어요");
   const toast = within(title.closest('[role="status"]') as HTMLElement);
@@ -519,7 +522,7 @@ it("탈퇴 요청 전 세션이 없으면 로그인 화면에서 재로그인을
   fireEvent.click(await screen.findByRole("button",{name:"회원 탈퇴"}));
   fireEvent.change(screen.getByLabelText("로그인 이메일 다시 입력"),{target:{value:"<me>@example.invalid"}});
   fireEvent.click(screen.getByRole("button",{name:"모든 앱과 기록을 지우고 탈퇴"}));
-  await screen.findByRole("heading",{name:"로그인"});
+  await screen.findByRole("heading",{name:"이메일로 시작"});
   await screen.findByText("다시 로그인해 주세요.");
 });
 it("S11 keeps the exact email through a failed request and retries", async () => {
@@ -902,7 +905,7 @@ it.each([
   const api = fake();
   vi.mocked(api.apps).mockResolvedValue([]);
   vi.mocked(api.firstVisit).mockResolvedValue(first);
-  open("/login", api);
+  open("/login?with=password",api);
   expect(
     await screen.findByRole("heading", { level: 1, name: title }),
   ).toBeTruthy();
@@ -1105,7 +1108,7 @@ it("회원 앱 카드·연결 안내·이름표·주소는 가린 글자로 보�
 });
 it("로그인 이메일은 보이는 원문대로 제출한다", async () => {
   const api = fake(null);
-  open("/login", api);
+  open("/login?with=password",api);
   const email = (await screen.findByLabelText(
     "이메일 주소",
   )) as HTMLInputElement;
@@ -1117,7 +1120,7 @@ it("로그인 이메일은 보이는 원문대로 제출한다", async () => {
 });
 it("가입은 일치하는 비밀번호로 한 번만 요청하고 메일 안내를 표시한다", async () => {
   const api = fake(null);
-  open("/signup", api);
+  open("/signup?with=password",api);
   fireEvent.change(await screen.findByLabelText("이메일 주소"), {target:{value:"member@example.invalid"}});
   const password = screen.getByLabelText("새 비밀번호") as HTMLInputElement;
   const confirm = screen.getByLabelText("비밀번호 확인");
@@ -1259,7 +1262,7 @@ it.each([
 });
 it.each(["Ab!12", "password"])("가입에서 취약한 비밀번호 %s 제출을 막는다", async password => {
   const api = fake(null);
-  open("/signup", api);
+  open("/signup?with=password",api);
   fireEvent.change(await screen.findByLabelText("이메일 주소"), {target:{value:"member@example.invalid"}});
   const field = screen.getByLabelText("새 비밀번호");
   fireEvent.change(field, {target:{value:password}});
@@ -1271,8 +1274,8 @@ it.each(["Ab!12", "password"])("가입에서 취약한 비밀번호 %s 제출을
 });
 
 it.each([
-  ["/login", "로그인", new TypeError("Failed to fetch"), /인터넷 연결/],
-  ["/login", "로그인", {status:429}, /요청이 너무 많/],
+  ["/login?with=password", "로그인", new TypeError("Failed to fetch"), /인터넷 연결/],
+  ["/login?with=password", "로그인", {status:429}, /요청이 너무 많/],
   ["/forgot-password", "비밀번호 찾기", {status:429}, /요청이 너무 많/],
   ["/forgot-password", "비밀번호 찾기", {status:500}, /메일을 보내지 못/],
 ] as const)("인증 실패 원인을 구분한다 %s %s %o", async (path, button, error, message) => {
@@ -1281,7 +1284,7 @@ it.each([
   vi.mocked(api.requestReset).mockRejectedValue(error);
   open(path, api);
   fireEvent.change(await screen.findByLabelText("이메일 주소"), {target:{value:"member@example.invalid"}});
-  if (path === "/login") fireEvent.change(screen.getByLabelText("비밀번호"), {target:{value:"example phrase"}});
+  if (path.startsWith("/login")) fireEvent.change(screen.getByLabelText("비밀번호"), {target:{value:"example phrase"}});
   fireEvent.click(screen.getByRole("button",{name:button}));
   expect((await screen.findByRole("alert")).textContent).toMatch(message);
 });
@@ -1429,7 +1432,7 @@ describe("연결 요청문과 등록 입력", () => {
 it("로그인하지 않은 내 앱 방문자를 로그인으로 보낸다", async () => {
   const api = fake(null);
   const { container } = open("/apps", api);
-  await screen.findByRole("button", { name: "로그인" });
+  await screen.findByRole("button", { name: "코드 받기" });
   expect(api.apps).not.toHaveBeenCalled();
   expect(
     (await axe(container, { rules: { "color-contrast": { enabled: false } } }))

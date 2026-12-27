@@ -168,7 +168,12 @@ export function gateway(client: SupabaseClient, origin?: string): Gateway {
       method:"POST",credentials:"omit",redirect:"error",cache:"no-store",
       headers:{"Content-Type":"application/json"},body:JSON.stringify(body),
     });
-    if (!response.ok) throw Object.assign(Error("코드를 확인하지 못했어요."),{status:response.status});
+    if (!response.ok) {
+      // T190: 코드를 맞힌 뒤 계정 단계에서 실패하면 Worker가 503과 함께 같은 코드로 다시 할지 알려 준다.
+      let reason: unknown;
+      try { reason = ((await response.json()) as {error?:unknown} | null)?.error; } catch { reason = undefined; }
+      throw Object.assign(Error("코드를 확인하지 못했어요."),{status:response.status,reason});
+    }
     return response;
   }
   const columns = "id,name,url,created_at,first_record_at";

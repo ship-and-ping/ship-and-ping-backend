@@ -23,7 +23,8 @@ const paymentAlert = {
 };
 
 function SignupLink({ className = "" }: { className?: string }) {
-  return <Link to="/signup" className={"lp-start " + className}>회원 가입 <span aria-hidden="true">↗</span></Link>;
+  // T190: 시작 단추는 '이메일로 시작'(메일 6자리 코드). 가입 화면이 코드 양식을 먼저 보인다.
+  return <Link to="/signup" className={"lp-start " + className}>이메일로 시작 <span aria-hidden="true">↗</span></Link>;
 }
 
 /** 알림 예시 띠(B4 strip): 흐르지 않는 유리 줄 하나. 상태마다 모양이 다른 아이콘 + 색 글자. 움직임이 없어 멈춤 단추도 없다(T174). */
@@ -124,7 +125,7 @@ export function Landing() {
     <header className="lp-header"><nav aria-label="시작 메뉴">
       <Brand size={32} className="lp-brand"/>
       <Link to="/login">로그인</Link>
-      <Link className="lp-nav-start" to="/signup" ref={navSignup}>회원 가입</Link>
+      <Link className="lp-nav-start" to="/signup" ref={navSignup}>이메일로 시작</Link>
     </nav></header>
     <main id="main" tabIndex={-1} ref={main}>
       <section className="intro lp-hero">

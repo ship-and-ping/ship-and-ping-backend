@@ -1,5 +1,5 @@
 import { useId, useRef, useState, type FormEvent } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { Link, useLocation, useNavigate } from "react-router-dom";
 import type { Gateway } from "./data";
 import { PublicBar } from "./Layout";
 import { Sheep } from "./Sheep";
@@ -9,7 +9,6 @@ import { displayText } from "./normalize";
 import { LoginWaiting } from "./LoginApproval";
 import { remember, remembered } from "./login-requests";
 import { OtpLogin } from "./OtpLogin";
-import { standalone } from "./push";
 import { TextField } from "./ui";
 
 type Mode = "login" | "signup" | "forgot" | "reset" | "account";
@@ -192,9 +191,20 @@ export function AuthForm({ api, mode, saved, expired, issuePath }: { api: Gatewa
   </form>;
 }
 
+/** 비밀번호 양식을 여는 주소. 메일 코드가 기본이고 비밀번호는 고르는 사람만 쓴다(T190). */
+export const passwordPath = { login: "/login?with=password", signup: "/signup?with=password" };
+
 export function AuthPage({ api, mode, recovery = false, expired, issuePath, githubResume = false, resumed = false }: { api: Gateway; mode: Exclude<Mode,"account">; recovery?: boolean; expired?: () => void; issuePath?: string | null; githubResume?: boolean; resumed?: boolean }) {
   // B4 로그인 카드(T174): 판 하나에 왼쪽 소개 칸(양 + 두 줄), 오른쪽 제목과 입력. 휴대폰은 맨 위 한 줄(양 + 설명) 아래로 쌓는다.
   // T184: 판은 회원 화면과 같은 클레이(sp-clay). 입력칸·단추 단계는 clay.css 규칙을 그대로 받는다.
+  // T190(2026-12-27 사용자 결정): 로그인·가입 모두 '이메일로 시작'(메일 6자리 코드)이 기본. 비밀번호는 아래 링크로 고른다.
+  // 옛 메일 링크가 실패해 돌아오면 그 안내가 비밀번호 양식에 있으므로 비밀번호 양식을 연다.
+  const { search, hash } = useLocation();
+  const entry = mode === "login" || mode === "signup";
+  // 메일 링크 오류는 Supabase가 브라우저 주소에 붙인다. AuthForm처럼 브라우저 주소를 본다.
+  const linkFailed = mode === "login" && /error(_code)?=/.test(window.location.search + window.location.hash + search + hash);
+  const withPassword = new URLSearchParams(search).get("with") === "password" || linkFailed;
+  const codeFirst = entry && !withPassword;
   return <>
     <a className="skip" href="#main">본문으로 가기</a><PublicBar/>
     <main id="main" className={"public pub-page auth-page" + (mode === "login" ? " login-page" : "")}>
@@ -206,13 +216,16 @@ export function AuthPage({ api, mode, recovery = false, expired, issuePath, gith
         </section>
         <section className="auth-body">
           <h1 tabIndex={-1}>{mode === "login" ? "쉽앤핑 시작하기" : titles[mode]}</h1>
-          {mode === "login" && standalone() && <OtpLogin api={api}/>}
-          {mode === "login" && <h2>로그인</h2>}
+          {entry && <h2>{codeFirst ? "이메일로 시작" : mode === "login" ? "비밀번호로 로그인" : "비밀번호로 가입"}</h2>}
           {mode === "login" && issuePath && <p>알림에서 온 문제를 열려면 로그인해 주세요.</p>}
           {mode === "login" && !issuePath && githubResume && <p>GitHub 연결을 마치려면 로그인해 주세요.</p>}
           {mode === "login" && !issuePath && !githubResume && resumed && <p>로그인이 만료됐어요. 다시 로그인하면 보던 화면으로 돌아가요.</p>}
-          {mode === "reset" && !recovery ? <p role="alert">링크가 만료됐거나 이미 사용됐어요. 새 링크를 받아 주세요.</p>
+          {codeFirst ? <OtpLogin api={api}/>
+            : mode === "reset" && !recovery ? <p role="alert">링크가 만료됐거나 이미 사용됐어요. 새 링크를 받아 주세요.</p>
             : <AuthForm key={mode} api={api} mode={mode} expired={expired} issuePath={issuePath}/>}
+          {entry && (codeFirst
+            ? <Link className="auth-forgot auth-switch" to={passwordPath[mode]}>{mode === "login" ? "비밀번호로 로그인" : "비밀번호로 가입"}</Link>
+            : <Link className="auth-forgot auth-switch" to={"/" + mode}>이메일 코드로 시작</Link>)}
           {mode === "reset" && <p><Link to="/forgot-password">재설정 메일 다시 받기</Link></p>}
           <div className="auth-fine">
             <Link to={mode === "login" ? "/" : "/login"}>{mode === "login" ? "쉽앤핑 소개로 돌아가기" : "로그인으로 돌아가기"}</Link>

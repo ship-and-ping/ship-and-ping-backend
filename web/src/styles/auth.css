@@ -60,16 +60,14 @@ main.pub-page {
   justify-self: start; display: inline-flex; align-items: center; min-height: var(--sp-touch); margin: calc(-1 * var(--sp-space-3)) 0 0 var(--sp-space-2);
   color: var(--sp-accent-ink); font-size: var(--sp-type-sub); font-weight: var(--sp-weight-bold); text-decoration: none;
 }
+/* 이메일 코드·비밀번호 바꾸기 링크: 같은 글자 링크 모양, 양식 아래 제자리 */
+.pub-page .auth-switch { margin: 0; }
 @media (hover: hover) and (pointer: fine) { .pub-page .auth-forgot:hover { text-decoration: underline; text-underline-offset: 3px; } }
-/* 설치한 앱에서 메일 코드 로그인이 위에 있으면 그 단추가 강조 하나다. 아래 비밀번호 로그인 단추는 보조 단추 모양으로 */
-.auth-body:has(.otp-login) .auth-form > button:not(.secondary):not(:disabled) {
-  background: var(--sp-accent-soft);
-  color: var(--sp-accent-ink);
-  box-shadow: var(--sp-clay-tint);
-}
-.pub-page .otp-login { justify-items: stretch; margin-bottom: var(--sp-space-2); padding-bottom: var(--sp-space-5); }
-.pub-page .otp-login h2 { font-size: var(--sp-type-card); }
+/* T190 이메일로 시작: 메일 코드 양식과 비밀번호 양식은 한 번에 하나만 보인다. 강조 단추는 보이는 양식의 제출 하나 */
+.pub-page .otp-login { justify-items: stretch; }
 .pub-page .otp-login p { margin: 0; color: var(--sp-ink-2); }
+.pub-page .otp-login p[role="alert"] { color: var(--sp-bad-ink); }
+.pub-page .otp-login p[role="status"]:empty { display: none; }
 .pub-page .auth-divider { color: var(--sp-ink-3); }
 .pub-page .auth-form p[role="status"]:empty { display: none; }
 
