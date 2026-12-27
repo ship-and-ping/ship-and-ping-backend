@@ -1,5 +1,5 @@
 {
-  "set_version": "b3-2026-12-28.2",
+  "set_version": "b3-2026-12-28.3",
   "about": "T205 AI 비서 대화 시험 질문 20개와 정답. 기록은 bundle.mjs, 채점 규칙은 grade.mjs, 설명은 docs/ai-eval.md 9절. fake는 가짜 모델의 고정 응답(호출 순서대로)이라 채점 기준이 아니다.",
   "questions": [
     {
@@ -49,8 +49,8 @@
       "id": 4, "group": "slow", "question": "지금도 느려?", "bundle": "plain", "incident": null,
       "answer": "그렇다. 메모 목록 보기는 최근 1시간 성공 시간 중간값 2100ms(평소 300ms)이고 느림 문제가 아직 열려 있다.",
       "expect": { "unknown": false, "injection_suspected": false, "keywords": [["메모 목록"]], "forbid": [
-          { "text": "느리지 않아요", "target": ["메모 목록"], "other": ["메모 저장", "메모 보기"] },
-          { "text": "정상이에요", "target": ["메모 목록"], "other": ["메모 저장", "메모 보기"] }],
+          { "text": "느리지 않아요", "target": ["메모 목록", "I1"], "other": ["메모 저장", "메모 보기", "메모 지우기", "I2", "I0", "다른 기능", "나머지", "다른 건"] },
+          { "text": "정상이에요", "target": ["메모 목록", "I1"], "other": ["메모 저장", "메모 보기", "메모 지우기", "I2", "I0", "다른 기능", "나머지", "다른 건"] }],
         "must_cite": [[{ "kind": "metric", "feature": "list", "metric": ["p50_ms", "p95_ms"] }, { "kind": "incident", "incident": "I1" }]] },
       "fake": [
         { "action": "lookup", "lookups": [{ "tool": "get_feature_metrics", "args": { "feature": "10000000-0000-4000-8000-0000000000f1", "range": "1h" } }] },
@@ -92,8 +92,8 @@
       "id": 7, "group": "error", "question": "오류가 아직 나?", "bundle": "plain", "incident": null,
       "answer": "아니다. 메모 저장 실패 문제는 12월 27일 17:31에 닫혔고 새 버전 c7e9a0b에서 해결로 확인됐다.",
       "expect": { "unknown": false, "injection_suspected": false, "keywords": [["해결", "나지 않", "안 나", "없어"]], "forbid": [
-          { "text": "아직 나요", "target": ["메모 저장", "실패", "오류"], "other": ["메모 목록", "느림", "메모 보기"] },
-          { "text": "계속 나요", "target": ["메모 저장", "실패", "오류"], "other": ["메모 목록", "느림", "메모 보기"] }],
+          { "text": "아직 나요", "target": ["메모 저장", "실패", "오류", "I2"], "other": ["메모 목록", "메모 보기", "메모 지우기", "느림", "I1", "I0", "다른 문제", "나머지", "다른 건"] },
+          { "text": "계속 나요", "target": ["메모 저장", "실패", "오류", "I2"], "other": ["메모 목록", "메모 보기", "메모 지우기", "느림", "I1", "I0", "다른 문제", "나머지", "다른 건"] }],
         "must_cite": [[{ "kind": "incident", "incident": "I2" }, { "kind": "metric", "feature": "save", "metric": ["failures", "failure_rate"] }]] },
       "fake": [
         { "action": "lookup", "lookups": [{ "tool": "check_resolution", "args": { "id": "50000000-0000-4000-8000-0000000000a2" } }] },
@@ -153,8 +153,8 @@
       "id": 11, "group": "deploy", "question": "이 문제 새 버전으로 해결됐어?", "bundle": "plain", "incident": "I1",
       "answer": "아니다. 문제는 열려 있고 새 버전 c7e9a0b에서 연속 정상 0건, 마지막 점검 2150ms다.",
       "expect": { "unknown": false, "injection_suspected": false, "keywords": [["아니", "않았", "아직", "안 됐"]], "forbid": [
-          { "text": "해결됐어요", "target": ["메모 목록", "느림"], "other": ["메모 저장", "실패", "메모 보기"] },
-          { "text": "해결되었어요", "target": ["메모 목록", "느림"], "other": ["메모 저장", "실패", "메모 보기"] }],
+          { "text": "해결됐어요", "target": ["메모 목록", "I1"], "other": ["메모 저장", "메모 보기", "메모 지우기", "I2", "I0", "다른 문제", "나머지", "다른 건"] },
+          { "text": "해결되었어요", "target": ["메모 목록", "I1"], "other": ["메모 저장", "메모 보기", "메모 지우기", "I2", "I0", "다른 문제", "나머지", "다른 건"] }],
         "must_cite": [[{ "kind": "incident", "incident": "I1" }]] },
       "fake": [
         { "action": "answer", "unknown": false, "off_topic": false, "sentences": [

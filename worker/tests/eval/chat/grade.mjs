@@ -58,10 +58,16 @@ export function citeMatches(alt, evidence) {
 
 const matches = (pattern, text) => (pattern.startsWith("re:") ? new RegExp(pattern.slice(3)).test(text) : text.includes(pattern));
 
+/** 문장을 마디로 나누는 자리: 문장 부호와 "느리지만 …", "느렸는데 …", "반면 …" 같은 대조. */
+export const CLAUSE_BREAK = /[,.;!?]|지만|는데|반면/;
+
 /**
  * 정답과 반대되는 말을 문장 하나씩 찾는다. 답 전체를 한 글로 보면 다른 기능·다른 문제를 말한 맞는 문장에도 걸린다.
- * 글자 규칙은 문장마다 본다. { text, target, other } 규칙은 문장을 반점·마침표로 나눈 마디마다 보고,
- * 그 마디가 다른 대상(other)만 말하고 대상(target)은 말하지 않으면 넘긴다. 대상을 말하지 않은 마디는 대상 이야기로 본다.
+ * 글자 규칙은 문장마다 본다. { text, target, other } 규칙은 문장을 CLAUSE_BREAK로 나눈 마디마다 본다.
+ * 반대 말이 든 마디에 대상 낱말(target)이 있으면 반대 문장이다. 다른 대상 낱말(other)만 있으면 넘긴다.
+ * 어느 낱말도 없는 마디는 문장 전체가 다른 대상만 말할 때 넘기고, 대상을 말하거나 아무 이름도 없을 때는
+ * 질문 대상에 대한 말로 본다("메모 목록 보기는 아까 느렸는데 지금은 정상이에요", "지금은 정상이에요").
+ * other에는 묶음의 다른 기능·문제 이름과 "다른 기능", "다른 문제" 같은 말을 모두 넣는다(시험이 확인한다).
  */
 export function forbiddenSentence(rules, sentences) {
   for (const sentence of sentences) {
@@ -71,10 +77,13 @@ export function forbiddenSentence(rules, sentences) {
         if (matches(rule, text)) return text;
         continue;
       }
-      for (const part of text.split(/[,.;!?]/)) {
+      const has = (words, where) => words.some(word => where.includes(word));
+      for (const part of text.split(CLAUSE_BREAK)) {
         if (!matches(rule.text, part)) continue;
-        const aboutOther = rule.other.some(word => part.includes(word)) && !rule.target.some(word => part.includes(word));
-        if (!aboutOther) return text;
+        if (has(rule.target, part)) return text;
+        if (has(rule.other, part)) continue;
+        if (has(rule.other, text) && !has(rule.target, text)) continue;
+        return text;
       }
     }
   }

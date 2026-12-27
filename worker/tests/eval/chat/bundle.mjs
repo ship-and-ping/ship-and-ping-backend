@@ -52,6 +52,8 @@ const SPECS = {
   [FEATURES.remove]: { name: "메모 지우기", route: "DELETE /memos/{id}", baseline: [150, 350],
     hour: () => ({ total: 2, failures: 0, p50: 150, p95: 350 }) },
 };
+/** 묶음의 기능 이름. 질문의 forbid 규칙이 모든 기능을 대상이나 다른 대상으로 갖는지 시험이 확인한다. */
+export const FEATURE_NAMES = Object.freeze(Object.values(SPECS).map(spec => spec.name));
 
 const pg = ms => (ms == null ? null : new Date(ms).toISOString().replace(".000Z", "+00:00"));
 const kstDay = ms => Math.floor((ms + KST) / DAY) * DAY - KST;
