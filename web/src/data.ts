@@ -2,6 +2,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { aiKeys } from "./ai-keys";
 import { githubConnect, type GithubApi } from "./github-api";
 import { aiReportApi, type AiReportApi } from "./ai-report-api";
+import { chatApi, type ChatApi } from "./chat-api";
 import { loginRequests, type LoginRequest } from "./login-requests";
 
 import { loadMonitor, type Monitor } from "./monitor-data";
@@ -64,7 +65,9 @@ export interface Gateway {
   github?: GithubApi;
   /** AI 원인 보고서·보낸 내용·활동 기록(T113). GitHub 연결과 같은 빌드에서만 켠다. */
   aiReport?: AiReportApi;
-  account(): Promise<{ email: string; joined: string; method: string; hasPassword?: boolean }>;
+  /** AI 비서 대화창(B2). chat_thread RPC가 없으면 화면이 대화창을 숨긴다(ADR 2026-12-27 8.4). */
+  chat?: ChatApi;
+  account():Promise<{ email: string; joined: string; method: string; hasPassword?: boolean }>;
   withdraw(origin: string): Promise<"done" | "failed" | "limited" | "unknown" | "unauthorized" | "login_required">;
   checkAccount(): Promise<"exists" | "deleted" | "unknown">;
   appKeys(id: string): Promise<KeySummary[]>;
@@ -333,6 +336,7 @@ export function gateway(client: SupabaseClient, origin?: string): Gateway {
     github: origin && import.meta.env.VITE_GITHUB_APP_SLUG
       ? githubConnect(client, origin, import.meta.env.VITE_GITHUB_APP_SLUG) : undefined,
     aiReport: origin && import.meta.env.VITE_GITHUB_APP_SLUG ? aiReportApi(client) : undefined,
+    chat: origin ? chatApi(client, origin) : undefined,
     withPushRegistration(action) {
       return withPushLock(async () => {
         try {

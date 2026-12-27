@@ -14,6 +14,8 @@ import { MonitorRoute } from "./Monitor";
 import { Chart } from "./Chart";
 import { Hero } from "./Layout";
 import { gateway } from "./data";
+import { chatApi, type ChatApi } from "./chat-api";
+import { threadJson } from "./chat-fixtures";
 
 import vectors from "../../docs/specs/sanitize-vectors.json";
 
@@ -493,6 +495,7 @@ function setup(
   path: string,
   messages: string[] = ["fetch failed"],
   change?: (rows: Record<string, unknown>) => void,
+  chat?: ChatApi,
 ) {
   const key = ["sp", "srv", "example"].join("_");
   const raw = "<b>&lt;b&gt; " + key;
@@ -582,11 +585,13 @@ function setup(
       auth: { persistSession: false, autoRefreshToken: false },
     }),
   );
+  if (chat) api.chat = chat;
   const view = render(
     <MemoryRouter initialEntries={[path]}>
       <Routes>
         {([
           ["/apps/:id", "overview"],
+          ["/apps/:id/server", "server"],
           ["/apps/:id/features", "features"],
           ["/apps/:id/issues", "issues"],
           ["/apps/:id/features/:feature", "overview"],
@@ -853,4 +858,43 @@ it("앱 단위 기록 끊김도 기능 ID 없이 열리고 판단 근거와 확�
   expect(region.getByText("확신: 높음")).toBeTruthy();
   expect(region.getAllByRole("listitem").map(li => li.textContent)).toEqual(["살아 있음 신호가 끊겼어요."]);
   expect(within(screen.getByRole("list", { name: "고쳐졌는지 확인 단계" })).getByText("같은 버전의 살아 있음 신호가 1회 도착하면 해결")).toBeTruthy();
+});
+
+/** AI 비서 대화창 RPC만 답하는 가짜 클라이언트. chat_thread 결과를 고른다. */
+function chatOnly(result: { data?: unknown; error?: { code: string } }) {
+  return chatApi({ rpc: async () => ({ data: result.data ?? null, error: result.error ?? null }),
+    auth: { getSession: async () => ({ data: { session: null } }) } } as unknown as Parameters<typeof chatApi>[0], "https://worker.invalid");
+}
+const band = "AI 비서 답의 근거 구간";
+const span = "&from=" + encodeURIComponent("2026-12-26T06:00:00Z") + "&to=" + encodeURIComponent("2026-12-26T07:00:00Z");
+const pressed = (name: string) => screen.getByRole("button", { name }).getAttribute("aria-pressed");
+it.each([["7d", "7일"], ["1h", "1시간"], ["24h", "24시간"]])("근거 칩 주소 period=%s로 연 기능 화면은 %s로 읽고 구간 띠를 보인다", async (period, label) => {
+  setup("/apps/a/features/f?period=" + period + span, []);
+  expect(await screen.findByText(band)).toBeTruthy();
+  expect(pressed(label)).toBe("true");
+});
+it("기간 단추를 누르면 근거 구간 띠가 사라진다", async () => {
+  setup("/apps/a/features/f?period=7d" + span, []);
+  await screen.findByText(band);
+  fireEvent.click(screen.getByRole("button", { name: "24시간" }));
+  await waitFor(() => expect(pressed("24시간")).toBe("true"));
+  expect(screen.queryByText(band)).toBeNull();
+});
+it("서버 화면도 주소 기간으로 열고, 모양이 틀린 주소는 띠 없이 24시간으로 연다", async () => {
+  setup("/apps/a/server?period=1h" + span, []);
+  expect(await screen.findByText(band)).toBeTruthy();
+  expect(pressed("1시간")).toBe("true");
+  cleanup();
+  setup("/apps/a/features/f?period=30d" + span, []);
+  await waitFor(() => expect(pressed("24시간")).toBe("true"));
+  expect(screen.queryByText(band)).toBeNull();
+});
+it("문제 화면에 그 문제의 대화창이 들어가고, chat_thread가 없으면(PGRST202) 그리지 않는다", async () => {
+  setup("/apps/a/issues/i", [], undefined, chatOnly({ data: threadJson }));
+  expect(await screen.findByRole("heading", { name: "AI 비서에게 묻기" })).toBeTruthy();
+  cleanup();
+  setup("/apps/a/issues/i", [], undefined, chatOnly({ error: { code: "PGRST202" } }));
+  await screen.findByRole("region", { name: "코딩 AI에 고쳐 달라고 하기" });
+  await waitFor(() => expect(document.querySelector("section.chat")).toBeNull());
+  expect(screen.queryByRole("heading", { name: "AI 비서에게 묻기" })).toBeNull();
 });

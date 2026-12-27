@@ -30,6 +30,7 @@ import { AppSettings } from "./AppSettings";
 import { GithubSetup, GithubSetupLogin } from "./GithubSetup";
 import { clearGithubSession, githubCallbackPath } from "./github-api";
 import { AiActivityRoute } from "./AiActivity";
+import { ChatPage } from "./Chat";
 import { InstallEntry, InstallGuide, PhoneHandoff } from "./InstallGuide";
 import { finishedSetup, PushSetup } from "./PushSetup";
 import { standalone } from "./push";
@@ -513,6 +514,7 @@ function AppRoutes({ api, ingest, appMode }: { api: Gateway; ingest: string; app
                 <Route path=":id/server" element={<MonitorRoute api={api} view="server" />} />
                 <Route path=":id/probes" element={<Probes api={api} />} />
                 <Route path=":id/ai-activity" element={<AiActivityRoute api={api.aiReport} />} />
+                <Route path=":id/chat" element={<ChatPage api={api.chat} />} />
                 <Route path=":id/more" element={<More onLogout={logout} />} />
                 <Route path=":id/features/deep/:tracking" element={<DeepPage api={api} ingest={ingest} />} />
                 <Route

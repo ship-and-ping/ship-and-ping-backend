@@ -91,6 +91,9 @@ export async function mockPage(page, state, member, origin) {
     if (state === "error") return route.fulfill({ status: 400, json: { message: "QA offline" } });
     const name = url.pathname.split("/").pop();
     if (name === "set_notification_email" && state === "email-saving") return;
+    // AI 비서 대화창(B2): 서버(B1) 배포 전처럼 함수가 없다고 답해 기존 장면에서는 대화창이 숨는다. 대화 장면은 qa/b2-chat.mjs가 덮어쓴다.
+    if (name === "chat_thread")
+      return route.fulfill({ status: 404, json: { code: "PGRST202", message: "Could not find the function public.chat_thread" } });
     if (name === "issue_key") return route.fulfill({json:"sp_" + route.request().postDataJSON().kind + "_" + "0".repeat(64)});
     const single = route.request().headers().accept?.includes("vnd.pgrst.object");
     const waiting = isWaiting();

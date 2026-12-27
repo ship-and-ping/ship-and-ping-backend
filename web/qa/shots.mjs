@@ -5,6 +5,7 @@ import { createRequire } from "node:module";
 import { chromium, webkit } from "playwright";
 import { createServer } from "vite";
 import { coverOwnerSelector, exampleEmail, mockPage, now, pressFallbackLine } from "./fixtures.mjs";
+import { captureChat } from "./b2-chat.mjs";
 
 const phase = process.argv[2] ?? "screens";
 const require = createRequire(import.meta.url);
@@ -312,6 +313,8 @@ try {
     await video.saveAs(resolve(motionDir, "landing.webm"));
     await video.delete();
   }
+  // AI 비서 대화창 장면(B2, qa/b2-chat.mjs): 갤러리 전체를 찍을 때 PC 밝은·어두운과 휴대폰 하나를 더한다.
+  if (gallery && !selected.length) await captureChat({ browser, server, origin, dir });
   if (!gallery) {
     const resultsPath = resolve(dir,"results.json");
     const results = selected.length && existsSync(resultsPath)
