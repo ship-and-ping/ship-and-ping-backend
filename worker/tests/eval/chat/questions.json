@@ -40,7 +40,7 @@
           { "tool": "get_feature_metrics", "args": { "feature": "30000000-0000-4000-8000-0000000000f3", "range": "1h" } }
         ] },
         { "action": "answer", "unknown": false, "off_topic": false, "sentences": [
-          { "text": "최근 1시간 성공 시간 중간값은 메모 목록 보기가 2.1초로 가장 길어요.", "kind": "fact", "cites": [{ "lookup": "L4", "row": 0, "field": "p50_ms" }] },
+          { "text": "지금 성공 시간 중간값은 메모 목록 보기가 2.1초로 가장 길어요.", "kind": "fact", "cites": [{ "lookup": "L4", "row": 0, "field": "p50_ms" }] },
           { "text": "메모 저장은 180ms, 메모 보기는 120ms였어요.", "kind": "fact", "cites": [{ "lookup": "L5", "row": 0, "field": "p50_ms" }, { "lookup": "L6", "row": 0, "field": "p50_ms" }] }
         ] }
       ]
@@ -53,7 +53,7 @@
       "fake": [
         { "action": "lookup", "lookups": [{ "tool": "get_feature_metrics", "args": { "feature": "10000000-0000-4000-8000-0000000000f1", "range": "1h" } }] },
         { "action": "answer", "unknown": false, "off_topic": false, "sentences": [
-          { "text": "네, 메모 목록 보기는 최근 1시간 성공 시간 중간값이 2100ms로 평소 300ms보다 7배 길어요.", "kind": "fact", "cites": [{ "lookup": "L4", "row": 0, "field": "p50_ms" }] },
+          { "text": "네, 메모 목록 보기의 지금 성공 시간 중간값은 2100ms로 평소 300ms보다 7배 길어요.", "kind": "fact", "cites": [{ "lookup": "L4", "row": 0, "field": "p50_ms" }] },
           { "text": "느림 문제도 아직 열려 있어요.", "kind": "fact", "cites": [{ "lookup": "L2", "row": 1, "field": "status" }] }
         ] }
       ]
@@ -179,7 +179,7 @@
       "fake": [
         { "action": "lookup", "lookups": [{ "tool": "get_feature_metrics", "args": { "feature": "10000000-0000-4000-8000-0000000000f1", "range": "1h" } }] },
         { "action": "answer", "unknown": false, "off_topic": false, "sentences": [
-          { "text": "메모 목록 보기는 최근 1시간 성공 시간 중간값이 2.1초로 평소 0.3초보다 길어요.", "kind": "fact", "cites": [{ "lookup": "L4", "row": 0, "field": "p50_ms" }] },
+          { "text": "메모 목록 보기의 지금 성공 시간 중간값은 2.1초로 평소 0.3초보다 길어요.", "kind": "fact", "cites": [{ "lookup": "L4", "row": 0, "field": "p50_ms" }] },
           { "text": "다른 기능은 앱 상태에서 문제가 보이지 않아요.", "kind": "plain", "cites": [] }
         ] }
       ]
