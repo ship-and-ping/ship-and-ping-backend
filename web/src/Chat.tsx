@@ -5,7 +5,7 @@ import { EvidenceChips } from "./ChatEvidence";
 import { chatHandoff } from "./chat-handoff";
 import { aiCommandNotice, aiInjectionWarning, looksLikeCommand } from "./ai-report-api";
 import {
-  ChatRefused, busyText, capText, chatOffText, clearBusyText, deletedText, failureText, isCap, noticeText, notAllowedText,
+  ChatRefused, capText, chatOffText, clearBusyText, deletedText, failureText, isCap, noticeText, notAllowedText,
   questionMax, refusalText, stageText, usageCap,
   type CapCode, type ChatAnswer, type ChatApi, type ChatLooked, type ChatMessage, type ChatQuestion, type ChatThread, type ChatUsage,
 } from "./chat-api";
@@ -230,7 +230,7 @@ export function Chat({ api, app, incident, face = "normal", issuePrompt, fallbac
     </div>}
     {!rows.length && !pending && !blocked && <p className="chat-empty">
       {incident ? "이 문제의 기록을 근거로 답해요. 예: 언제부터 실패했어? 지금도 나?" : "이 앱의 기록을 근거로 답해요. 예: 요즘 왜 느려? 지난주보다 나빠?"}</p>}
-    {notice && !blockedCodes.has(notice.code) && !isCap(notice.code) && <p className="chat-notice sp-note" role="alert">{notice.code === "busy" ? (waitFor ? busyText : notice.text) : notice.text}</p>}
+    {notice && !blockedCodes.has(notice.code) && !isCap(notice.code) && <p className="chat-notice sp-note" role="alert">{notice.text}</p>}
     {blocked ? <p className="chat-notice sp-note is-off" role="status">{blocked.code === "not_allowed" ? notAllowedText : chatOffText}</p>
       : cap ? <div className="chat-notice sp-note is-cap" role="status"><p>{capText(cap, usage)}</p>
           {cap === "thread_cap" && thread.thread_id && !confirmClear && <button type="button" className="secondary" onClick={() => setConfirmClear(true)}>새로 시작하기</button>}</div>
