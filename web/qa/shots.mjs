@@ -4,7 +4,7 @@ import { resolve } from "node:path";
 import { createRequire } from "node:module";
 import { chromium, webkit } from "playwright";
 import { createServer } from "vite";
-import { exampleEmail, mockPage, now } from "./fixtures.mjs";
+import { coverOwnerSelector, exampleEmail, mockPage, now, pressFallbackLine } from "./fixtures.mjs";
 
 const phase = process.argv[2] ?? "screens";
 const require = createRequire(import.meta.url);
@@ -346,7 +346,7 @@ async function prepareScene(page,state) {
     if (state === "replacement") {
       // 앱 설정은 키 종류마다 재발급 단추가 있고 window.confirm으로 한 번 묻는다(AppSettings.tsx)
       page.once("dialog", dialog => dialog.accept());
-      await button("수집 키 재발급").click();
+      await pressButton(page,button("수집 키 재발급"));
     } else {
       // 연결하기는 앱 종류가 '잘 모르겠어요'면 기록을 보내는 곳을 고르기 전까지 키 구역이 없다(Connect.tsx, T90).
       // 고른 뒤 키가 없으면 '수집 키 재발급'이, 있으면 바로 요청문이 나온다. 묻는 창은 없다.
@@ -390,25 +390,34 @@ async function prepareScene(page,state) {
   }
 }
 
-// 포인터 클릭이 8초 안에 안 되면(Windows Edge에서 연결하기 재발급 단추가 30초 동안 '보이고 켜져 있고 멈춰 있음'
-// 확인을 통과하지 못했다, T189 수정 1) 그때 단추 상태를 적고 키보드로 누른다. 꺼져 있으면 누르지 않고 이유와 함께 멈춘다.
-// 적은 줄(QA_PRESS_FALLBACK)이 실제 원인을 가리키면 화면이나 이 함수를 그에 맞게 고친다.
+// 휴대폰 화면은 아래에 고정 탭 막대가 있다. Playwright 클릭은 단추가 겨우 보일 만큼만 스크롤해서
+// 화면 맨 아래 단추가 탭 막대 밑에 깔린 채 '다른 요소가 클릭을 받음'으로 30초를 기다렸다(T189 수정 1, T193).
+// 그래서 누르기 전에 단추를 화면 가운데로 옮긴다. 그래도 8초 안에 안 눌리면 덮은 요소를 한 줄(QA_PRESS_FALLBACK)로
+// 적고 키보드로 누른다. 꺼져 있으면 누르지 않고 이유와 함께 멈춘다.
+// T193 수정 1: 아래 탭 자리를 틀의 안쪽 여백과 scroll-padding으로 옮겨(ui.css) 가운데 스크롤 뒤에는 대체가 일어나지 않아야 한다.
+// 그래도 일어나면 덮은 요소를 nav 같은 조상으로 올려 적고, 문서 높이와 스크롤하는 요소를 함께 남긴다.
 async function pressButton(page,locator) {
   try {
+    await locator.evaluate(el => el.scrollIntoView({behavior:"instant",block:"center"}));
     await locator.click({timeout:8000});
     return;
   } catch (cause) {
-    const info = await locator.evaluate(el => {
+    const info = await locator.evaluate((el,ownerSelector) => {
       const box = el.getBoundingClientRect();
       const x = box.left + box.width / 2, y = box.top + box.height / 2;
-      const top = document.elementFromPoint(x,y);
-      const style = getComputedStyle(el);
+      const hit = document.elementFromPoint(x,y);
+      const top = hit?.closest(ownerSelector) ?? hit;
+      let scroller = "doc";
+      for (let node = el.parentElement; node && node !== document.body; node = node.parentElement) {
+        const { overflowY } = getComputedStyle(node);
+        if (/auto|scroll/.test(overflowY) && node.scrollHeight > node.clientHeight) { scroller = node.tagName.toLowerCase(); break; }
+      }
       return { disabled: el.matches(":disabled"), ariaDisabled: !!el.closest("[aria-disabled=true]"),
         box: [box.left,box.top,box.width,box.height].map(Math.round), viewport: [innerWidth,innerHeight],
-        scroll: [scrollX,scrollY], visibility: style.visibility, transition: style.transition, animation: style.animationName,
-        covered: top && top !== el && !el.contains(top) ? top.outerHTML.slice(0,160) : null };
-    }).catch(() => ({ detached: true }));
-    console.warn("QA_PRESS_FALLBACK", JSON.stringify(info), String(cause).split("\n")[0]);
+        scroll: [scrollX,scrollY], doc: { height: document.scrollingElement.scrollHeight, scroller },
+        covered: top && top !== el && !el.contains(top) ? { tag: top.tagName.toLowerCase(), cls: [...top.classList] } : null };
+    },coverOwnerSelector).catch(() => ({ detached: true }));
+    console.warn(pressFallbackLine(info,cause));
     if (info.detached || info.disabled || info.ariaDisabled) throw cause;
     await locator.focus();
     await page.keyboard.press("Enter");
