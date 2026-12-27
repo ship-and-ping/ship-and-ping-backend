@@ -174,8 +174,9 @@ export const DEFAULT_RPM = 5;
 // 429를 받으면 판마다 이만큼까지 다시 시도한다(운영 호출 1번 안에서). 넘으면 운영처럼 defer로 넘긴다.
 export const RATE_RETRIES = 3;
 // 다시 시도 시각이 없을 때 기다리는 시간(30·60·120초)과 한 번에 기다리는 상한.
-const RATE_FALLBACK_S = [30, 60, 120];
-const MAX_RATE_WAIT_S = 300;
+// T205: 대화 채점 실행기(chat/run.mjs)도 같은 값을 쓴다.
+export const RATE_FALLBACK_S = [30, 60, 120];
+export const MAX_RATE_WAIT_S = 300;
 // 이 실패로 끝난 판은 모델 품질이 아니라 한도·요청 문제라 '측정 못 함'으로 센다(daily_quota는 하루 한도 소진).
 // budget(T181)은 이번 실행의 요청 예산을 다 써서 멈춘 판이다.
 // T187: timeout도 넣는다. 2026-12-25·26 실제 채점의 틀림 3판은 모두 호출 4번이 503·시간 초과로 끝나 보고서가 없었다.
