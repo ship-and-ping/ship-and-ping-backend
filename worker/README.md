@@ -184,6 +184,23 @@ update private.ai_settings set chat_enabled = false;
 
 켤 때(ADR 9.1 순서 4): `AI_CHAT_ENABLED = "true"`와 우리 앱 id의 `AI_CHAT_APP_ALLOWLIST`를 넣는 PR → 배포 → `update private.ai_settings set chat_enabled = true;`.
 
+#### 지금 켜진 앱 (T204)
+
+T204에서 운영 `[env.production.vars]`에 `AI_CHAT_ENABLED = "true"`를 넣고 아래 세 앱만 허용 목록에 넣었다. 모두 서비스 운영자 본인의 시험 앱이다. 로컬 `[vars]`는 그대로 꺼져 있다. DB `chat_enabled`를 켜는 일은 배포 뒤 매니저가 한다.
+
+| 앱 id | 앱 |
+|---|---|
+| `c1e5fd81-cc0d-4442-a585-7986192f8e71` | python-memo |
+| `2bfe3734-e844-4e14-aa5a-f4fda1927f0b` | trova |
+| `ba12a537-1b14-4157-be07-6d2f48977804` | memo-trial-1221 |
+
+끄는 방법은 두 가지다.
+
+1. 바로 끌 때는 위 SQL 한 줄 `update private.ai_settings set chat_enabled = false;`을 운영 DB에서 실행한다. 배포가 필요 없다.
+2. Worker 쪽까지 되돌릴 때는 `wrangler.toml` 운영 블록의 `AI_CHAT_ENABLED`와 `AI_CHAT_APP_ALLOWLIST`를 다시 `""`로 바꾸는 PR을 올려 배포한다. 앱 하나만 뺄 때는 허용 목록에서 그 id만 지운다. 대시보드 일반 변수는 다음 배포 때 지워지므로 쓰지 않는다.
+
+허용 목록 밖 앱은 DB를 묻지 않고 503 `not_allowed`이고, 목록 안 앱도 DB `chat_enabled`가 거짓이면 503 `chat_off`다. `tests/chat.test.mjs`의 T204 시험이 `wrangler.toml`의 운영 값을 직접 읽어 이 두 경우를 확인한다.
+
 ### 한도 바꾸기와 확인 조회
 
 한도는 `private.ai_settings`의 `chat_owner_daily_cap`(5), `chat_owner_monthly_cap`(60), `chat_thread_cap`(20), `chat_daily_call_cap`(200, 대화 모델 `gemini-3.5-flash-lite`의 무료 하루 한도에 맞춘 매니저 결정)이다. 시험 계정은 `private.ai_grants.extra_chat_daily`로 하루 질문을 늘린다.

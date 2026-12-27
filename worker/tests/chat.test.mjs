@@ -1,5 +1,6 @@
 // T199 AI 비서 대화(docs/adr/2026-12-27-ai-chat-stage-b.md). 실제 Gemini와 DB는 부르지 않는다: fetch를 가짜로 바꾼다.
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { beforeEach, test } from "node:test";
 import { allowedChatApp, chatModelName, serveChat } from "../src/chat/index.js";
 import { UNKNOWN_TEXT, OFF_TOPIC_TEXT, checkAnswer, extractNumbers, extractTimes, numberMatches } from "../src/chat/answer.js";
@@ -158,6 +159,54 @@ test("allow list is fail-closed and paid tier needs exactly \"true\"", async () 
   assert.equal(response.status, 503);
   assert.equal((await response.json()).error.code, "not_allowed");
   assert.equal(rpcCalls("start_chat").length, 0);
+});
+
+// T204: 운영에서 우리 시험 앱 세 개만 켰다. wrangler.toml의 운영 값을 그대로 읽어 목록 밖은 503 not_allowed로 DB를 묻지 않고,
+// 목록 안은 start_chat까지 가서 DB chat_enabled가 꺼져 있으면 503 chat_off인지 본다. 로컬 [vars]는 계속 꺼진 채다.
+test("T204: production turns the chat on for exactly our three test apps and local stays off", async () => {
+  const config = readFileSync(new URL("../wrangler.toml", import.meta.url), "utf8");
+  const block = name => {
+    const start = config.indexOf(`\n[${name}]\n`);
+    assert.ok(start >= 0, name);
+    const rest = config.slice(start + name.length + 4);
+    const end = rest.search(/^\[/m);
+    return end < 0 ? rest : rest.slice(0, end);
+  };
+  const value = (text, key) => {
+    const found = [...text.matchAll(new RegExp(`^${key} = "([^"]*)"`, "gm"))];
+    assert.equal(found.length, 1, key);
+    return found[0][1];
+  };
+  const local = block("vars");
+  assert.equal(value(local, "AI_CHAT_ENABLED"), "");
+  assert.equal(value(local, "AI_CHAT_APP_ALLOWLIST"), "");
+  const prod = block("env.production.vars");
+  const ours = ["c1e5fd81-cc0d-4442-a585-7986192f8e71", "2bfe3734-e844-4e14-aa5a-f4fda1927f0b", "ba12a537-1b14-4157-be07-6d2f48977804"];
+  const live = { AI_CHAT_ENABLED: value(prod, "AI_CHAT_ENABLED"), AI_CHAT_MODEL: value(prod, "AI_CHAT_MODEL"),
+    AI_CHAT_APP_ALLOWLIST: value(prod, "AI_CHAT_APP_ALLOWLIST"), AI_PAID_TIER: value(prod, "AI_PAID_TIER") };
+  assert.equal(live.AI_CHAT_ENABLED, "true");
+  assert.equal(live.AI_PAID_TIER, "", "paid tier would skip the allow list");
+  assert.deepEqual(live.AI_CHAT_APP_ALLOWLIST.split(","), ours);
+
+  // 목록 밖 앱: 세션 확인 뒤 바로 503 not_allowed, start_chat은 부르지 않는다.
+  calls = [];
+  const outside = await serveChat(ask({ app_id: APP }), env(live), deps());
+  assert.equal(outside.status, 503);
+  assert.equal((await outside.json()).error.code, "not_allowed");
+  assert.equal(rpcCalls("start_chat").length, 0);
+  assert.equal(modelCalls().length, 0);
+
+  // 목록 안 앱: start_chat까지 간다. DB chat_enabled가 꺼져 있으면 거기서 503 chat_off다.
+  db.start = { error: "chat_off" };
+  for (const app of ours) {
+    calls = [];
+    const inside = await serveChat(ask({ app_id: app }), env(live), deps());
+    assert.equal(inside.status, 503, app);
+    assert.equal((await inside.json()).error.code, "chat_off", app);
+    assert.equal(rpcCalls("start_chat").length, 1, app);
+    assert.equal(rpcCalls("start_chat")[0].body.p_app, app);
+    assert.equal(modelCalls().length, 0, app);
+  }
 });
 
 test("unconfirmed sessions and bad input are refused before start_chat", async () => {
