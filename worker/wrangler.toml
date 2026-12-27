@@ -20,6 +20,10 @@ AI_REPO_ALLOWLIST = ""
 AI_PAID_TIER = ""
 AI_MODEL = ""
 GITHUB_APP_SLUG = ""
+# AI 비서 대화(docs/adr/2026-12-27-ai-chat-stage-b.md 9.2). 로컬도 기본 꺼짐이고 허용 목록은 비워 둔다.
+AI_CHAT_ENABLED = ""
+AI_CHAT_MODEL = "gemini-3.5-flash-lite"
+AI_CHAT_APP_ALLOWLIST = ""
 
 [env.production]
 name = "ship-and-ping-ingest"
@@ -50,6 +54,14 @@ AI_PAID_TIER = ""
 AI_MODEL = ""
 # GitHub 앱의 slug(앱 주소 github.com/apps/{slug}). 404 설치 삭제 전 GET /app 확인에도 쓴다.
 GITHUB_APP_SLUG = "shipandping-ai"
+# AI 비서 대화창(docs/adr/2026-12-27-ai-chat-stage-b.md 4.2·9.2). 정확히 "true"일 때만 켜진다. 켜기는 9.1 순서 4의 PR로 한다.
+# DB private.ai_settings.chat_enabled도 참이어야 열리고, 끌 때는 그 칸 하나로 배포 없이 끈다(worker/README.md 대화 절).
+AI_CHAT_ENABLED = ""
+# 대화 모델. 조사 모델(AI_MODEL)과 따로 센다. 비었거나 모양이 틀리면 /v1/chat/ask는 503 chat_off(조사 몫을 쓰지 않게).
+# 매니저 결정(2026-12-27): 가벼운 모델 먼저, 무료 하루 한도에 맞춰 DB chat_daily_call_cap은 200.
+AI_CHAT_MODEL = "gemini-3.5-flash-lite"
+# 대화를 허용할 앱 UUID(쉼표 구분). 비었거나 UUID가 아닌 항목이 있으면 모든 앱을 거절한다. AI_PAID_TIER="true"면 검사하지 않는다.
+AI_CHAT_APP_ALLOWLIST = ""
 
 [env.production.secrets]
 # Mail: SMTP_USER + SMTP_PASSWORD (Gmail SMTP, preferred) or RESEND_API_KEY + MAIL_FROM. See docs/deploy.md.
