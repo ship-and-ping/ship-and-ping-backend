@@ -72,7 +72,8 @@
 }
 .sp-nav a > .sp-icon:first-child, .sp-nav button > .sp-icon:first-child { color: var(--sp-ink-2); }
 .sp-shell .sp-nav a, .sp-shell .sp-nav button { font-size: var(--sp-type-sub); }
-.sp-nav a[aria-current="page"] { background: var(--sp-accent-soft); color: var(--sp-accent-ink); font-weight: var(--sp-weight-bold); }
+/* 지금 메뉴 줄(T192 A·B): 올라온 면 + 왼쪽 강조 막대 3px + 아래 두께 2px. 옅은 강조 바탕은 판 위 1.19:1이라 막대(6.55:1)로 알린다 */
+.sp-nav a[aria-current="page"] { background: var(--sp-clay-raised); box-shadow: var(--sp-nav-current); color: var(--sp-accent-ink); font-weight: var(--sp-weight-bold); }
 .sp-nav a[aria-current="page"] > .sp-icon:first-child { color: inherit; }
 .sp-nav button:disabled { background: none; color: var(--sp-ink-2); opacity: .7; }
 .sp-nav [role="alert"], .sp-nav p { padding: var(--sp-space-2); margin: 0; color: var(--sp-bad-ink); }
@@ -88,7 +89,7 @@
 .sp-shell .sp-count { font-size: var(--sp-type-caption); }
 @media (hover: hover) and (pointer: fine) {
   .sp-nav a:hover, .sp-nav button:enabled:hover, .sp-switch:hover { background: var(--sp-hover); }
-  .sp-nav a[aria-current="page"]:hover { background: var(--sp-accent-soft); }
+  .sp-nav a[aria-current="page"]:hover { background: var(--sp-clay-raised); }
 }
 
 /* 본문 판: 최대 폭 960, 높이는 내용만큼(B4) */
@@ -402,7 +403,10 @@ body { padding-inline: env(safe-area-inset-left, 0px) env(safe-area-inset-right,
 .sp-nav a, .sp-nav button, .sp-tabbar a, .sp-chip, nav.sp-more a, nav.sp-more button, .sp-switch, .sp-phead a {
   user-select: none; -webkit-user-select: none; -webkit-touch-callout: none;
 }
-.sp-nav a:active, .sp-switch:active { background: var(--sp-accent-soft); }
+.sp-switch:active { background: var(--sp-accent-soft); }
+/* 메뉴 줄 누름(T192 B): 줄은 자리를 옮기지 않고 안쪽 그림자만. 지금 줄은 막대를 남긴다 */
+.sp-nav a:active { background: var(--sp-hover); box-shadow: var(--sp-clay-row-press); }
+.sp-nav a[aria-current="page"]:active { background: var(--sp-clay-raised); box-shadow: inset 3px 0 0 var(--sp-accent), var(--sp-clay-row-press); }
 .sp-tabbar a:active, nav.sp-more a:active, nav.sp-more button:active, .sp-irow:active, .sp-feature-table tbody tr:active, .sp-iconbtn:active, .sp-phead-app:active { background: var(--sp-surface-2); }
 .sp-kpi:has(a:active) { border-color: var(--sp-line-strong); }
 /* iOS는 16px보다 작은 입력 칸에 초점이 가면 화면을 확대한다 */
@@ -493,7 +497,7 @@ body { padding-inline: env(safe-area-inset-left, 0px) env(safe-area-inset-right,
   }
   .sp-shell .sp-tabbar a { font-size: var(--sp-type-caption); }
   .sp-tabbar a[aria-current="page"] { color: var(--sp-accent-ink); }
-  .sp-tabbar a[aria-current="page"]::before { content: ""; position: absolute; z-index: -1; top: 7px; left: 50%; width: 56px; height: 30px; margin-left: -28px; border-radius: 15px; background: var(--sp-accent-soft); }
+  .sp-tabbar a[aria-current="page"]::before { content: ""; position: absolute; z-index: -1; top: 7px; left: 50%; width: 56px; height: 30px; margin-left: -28px; border-radius: 15px; background: var(--sp-clay-raised); box-shadow: var(--sp-tab-current); }
   .sp-tabbar .sp-count { position: absolute; top: 6px; left: 50%; margin-left: 6px; min-width: 18px; min-height: 18px; padding: 0 5px; line-height: max(18px, 1.4em); background: var(--sp-bad); color: var(--sp-on-accent); }
   /* 표 → 줄 목록: 숫자 열을 한 줄 요약으로 바꾼다 */
   .sp-feature-table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
