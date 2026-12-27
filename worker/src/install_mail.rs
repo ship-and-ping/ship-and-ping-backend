@@ -104,7 +104,9 @@ async fn handle(mut req: Request, env: &Env, origin: &str, ctx: Context) -> Resu
         };
     }
     // T194: IPv6는 /64 묶음으로 세어 주소를 바꿔 가며 한도를 피하지 못하게 한다.
-    let ip = key_hash(&ip_group(&req.headers().get("CF-Connecting-IP")?.unwrap_or_default()));
+    let ip = key_hash(&ip_group(
+        &req.headers().get("CF-Connecting-IP")?.unwrap_or_default(),
+    ));
     let mut bytes = Vec::new();
     let Ok(mut stream) = req.stream() else {
         return error(400, "invalid request");
