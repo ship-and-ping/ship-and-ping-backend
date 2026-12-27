@@ -5,6 +5,8 @@ const user = { id: "qa-member", email:exampleEmail, created_at:at, app_metadata:
 // 캡처 스크립트 pressButton의 진단 줄(T193). Windows PowerShell 창에서 잘리지 않게 120자 안으로 줄이고,
 // 덮은 요소는 태그와 class 앞 두 개만 남긴다. 덮은 요소가 없으면 covered는 null이다.
 export const pressLineMax = 120;
+// elementFromPoint는 탭 막대 안의 a·svg를 잡는다. 덮은 요소는 이 묶음 가운데 가장 가까운 조상으로 올려 적는다(T193 수정 1).
+export const coverOwnerSelector = "nav, header, aside, dialog, [role=dialog], [role=navigation]";
 export function pressFallbackLine(info, cause) {
   const head = "QA_PRESS_FALLBACK";
   if (!info || info.detached) return fit(`${head} detached ${firstLine(cause)}`);
@@ -12,7 +14,9 @@ export function pressFallbackLine(info, cause) {
   const flags = `dis${info.disabled ? 1 : 0}${info.ariaDisabled ? " aria" : ""}`;
   const box = `box ${(info.box ?? []).join(",")}`;
   const vp = `vp ${(info.viewport ?? []).join("x")} y${info.scroll?.[1] ?? "?"}`;
-  return fit(`${head} by ${by} ${flags} ${box} ${vp} ${firstLine(cause)}`);
+  // 문서 높이(sh)와 스크롤하는 요소(sc): y0일 때 문서가 더 내려가지 않는지, 다른 요소가 스크롤하는지 가린다.
+  const doc = info.doc ? ` sh${info.doc.height} sc${info.doc.scroller}` : "";
+  return fit(`${head} by ${by} ${flags} ${box} ${vp}${doc} ${firstLine(cause)}`);
 }
 function firstLine(cause) {
   return String(cause ?? "").split("\n")[0].replace(/\s+/g," ").trim();

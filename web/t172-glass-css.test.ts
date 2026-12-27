@@ -130,7 +130,8 @@ describe("PR #157 검수 수정 1회차", () => {
     expect(ui).not.toMatch(/\.issue-dock:has\(textarea\)/);
     expect(ui).not.toMatch(/\.sp-main\.workspace:has\(\.issue-dock\)/);
     expect(ui).not.toMatch(/\.sp-main:has\(\.issue-dock\)/);
-    expect(ui).toMatch(/\.has-tabs:has\(\.issue-dock\) \.sp-main\.workspace \{ margin-bottom:/);
+    // T193 수정 1: 복사 판 자리는 본문 판 바깥 여백이 아니라 틀의 안쪽 여백으로 비운다(t193-tab-room.test.ts)
+    expect(ui).toMatch(/\.shell\.sp-shell\.has-tabs:has\(\.issue-dock\) \{ padding-bottom:/);
   });
   it("내 앱 줄의 상태와 시각은 낱말 안에서 끊지 않되 칸이 좁으면 줄을 바꿔 오른쪽 열린 문제 칸과 겹치지 않는다(T172 수정 2)", () => {
     expect(ui).toMatch(/\.mine-tx small > span \{ word-break: keep-all; overflow-wrap: anywhere; \}/);
