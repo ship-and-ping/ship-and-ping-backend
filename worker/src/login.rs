@@ -14,6 +14,22 @@ pub(crate) fn browser(agent: &str) -> &'static str {
     "기타 브라우저"
 }
 
+/// 접속 주소 제한에 쓸 묶음(T194). IPv4는 주소 하나, IPv6는 한 회선이 받는 /64 접두로 묶는다.
+/// ::ffff:로 감싼 IPv4는 IPv4로 본다. 읽을 수 없는 값은 모두 빈 값 하나로 모은다.
+pub(crate) fn ip_group(raw: &str) -> String {
+    match raw.trim().parse::<std::net::IpAddr>() {
+        Ok(std::net::IpAddr::V4(v4)) => v4.to_string(),
+        Ok(std::net::IpAddr::V6(v6)) => match v6.to_ipv4_mapped() {
+            Some(v4) => v4.to_string(),
+            None => {
+                let s = v6.segments();
+                format!("{:x}:{:x}:{:x}:{:x}::/64", s[0], s[1], s[2], s[3])
+            }
+        },
+        Err(_) => String::new(),
+    }
+}
+
 /// 메일 6자리 코드를 맞힌 뒤 할 일(T190).
 #[derive(Debug, PartialEq)]
 pub(crate) enum CodeStep {
@@ -235,6 +251,46 @@ mod tests {
         assert_eq!(recovery_token(&uid, 200, &stranger), None);
         let empty = json!({"id": MEMBER, "hashed_token": ""});
         assert_eq!(recovery_token(&uid, 200, &empty), None);
+    }
+
+    #[test]
+    fn ipv4_stays_one_address() {
+        assert_eq!(ip_group("203.0.113.7"), "203.0.113.7");
+        assert_eq!(ip_group(" 203.0.113.7 "), "203.0.113.7");
+        assert_ne!(ip_group("203.0.113.7"), ip_group("203.0.113.8"));
+    }
+
+    #[test]
+    fn ipv6_full_and_short_forms_share_one_64_group() {
+        let full = ip_group("2001:0db8:0001:0002:aaaa:bbbb:cccc:dddd");
+        assert_eq!(full, "2001:db8:1:2::/64");
+        assert_eq!(ip_group("2001:db8:1:2::1"), full);
+        assert_eq!(ip_group("2001:DB8:1:2:ffff::"), full);
+        assert_eq!(ip_group("2001:db8::1"), "2001:db8:0:0::/64");
+        assert_ne!(ip_group("2001:db8:1:3::1"), full);
+        assert_eq!(ip_group("::1"), "0:0:0:0::/64");
+    }
+
+    #[test]
+    fn mapped_ipv4_counts_as_ipv4() {
+        assert_eq!(ip_group("::ffff:203.0.113.7"), "203.0.113.7");
+        assert_eq!(ip_group("::ffff:cb00:7107"), "203.0.113.7");
+    }
+
+    #[test]
+    fn unreadable_values_fall_into_one_empty_group() {
+        for raw in [
+            "",
+            "   ",
+            "not an ip",
+            "203.0.113.7, 198.51.100.1",
+            "203.0.113.256",
+            "2001:db8::1%eth0",
+            "[2001:db8::1]",
+            "2001:db8::1/64",
+        ] {
+            assert_eq!(ip_group(raw), "", "{raw}");
+        }
     }
 
     #[test]

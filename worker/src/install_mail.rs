@@ -1,8 +1,8 @@
 use super::{Supabase, error};
 use crate::ingest::key_hash;
 use crate::login::{
-    CodeStep, account_after, admin_call, code_step, email_hash, random_password, recovery_token,
-    retry_reason, signup_quota_full,
+    CodeStep, account_after, admin_call, code_step, email_hash, ip_group, random_password,
+    recovery_token, retry_reason, signup_quota_full,
 };
 use crate::mail::{Delivery, Transport, configured, send};
 use crate::notify::{Mail, install_mail, login_code_mail, setting};
@@ -103,7 +103,10 @@ async fn handle(mut req: Request, env: &Env, origin: &str, ctx: Context) -> Resu
             error(503, "mail unavailable")
         };
     }
-    let ip = key_hash(&req.headers().get("CF-Connecting-IP")?.unwrap_or_default());
+    // T194: IPv6는 /64 묶음으로 세어 주소를 바꿔 가며 한도를 피하지 못하게 한다.
+    let ip = key_hash(&ip_group(
+        &req.headers().get("CF-Connecting-IP")?.unwrap_or_default(),
+    ));
     let mut bytes = Vec::new();
     let Ok(mut stream) = req.stream() else {
         return error(400, "invalid request");

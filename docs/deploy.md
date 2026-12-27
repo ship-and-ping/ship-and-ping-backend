@@ -90,6 +90,21 @@ Authentication → URL Configuration의 **Site URL**에 운영 Pages 원점을 �
 
 이메일 제공자를 활성화하고 Custom SMTP에 Gmail SMTP(호스트 `smtp.gmail.com`, 포트 465, 사용자 `shipandping.app@gmail.com`, 비밀번호는 그 계정의 앱 비밀번호, 발신 주소도 같은 Gmail 주소)를 설정한다. 2026-12-05에 Resend 시험 모드 제한 때문에 Resend SMTP에서 이 설정으로 바꿨다. Email Templates에서 `supabase/templates/`의 `confirmation.html`, `magic-link.html`, `recovery.html`을 각각 Confirm signup, Magic link, Reset password에 적용한다. 세 양식의 `{{ .ConfirmationURL }}`은 앱이 요청한 복귀 경로를 보존한다.
 
+### SUPABASE_SECRET_KEY 교체 때 영향 · 사람
+
+Worker는 이 키를 DB 호출에만 쓰지 않고 코드 확인값과 메일 주소 해시에도 섞는다(T190·T194). 키를 바꿔 Worker에 다시 넣으면 그 순간부터 아래가 달라진다. 키 자체는 로그와 DB에 남지 않는다.
+
+| 대상 | 영향 | 사용자가 할 일 |
+|---|---|---|
+| 진행 중 회원 코드(홈 화면 앱·메일 코드 로그인) | 확인값이 바뀌어 이미 보낸 코드가 맞지 않는다 | 새 코드를 받는다 |
+| 진행 중 가입 코드(새 주소) | 주소 해시가 바뀌어 보낸 코드를 찾지 못한다 | 새 코드를 받는다 |
+| 메일 주소별 1분 간격과 하루 5통 기록 | 새 해시로 세어 그날 기록이 처음부터 다시 시작한다 | 없음. 그날 한 주소가 최대 5통을 더 받을 수 있다 |
+| PC 승인 요청(T32) | 진행 중 요청은 처음부터 다시 시작한다 | 다시 요청한다 |
+
+바뀌지 않는 것: 접속 주소별 하루 새 주소 5개와 서비스 전체 하루 40통은 키를 섞지 않은 값으로 세어 그대로 이어진다. 회원 비밀번호·세션과 수집 키도 그대로다. 그래서 교체는 사용자가 적은 시간에 하고, 직후 코드 로그인 실패 문의가 오면 새 코드를 받게 안내한다.
+
+T194 배포 때 한 번: 접속 주소 제한을 IPv6 /64 묶음으로 세기 시작해 IPv6 접속의 그날 접속 주소별 기록이 처음부터 다시 시작한다. IPv4 기록은 그대로다.
+
 ### Worker 메일을 Gmail SMTP로 바꾸기 · 사람
 
 Resend 계정이 시험 모드라 Worker가 Resend로 보내는 장애 알림·설치 안내·로그인 코드 메일은 계정 주인 주소로만 나간다(운영 로그 "You can only send testing emails to your own email address"). 도메인을 사지 않기로 했으므로(2026-12-05 사용자 결정) Worker도 Supabase Auth와 같은 Gmail 계정으로 보낸다. T103 PR이 병합된 뒤 아래 순서로 진행한다.
