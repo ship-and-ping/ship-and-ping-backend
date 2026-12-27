@@ -120,6 +120,13 @@ export function rowsOf(tool, data) {
   return { top: null, rows: [data] };
 }
 
+// T206: 조회 한 줄을 JSON 한 줄 그대로 redact에 넣으면 2000자(MAX_LINE)를 넘는 줄이 [가림:긴 줄]로 통째 가려졌다
+// (get_incident). 칸마다 한 줄로 펴고(들여쓴 JSON) 글 값 속 \n 뒤에 실제 줄바꿈을 넣는다. 그러면 redact가 원문과 같은
+// 줄 단위로 모든 규칙을 거친다. 가린 뒤 buildChatPayload의 clean이 다시 한 줄로 잇는다.
+// 줄바꿈 없이 2000자를 넘는 값 하나는 A단계 조사와 같이 긴 줄로 가린다.
+const ESCAPED_NEWLINE = /(?<!\\)((?:\\\\)*)\\n/g;
+export const rowText = value => JSON.stringify(value, null, 1).replace(ESCAPED_NEWLINE, "$1\\n\n");
+
 const argText = args => Object.entries(args ?? {}).map(([key, value]) => `${key}="${String(value)}"`).join(" ");
 
 /** 조회 한 칸의 머리와 줄들(가린 뒤). */
@@ -131,8 +138,8 @@ function lookupLines(entry, clean) {
   if (status !== 200) return { head, lines: ["조회 거절: 인자가 틀림"] };
   const { top, rows } = rowsOf(entry.tool, entry.result.data);
   const lines = [];
-  if (top) lines.push("#top " + clean(JSON.stringify(top)));
-  rows.forEach((row, index) => lines.push(`#${index} ` + clean(JSON.stringify(row))));
+  if (top) lines.push("#top " + clean(rowText(top)));
+  rows.forEach((row, index) => lines.push(`#${index} ` + clean(rowText(row))));
   if (!rows.length) lines.push("(줄 없음)");
   return { head, lines };
 }
@@ -148,7 +155,7 @@ export function buildChatPayload({ question, history = [], entries, now = new Da
   const clean = text => {
     const masked = redact(strip(text));
     redactions += masked.count;
-    return masked.text.replace(/\r?\n/g, " ");
+    return masked.text.replace(/\r?\n[ \t]*/g, " ");
   };
   const kst = new Date(now.getTime() + 9 * 3600_000).toISOString().slice(0, 16).replace("T", " ");
   const out = [`지금 시각: ${kst} (한국 시간)`, `<<<${boundary} 사용자 질문>>>`, strip(question), `<<<${boundary} 끝>>>`];
