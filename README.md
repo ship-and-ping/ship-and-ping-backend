@@ -115,7 +115,7 @@ Q1~Q11은 PRD 8장의 제품 결정이고, D1~D4는 조사 후 확정한 구현 
 | [D6](https://github.com/ship-and-ping/ship-and-ping-backend/pull/17) | Codex Astra 6.2 · Claude Code 매니저 | 매니저가 1차 수정이 얕다고 판단해 2차를 요청했다. Codex가 정보 순서와 상태 전환 모션을 고치고 키보드 조작과 전후 화면을 검증했다. | 추천한 레퍼런스 3곳을 선택하고 쉽앤핑 색을 쓰기로 했다. 비교 페이지를 보고 병합을 결정했다. |
 | 운영 설정 | Claude Code 매니저 | 원격 Supabase 마이그레이션 적용, 브라우저에서 Resend SMTP·인증 메일 양식 설정. 관련 산출물은 [로컬 검증 기록](docs/verification/), [인증 메일 양식](supabase/templates/), [설정 항목을 기록한 PR #20](https://github.com/ship-and-ping/ship-and-ping-backend/pull/20)에 있다. | Resend 테스트 발신을 유지하고 도메인 연결은 보류했다. |
 
-구현 작업은 Claude Code 매니저가 분배하고 Claude reviewflow로 교차 검증했다. 위 표의 마지막 열은 각 작업에 적용한 사용자 결정이다. 작업별 검증 결과와 재작업은 [개인 위임 로그](docs/위임로그/김태형.md)에 기록했다.
+구현 작업은 Claude Code 매니저가 분배하고 Claude reviewflow로 교차 검증했다. 위 표의 마지막 열은 각 작업에 적용한 사용자 결정이다. 작업별 검증 결과와 재작업은 2026-12-27까지 [개인 위임 로그](docs/위임로그/김태형.md)에, 그 뒤로는 [작업별 위임 로그 폴더](docs/위임로그/김태형/)에 기록했다.
 
 ## 화면 모음
 
@@ -173,4 +173,4 @@ Q1~Q11은 PRD 8장의 제품 결정이고, D1~D4는 조사 후 확정한 구현 
 - 화면·데이터·권한·완료 조건은 [기능명세서](docs/specs/2026-11-24-ship-and-ping-feature-spec.md)에 있다.
 - 테이블·행 수준 권한·보관 기간은 [DB 설계](db.md)에 있다.
 - 작업 순서와 의존성은 [구현 계획](docs/plans/2026-11-25-ship-and-ping-plan.md)에 있다.
-- 매니저 요청과 구현 지시문은 [프롬프트](prompts/)에, 작업별 결과와 검증은 [위임 로그](docs/위임로그/)에 있다.
+- 매니저 요청과 구현 지시문은 [프롬프트](prompts/)에, 작업별 결과와 검증은 [위임 로그](docs/위임로그/)에 있다. 2026-12-27까지는 한 파일에, 그 뒤로는 작업마다 파일 하나에 적었다.
