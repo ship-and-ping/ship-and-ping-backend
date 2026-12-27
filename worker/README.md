@@ -156,3 +156,56 @@ where created_at > now() - interval '1 day' order by created_at, e->>'at';
 ### 알림 한 줄
 
 `finish_ai_job`이 넣은 `ai_report` 알림은 Slack·푸시로만 나간다. 문구는 "AI 원인 보고: {요약}"이고 요약은 [src/notify.rs](src/notify.rs) `ai_summary`가 한 줄·120자로 자르고 이메일을 가리고 주소 모양(`scheme://…`, `www.…`, `이름.도메인/…`)을 `[주소 생략]`으로 바꾼다. 단 `memo.py`·`app/route.ts:12` 같은 파일 이름은 남긴다(점 하나 + 최상위 도메인으로 직접 등록할 수 없는 코드 확장자 + 뒤가 없거나 `:줄`일 때만. `.sh`·`.rs`·`.md`는 실제 도메인이 될 수 있어 그대로 가린다). Slack 제어 문자 `<`·`>`·`&`를 비슷한 글자로 바꾼다. 요약은 `claim_notification_payloads`가 `ai_summary`로 붙인다(마이그레이션 `20261210000100_ai_runner_context.sql`).
+
+## AI 비서 대화
+
+설계는 [AI 비서 B단계 ADR](../docs/adr/2026-12-27-ai-chat-stage-b.md)이다. 웹이 `POST /v1/chat/ask`(Supabase 세션)로 질문하면 [src/chat/index.js](src/chat/index.js)가 SSE로 진행 단계만 보내고 검사를 마친 답을 한 번에 보낸다. 답은 DB에도 저장해 다시 열면 `chat_thread` RPC로 보인다.
+
+| 파일 | 하는 일 |
+|---|---|
+| `src/chat/index.js` | CORS·세션·끄기 스위치·허용 목록 확인, `start_chat`, 기본 묶음 조회, AI 호출 최대 2번, `finish_chat_answer`·`fail_chat_answer`, SSE |
+| `src/chat/tools.js` | AI가 고를 수 있는 조회 9개와 인자 검사, 화면 이름표 |
+| `src/chat/prompt.js` | 고정 지시문(판 번호 `CHAT_PROMPT_VERSION`), 응답 형식, 경계 칸 조립, 40KB 자르기, `redact` |
+| `src/chat/answer.js` | 인용으로 근거 칸 채우기, 숫자·시각 맞추기, 확인 안 된 말, "모른다" |
+| `src/read-tools.js` | MCP와 대화가 같이 쓰는 조회 결과 후처리(요청문·버전 표시·AI 보고서) |
+
+### 켜기와 끄기
+
+켜지는 조건은 두 겹이 모두 켜졌을 때뿐이다.
+
+1. Worker 변수 `AI_CHAT_ENABLED`가 정확히 `"true"`이고 `AI_CHAT_MODEL`이 모델 이름 모양이며 앱이 `AI_CHAT_APP_ALLOWLIST`에 있다. 아니면 DB를 묻지 않고 503 `chat_off`(허용 목록 밖은 `not_allowed`)다. 바꿀 때는 `wrangler.toml`을 고치는 PR과 배포로 한다.
+2. DB `private.ai_settings.chat_enabled`가 참이다. 아니면 `start_chat`이 거절해 503 `chat_off`다.
+
+문제가 생기면 SQL 한 줄로 배포 없이 바로 끈다. 지난 대화는 계속 읽을 수 있고 조사 Cron·알림·MCP·그래프는 그대로다.
+
+```sql
+update private.ai_settings set chat_enabled = false;
+```
+
+켤 때(ADR 9.1 순서 4): `AI_CHAT_ENABLED = "true"`와 우리 앱 id의 `AI_CHAT_APP_ALLOWLIST`를 넣는 PR → 배포 → `update private.ai_settings set chat_enabled = true;`.
+
+### 한도 바꾸기와 확인 조회
+
+한도는 `private.ai_settings`의 `chat_owner_daily_cap`(5), `chat_owner_monthly_cap`(60), `chat_thread_cap`(20), `chat_daily_call_cap`(200, 대화 모델 `gemini-3.5-flash-lite`의 무료 하루 한도에 맞춘 매니저 결정)이다. 시험 계정은 `private.ai_grants.extra_chat_daily`로 하루 질문을 늘린다.
+
+```sql
+-- 오늘(UTC) 쓴 대화 AI 호출 수. 시작 때 잡은 몫에서 돌려준 몫을 뺀다.
+select coalesce(sum(n) filter (where kind = 'chat_call'), 0) - coalesce(sum(n) filter (where kind = 'chat_call_refund'), 0) as calls_today
+from private.ai_usage where kind in ('chat_call', 'chat_call_refund') and at >= date_trunc('day', now(), 'UTC');
+
+-- 최근 하루 답 상태와 실패 이유별 수
+select status, reason, count(*) from private.chat_messages
+where role = 'assistant' and created_at >= now() - interval '1 day' group by status, reason order by count(*) desc;
+```
+
+### 실패 이유(`chat_messages.reason`)
+
+`timeout`·`rate_limited`·`ai_http`·`blocked`·`bad_response`·`ai_unavailable`은 `gemini()`가 돌려준 이유 그대로이고, `read_failed`는 기록 조회 실패, `interrupted`는 연결이 끊기거나 Worker가 끝까지 가지 못해 잠금(2분)이 지난 답을 `private.chat_sweep`이 정리한 것이다. 이 여덟 개가 그대로 SSE `error.code`가 된다. 실패하면 질문 수를 돌려주고, 잡았지만 쓰지 않은 호출 몫은 언제나 돌려준다.
+
+### 잠금 순서
+
+모든 RPC는 계정 잠금(`7113`) → 전체 잠금(`7114`) → 답 행 순서로만 잡는다. `chat_messages` 지우기 전 트리거는 행 잠금을 쥔 채 돌므로 advisory 잠금을 잡지 않는다(돌려주기 행은 셈을 줄이기만 하고 유일 색인으로 한 번만 들어간다). 그래서 행 → 전체 순서가 없어 교착이 나지 않는다.
+
+### 시험
+
+`worker/`에서 `node --test tests/chat.test.mjs`(가짜 fetch로 DB와 Gemini를 대신한다. 실제 Gemini는 부르지 않는다). DB 쪽은 레포 루트에서 `npx supabase@2.75.0 test db --local`이 `supabase/tests/chat_stage_b.sql`을 함께 돌린다.

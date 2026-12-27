@@ -1,0 +1,337 @@
+// T199 근거 검사와 숫자 맞추기(docs/adr/2026-12-27-ai-chat-stage-b.md 3·8.2·8.3).
+// AI는 문장마다 인용 위치만 낸다. 수치·시간·기능 이름은 여기서 조회 결과에서 꺼내 근거 칸을 만든다.
+// 인용이 없거나 문장 속 숫자·시각이 인용 값과 맞지 않으면 그 사실 문장은 "확인 안 된 말"(verified: false)이다.
+import { redact } from "../investigate/redact.js";
+import { LIMITS, rowsOf } from "./prompt.js";
+
+export const UNKNOWN_TEXT = "기록에서 답을 찾지 못했어요.";
+export const OFF_TOPIC_TEXT = "이 대화창은 이 앱의 기록에 대해서만 답해요.";
+
+const HOUR = 3600_000;
+const DAY = 24 * HOUR;
+const KST = 9 * HOUR;
+
+const METRIC_LABELS = { total: "요청 수", failures: "실패 수", failure_rate: "실패율", p50_ms: "성공 시간 중간값",
+  p95_ms: "느린 쪽 5% 성공 시간" };
+const SERVER_LABELS = { process_cpu_pct: "앱 CPU", system_cpu_pct: "서버 전체 CPU", steal_pct: "CPU 빼앗김",
+  mem_used_pct: "메모리 사용률", process_mem_mb: "앱 메모리", gc_pause_ms: "GC 멈춤", event_loop_lag_ms: "이벤트 루프 지연",
+  busy_threads: "바쁜 스레드", db_pool_in_use: "DB 연결 사용 중", db_pool_max: "DB 연결 최대" };
+const INCIDENT_LABELS = { kind: "문제 종류", status: "문제 상태", opened: "문제 시작", opened_at: "문제 시작", closed: "문제 끝",
+  closed_at: "문제 끝", feature: "기능", resolution: "해결 방식", version: "확인한 버전", consecutive_successes: "연속 정상",
+  latest_duration_ms: "마지막 점검 시간", opening_rpm: "문제 때 분당 요청", current_rpm: "지금 분당 요청" };
+
+/** 칸 이름으로 단위를 정한다. 숫자 맞추기도 이 단위로 비교한다. */
+export function unitOf(field) {
+  const leaf = String(field).split(".").pop();
+  if (/(?:_ms|^p50|^p95|^baseline(?:_p50|_p95)?|_p50|_p95)$/.test(leaf)) return "ms";
+  if (/(?:_pct|_rate|percent)$/.test(leaf)) return "%";
+  if (/_mb$/.test(leaf)) return "MB";
+  if (/^(?:total|failures|consecutive_successes|busy_threads|db_pool_in_use|db_pool_max|open_incidents|.*_rpm|count)$/.test(leaf)) {
+    return "건";
+  }
+  return null;
+}
+
+const getPath = (object, path) => String(path).split(".").reduce((value, key) => {
+  if (value == null || typeof value !== "object") return undefined;
+  if (Array.isArray(value)) return /^\d+$/.test(key) ? value[Number(key)] : undefined;
+  return Object.hasOwn(value, key) ? value[key] : undefined;
+}, object);
+
+const time = value => {
+  const ms = typeof value === "string" ? Date.parse(value) : NaN;
+  return Number.isFinite(ms) ? ms : null;
+};
+const iso = ms => (ms == null ? null : new Date(ms).toISOString().replace(".000Z", "Z"));
+
+/** 근거 링크 기간(3.1): from이 지금부터 1시간 안이면 1h, 24시간 안이면 24h, 7일 안이면 7d, 더 오래되면 링크 없음. */
+export function linkPeriod(from, now) {
+  if (from == null) return null;
+  const age = now - from;
+  if (age <= HOUR) return "1h";
+  if (age <= DAY) return "24h";
+  if (age <= 7 * DAY) return "7d";
+  return null;
+}
+
+function rangeStart(range, now) {
+  if (range === "5m") return now - 5 * 60_000;
+  if (range === "1h") return now - HOUR;
+  if (range === "24h") return Math.floor(now / HOUR) * HOUR - 23 * HOUR;
+  const days = range === "7d" ? 6 : range === "30d" ? 29 : null;
+  if (days == null) return null;
+  return Math.floor((now + KST) / DAY) * DAY - KST - days * DAY;
+}
+
+/**
+ * 인용 하나를 근거 칸으로 바꾼다. 잘못된 인용(없는 조회·줄·칸, 객체 값, 인용할 수 없는 조회)이면 null.
+ * @returns {{ evidence: object, values: Array<{v:number, unit:string|null}>, strings: string[], report: boolean } | null}
+ */
+export function resolveCite(cite, { entries, appId, now, names }) {
+  const entry = entries.find(item => item.name === cite?.lookup);
+  if (!entry || entry.rejected || entry.result?.status !== 200) return null;
+  if (!Number.isInteger(cite.row) || typeof cite.field !== "string" || !/^[a-z0-9_.]{1,80}$/i.test(cite.field)) return null;
+  const data = entry.result.data;
+  const { top, rows } = rowsOf(entry.tool, data);
+  const row = cite.row === -1 ? top : rows[cite.row];
+  if (!row || typeof row !== "object") return null;
+  let value = getPath(row, cite.field);
+  if (typeof value === "string") value = redact(value.slice(0, 200)).text;
+  if (!(typeof value === "number" && Number.isFinite(value)) && !(typeof value === "string" && value)) return null;
+  const field = cite.field;
+  const leaf = field.split(".").pop();
+  const unit = unitOf(field);
+  const values = typeof value === "number" ? [{ v: value, unit }] : [];
+  const strings = typeof value === "string" ? [value] : [];
+  const featureLink = (featureId, from, to) => {
+    const period = linkPeriod(from, now);
+    return period && featureId ? { kind: "feature", app_id: appId, feature_id: featureId, period, from: iso(from), to: iso(to) } : null;
+  };
+  const metric = (featureId, name, from, to, baseline, extra = {}) => {
+    if (baseline != null && typeof baseline === "number") values.push({ v: baseline, unit: "ms" });
+    return { kind: "metric", feature_id: featureId ?? null, feature_name: (names.get(featureId) ?? data.feature ?? null),
+      metric: name, label: METRIC_LABELS[name] ?? name, value, unit, baseline: baseline ?? null,
+      from: iso(from), to: iso(to), ...extra, link: featureLink(featureId, from, to) };
+  };
+  const baselineFor = name => (name === "p50_ms" ? data.baseline_p50_ms : name === "p95_ms" ? data.baseline_p95_ms : null);
+  let evidence = null;
+  let report = false;
+  switch (entry.tool) {
+    case "get_feature_trend": {
+      if (cite.row === -1) {
+        const name = { baseline_p50_ms: "p50_ms", baseline_p95_ms: "p95_ms" }[field];
+        if (!name) return null;
+        evidence = { ...metric(data.feature_id, name, null, null, null), label: "평소 " + METRIC_LABELS[name] };
+        break;
+      }
+      const from = time(row.bucket);
+      if (from == null) return null;
+      const to = from + (data.range === "24h" ? HOUR : DAY);
+      const name = Object.hasOwn(METRIC_LABELS, field) ? field : "total";
+      if (name !== field) { values.length = 0; values.push({ v: row.total, unit: "건" }); }
+      evidence = metric(data.feature_id, name, from, to, baselineFor(name));
+      if (name !== field) Object.assign(evidence, { value: row.total, unit: "건" });
+      break;
+    }
+    case "get_feature_by_version": {
+      if (cite.row === -1) return null;
+      const first = time(row.first_seen);
+      if (field === "version" || field === "first_seen") {
+        evidence = { kind: "version", version: String(row.version), first_seen: iso(first),
+          link: featureLink(data.feature_id, first, first) };
+        if (first != null) strings.push(String(row.version));
+        break;
+      }
+      if (!Object.hasOwn(METRIC_LABELS, field)) return null;
+      const start = rangeStart(data.range, now);
+      const from = first != null && start != null ? Math.max(first, start) : start;
+      evidence = metric(data.feature_id, field, from, now, baselineFor(field), { version: String(row.version) });
+      strings.push(String(row.version));
+      break;
+    }
+    case "get_feature_metrics": {
+      if (field === "baseline_p50_ms" || field === "baseline_p95_ms") {
+        const name = field === "baseline_p50_ms" ? "p50_ms" : "p95_ms";
+        evidence = { ...metric(data.feature_id, name, null, null, null), label: "평소 " + METRIC_LABELS[name] };
+        break;
+      }
+      if (!Object.hasOwn(METRIC_LABELS, field)) return null;
+      evidence = metric(data.feature_id, field, rangeStart(data.range, now), now, baselineFor(field));
+      break;
+    }
+    case "get_server_metrics": {
+      if (cite.row === -1 || !field.startsWith("resources.") || !Object.hasOwn(SERVER_LABELS, leaf)) return null;
+      const from = time(row.bucket);
+      if (from == null) return null;
+      const to = from + 60_000;
+      const period = linkPeriod(from, now);
+      evidence = { kind: "server", metric: leaf, label: SERVER_LABELS[leaf], value, unit, from: iso(from), to: iso(to),
+        link: period ? { kind: "server", app_id: appId, period, from: iso(from), to: iso(to) } : null };
+      break;
+    }
+    case "list_versions": {
+      if (cite.row === -1) return null;
+      const first = time(row.first_seen);
+      evidence = { kind: "version", version: String(row.version), first_seen: iso(first), link: null };
+      strings.push(String(row.version));
+      break;
+    }
+    case "list_incidents":
+    case "get_incident":
+    case "check_resolution": {
+      if (cite.row === -1) return null;
+      const id = typeof row.id === "string" ? row.id : null;
+      if (!id) return null;
+      const from = time(row.opened ?? row.opened_at);
+      const to = time(row.closed ?? row.closed_at) ?? (from != null && row.status === "open" ? now : from);
+      report = entry.tool === "get_incident" && field.startsWith("ai_report.");
+      evidence = { kind: "incident", incident_id: id, feature_name: typeof row.feature === "string" ? row.feature : null,
+        field, label: report ? "원인 보고서" : INCIDENT_LABELS[leaf] ?? "문제 기록", value, unit,
+        from: iso(from), to: iso(to), link: { kind: "incident", app_id: appId, incident_id: id } };
+      if (typeof row.feature === "string") strings.push(row.feature);
+      break;
+    }
+    default:
+      return null; // get_status는 목록 확인용이라 근거로 쓰지 않는다.
+  }
+  return { evidence, values, strings, report };
+}
+
+// 문장 속 시각(한국 시간). 날짜 "12월 26일", 시각 "오후 3시"·"15시 20분"·"15:20".
+const DATE = /(\d{1,2})\s*월\s*(\d{1,2})\s*일/g;
+const CLOCK = /(오전|오후|새벽|아침|낮|저녁|밤)?\s*(\d{1,2})\s*시(?:\s*(\d{1,2})\s*분)?|(?<![\d:])(\d{1,2}):(\d{2})(?![\d:])/g;
+// 기간·상대 시각("최근 24시간", "7일", "5분 전")은 맞출 값이 아니다.
+const PERIOD = /(\d+(?:\.\d+)?)\s*(?:시간|일|주|개월|달)(?:\s*(?:동안|전|째|간))?|(\d+)\s*분\s*(?:전|동안|간)/g;
+const NUMBER = /(?<![A-Za-z0-9.,])(\d{1,3}(?:,\d{3})+|\d+)(?:\.(\d+))?(?:\s*(ms|초|분|%|퍼센트|건|회|번|개|명|배|MB))?(?![A-Za-z0-9])/g;
+
+/** 문장에서 시각을 뽑고 그 자리를 지운 글을 돌려준다. */
+export function extractTimes(text) {
+  const dates = [];
+  const clocks = [];
+  let rest = text.replace(DATE, (_, month, day) => {
+    dates.push({ month: Number(month), day: Number(day) });
+    return " ";
+  });
+  rest = rest.replace(CLOCK, (all, part, hour, minute, hh, mm) => {
+    let h = Number(hour ?? hh);
+    const m = Number(minute ?? mm ?? 0);
+    if (part && ["오후", "저녁", "밤"].includes(part) && h < 12) h += 12;
+    if (part === "낮" && h < 6) h += 12;
+    if (h <= 24 && m < 60) clocks.push({ hour: h % 24, minute: m });
+    return " ";
+  });
+  return { dates, clocks, rest };
+}
+
+/** 문장 속 숫자와 단위. 기간 말은 뺀다. */
+export function extractNumbers(text) {
+  const numbers = [];
+  const rest = text.replace(PERIOD, " ");
+  for (const match of rest.matchAll(NUMBER)) {
+    const whole = match[1].replace(/,/g, "");
+    const decimals = match[2] ?? "";
+    const value = Number(whole + (decimals ? "." + decimals : ""));
+    if (!Number.isFinite(value)) continue;
+    numbers.push({ value, decimals: decimals.length, unit: match[3] ?? null });
+  }
+  return numbers;
+}
+
+// 글의 단위 → 비교 단위와 배수.
+const TEXT_UNITS = { ms: ["ms", 1], 초: ["ms", 1000], 분: ["ms", 60_000], "%": ["%", 1], 퍼센트: ["%", 1],
+  건: ["건", 1], 회: ["건", 1], 번: ["건", 1], 개: ["건", 1], 명: ["건", 1], MB: ["MB", 1] };
+
+const near = (a, b, tolerance) => Math.abs(a - b) <= Math.max(0.05 * Math.abs(b), tolerance);
+
+/** 숫자 하나가 인용 값(또는 두 값의 비율·차이)과 맞는가(3.2). 반올림 차이는 5% 또는 표시 자릿수 절반까지. */
+export function numberMatches(number, values) {
+  const step = 0.5 * 10 ** -number.decimals;
+  if (number.unit === "배") {
+    for (const a of values) for (const b of values) {
+      if (a !== b && a.unit === b.unit && b.v !== 0 && near(a.v / b.v, number.value, step)) return true;
+    }
+    return false;
+  }
+  const [unit, scale] = number.unit ? TEXT_UNITS[number.unit] : [null, 1];
+  const amount = number.value * scale;
+  const tolerance = step * scale;
+  const comparable = values.filter(item => unit == null || item.unit === unit || (unit === "건" && item.unit == null));
+  if (comparable.some(item => near(amount, item.v, tolerance))) return true;
+  // 두 인용 값의 차이("1.2초 늘었어요").
+  for (const a of comparable) for (const b of comparable) {
+    if (a !== b && (unit == null || a.unit === b.unit) && near(amount, Math.abs(a.v - b.v), tolerance)) return true;
+  }
+  return false;
+}
+
+/** 시각이 근거 구간(한국 시간) 안인가. 1시간까지 차이를 허용한다(3.2). */
+export function timeMatches({ dates, clocks }, evidence) {
+  const spans = evidence.map(item => [time(item.from) ?? time(item.first_seen), time(item.to) ?? time(item.first_seen)])
+    .filter(([from]) => from != null).map(([from, to]) => [from - HOUR, (to ?? from) + HOUR]);
+  if (!dates.length && !clocks.length) return true;
+  if (!spans.length) return false;
+  const dayStart = ms => Math.floor((ms + KST) / DAY) * DAY - KST;
+  const okDate = ({ month, day }) => spans.some(([from, to]) => {
+    for (let d = dayStart(from); d <= to; d += DAY) {
+      const local = new Date(d + KST);
+      if (local.getUTCMonth() + 1 === month && local.getUTCDate() === day) return true;
+    }
+    return false;
+  });
+  const okClock = ({ hour, minute }) => spans.some(([from, to]) => {
+    for (let d = dayStart(from); d <= to; d += DAY) {
+      const at = d + hour * HOUR + minute * 60_000;
+      if (at >= from && at <= to) return true;
+    }
+    return false;
+  });
+  return dates.every(okDate) && clocks.every(okClock);
+}
+
+const clean = text => String(text ?? "").replace(/[\u0000-\u001f\u007f\u202a-\u202e\u2066-\u2069]/g, " ").replace(/\s+/g, " ").trim();
+
+/**
+ * AI 답을 검사해 8.2 메시지의 sentences·evidence와 unknown·off_topic·used_ai_report를 만든다.
+ * 답 문장은 redact로 가린 뒤 저장한다(5.3 ③).
+ */
+export function checkAnswer(raw, { entries, appId, now = Date.now(), names = new Map() }) {
+  let redactions = 0;
+  const offTopic = raw?.off_topic === true;
+  if (offTopic) {
+    return { sentences: [{ text: OFF_TOPIC_TEXT, kind: "plain", refs: [], verified: false }], evidence: [],
+      unknown: false, off_topic: true, used_ai_report: false, redactions };
+  }
+  const evidence = [];
+  const keys = new Map();
+  let usedReport = false;
+  const sentences = [];
+  let total = 0;
+  for (const item of Array.isArray(raw?.sentences) ? raw.sentences.slice(0, LIMITS.sentences) : []) {
+    let text = clean(item?.text).slice(0, LIMITS.sentenceChars);
+    if (!text) continue;
+    const masked = redact(text);
+    redactions += masked.count;
+    text = masked.text;
+    if (total + text.length > LIMITS.answerChars) break;
+    total += text.length;
+    let kind = ["fact", "guess", "plain"].includes(item?.kind) ? item.kind : "plain";
+    const cites = Array.isArray(item?.cites) ? item.cites.slice(0, 6) : [];
+    const resolved = cites.map(cite => resolveCite(cite, { entries, appId, now, names }));
+    const good = resolved.filter(Boolean);
+    const refs = [];
+    for (const [index, hit] of resolved.entries()) {
+      if (!hit) continue;
+      usedReport ||= hit.report;
+      const key = `${cites[index].lookup}|${cites[index].row}|${cites[index].field}`;
+      if (!keys.has(key)) {
+        const id = "e" + (evidence.length + 1);
+        keys.set(key, id);
+        evidence.push({ id, ...hit.evidence });
+      }
+      if (!refs.includes(keys.get(key))) refs.push(keys.get(key));
+    }
+    const times = extractTimes(text);
+    let scan = times.rest;
+    for (const word of [...good.flatMap(hit => hit.strings), ...names.values()].filter(Boolean).sort((a, b) => b.length - a.length)) {
+      scan = scan.split(word).join(" ");
+    }
+    const numbers = extractNumbers(scan);
+    if (kind === "plain" && (numbers.length || times.dates.length || times.clocks.length)) kind = "fact";
+    let verified = false;
+    if (kind === "fact") {
+      const values = good.flatMap(hit => hit.values);
+      verified = cites.length > 0 && good.length === cites.length
+        && numbers.every(number => numberMatches(number, values))
+        && timeMatches(times, good.map(hit => hit.evidence));
+    }
+    sentences.push({ text, kind, refs, verified });
+  }
+  const used = new Set(sentences.flatMap(sentence => sentence.refs));
+  const kept = evidence.filter(item => used.has(item.id));
+  const unknown = raw?.unknown === true || !sentences.some(sentence => sentence.kind === "fact" && sentence.verified);
+  if (unknown && sentences[0]?.text !== UNKNOWN_TEXT) {
+    sentences.unshift({ text: UNKNOWN_TEXT, kind: "plain", refs: [], verified: false });
+    if (sentences.length > LIMITS.sentences) sentences.length = LIMITS.sentences;
+  }
+  return { sentences, evidence: kept, unknown, off_topic: false, used_ai_report: usedReport, redactions };
+}
