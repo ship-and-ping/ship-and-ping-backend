@@ -297,7 +297,12 @@ mod tests {
     fn addresses_with_a_port_fall_into_the_empty_group() {
         // T196: CF-Connecting-IP에는 포트가 오지 않는다. 그래도 포트가 붙어 오면 주소 묶음을 따로 만들지 않고
         // 읽을 수 없는 값과 같은 빈 묶음 하나로 간다. 포트를 바꿔 가며 새 묶음을 얻을 수 없다.
-        for raw in ["1.2.3.4:5678", "1.2.3.4:1", "[2001:db8::1]:443", "[::ffff:1.2.3.4]:80"] {
+        for raw in [
+            "1.2.3.4:5678",
+            "1.2.3.4:1",
+            "[2001:db8::1]:443",
+            "[::ffff:1.2.3.4]:80",
+        ] {
             assert_eq!(ip_group(raw), "", "{raw}");
         }
         assert_eq!(ip_group("1.2.3.4:5678"), ip_group("1.2.3.4:5679"));
