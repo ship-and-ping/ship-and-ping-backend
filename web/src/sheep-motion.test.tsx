@@ -138,7 +138,8 @@ class FakeIO {
   observe = vi.fn();
   unobserve = vi.fn();
   disconnect = vi.fn();
-  constructor(public cb: (entries: Partial<IntersectionObserverEntry>[]) => void) { FakeIO.made.push(this); }
+  cb: (entries: Partial<IntersectionObserverEntry>[]) => void;
+  constructor(cb: (entries: Partial<IntersectionObserverEntry>[]) => void) { this.cb = cb; FakeIO.made.push(this); }
 }
 
 describe("T176 양 움직임 등록·멈춤·시작 시점·시선", () => {
