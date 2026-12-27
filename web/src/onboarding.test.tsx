@@ -431,7 +431,9 @@ it("탈퇴 재시도가 제한되면 확인 대기 없이 다시 시도할 수 �
   fireEvent.click(screen.getByRole("button",{name:"모든 앱과 기록을 지우고 탈퇴"}));
   fireEvent.click(await screen.findByRole("button",{name:"다시 시도"}));
   await screen.findByText("잠시 뒤 다시 시도해 주세요.");
-  expect(document.activeElement).toBe(screen.getByRole("button",{name:"다시 시도"}));
+  // T196: 문구는 상태가 바뀐 그리기에 나오고 초점은 그 뒤 useEffect가 옮긴다. 문구를 찾은 순간에는 효과가
+  // 아직 안 돌았을 수 있어(CI에서 한 번 body였다) 초점이 옮겨지기를 조건으로 기다린다.
+  await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("button",{name:"다시 시도"})));
   expect(api.checkAccount).not.toHaveBeenCalled();
 });
 it("탈퇴를 마치면 이 탭에 남은 GitHub 설치 state와 콜백도 지운다", async () => {

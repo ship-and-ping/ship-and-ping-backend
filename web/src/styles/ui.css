@@ -474,12 +474,17 @@ body { padding-inline: env(safe-area-inset-left, 0px) env(safe-area-inset-right,
     padding: var(--sp-space-6) var(--sp-space-5); border-radius: var(--sp-radius-panel-m); gap: var(--sp-space-4);
     -webkit-backdrop-filter: none; backdrop-filter: none;
   }
-  .has-tabs .sp-main.workspace { margin-bottom: calc(var(--sp-tabbar) + 2 * var(--sp-shell-gap) + env(safe-area-inset-bottom, 0px)); }
-  .has-tabs .sp-main :focus-visible { scroll-margin-block: 72px calc(var(--sp-tabbar) + 2 * var(--sp-shell-gap) + env(safe-area-inset-bottom, 0px) + var(--sp-space-4)); }
+  /* 아래 탭 자리(T193 수정 1): 본문 판의 바깥 여백이 아니라 틀의 안쪽 여백으로 비운다. 마지막 자식의 바깥 여백은 부모 여백과
+     겹치거나 최소 높이 안에 묻혀 문서 높이에 안 잡힐 수 있지만, 안쪽 여백은 언제나 문서 높이에 들어간다.
+     scroll-padding은 초점 이동과 scrollIntoView가 단추를 탭 막대 밑이 아니라 그 위에 세우게 한다 */
+  .shell.sp-shell.has-tabs { padding-bottom: var(--sp-tab-room); }
+  .has-tabs .sp-main.workspace { margin-bottom: 0; }
+  html:has(.sp-shell.has-tabs) { scroll-padding-block: 72px calc(var(--sp-tab-room) + var(--sp-space-4)); }
   .sp-page { gap: var(--sp-space-4); }
   .sp-crumb { display: none; }
   .sp-head { align-items: flex-start; }
-  :root { --sp-card-pad: 16px; --sp-card-gap: 12px; --sp-type-num: 1.5rem; --sp-dock: calc(48px + 2 * var(--sp-space-2)); --sp-type-page: 1.375rem; --sp-type-sub: .9375rem; --sp-shell-gap: 12px; }
+  :root { --sp-card-pad: 16px; --sp-card-gap: 12px; --sp-type-num: 1.5rem; --sp-dock: calc(48px + 2 * var(--sp-space-2)); --sp-type-page: 1.375rem; --sp-type-sub: .9375rem; --sp-shell-gap: 12px;
+    --sp-tab-room: calc(var(--sp-tabbar) + 2 * var(--sp-shell-gap) + env(safe-area-inset-bottom, 0px)); }
   .sp-grid-21, .sp-grid-side { grid-template-columns: minmax(0, 1fr); gap: var(--sp-card-gap); }
   .sp-kpi-tile { width: 32px; height: 32px; border-radius: var(--sp-radius-sm); }
   .sp-main p > a, .sp-main .panel > a, .sp-card > a, .sp-card-head > a, .sp-main small > a, .ai-pending > a { display: inline-flex; align-items: center; min-height: var(--sp-touch); }
@@ -638,8 +643,8 @@ body { padding-inline: env(safe-area-inset-left, 0px) env(safe-area-inset-right,
     top: calc(-1 * var(--sp-space-3)); bottom: calc(-1 * (var(--sp-tabbar) + 2 * var(--sp-shell-gap) + var(--sp-space-2) + env(safe-area-inset-bottom, 0px)));
     background: linear-gradient(to bottom, transparent, var(--sp-bg) var(--sp-space-3)); pointer-events: none;
   }
-  .has-tabs:has(.issue-dock) .sp-main.workspace { margin-bottom: calc(var(--sp-tabbar) + var(--sp-dock) + 3 * var(--sp-shell-gap) + env(safe-area-inset-bottom, 0px)); }
-  .has-tabs:has(.issue-dock) .sp-main :focus-visible { scroll-margin-bottom: calc(var(--sp-tabbar) + var(--sp-dock) + 2 * var(--sp-shell-gap) + env(safe-area-inset-bottom, 0px) + var(--sp-space-4)); }
+  .shell.sp-shell.has-tabs:has(.issue-dock) { padding-bottom: calc(var(--sp-tab-room) + var(--sp-dock) + var(--sp-shell-gap)); }
+  html:has(.sp-shell.has-tabs .issue-dock) { scroll-padding-bottom: calc(var(--sp-tab-room) + var(--sp-dock) + var(--sp-space-4)); }
   /* 열린 문제 상세: 진한 복사 단추는 아래 고정 단추 하나만(H3). 클립보드가 막혀 고정 판이 내려가면 본문 안 단추와 전문 칸이 보인다 */
   .sp-shell:has(.sp-dock-slot .issue-dock) .issue-copy { display: none; }
   .mine { grid-template-columns: minmax(0, 1fr); grid-template-areas: "sum" "list" "side"; }
