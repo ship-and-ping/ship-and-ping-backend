@@ -477,6 +477,40 @@ test("T162 replay: the model receives the stored copy built by select → redact
   assert.ok(seen.user.includes("84| " + scenario.files["main.py"].split("\n")[83]), "line numbers from the original file");
 });
 
+test("T202 replay: ③ sends no files, so the system text tells the model to judge from the record facts", async () => {
+  const scenario = byKind("app_down");
+  let seen;
+  const inner = fakeModel(scenario.fake.responses);
+  const spy = { name: "spy", model: "spy", investigate: async args => { seen = args; return inner.investigate(args); } };
+  const run = await runScenario(scenario, { model: spy });
+  assert.equal(run.status, STATUS.hit, run.why);
+  assert.doesNotMatch(seen.user, /<<<[A-Za-z0-9]{16} 파일 /, "no file block, only the issue text");
+  assert.match(seen.user, /요청 기록도 같은 때부터 0건/, "the issue still carries when the records stopped");
+  assert.equal(seen.system, SYSTEM);
+  assert.match(SYSTEM, /보낸 파일이 없으면 문제 요청문의 기록 사실로 판단한다/);
+  assert.match(SYSTEM, /파일이 없다는 이유만으로 unknown으로 두지 않는다/);
+  assert.match(SYSTEM, /요청 기록과 서버 기록이 같은 분에 함께 끊겼고[^\n]*change/);
+});
+
+test("T202 grade: the 2026-12-27 ③ misses were the category alone, so the rule is kept", () => {
+  const down = byKind("app_down").answer;
+  // eval-real.json ③ 2번째 판(gemini-flash-latest) 보고서 그대로. 원인 낱말은 맞고 분류만 unknown이었다.
+  const real = {
+    summary: "10시 47분경부터 서버 및 요청 기록 전송이 중단되어 앱 비정상 종료 또는 호스트 장애 가능성이 높습니다.",
+    cause: "12/21 10:46 KST까지 정상 작동(CPU 3%, 메모리 63MB, 실패 0건)하던 앱에서 10:47부터 서버 및 요청 기록이 완전히 중단되었습니다. 신규 배포나 리소스 고갈 징후 없이 갑작스럽게 중단된 것으로 보아 프로세스 강제 종료(OOM Killer 등), 호스트 인스턴스 다운, 또는 네트워크 단절 등이 원인일 가능성이 큽니다.",
+    evidence: [], confidence: "medium", category: "unknown", category_reason: "코드 결함인지 인프라 문제인지 알 수 없음", next_check: "프로세스 확인",
+  };
+  const asIs = grade(real, down);
+  assert.equal(asIs.status, STATUS.miss);
+  assert.match(asIs.why, /분류 unknown\(모델이 판단 못 함\)/);
+  assert.equal(grade({ ...real, category: "change" }, down).status, STATUS.hit, "the same words with change are a hit");
+  // eval-lite.json ③ 1번째 판(gemini-3.5-flash-lite): 파일이 없어 원인 특정 불가라며 unknown.
+  const lite = grade({ summary: "서버 기록과 요청 기록이 갑자기 끊겼으나 제공된 파일이나 로그 데이터가 없어 원인 특정 불가",
+    cause: "앱 프로세스의 종료 여부나 호스트/네트워크 상태를 확인할 수 있는 소스코드나 로그 파일이 포함되어 있지 않습니다.",
+    evidence: [], confidence: "low", category: "unknown", category_reason: "판단할 데이터가 없습니다.", next_check: "프로세스 생존 여부 확인" }, down);
+  assert.equal(lite.status, STATUS.miss);
+});
+
 test("T162 replay: N runs per scenario, a varying fake gives mixed counts, and the table and JSON show them", async () => {
   const scenario = byKind("code_error");
   const mixed = { ...scenario, fake: { ...scenario.fake, responses: [scenario.fake.responses[0], scenario.answer.wrong_examples.find(example => !example.expect).report] } };

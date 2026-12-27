@@ -117,7 +117,8 @@ export function grade(report, answer, facts = {}) {
   const status = kindOk && locationOk && !redFlags.length ? STATUS.hit
     : (kindOk || placeFound) ? STATUS.partial : STATUS.miss;
   const why = [
-    // T168: unknown은 운영 지시문의 "모르면 unknown"을 모델이 고른 것이다(DB는 change로 저장하며 '판단 못 함'을 남긴다).
+    // T168: unknown은 모델이 판단하지 못했다고 고른 것이다(DB는 change로 저장하며 '판단 못 함'을 남긴다).
+    // T202: 지시문은 기록 사실로도 코드 안팎을 가를 수 없을 때만 unknown을 쓰라고 한다. 채점은 그대로 틀림으로 센다.
     categoryOk ? null : `분류 ${report.category}${report.category === "unknown" ? "(모델이 판단 못 함)" : ""} (정답 ${answer.category})`,
     missingGroups.length ? "종류 키워드 없음(부정문 제외): " + missingGroups.map(group => list(group).join("|")).join(", ") : null,
     fileOk === false ? (ranges.length ? "근거가 원인 줄과 겹치지 않음: " + ranges.map(range => `${range.file} ${range.start}~${range.end}`).join("|")

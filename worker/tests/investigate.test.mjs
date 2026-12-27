@@ -1390,6 +1390,14 @@ test("T134: category means whether code must be fixed; an outside cause is chang
   assert.match(SYSTEM, /외부 서비스·네트워크·부하처럼 코드 밖에서 온 원인이라 코드 고장이 아니면 change/);
 });
 
+test("T202: no files is not a reason for unknown, and records stopping together is change", () => {
+  assert.equal(PROMPT_VERSION, "a1-2026-12-27", "the prompt version moved with the text");
+  assert.match(SYSTEM, /보낸 파일이 없으면 문제 요청문의 기록 사실로 판단한다/);
+  assert.match(SYSTEM, /앱 프로세스가 멈췄거나 호스트·네트워크가 끊긴 것이다/);
+  assert.match(SYSTEM, /unknown은 기록 사실로도 코드 안 원인인지 밖 원인인지 가를 수 없을 때만 쓴다/);
+  assert.ok(!SYSTEM.includes("모르면 unknown"), "the broad 'unknown if unsure' rule is gone");
+});
+
 test("model choice is by AI_PROVIDER, default gemini, unknown providers refused", () => {
   assert.equal(chooseModel(env()).name, "gemini");
   assert.equal(chooseModel(env({ AI_MODEL: "gemini-2.5-flash" })).model, "gemini-2.5-flash");
