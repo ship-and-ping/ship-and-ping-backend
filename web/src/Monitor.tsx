@@ -6,6 +6,8 @@ import { InstallBanner } from "./InstallGuide";
 import { status, StatusBadge, Timeline } from "./IncidentSummary";
 import { AiReport, VerdictCard } from "./AiReport";
 import type { AiReportApi } from "./ai-report-api";
+import { Chat, ChatEntry } from "./Chat";
+import { periodDays, rangeText, type ChatApi, type ChatPeriod } from "./chat-api";
 import type { Gateway } from "./data";
 import { createPortal } from "react-dom";
 import { Hero, CurrentAppName, DockSlot } from "./Layout";
@@ -40,19 +42,37 @@ type AppRef = { id: string; name: string };
 export type MonitorView = "overview" | "issues" | "features" | "server";
 // 한 페이지에 섹션이 모여 있던 때의 주소(#features, #issues)를 새 페이지로 잇는다.
 const legacyAnchors: Record<string, string> = { "#features": "/features", "#issues": "/issues" };
+/** 근거 칩 주소가 정한 그래프 기간과 강조 구간(chat-api.ts chatLinkPath의 짝). 모양이 틀리면 없다고 본다. */
+export interface ChartFocus { days: number; from: string; to: string }
+export function chartFocus(search: string): ChartFocus | null {
+  const query = new URLSearchParams(search);
+  const period = query.get("period") as ChatPeriod | null, from = query.get("from"), to = query.get("to");
+  if (!period || !Object.hasOwn(periodDays, period) || !from || !to) return null;
+  if (Number.isNaN(Date.parse(from)) || Number.isNaN(Date.parse(to)) || Date.parse(to) < Date.parse(from)) return null;
+  return { days: periodDays[period], from, to };
+}
+/** 그래프 위 근거 구간 띠. 그래프(Chart.tsx)는 B2 범위 밖이라 그리지 않고, 구간을 글로 알린다. */
+function FocusBand({ focus }: { focus: ChartFocus }) {
+  return <p className="chat-focus sp-note" role="status">
+    <strong>AI 비서 답의 근거 구간</strong><span>{rangeText(focus.from, focus.to)} · 한국 시간</span>
+  </p>;
+}
 export function MonitorRoute({ api, view = "overview" }: { api: Gateway; view?: MonitorView }) {
   const { id = "", feature, issue } = useParams();
-  const { hash } = useLocation();
+  const { hash, search } = useLocation();
   if (view === "overview" && !feature && !issue && legacyAnchors[hash])
     return <Navigate replace to={"/apps/" + encodeURIComponent(id) + legacyAnchors[hash]} />;
+  // AI 비서 근거 칩이 연 주소(?period=24h&from=…&to=…)면 그 기간으로 열고 구간을 알린다(ADR 2026-12-27 8.4).
+  const focus = feature || view === "server" ? chartFocus(search) : null;
   return (
     <MonitorPage
-      key={[id, feature, issue].join("/")}
+      key={[id, feature, issue, focus ? search : ""].join("/")}
       api={api}
       id={id}
       feature={feature}
       issue={issue}
       view={view}
+      focus={focus}
     />
   );
 }
@@ -62,21 +82,23 @@ function MonitorPage({
   feature,
   issue,
   view,
+  focus,
 }: {
   api: Gateway;
   id: string;
   feature?: string;
   issue?: string;
   view: MonitorView;
+  focus: ChartFocus | null;
 }) {
   const [data, setData] = useState<Monitor>();
   // 실패 이유 문장(net.ts failureText). 빈 글이면 실패 없음.
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [interval, setIntervalSeconds] = useState(60);
-  const [days, setDays] = useState(1);
+  const [days, setDays] = useState(focus?.days ?? 1);
   const [updated, setUpdated] = useState(0);
-  const currentDays = useRef(1);
+  const currentDays = useRef(focus?.days ?? 1);
   const pending = useRef(false);
   const mounted = useRef(false);
   const heading = useContext(CurrentAppName);
@@ -196,6 +218,7 @@ function MonitorPage({
           feature={selected}
           issue={incident}
           ai={api.aiReport}
+          chat={api.chat}
           dismiss={async () => {
             await api.dismiss(incident.id);
             retry();
@@ -205,6 +228,7 @@ function MonitorPage({
         <FeaturePage
           app={app} stale={stale}
           loadPrompt={loadPrompt}
+          focus={focus && focus.days === days ? focus : null}
           days={days} toolbar={toolbar}
           data={data}
           feature={selected}
@@ -215,10 +239,11 @@ function MonitorPage({
       ) : view === "features" ? (
         <FeatureList app={app} base={base} data={data} days={days} toolbar={toolbar} stale={stale} />
       ) : view === "server" ? (
-        <ServerPage app={app} base={base} data={data} days={days} toolbar={toolbar} stale={stale} profiles={api.profiles} />
+        <ServerPage app={app} base={base} data={data} days={days} toolbar={toolbar} stale={stale} profiles={api.profiles}
+          focus={focus && focus.days === days ? focus : null} />
       ) : (
         <Home app={app} data={data} base={base} days={days} toolbar={toolbar} loadPrompt={loadPrompt} stale={stale}
-          banner={<InstallBanner key={id} api={api} app={id}/>} />
+          banner={<InstallBanner key={id} api={api} app={id}/>} chat={<ChatEntry api={api.chat} app={id} />} />
       )}
     </div>
   );
@@ -314,8 +339,8 @@ function openTitle(data: Monitor, open: Incident[]) {
 }
 type PageProps = { app: AppRef; base: string; data: Monitor; stale: ReactNode };
 
-function Home({ app, data, base, days, toolbar, loadPrompt, stale, banner }: PageProps & {
-  days: number; toolbar: ReactNode; loadPrompt: (id: string) => Promise<string>; banner: ReactNode;
+function Home({ app, data, base, days, toolbar, loadPrompt, stale, banner, chat }: PageProps & {
+  days: number; toolbar: ReactNode; loadPrompt: (id: string) => Promise<string>; banner: ReactNode; chat?: ReactNode;
 }) {
   const open = data.incidents.filter((i) => i.status === "open");
   const rows = featureRows(data);
@@ -415,6 +440,7 @@ function Home({ app, data, base, days, toolbar, loadPrompt, stale, banner }: Pag
                 action={<Link className="button secondary" to={base + "/connect"}>연결 확인하기</Link>} />}
         </Card>
         <div className="sp-stack">
+          {!first && chat}
           {!first && pastCard}
           {!first && banner}
           <Card title="시간대별 눈에 띈 기록">
@@ -476,14 +502,15 @@ function FeatureList({ app, base, data, days, toolbar, stale }: PageProps & { da
       <Link to={base + "/connect"}>연결과 기능 이름 보기</Link></div>
   </>;
 }
-function ServerPage({ app, data, days, toolbar, stale, profiles }: PageProps & {
-  days: number; toolbar: ReactNode; profiles: Gateway["profiles"];
+function ServerPage({ app, data, days, toolbar, stale, profiles, focus }: PageProps & {
+  days: number; toolbar: ReactNode; profiles: Gateway["profiles"]; focus: ChartFocus | null;
 }) {
   const resources = data.serverSeries?.[days] ?? [];
   const measured = resources.some(row => serverMetrics.some(([key]) => row.peaks[key] != null));
   return <>
     <PageHead title="서버 상태" app={app} trail={[["서버 상태"]]} tools={toolbar} />
     {stale}
+    {focus && <FocusBand focus={focus} />}
     {measured ? <Card title="서버 기록" sub={"최근 " + periodName(days) + " · 구간별 최댓값"} className="usage-panel metrics-board">
       <Chart key={days} show="server" rows={data.stats} days={days} now={data.now} resources={resources} baseline={null} />
     </Card> : <Card><EmptyState icon="server" title="서버 기록이 아직 없어요"
@@ -527,6 +554,7 @@ function FeaturePage({
   save,
   loadPrompt,
   days, toolbar,
+  focus,
 }: {
   app: AppRef; stale: ReactNode;
   data: Monitor;
@@ -534,6 +562,7 @@ function FeaturePage({
   save: (ms: number) => Promise<void>;
   loadPrompt: (id: string) => Promise<string>;
   days:number; toolbar:ReactNode;
+  focus: ChartFocus | null;
 }) {
   const [seconds, setSeconds] = useState(String(f.slow_threshold_ms / 1000)),
     [result, message] = useState(""),
@@ -583,6 +612,7 @@ function FeaturePage({
           <Link className="button secondary" to={destination}>{action}</Link>
         </div>
       </section>
+      {focus && <FocusBand focus={focus} />}
       <DashboardPanels data={data} days={days} feature={f} show="usage" />
       <div className="sp-grid sp-grid-21">
         <Card title="최근 버전 비교">
@@ -670,6 +700,7 @@ function Issue({
   feature: f,
   issue: i,
   ai,
+  chat,
   dismiss,
 }: {
   app: AppRef; base: string; stale: ReactNode;
@@ -677,6 +708,7 @@ function Issue({
   feature: Feature;
   issue: Incident;
   ai?: AiReportApi;
+  chat?: ChatApi;
   dismiss: () => Promise<void>;
 }) {
   const [feedback, setFeedback] = useState(""),
@@ -820,6 +852,8 @@ function Issue({
           </section>
           {/* 원인은 카드 하나에만. 앱 전체 수신 끊김(silent)은 코드 조사를 하지 않는다(ADR 2.3). 보고서가 없어도 아래 요청문은 그대로다. */}
           {ai && i.kind !== "silent" ? <AiReport api={ai} app={app.id} incident={i.id} verdict={verdict} /> : <VerdictCard verdict={verdict} />}
+          {/* 알림이 여는 문제 화면 안의 그 문제 대화(ADR 2026-12-27 8.1). 서버가 없거나 꺼져 있으면 그리지 않는다 */}
+          {chat && <Chat api={chat} app={app.id} incident={i.id} face={mascotFace({ incident: i.status })} issuePrompt={prompt.text} />}
           {f.kind === "deep" && <Card title="문제 감지 구간부터의 결과"><Outcomes stats={summarize(data.stats.filter(r => r.feature_id === f.id && Date.parse(r.bucket) <= Date.parse(i.closed_at ?? new Date(data.now).toISOString())))} /></Card>}
           <Card title="코딩 AI에 고쳐 달라고 하기" className="sp-prompt" aria-label="코딩 AI에 고쳐 달라고 하기">
             <p>
