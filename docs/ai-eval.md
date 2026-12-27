@@ -206,6 +206,7 @@ worker/tests/eval/scenarios/<번호-이름>/
    GEMINI_API_KEY=여기에_키
    # 고를 때만: AI_MODEL=gemini-flash-latest
    ```
+   `AI_MODEL` 줄은 조사 모델과 심사자 모델을 함께 바꾼다(`--judge-model`을 주지 않을 때). 조사 모델만 바꿔 재려면 이 줄을 고치지 말고 아래 "가벼운 모델로 재기(T188)"의 `--ai-model`을 쓴다.
 3. `worker/`에서 직접 실행한다: `node tests/eval/run.mjs --model gemini --runs 3 --wait --md eval-real.md --json eval-real.json`
    - 시나리오 5개 × 3번 = 조사 15건이다. 심사자를 켜면 15건이 더해져 30건이다. 일시 실패가 나면 다시 시도해 호출이 더 늘 수 있다. 요청 간격과 429 처리는 아래 "요청 간격과 한도"를 따른다.
    - 실행기는 키를 출력하지 않는다. 키는 `generativelanguage.googleapis.com` 요청 헤더로만 나가고, DB·GitHub는 계속 가짜다. CI 환경 변수(`CI`)가 있으면 실제 모델을 거부한다.
@@ -344,7 +345,8 @@ worker/tests/eval/scenarios/<번호-이름>/
 
 - **`--ai-model <이름>`**: 조사 모델 이름을 명령줄로 정한다. 키 파일의 `AI_MODEL` 줄보다 앞선다. 그래서 키 파일을 열어 고치지 않고 모델만 바꿔 잴 수 있다. `--model gemini`와 함께만 쓴다.
 - **`--judge-model <이름>`**: 심사자 모델을 따로 정한다. 주지 않으면 지금처럼 키 파일 `AI_MODEL`(없으면 운영 기본 `gemini-flash-latest`)이다. `--ai-model`은 심사자에 옮겨 가지 않는다. `--judge gemini`와 함께만 쓴다.
-- **받는 이름**: 영문 소문자·숫자·`-`·`.`만, 64글자까지다. 운영 `geminiModel`이 받는 모양과 같은 식이라 여기서 받은 이름은 운영 `chooseModel`도 그대로 쓴다. 대문자나 다른 글자는 운영이 조용히 기본 모델로 바꿔 버리므로 실행기가 시작 전에 거절한다.
+- **`--calibrate`와 함께**: 심사자 맞춤은 조사를 돌리지 않으므로 `--ai-model`을 주면 시작 전에 거절한다. 심사자 모델을 바꿔 맞춰 보려면 `--judge-model`을 쓴다.
+- **받는 이름**: 영문 소문자·숫자·`-`·`.`만, 63글자까지다. 운영 `geminiModel`이 받는 모양과 같은 식이라 여기서 받은 이름은 운영 `chooseModel`도 그대로 쓴다. 대문자나 다른 글자는 운영이 조용히 기본 모델로 바꿔 버리므로 실행기가 시작 전에 거절한다.
 - **기록과 이어 돌리기**: 결과 파일의 `model`과 `judge`에는 운영 `chooseModel`이 실제로 고른 이름이 남는다(예: `gemini/gemini-3.5-flash-lite`, `judge gemini/gemini-flash-latest`). `--resume` 때 둘 중 하나라도 지금과 다르면 지금처럼 모델을 부르기 전에 거절한다. 다음에 돌릴 명령 줄에도 두 옵션이 그대로 들어간다. 옵션을 주지 않으면 기록 모양이 T188 전과 같아 지금 `eval-real.json`을 그대로 이어 받는다.
 
 사용자 맥에서 붙여 넣을 명령(`worker/`에서, 결과는 지금 결과와 섞이지 않게 `eval-lite.json`·`eval-lite.md`로 따로):

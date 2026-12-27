@@ -107,7 +107,8 @@ describe("클레이 판 위 대비(WCAG): 글자 4.5:1, 그래픽 3:1 이상", (
   const seg = { trough: uses(".sp-seg", "background"), thumb: uses(".sp-seg-thumb", "background"), ink: uses(".sp-shell .sp-clay .sp-seg > button, .sp-shell .sp-seg > button", "color") };
   const primary = at + " .sp-clay button:not(.secondary, .sp-textbtn, .sp-cstep-did, .danger, .sp-input-icon), " + at + " .sp-clay .button:not(.secondary)";
   const secondary = at + " .sp-clay button.secondary:not(.danger)";
-  const done = at + ' .sp-clay .sp-copy button[data-state="done"]';
+  // T192: 복사했어요와 저장했어요가 같은 초록 규칙(올라온 초록)을 쓴다
+  const done = at + ' .sp-clay button:is([data-state="saved"], [data-state="done"]):not(.sp-textbtn, .sp-seg > button)';
   const did = ".sp-shell .sp-clay button.sp-cstep-did, .sp-shell button.sp-cstep-did";
   const rows: [string, string, string, number][] = [
     ["본문 글자 / 판", "--sp-ink", "--sp-clay", 4.5],
@@ -135,6 +136,14 @@ describe("클레이 판 위 대비(WCAG): 글자 4.5:1, 그래픽 3:1 이상", (
     ["지금 단계 고리 / 판", uses('.sp-csteps [data-state="now"] .ring', "stroke"), "--sp-clay", 3],
     ["남음 점선 고리 / 판", uses(".sp-cstep-dot .ring", "stroke"), "--sp-clay", 3],
     ["끝남 체크 / 채운 동그라미", uses(".sp-cstep-dot .chk", "stroke"), uses('.sp-csteps [data-state="done"] .ring', "fill"), 3],
+    // T192 필수 짝(docs/design/clay-depth-2026-12 README 1장): 보조 단추 경계, 지금 메뉴 줄, 고른 쪽, 입력칸 테두리, 오류, 초점
+    ["보조 단추 테두리 / 판", "--sp-clay-sec-ring", "--sp-clay", 3],
+    ["지금 메뉴 줄 막대 / 올라온 면", "--sp-accent", "--sp-clay-raised", 3],
+    ["한 줄 선택 고른 쪽 테두리 / 홈", "--sp-clay-thumb-ring", seg.trough, 3],
+    ["초점 테두리 / 판", "--sp-accent", "--sp-clay", 3],
+    ["초점 테두리 / 밝아진 칸", "--sp-accent", "--sp-clay-focus-bg", 3],
+    ["이름표 / 밝아진 칸", "--sp-accent-ink", "--sp-clay-focus-bg", 4.5],
+    ["보조 단추 글자 / 판", uses(secondary, "color"), "--sp-clay", 4.5],
   ];
   it("오류 칸 초점은 오류 테두리 바깥에 판 색 간격을 두고 강조색 고리를 더한다", () => {
     expect(clay).toMatch(/\.sp-input\.is-err \.sp-input-box:focus-within \{ box-shadow: 0 0 0 2px var\(--sp-bad\), 0 0 0 4px var\(--sp-clay\), 0 0 0 6px var\(--sp-accent\)/);
@@ -147,6 +156,19 @@ describe("클레이 판 위 대비(WCAG): 글자 4.5:1, 그래픽 3:1 이상", (
       const back = over(color(blocks, bg), plate);
       expect(ratio(over(color(blocks, fg), back), back), `${name} (${fg} / ${bg})`).toBeGreaterThanOrEqual(min);
     }
+  });
+  // T192 높이 단계(A): 파인 칸 < 판 < 올라온 면 순으로 밝기가 다르다. 3:1 기준이 걸리는 짝은 아니라(참고) 시안 값이 줄지 않는지만 본다.
+  // 시안 값(밝음/어두움): 판 대 파인 칸 1.13/1.18, 파인 칸 대 올라온 목록 1.23/1.39
+  it.each(Object.entries(modes))("%s 모드: 파인 칸은 판보다 어둡고 올라온 면은 판보다 밝다", (_mode, blocks) => {
+    const plate = over(color(blocks, "--sp-clay"), [255, 255, 255]);
+    const sunk = over(color(blocks, input.box), plate);
+    const raised = over(color(blocks, uses(".sp-group-list", "background")), plate);
+    expect(lum(sunk)).toBeLessThan(lum(plate));
+    expect(lum(raised)).toBeGreaterThan(lum(plate));
+    expect(ratio(plate, sunk), "판 / 파인 칸").toBeGreaterThanOrEqual(1.1);
+    expect(ratio(raised, sunk), "올라온 면 / 파인 칸").toBeGreaterThanOrEqual(1.2);
+    // 한 줄 선택 홈도 파인 칸과 같은 높이 -1
+    expect(lum(over(color(blocks, seg.trough), plate))).toBeLessThan(lum(plate));
   });
 });
 

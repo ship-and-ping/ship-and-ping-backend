@@ -664,12 +664,30 @@ export function readPrevious(path) {
   try {
     value = readJson(path);
   } catch (error) {
-    throw new Error("--resume 파일을 읽지 못했어요: " + path + " (" + error.message + ")");
+    throw new Error("--resume 파일을 읽지 못했어요: " + path + " (" + error.message + ")" + leftoverHint(path));
   }
   if (!Array.isArray(value?.scenarios) || !value.scenarios.every(item => typeof item?.name === "string" && Array.isArray(item.runs))) {
     throw new Error("--resume 파일이 채점 결과 모양이 아니에요(scenarios[].runs[]): " + path);
   }
   return value;
+}
+
+/**
+ * T195: 결과 파일을 못 읽을 때 같은 폴더에 남은 writeFileAtomic 임시 파일(.<이름>.<pid>.tmp)을 알려 준다.
+ * Windows 직접 쓰기가 도중에 끊기면 결과 파일은 잘리고 온전한 결과는 이 숨은 파일에만 남는다.
+ * 강제 종료로 남은 예전 임시 파일도 함께 보이므로 사용자가 고를 수 있게 이름을 모두 적는다.
+ */
+export function leftoverHint(path, list = readdirSync) {
+  const prefix = "." + basename(path) + ".";
+  let names;
+  try {
+    names = list(dirname(path)).filter(name => name.startsWith(prefix) && name.endsWith(".tmp")).sort();
+  } catch {
+    return "";
+  }
+  if (!names.length) return "";
+  return ". 쓰다 끊긴 결과가 남아 있을 수 있어요: " + names.map(name => join(dirname(path), name)).join(", ") +
+    ". 내용이 온전한 파일을 " + basename(path) + " 이름으로 바꿔 넣고 이어 돌리세요";
 }
 
 /**
@@ -832,11 +850,15 @@ export function parseArgs(argv) {
   if (options.calibrate && options.judge === "off") throw new Error("--calibrate에는 --judge fake 또는 gemini가 필요해요");
   for (const [flag, name] of [["--ai-model", options.aiModel], ["--judge-model", options.judgeModel]]) {
     if (name !== null && !MODEL_NAME.test(name)) {
-      throw new Error(flag + "는 영문 소문자·숫자·-·.만 64글자까지 받아요(운영 AI_MODEL과 같은 모양). 예: gemini-flash-lite-latest");
+      throw new Error(flag + "는 영문 소문자·숫자·-·.만 63글자까지 받아요(운영 AI_MODEL과 같은 모양). 예: gemini-flash-lite-latest");
     }
   }
   // 가짜 모델에는 바꿀 이름이 없다. 받고 무시하면 결과 파일에는 fake-fixed만 남아 그 모델로 잰 줄 착각한다.
   if (options.aiModel !== null && options.model !== "gemini") throw new Error("--ai-model은 --model gemini와 함께 써요");
+  // T195: 심사자 맞춤은 조사를 돌리지 않아 조사 모델이 쓰이지 않는다. 받고 무시하면 그 모델로 맞춘 줄 착각한다.
+  if (options.aiModel !== null && options.calibrate) {
+    throw new Error("--ai-model은 조사 모델이라 --calibrate에서 쓰이지 않아요. 심사자 모델은 --judge-model로 정해요");
+  }
   if (options.judgeModel !== null && options.judge !== "gemini") throw new Error("--judge-model은 --judge gemini와 함께 써요");
   return options;
 }
@@ -934,8 +956,10 @@ export function guideLine(result, options, nowMs = Date.now(), platform = proces
   const command = nextCommand(options, platform);
   // T185: Windows에서 경로에 작은따옴표가 있으면 셸마다 읽는 법이 달라 붙여 넣을 줄을 주지 않는다.
   if (command === null) {
+    // T195: --json이 없었으면 이번 실행이 아무 파일도 쓰지 않아 --resume할 파일이 없다. nextCommand처럼 --json만 넣게 한다.
+    const fix = options.json ? `--resume과 --json으로 ${options.json} 파일을 넣어` : "--json으로 eval-real.json 파일을 넣어";
     return when.replace(/: $/, "") + " 돌리세요. 경로에 작은따옴표가 있어 붙여 넣을 명령을 만들지 못했어요. 이번과 같은 옵션에 " +
-      `--resume과 --json으로 ${options.json ?? "eval-real.json"} 파일을 넣어 직접 고쳐 주세요.`;
+      fix + " 직접 고쳐 주세요." + (options.json ? "" : " (이번 결과는 --json이 없어 이어 받지 못해요)");
   }
   return when + command + (options.json ? "" : " (이번 결과는 --json이 없어 이어 받지 못해요)");
 }
