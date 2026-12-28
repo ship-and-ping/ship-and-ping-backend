@@ -1655,3 +1655,19 @@ test("V2-T2 question 10: the p95 name '느린 쪽 5%' is not a number to match",
   ] }, { entries: t208Entries(), appId: APP, now: T208_NOW, names: t208Names });
   assert.deepEqual(result.sentences.map(sentence => sentence.verified), [true, false]);
 });
+
+test("V2-T2 fix 1: a particle between the duration and its verb does not turn the duration into clock seconds", () => {
+  for (const text of ["14시 8분 3초가 걸렸어요.", "14시 8분 3초나 걸렸어요.", "14시 8분 3초의 지연이 있었어요.", "14시 8분 3초가량 걸렸어요."]) {
+    assert.deepEqual(extractTimes(text).clocks, [{ hour: 14, minute: 8 }], text);
+  }
+  assert.deepEqual(extractTimes("14시 8분 3초에 열렸어요.").clocks, [{ hour: 14, minute: 8, second: 3 }]);
+  // 검증 지적의 문장: p50_ms 2100과 문제 열린 시각 05:08Z를 인용한다. 3초는 2100ms와 맞지 않아 확인 안 됨이다.
+  const cites = [{ lookup: "L5", row: 0, field: "p50_ms" }, { lookup: "L2", row: 0, field: "opened_at" }];
+  const result = checkAnswer({ unknown: false, sentences: [
+    fact("메모 저장 문제는 14시 8분 3초가 걸렸어요.", cites),
+    fact("메모 저장 문제는 14시 8분 3초나 걸렸어요.", cites),
+    fact("메모 저장 문제는 14시 8분 3초의 지연이 있었어요.", cites),
+    fact("메모 저장 문제는 14시 8분에 열렸고 2.1초가 걸렸어요.", cites),
+  ] }, { entries: t208Entries(), appId: APP, now: T208_NOW, names: t208Names });
+  assert.deepEqual(result.sentences.map(sentence => sentence.verified), [false, false, false, true]);
+});
