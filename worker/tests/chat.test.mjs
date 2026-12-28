@@ -555,6 +555,15 @@ test("T206 fix3: an opened line-end mask hides every later value of the lookup r
       kept: ["시작"] },
     { name: "pair in a value, number in the next field", build: pad => ({ id: INCIDENT, investigation_prompt: pad,
       message: "요청 실패 secret=abc", retries: 58213946 }), secrets: ["58213946"], kept: ["요청 실패"] },
+    // T207: 줄 중간 짝의 닫힌 큰따옴표 값. 새 방식은 값 속 따옴표가 이스케이프되지 않아 abc만 가렸고 열리지 않았다.
+    // main은 JSON의 \" 때문에 따옴표 값 규칙이 맞지 않아 짝 뒤를 줄 끝까지 가렸다.
+    { name: "closed double-quoted pair in the middle of a value", build: pad => ({ id: INCIDENT, investigation_prompt: pad,
+      message: "auth retry token=\"abc\" failed", next: "closedQuote31" }), secrets: ["abc", "closedQuote31"] },
+    // T207: 비밀 이름 칸의 숫자·null 값. 새 방식은 그 값만 가리고 열지 않았다.
+    { name: "number under a secret key", build: pad => ({ id: INCIDENT, investigation_prompt: pad,
+      pin_token: 1234, next: "afterPin32" }), secrets: ["afterPin32"] },
+    { name: "null under a secret key", build: pad => ({ id: INCIDENT, investigation_prompt: pad,
+      session_token: null, next: "afterNull33" }), secrets: ["afterNull33"] },
   ];
   for (const item of cases) {
     const { short, long } = sized(item.build);
