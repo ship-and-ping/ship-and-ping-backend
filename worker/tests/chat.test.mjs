@@ -614,6 +614,122 @@ test("T206 fix3: a row with no opened mask is not over-masked", () => {
   }
   assert.ok(chatBody(long).includes("1번째 로그 줄이다"));
 });
+// V2-T1: 한글 이름으로 적은 비밀값도 영문 이름과 같은 범위로 가린다. 같은 줄을 한글 이름과 영문 이름으로 만들어
+// 가린 결과에서 이름만 바꾸면 똑같은지 본다. 2000자 아래 줄과 위 줄을 모두 본다.
+const KOREAN_NAMES = [["비밀번호", "password"], ["토큰", "token"], ["API키", "API_KEY"], ["시크릿", "secret"]];
+const sameAsEnglish = (build, label) => {
+  for (const [korean, english] of KOREAN_NAMES) {
+    const { short, long } = sized(pad => build(korean, pad));
+    sized(pad => build(english, pad));
+    for (const [size, pad] of [["short", padLines(3)], ["long", padLines(150)]]) {
+      const koreanBody = chatBody(build(korean, pad)).replaceAll(korean, english);
+      assert.equal(koreanBody, chatBody(build(english, pad)), `${label} ${korean} (${size}): same range as ${english}`);
+    }
+    for (const row of [short, long]) assert.doesNotMatch(chatBody(row), /\[가림:긴 줄\]/, `${label} ${korean}: no long-line mask`);
+  }
+};
+
+test("V2-T1: a Korean secret name masks the same range as the English name, at any row length", () => {
+  const cases = [
+    { name: "closed double-quoted pair, same text after it, plain secret in the next field", build: (key, pad) => ({ id: INCIDENT,
+      investigation_prompt: pad, message: `${key}="abc" 저장 실패 같은 글`, next: "koreanNext71" }),
+      secrets: ["abc", "저장 실패 같은 글", "koreanNext71"] },
+    { name: "colon pair at the start of a value", build: (key, pad) => ({ id: INCIDENT, investigation_prompt: pad,
+      message: `${key}: colonValue72`, next: "colonNext73" }), secrets: ["colonValue72", "colonNext73"] },
+    { name: "single-quoted pair", build: (key, pad) => ({ id: INCIDENT, investigation_prompt: pad,
+      message: `설정\n${key}='singleValue74'`, next: "singleNext75" }), secrets: ["singleValue74", "singleNext75"], kept: ["설정"] },
+    { name: "unquoted pair in the middle of a line", build: (key, pad) => ({ id: INCIDENT, investigation_prompt: pad,
+      message: `요청 실패 ${key}=plainValue76 다음 글`, next: "plainNext77" }), secrets: ["plainValue76", "plainNext77"],
+      kept: ["요청 실패"] },
+    { name: "unclosed quote", build: (key, pad) => ({ id: INCIDENT, investigation_prompt: pad,
+      message: `${key}="openHead78\nopenTail79`, next: "openNext80" }), secrets: ["openHead78", "openTail79", "openNext80"] },
+    { name: "indented value on the next line", build: (key, pad) => ({ id: INCIDENT, investigation_prompt: pad,
+      message: `${key}:\n  indentValue81\n다음: 값`, next: "indentNext82" }), secrets: ["indentValue81", "indentNext82"] },
+    { name: "secret name as a field name", build: (key, pad) => ({ id: INCIDENT, investigation_prompt: pad,
+      [key]: "fieldValue83", next: "fieldNext84" }), secrets: ["fieldValue83", "fieldNext84"] },
+  ];
+  for (const item of cases) {
+    sameAsEnglish(item.build, item.name);
+    for (const [korean] of KOREAN_NAMES) {
+      const { short, long } = sized(pad => item.build(korean, pad));
+      for (const [size, row] of [["short", short], ["long", long]]) {
+        const body = chatBody(row);
+        assert.deepEqual(item.secrets.filter(secret => body.includes(secret)), [], `${item.name} ${korean} (${size})`);
+      }
+      const longBody = chatBody(long);
+      for (const text of [...(item.kept ?? []), "1번째 로그 줄이다"]) assert.ok(longBody.includes(text), `${item.name} ${korean}: keeps ${text}`);
+    }
+  }
+});
+
+// V2-T1: 2000자 넘는 줄에서 가린 자리 앞부분을 main 방식 조각으로 다시 보는 장치(T207 수정 1). token=""는 새 방식에서
+// 빈 값이라 남지만 main 방식 조각에서는 \"\" 때문에 짝 뒤가 줄 끝까지 가려진다. 그래서 mid99도 가려야 한다.
+// 2000자 넘는 줄에는 보장 장치가 없으므로 이 장치만 mid99를 지킨다. 한글 이름도 같다.
+test("V2-T1: over 2000 characters, the text before a masked pair is checked again the single-line way", () => {
+  for (const [tokenName, passwordName] of [["token", "password"], ["토큰", "비밀번호"], ["token", "비밀번호"], ["토큰", "password"]]) {
+    const { short, long } = sized(pad => ({ id: INCIDENT, investigation_prompt: pad,
+      message: `run ${tokenName}="" mid99 ${passwordName}=abc`, next: "afterMid98" }));
+    for (const [size, row] of [["short", short], ["long", long]]) {
+      const body = chatBody(row);
+      for (const secret of ["mid99", "abc", "afterMid98"]) assert.ok(!body.includes(secret), `${tokenName}/${passwordName} (${size}): ${secret}`);
+    }
+    assert.ok(chatBody(long).includes("1번째 로그 줄이다"), `${tokenName}/${passwordName}: keeps the padding`);
+  }
+});
+
+test("V2-T1: plain Korean text without a separator after a secret word is not masked", () => {
+  const plain = "비밀번호 재설정 기능이 느려요";
+  const sentences = [plain, "토큰 발급이 늦어요", "암호화 설정을 켰어요", "API키 화면이 열리지 않아요", "비밀번호를 바꿨어요: 성공",
+    "로그인 실패 3회 후 잠김"];
+  // 한 줄이 2000자 안팎(넘지 않게)인 글과, 줄 여러 개로 조회 줄이 2000자를 넘는 글을 모두 본다.
+  const unit = sentences.join(" ") + " ";
+  const longLine = unit.repeat(Math.ceil(1990 / unit.length)).slice(0, 1990).trimEnd();
+  assert.ok(longLine.length > 1900 && longLine.length <= 2000);
+  const rows = [
+    { id: INCIDENT, message: plain, note: sentences.join("\n") },
+    { id: INCIDENT, message: longLine },
+    { id: INCIDENT, message: longLine, note: sentences.join("\n"), lines: sentences },
+  ];
+  assert.ok(JSON.stringify(rows[0]).length < 2000 && JSON.stringify(rows[2]).length > 2000);
+  for (const row of rows) {
+    const body = chatBody(row);
+    assert.doesNotMatch(body, /\[가림:/, "no mask");
+    for (const text of sentences) assert.ok(body.includes(text), "keeps " + text);
+  }
+  assert.equal(redact(longLine).text, longLine);
+});
+
+// V2-T1 수정 1: 조각만 2000자를 넘는 줄. 줄 하나를 JSON.stringify하면 앞뒤 따옴표와 \n이 붙어 1997자부터 조각이 2000자를
+// 넘는다. 구분자 없는 평범한 문장은 조각이 길어도 짝이 될 수 없으므로 그 줄도, 같은 조회 줄의 다른 칸도 남아야 한다.
+// 2001자 줄은 긴 줄 규칙으로 그 줄만 가린다(구현 전과 같다).
+test("V2-T1 fix1: a plain sentence line near 2000 characters keeps itself and the other fields", () => {
+  for (const unit of ["비밀번호 재설정 기능이 느려요 ", "토큰 발급이 늦어요 ", "password reset is slow ", "로그인 후 화면이 멈춰요 "]) {
+    for (const length of [1996, 1997, 1998, 1999, 2000, 2001]) {
+      let line = unit.repeat(Math.ceil(length / unit.length)).slice(0, length);
+      if (line.endsWith(" ")) line = line.slice(0, -1) + "끝";
+      assert.equal(line.length, length);
+      const row = { id: INCIDENT, message: `${line}\n다음 줄`, other: "다른 칸의 평범한 글", lines: ["배열 원소", "둘째 원소"], count: 7 };
+      const body = chatBody(row);
+      const label = `${unit.trim()} ${length}`;
+      for (const text of ["다른 칸의 평범한 글", "배열 원소", "둘째 원소", '"count":7', "다음 줄"]) assert.ok(body.includes(text), `${label}: keeps ${text}`);
+      if (length <= 2000) {
+        assert.ok(body.includes(line), `${label}: keeps the line`);
+        assert.doesNotMatch(body, /\[가림:/, `${label}: no mask`);
+      } else {
+        assert.equal(body.match(/\[가림:[^\]]*\]/g).join(), "[가림:긴 줄]", `${label}: only the long line is masked`);
+      }
+    }
+  }
+  // 조각만 2000자를 넘어도 짝이 있으면 그대로 가린다. 역슬래시는 조각에서 두 배가 되어 줄은 2000자 아래, 조각은 위다.
+  for (const name of ["token", "토큰"]) {
+    const line = `run ${name}="" escapedMid61 ` + "\\".repeat(1200);
+    assert.ok(line.length < 2000 && JSON.stringify(line).length > 2000);
+    const row = { id: INCIDENT, message: line, next: "escapedNext62" };
+    const body = chatBody(row);
+    for (const secret of ["escapedMid61", "escapedNext62"]) assert.ok(!body.includes(secret), `${name}: ${secret}`);
+  }
+});
+
 const base64Lines = (bytes, width) => {
   const text = Buffer.from(Array.from({ length: bytes }, (_, n) => (n * 37 + 11) % 256)).toString("base64");
   return text.match(new RegExp(`.{1,${width}}`, "g"));

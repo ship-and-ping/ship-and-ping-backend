@@ -1,7 +1,7 @@
 // T199 대화 고정 지시문, 응답 형식, 사용자 몫 조립(docs/adr/2026-12-27-ai-chat-stage-b.md 3·5.1·8.3).
 // 고정 지시문은 공개 상수라 보낸 사본에는 판 번호(CHAT_PROMPT_VERSION)만 남긴다. 바꾸면 판 번호를 올린다.
 import { newBoundary } from "../investigate/prompt.js";
-import { MAX_LINE, isSecretName, redact } from "../investigate/redact.js";
+import { KEY_CHARS, MAX_LINE, SECRET_HINT_WORDS, isSecretName, redact } from "../investigate/redact.js";
 import { TOOLS } from "./tools.js";
 
 // T208: 앱 상태 인용 금지, 질문별 추가 조회, 오류·느림 구분, unknown 기준, 오류 글 옮기기 금지,
@@ -278,16 +278,17 @@ const BASE64_LINE = /^[ \t]*[A-Za-z0-9+/_-]+={0,2}[ \t]*\r?$/;
 const BASE64_MIN = 60;
 const BASE64_LINES = 3;
 const LINE_END_MASK = /\[가림:(?:값|헤더)\]$/;
-// redact.js의 SECRET_HINT와 같은 단어. 이 단어가 없는 글에서는 redact가 줄 상태를 열지 않는다.
-const SECRET_HINT = /password|passwd|secret|token|api[_-]?key|private[_-]?key/i;
+// redact.js의 SECRET_HINT와 같은 단어(한글 이름 포함). 이 단어가 없는 글에서는 redact가 줄 상태를 열지 않는다.
+const SECRET_HINT = new RegExp(SECRET_HINT_WORDS, "i");
 const PROBE = "가";
 // 비밀 규칙(짝·헤더·블록·PEM)이 남기는 가린 자리. 모양 규칙의 가린 자리(이메일·키·토큰·긴 값·긴 줄)는 넣지 않는다.
 const SECRET_MARK = /\[가림:(?:값|헤더|개인 키|인증서)\]/;
 // main 방식 조각 검사를 할 줄. 비밀 단어와 헤더 단어가 없으면 짝·헤더 규칙이 걸리지 않는다.
-const PAIR_HINT = /password|passwd|secret|token|api[_-]?key|private[_-]?key|authorization|cookie/i;
+const PAIR_HINT = new RegExp(`${SECRET_HINT_WORDS}|authorization|cookie`, "i");
 // 비밀 이름 칸에서 열지 않는 값. main도 따옴표 값 규칙이 이 두 모양을 건너뛰어 뒤를 가리지 않았다.
 const NO_OPEN_SECRET = /^(?:[ \t]*|\$\{[A-Z_][A-Z0-9_]*\})$/;
-const KEY_CHAR = /[A-Za-z0-9_.$-]/;
+// redact.js의 키 덩어리 글자(한글 음절 포함). 한글 이름 짝 머리도 떼야 앞부분을 다시 볼 수 있다.
+const KEY_CHAR = new RegExp(`[${KEY_CHARS}]`);
 const lineCount = text => text.split("\n").length;
 // 글 끝에서 redact의 줄 상태가 이어지는 중인지. 어느 줄보다 더 들여쓴 시험 줄을 붙여 그 줄이 가려지는지 본다.
 // 블록 값·들여쓴 값·빈 값 상태는 더 들여쓴 줄을, 열린 따옴표 상태는 모든 줄을 가린다. 시험 줄은 2000자를 넘지 않는다.
@@ -301,10 +302,15 @@ function pendingAtEnd(text) {
 // main 방식 조각 검사: 줄 하나를 JSON.stringify한 조각으로 redact했을 때 비밀 규칙이 걸리는지 본다. main은 글을
 // 이스케이프한 채 넣어 닫힌 따옴표 값(token=\"abc\")과 빈 따옴표 값(token=\"\")도 짝 뒤를 줄 끝까지 가렸다.
 // 뒤에 줄이 더 있으면 main처럼 \n을 붙인다. 이스케이프로 조각만 2000자를 넘으면 볼 수 없으므로 걸린 것으로 본다.
+// 다만 = : 와 --가 하나도 없는 줄은 걸린 것으로 보지 않는다(V2-T1 수정 1). 짝·헤더 규칙은 모두 구분자 = :나
+// 명령줄 --키 값이 있어야 걸리고, 조각은 줄 앞에 따옴표가 붙어 Dockerfile ENV 짝도 생기지 않는다. 그래서 비밀 단어가
+// 든 평범한 문장이 1997자를 넘어도 그 줄과 뒤 칸을 가리지 않는다.
+const PAIR_PUNCT = /[=:]|--/;
 function fragmentHits(line, more) {
   if (!PAIR_HINT.test(line)) return false;
   const fragment = JSON.stringify(more ? line + "\n" : line);
-  return fragment.length > MAX_LINE || SECRET_MARK.test(redact(fragment).text);
+  if (fragment.length > MAX_LINE) return PAIR_PUNCT.test(line);
+  return SECRET_MARK.test(redact(fragment).text);
 }
 
 // 가린 자리 앞부분 끝에 붙은 키·구분자·여는 따옴표를 뗀다. 그 가린 자리를 만든 짝 자신이다. 뒤에서 한 번만 훑는다.

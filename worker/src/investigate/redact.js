@@ -12,10 +12,14 @@ const PRIVATE_KEY_HEAD = /-----BEGIN [A-Z0-9 ]*PRIVATE KEY(?: BLOCK)?-----/;
 // 그래서 정규식마다 시작 위치 하나가 그 덩어리만 한 번 훑는다(선형). 최악 입력 시험: investigate.test.mjs "worst-case".
 export const MAX_LINE = 2000;
 
-// 비밀 이름: 키 덩어리(영문·숫자·_ . $ -)의 끝부분이 아래 단어 + [A-Za-z0-9_]*이면 비밀 이름이다.
+// 비밀 이름: 키 덩어리(영문·한글·숫자·_ . $ -)의 끝부분이 아래 단어 + [A-Za-z0-9_]*이면 비밀 이름이다.
 // 키 덩어리를 먼저 통째로 잡고(정규식) 이름인지는 isSecretName이 한 번 훑어 본다(같은 줄에서 여러 번 시작하지 않게).
 // 예: dbPassword, API_KEY, spring.datasource.password, client-secret은 비밀 이름이고 token-type, check_password(는 아니다.
-const SECRET_WORDS = /password|passwd|secret|token|api[_-]?key|private[_-]?key|client[_-]?secret/g;
+// V2-T1: 한글 이름도 같은 범위로 본다. 키 덩어리에 한글 음절(가-힣)을 넣고 한글 단어를 더했다. 꼬리 글자는 그대로
+// [A-Za-z0-9_]라 한글 단어는 덩어리 끝에 있어야 한다(DB비밀번호, 비밀번호_2는 비밀 이름이고 비밀번호를, 토큰이, 암호화는 아니다).
+// 띄어 쓴 이름(API 키, 비밀 키)은 영문 api key처럼 덩어리가 둘로 나뉘어 보지 않는다.
+const KOREAN_WORDS = "비밀번호|패스워드|암호|토큰|시크릿|비밀키|개인키|인증키|api[_-]?키";
+const SECRET_WORDS = new RegExp(`password|passwd|secret|token|api[_-]?key|private[_-]?key|client[_-]?secret|${KOREAN_WORDS}`, "g");
 const LONGEST_WORD = "client_secret".length;
 const TAIL_CHAR = /[A-Za-z0-9_]/;
 export function isSecretName(key) {
@@ -28,8 +32,10 @@ export function isSecretName(key) {
   }
   return false;
 }
+// 키 덩어리 글자. chat/prompt.js가 같은 글자로 짝 머리를 뗀다(KEY_CHARS).
+export const KEY_CHARS = "A-Za-z0-9_.$\\-가-힣";
 // 키 덩어리. 덩어리 첫 글자에서만 시작한다(중간에서 다시 시작하지 않게).
-const KEY = "(?<![A-Za-z0-9_.$-])([A-Za-z0-9_.$-]+)";
+const KEY = `(?<![${KEY_CHARS}])([${KEY_CHARS}]+)`;
 
 // 비밀 이름 키의 값(T112 수정1, T115, T115 수정1): 기본으로 줄 끝까지 가리고, 값 전체가 아래 KEEP_VALUE일 때만 남긴다.
 // 예외를 하나씩 늘리던 방식(점 이름·호출·$VAR·키와 같은 이름 …)은 비밀 값이 그 모양을 띠면 그대로 샜다(T115 수정1).
@@ -74,9 +80,10 @@ const isKeptValue = value => {
 // ④ 명령줄 --키=값, --키 값(--password, --api-key, --token)
 // 값은 줄 끝까지 가린다(애매하면 가린다). ==·:: 같은 연산자는 짝이 아니다.
 const HEAD = /^[ \t]*(?:(export|ENV|ARG)[ \t]+)?(?:-[ \t]+)?(["']?)/;
-const PAIR = /(?<![A-Za-z0-9_.$-])([A-Za-z0-9_.$-]+)(["']?)([ \t]*(?::=|=>|=|:)[ \t]*|[ \t]+)/g;
-// 비밀 단어가 없는 줄은 짝을 찾지 않는다(SECRET_WORDS와 같은 단어).
-const SECRET_HINT = /password|passwd|secret|token|api[_-]?key|private[_-]?key/i;
+const PAIR = new RegExp(`${KEY}(["']?)([ \\t]*(?::=|=>|=|:)[ \\t]*|[ \\t]+)`, "g");
+// 비밀 단어가 없는 줄은 짝을 찾지 않는다(SECRET_WORDS와 같은 단어). chat/prompt.js도 이 단어로 줄을 고른다.
+export const SECRET_HINT_WORDS = `password|passwd|secret|token|api[_-]?key|private[_-]?key|${KOREAN_WORDS}`;
+const SECRET_HINT = new RegExp(SECRET_HINT_WORDS, "i");
 
 const leadingSpace = text => {
   let i = 0;
@@ -113,7 +120,6 @@ function maskPairs(body) {
   const headLen = head[0].length;
   for (const match of body.matchAll(PAIR)) {
     const [all, key, , separator] = match;
-    if (!isSecretName(key)) continue;
     const at = match.index, valueAt = at + all.length;
     const spaced = !/[=:]/.test(separator);
     if (!spaced && (body[valueAt] === "=" || body[valueAt] === ":")) continue; // ==, ===, ::
@@ -131,6 +137,9 @@ function maskPairs(body) {
     }
     if (spaced && !flag && !(start && head[1] === "ENV")) continue;
     if (context === "space" && !flag && separator !== "=") continue;
+    // 비밀 이름 검사는 자리 검사 뒤에 한다(V2-T1). 검사마다 다음 짝으로 넘어갈 뿐이라 결과는 같고, 한글 이름처럼 짧은
+    // 단어가 촘촘한 줄(토큰 토큰 …)에서 짝마다 이름을 훑지 않는다.
+    if (!isSecretName(key)) continue;
     const value = body.slice(valueAt).trimEnd();
     const column = at - head[2].length;
     // 블록 스칼라 표시, 줄 처음의 빈 값(T115 수정2: 다음 줄의 더 들여쓴 값·중첩 맵이 값이다)은 이 줄을 남기고
