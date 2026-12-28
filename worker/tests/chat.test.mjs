@@ -1341,13 +1341,26 @@ test("T210 fix 2: category, count and received-title no-record sentences stay un
 });
 
 test("T210 fix 3: only '<name> 기능 기록이 없다' with a name outside the received feature list becomes plain", () => {
-  const result = t210Check([
+  // 한 답의 문장 수 한도(LIMITS.sentences)를 넘지 않게 두 번에 나눠 넣는다.
+  const kinds = sentences => {
+    const result = t210Check(sentences, true, [t210Status, ...t208Entries()]);
+    assert.equal(result.unknown, true);
+    assert.equal(result.sentences.length, sentences.length + 1);
+    return result.sentences.slice(1).map(sentence => sentence.kind);
+  };
+  assert.deepEqual(kinds([
     // 꼴에 맞고 이름이 받은 목록에 없으면 내린다(17번 3판).
     fact("결제 기능에 대한 기록이 없어 알 수 없습니다.", []),
     // 띄어쓰기만 다른 이름, 받은 이름을 품거나 받은 이름에 들어가는 이름은 내리지 않는다.
     fact("메모저장 기능 기록이 없습니다.", []),
     fact("메모 기능 기록이 없습니다.", []),
     fact("메모 저장하기 기능 정보가 없어요.", []),
+    // 이름 자리에 이름이 아닌 말이 오면 꼴에 맞지 않는다.
+    fact("해당 기능에 대한 기록이 없습니다.", []),
+    fact("정상인 결제 기능에 대한 기록이 없습니다.", []),
+    fact("사용자 기능 기록이 없습니다.", []),
+  ]), ["plain", "fact", "fact", "fact", "fact", "fact", "fact"]);
+  assert.deepEqual(kinds([
     // 기능 꼴이 아닌 없음 문장은 모두 확인 안 됨으로 둔다.
     fact("열린 이슈 기록이 없습니다.", []),
     fact("버그 기록이 없습니다.", []),
@@ -1356,18 +1369,7 @@ test("T210 fix 3: only '<name> 기능 기록이 없다' with a name outside the 
     fact("앱은 안정적이며 오류 기록이 없습니다.", []),
     fact("결제에서 세 건 이상 실패한 기록은 없습니다.", []),
     fact("결제 기능 기록이 없고, 오류도 없습니다.", []),
-    // 이름 자리에 이름이 아닌 말이 오면 꼴에 맞지 않는다.
-    fact("해당 기능에 대한 기록이 없습니다.", []),
-    fact("정상인 결제 기능에 대한 기록이 없습니다.", []),
-    fact("사용자 기능 기록이 없습니다.", []),
-  ], true, [t210Status, ...t208Entries()]);
-  assert.deepEqual(result.sentences.slice(1).map(sentence => sentence.kind), [
-    "plain",
-    "fact", "fact", "fact",
-    "fact", "fact", "fact", "fact", "fact", "fact", "fact",
-    "fact", "fact", "fact",
-  ]);
-  assert.equal(result.unknown, true);
+  ]), ["fact", "fact", "fact", "fact", "fact", "fact", "fact"]);
   // 대소문자도 무시한다.
   assert.equal(absenceOnly("checkout 기능 기록이 없습니다.", ["Check Out"]), false);
   assert.equal(absenceOnly("Checkout 기능 기록이 없습니다.", ["메모 저장"]), true);
