@@ -338,7 +338,7 @@ async function answer({ env, deps, stream, start, ids, appId, incidentId, questi
       checks = (Array.isArray(first.parsed.lookups) ? first.parsed.lookups : []).slice(0, MAX_EXTRA_LOOKUPS).map(checkLookup);
     }
   } else if (allowLookup && deadline - clock() >= timing.minSecondMs
-      && (firstChecked = checkAnswer(first.parsed, { entries, appId, now: clock(), names, isStrong: text => Boolean(isStrong(text)) })).unknown) {
+      && (firstChecked = checkAnswer(first.parsed, { entries, appId, now: clock(), names, isStrong: text => Boolean(isStrong(text)), question })).unknown) {
     // T209: 첫 호출이 조회 요청 없이 모름으로 끝났다. 서버가 질문 범위의 기본 조회를 붙여 남은 몫 1번으로 한 번 더 묻는다.
     // T209 수정 1: 모델이 unknown을 참으로 두었는지가 아니라 근거 검사 결과로 본다. 운영 채점의 7·8번은 unknown 칸 없이
     // 사실 문장 하나 없는 답을 내서 checkAnswer만 unknown으로 바꿨고, 모델 원본만 보던 조건에 걸리지 않았다.
@@ -394,7 +394,7 @@ async function answer({ env, deps, stream, start, ids, appId, incidentId, questi
   }
 
   const checked = fallback ? firstChecked
-    : checkAnswer(final, { entries, appId, now: clock(), names, isStrong: text => Boolean(isStrong(text)) });
+    : checkAnswer(final, { entries, appId, now: clock(), names, isStrong: text => Boolean(isStrong(text)), question });
   redactions += checked.redactions;
   injection ||= checked.injection; // T208: 기록 속 지시 문장을 옮긴 답 문장도 주입 의심이다
   if (truncated) notices.add("truncated");

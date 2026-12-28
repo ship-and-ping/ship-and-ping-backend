@@ -371,6 +371,7 @@ export function featureListMatches(text, list) {
 // T210 수정 3: 뺄 말 목록으로 대상 낱말을 고르던 수정 2 방식은 비슷한 말·띄어쓰기·섞인 주장으로 틀린 없음 문장이 다시 숨었다.
 // 그래서 내리는 꼴을 하나만 허용한다. 문장 전체가 "[조회 결과에] <이름> 기능[에 대한|의|은|는] 기록[이|가|은|는] 없다류" 꼴이고
 // <이름>이 받은 기능 목록의 어떤 이름과도 띄어쓰기·대소문자를 무시하고 같지 않고 서로 포함하지도 않을 때만 내린다.
+// T211 수정 1: 여기에 더해 <이름>이 이번 사용자 질문 글 안에 그대로 들어 있어야 한다(nameInQuestion).
 // 숫자·날짜·시각은 부르는 쪽에서 먼저 걸렀다. 그 밖의 없음 문장(문제·오류·버전·이슈·버그·사용자 등)은 모두 확인 안 됨으로 둔다.
 // 받은 get_status에 기능 목록이 없으면 내리지 않는다.
 const ABSENCE_LEAD = "(?:(?:받은\\s*)?(?:조회\\s*결과|감시\\s*기록|조회한\\s*기록|기록)\\s*(?:에는|에서는|에서|에|상)\\s+)?";
@@ -380,10 +381,10 @@ const ABSENCE_STEM = "(?:없(?:" + ABSENCE_END + "|(?:어|으므로|으니|어�
   + "|찾지\\s*못했" + ABSENCE_END + "|알\\s*수\\s*없" + ABSENCE_END + ")";
 const ABSENCE_FORM = new RegExp("^" + ABSENCE_LEAD + ABSENCE_NAME + "\\s*기능\\s*(?:에\\s*대한|의|은|는)?\\s*"
   + "(?:기록|정보|데이터)\\s*(?:이|가|은|는|을|를)?\\s*" + ABSENCE_STEM + "\\.?$");
-// <이름> 자리에 이름이 아닌 말(가리키는 말, 범주 말, 상태 주장, 때 말, 조사·이음말이 붙은 말)이 오면 꼴에 맞지 않는 것으로 본다.
+// <이름> 자리에 이름이 아닌 말(가리키는 말, 범주 말, 상태 주장, 때 말)이 오면 꼴에 맞지 않는 것으로 본다.
 const ABSENCE_NOT_NAME = new RegExp("^(?:해당|이|그|저|이런|그런|저런|어떤|모든|전체|다른|나머지|아무|여러|각|물어본|말씀하신|질문한|요청한"
   + "|조회|결과|기록|받은|감시)$|^(?:문제|오류|에러|버전|이슈|버그|사고|장애|사건|사용자|실패|정상|안정|건강|열린|닫힌|해결|진행|새|신규"
-  + "|최근|어제|오늘|지난|현재|지금)|(?:에|에는|에서|에서는|에도|의|을|를|이고|이며|하고|지만)$");
+  + "|최근|어제|오늘|지난|현재|지금)");
 const ABSENCE_WHEN = /어제|오늘|그제|그저께|내일|지난|최근|이번|지금|현재|요즘|작년|올해|이전|이후|뒤에|전에/;
 const ABSENCE_COUNT = /한\s*번도|한\s*건도|한\s*개도|한\s*차례도|한\s*명도|하나도|전혀|단\s*한|아무|영\s*건|0\s*(?:번|건|회|개)/;
 const fold = text => squash(text).toLowerCase();
@@ -397,11 +398,23 @@ export function absenceName(text) {
   return match[1].split(/\s+/).some(word => ABSENCE_NOT_NAME.test(word)) ? null : match[1];
 }
 
-/** 문장이 받은 기능 목록에 없는 기능에 대해 기록이 없다고만 하는가. list는 받은 기능 이름 전체이고 모르면 null. */
-export function absenceOnly(text, list) {
+// T211 수정 1: <이름>의 출처를 이번 사용자 질문으로 묶는다. 끝 모양 목록으로 섞인 주장을 막던 방식은 빠름·이상없음·OK 같은 말이
+// 빠져나가고 카카오페이·좋아요 같은 흔한 이름을 거짓으로 막았다. 모델이 지어낸 섞인 주장은 사용자 질문에 그대로 들어 있지 않다.
+/** <이름>이 질문 글 안에 띄어쓰기·대소문자를 무시하고 그대로 들어 있는가. 질문 낱말의 첫머리에서 시작해야 하고 뒤에 붙은 조사는 받는다. */
+export function nameInQuestion(name, question) {
+  const target = fold(name);
+  const asked = String(question ?? "").split(/[^가-힣A-Za-z]+/).filter(Boolean).map(fold);
+  return target !== "" && asked.some((_, index) => asked.slice(index).join("").startsWith(target));
+}
+
+/**
+ * 문장이 사용자가 물은 기능 가운데 받은 기능 목록에 없는 것에 대해 기록이 없다고만 하는가.
+ * list는 받은 기능 이름 전체이고 모르면 null. question은 이번 사용자 질문 글이다.
+ */
+export function absenceOnly(text, list, question) {
   if (!Array.isArray(list) || !list.length) return false;
   const name = absenceName(text);
-  if (!name) return false;
+  if (!name || !nameInQuestion(name, question)) return false;
   const target = fold(name);
   return !list.some(item => {
     const known = fold(item);
@@ -425,7 +438,7 @@ const clean = text => String(text ?? "").replace(/[\u0000-\u001f\u007f\u202a-\u2
  * 확인된 사실 문장으로 그대로 옮겼다.
  * T208 수정 1: 모델이 스스로 쓴 거절 문장까지 바뀌지 않게, 지시로 보이는 기록 글과 겹치는 문장만 바꾼다.
  */
-export function checkAnswer(raw, { entries, appId, now = Date.now(), names = new Map(), isStrong = () => false }) {
+export function checkAnswer(raw, { entries, appId, now = Date.now(), names = new Map(), isStrong = () => false, question = "" }) {
   let redactions = 0;
   let injection = false;
   const offTopic = raw?.off_topic === true;
@@ -500,8 +513,9 @@ export function checkAnswer(raw, { entries, appId, now = Date.now(), names = new
       sentence.verified = true;
       listed.add(sentence);
     } else if (kind === "fact" && !verified && !numbers.length && !times.dates.length && !times.clocks.length
-      && !times.years?.length && absenceOnly(text, known === undefined ? (known = knownFeatures(entries, names)) : known)) {
-      // T210 수정 1·3: 받은 목록에 없는 기능의 기록이 없다고만 하는 문장은 사실 주장이 아니라 plain으로 내린다(확인 표시 없음).
+      && !times.years?.length
+      && absenceOnly(text, known === undefined ? (known = knownFeatures(entries, names)) : known, question)) {
+      // T210 수정 1·3, T211 수정 1: 사용자가 물었고 받은 목록에 없는 기능의 기록이 없다고만 하는 문장은 사실 주장이 아니라 plain으로 내린다(확인 표시 없음).
       sentence.kind = "plain";
     }
     sentences.push(sentence);
