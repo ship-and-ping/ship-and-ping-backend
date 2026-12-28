@@ -564,6 +564,15 @@ test("T206 fix3: an opened line-end mask hides every later value of the lookup r
       pin_token: 1234, next: "afterPin32" }), secrets: ["afterPin32"] },
     { name: "null under a secret key", build: pad => ({ id: INCIDENT, investigation_prompt: pad,
       session_token: null, next: "afterNull33" }), secrets: ["afterNull33"] },
+    // T207 수정 1: 열림을 만든 글 자신 안에서 짝 뒤 줄 나머지와 다음 줄. 고치기 전에는 abc만 가려 둘이 남았다.
+    { name: "rest of the line and the next line inside the value that opened", build: pad => ({ id: INCIDENT,
+      investigation_prompt: pad, message: "저장 실패\nauth retry token=\"abc\" failedTail43\nnextLine44", next: "afterOwn45" }),
+      secrets: ["abc", "failedTail43", "nextLine44", "afterOwn45"], kept: ["저장 실패", "auth retry token="] },
+    // T207 수정 1: 조각이 2000자를 넘는 여러 줄 글의 빈 따옴표 짝. 새 방식은 빈 값이라 남겼고, 고치기 전 main 방식 조각
+    // 검사는 조각이 2000자를 넘어 건너뛰었다. main은 \"\" 때문에 짝 뒤를 줄 끝까지 가렸다.
+    { name: "empty double-quoted pair in a multi-line value over 2000 characters", build: pad => ({ id: INCIDENT,
+      message: pad + "\nrun token=\"\" emptyTail46\nemptyNext47", next: "emptyAfter48" }),
+      secrets: ["emptyTail46", "emptyNext47", "emptyAfter48"], kept: ["1번째 로그 줄이다"] },
   ];
   for (const item of cases) {
     const { short, long } = sized(item.build);
@@ -619,8 +628,9 @@ test("T206 fix1: multi-line secrets, folded headers, wrapped base64 and PEM bloc
       secrets: b64.filter(part => part.length > 20), kept: ["첨부 본문:", "끝"] },
     { name: "PEM certificate", row: { id: INCIDENT,
       message: "인증서:\n-----BEGIN CERTIFICATE-----\n" + cert.join("\n") + "\n-----END CERTIFICATE-----\n다음" },
-      secrets: cert.filter(part => part.length > 20), kept: ["인증서:", "다음"] },
+      secrets: cert.filter(part => part.length > 20), kept: ["인증서:"] },
   ];
+  // T207 수정 1: PEM 블록도 비밀 규칙이라 블록이 시작한 자리부터 그 글 끝까지 가린다. 블록 뒤 "다음" 줄도 가려진다.
   // 2000자 이하 줄에서는 보장 장치가 main이 일부라도 가린 글 값을 통째로 가리므로 남는 글(kept)은 보지 않는다.
   // 같은 경우를 2000자 넘는 줄로도 넣어, 보장 장치 없이 값 단위 규칙만으로 가리고 남길 글은 남기는지 본다.
   const pad = "로그 ".repeat(800);
