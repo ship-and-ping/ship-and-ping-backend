@@ -59,7 +59,8 @@ GITHUB_APP_SLUG = "shipandping-ai"
 # AI 비서 대화창(docs/adr/2026-12-27-ai-chat-stage-b.md 4.2·9.2). 정확히 "true"일 때만 켜진다. T204(9.1 순서 4)에서 켰다.
 # DB private.ai_settings.chat_enabled도 참이어야 열리고, 끌 때는 그 칸 하나로 배포 없이 끈다(worker/README.md 대화 절).
 AI_CHAT_ENABLED = "true"
-# 대화 모델. 조사 모델(AI_MODEL)과 따로 센다. 비었거나 모양이 틀리면 /v1/chat/ask는 503 chat_off(조사 몫을 쓰지 않게).
+# 대화 모델. 호출 수 상한은 조사(daily_call_cap)와 따로 세지만 지금은 조사 모델(AI_MODEL)과 같은 모델이라
+# Google 무료 하루 한도는 함께 쓴다(ADR 4.2 결정 변경, T212). 비었거나 모양이 틀리면 /v1/chat/ask는 503 chat_off(조사 몫을 쓰지 않게).
 # 매니저 결정(2026-12-27): 가벼운 모델 먼저, 무료 하루 한도에 맞춰 DB chat_daily_call_cap은 200.
 AI_CHAT_MODEL = "gemini-3.5-flash-lite"
 # 대화를 허용할 앱 UUID(쉼표 구분). 비었거나 UUID가 아닌 항목이 있으면 모든 앱을 거절한다. AI_PAID_TIER="true"면 검사하지 않는다.
