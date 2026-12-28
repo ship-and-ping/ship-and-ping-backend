@@ -190,11 +190,17 @@ export function resolveCite(cite, { entries, appId, now, names }) {
 const DATE = /(?:(?<!\d)(\d{4})\s*년\s*)?(\d{1,2})\s*월\s*(\d{1,2})\s*일|(?<![\d-])(\d{4})-(\d{1,2})-(\d{1,2})(?![\d-])/g;
 const YEAR = /(?<!\d)(\d{4})\s*년/g;
 // V2-T2 수정 1: "3초가 걸렸어요", "3초나 걸렸어요", "3초의 지연"처럼 조사가 끼어도 걸린 시간이다. 조사 하나를 건너 본다.
-const DURATION_PARTICLE = "(?:가|이|나|이나|의|도|만|은|는|을|를)?";
-const DURATION_AFTER = "(?!\\s*" + DURATION_PARTICLE + "\\s*(?:걸|동안|간|만에|정도|가량|쯤|내외|안팎|이상|이하|넘|미만|초과|소요|씩|더|늘|줄"
-  + "|느려|빨라|늦|지연|기다|대기|응답|처리|로딩))";
+// V2-T2 수정 2: 분은 "17시 00분으로 기록됐어요"처럼 여러 말이 붙으므로 걸린 시간 말을 막는 방식을 두고 로·까지·밖에·남짓만 더했다.
+const DURATION_PARTICLE = "(?:가|이|나|이나|의|도|만|은|는|을|를|로|으로|까지|밖에)?";
+const DURATION_AFTER = "(?!\\s*" + DURATION_PARTICLE + "\\s*(?:걸|동안|간|만에|정도|가량|쯤|남짓|내외|안팎|이상|이하|넘|미만|초과|소요|씩|더|늘|줄"
+  + "|느려|빨라|느|늦|지연|기다|대기|응답|처리|로딩))";
+// V2-T2 수정 2: 초는 방향을 뒤집었다. 걸린 시간 말을 막는 목록은 로·까지·밖에·남짓에서 두 번 빠져나갔다. 이제 초는 바로 뒤가
+// 시각에 붙는 말(에·부터·경·기준)일 때만 시각의 초다. 로·까지·쯤·문장 끝처럼 두 뜻이 다 되는 말 뒤의 초는 숫자로 남겨 인용
+// 값과 맞춘다. 애매하면 확인 안 됨이 되는 쪽이 안전하다. "3초에 걸쳐", "3초에 한 번", "3초에 달해", "3초에 가까운"처럼 에 뒤에
+// 걸린 시간 말이 오는 꼴도 시각이 아니다. 콜론으로 쓴 "16:52:10"은 그대로 시각이다.
+const CLOCK_SECOND_AFTER = "(?=\\s*(?:에(?!\\s*(?:걸쳐|걸친|한\\s*번|한\\s*차례|번|달|가까|이르|이른|육박|그쳐|그친|불과|머물|맞먹))|부터|경|기준))";
 const CLOCK = new RegExp("(오전|오후|새벽|아침|낮|저녁|밤)?\\s*(\\d{1,2})\\s*시(?!간)(?:\\s*(\\d{1,2})\\s*분" + DURATION_AFTER + ")?"
-  + "(?:\\s*(\\d{1,2})\\s*초" + DURATION_AFTER + ")?"
+  + "(?:\\s*(\\d{1,2})\\s*초" + CLOCK_SECOND_AFTER + ")?"
   + "|(?<![\\d:])(\\d{1,2}):(\\d{2})(?::(\\d{2}))?(?![\\d:])", "g");
 // 기간·상대 시각("최근 24시간", "7일", "5분 전", "최근 5분 기준")은 맞출 값이 아니다.
 // T208: "최근 5분 기준"의 5분을 300000ms로 읽어 2100ms 문장이 확인 안 됨이 됐다. 최근·지난 뒤와 기준·사이 앞의 분도 기간이다.
@@ -448,14 +454,19 @@ export function nameInQuestion(name, question) {
 }
 
 // V2-T2: 받은 기능을 비슷한 말("메모 저장"을 "메모 작성")이나 다른 글자("로그인"을 "Login")로 부른 없음 문장도 목록과 같지 않아
-// plain으로 숨었다. 같은 기능인지 확실하지 않으면 내리지 않는다. 받은 이름과 두 글자 조각이 하나라도 겹치거나, 한쪽만 영문이나
-// 한글을 쓰면 같은 기능일 수 있다고 본다. 글자가 하나도 겹치지 않는 같은 뜻 말("노트")까지는 가려내지 못한다.
+// plain으로 숨었다. 같은 기능인지 확실하지 않으면 내리지 않는다. 받은 이름과 두 글자 조각이 하나라도 겹치면 같은 기능일 수 있다고
+// 본다. 글자가 하나도 겹치지 않는 같은 뜻 말("노트")까지는 가려내지 못한다.
+// V2-T2 수정 2: 한쪽에만 영문이 섞여도 후보로 보던 규칙은 목록에 "PDF 내보내기"가 하나만 있어도 "결제" 없음 문장을 모두 막았다.
+// 두 이름에 한글이 모두 있으면 영문은 보지 않고 두 글자 조각으로만 견준다. 한쪽이 영문뿐이고 다른 쪽이 한글뿐이면 "Login"과
+// "로그인"처럼 같은 기능인지 가릴 수 없어 후보로 둔다(확인 안 됨).
 const HANGUL = /[가-힣]/;
 const LATIN = /[a-z]/;
 const pieces = text => (text.length < 2 ? [text] : Array.from({ length: text.length - 1 }, (_, at) => text.slice(at, at + 2)));
 function mayBeSameFeature(target, known) {
   if (known === target || known.includes(target) || target.includes(known)) return true;
-  if (HANGUL.test(target) !== HANGUL.test(known) || LATIN.test(target) !== LATIN.test(known)) return true;
+  const latinOnly = text => LATIN.test(text) && !HANGUL.test(text);
+  const hangulOnly = text => HANGUL.test(text) && !LATIN.test(text);
+  if ((latinOnly(target) && hangulOnly(known)) || (hangulOnly(target) && latinOnly(known))) return true;
   const own = new Set(pieces(target));
   return pieces(known).some(piece => own.has(piece));
 }

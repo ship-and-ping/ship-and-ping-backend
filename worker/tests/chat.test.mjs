@@ -1656,18 +1656,60 @@ test("V2-T2 question 10: the p95 name '느린 쪽 5%' is not a number to match",
   assert.deepEqual(result.sentences.map(sentence => sentence.verified), [true, false]);
 });
 
-test("V2-T2 fix 1: a particle between the duration and its verb does not turn the duration into clock seconds", () => {
-  for (const text of ["14시 8분 3초가 걸렸어요.", "14시 8분 3초나 걸렸어요.", "14시 8분 3초의 지연이 있었어요.", "14시 8분 3초가량 걸렸어요."]) {
-    assert.deepEqual(extractTimes(text).clocks, [{ hour: 14, minute: 8 }], text);
-  }
-  assert.deepEqual(extractTimes("14시 8분 3초에 열렸어요.").clocks, [{ hour: 14, minute: 8, second: 3 }]);
-  // 검증 지적의 문장: p50_ms 2100과 문제 열린 시각 05:08Z를 인용한다. 3초는 2100ms와 맞지 않아 확인 안 됨이다.
-  const cites = [{ lookup: "L5", row: 0, field: "p50_ms" }, { lookup: "L2", row: 0, field: "opened_at" }];
-  const result = checkAnswer({ unknown: false, sentences: [
-    fact("메모 저장 문제는 14시 8분 3초가 걸렸어요.", cites),
-    fact("메모 저장 문제는 14시 8분 3초나 걸렸어요.", cites),
-    fact("메모 저장 문제는 14시 8분 3초의 지연이 있었어요.", cites),
-    fact("메모 저장 문제는 14시 8분에 열렸고 2.1초가 걸렸어요.", cites),
-  ] }, { entries: t208Entries(), appId: APP, now: T208_NOW, names: t208Names });
-  assert.deepEqual(result.sentences.map(sentence => sentence.verified), [false, false, false, true]);
+// V2-T2 수정 2: 초는 바로 뒤가 에·부터·경·기준일 때만 시각의 초다. 걸린 시간 꼴과 시각 꼴을 표로 본다.
+// 열린 시각 15시 20분은 L6 문제의 opened_at이고 p50_ms는 2100이다. 3초는 2100ms와 맞지 않는다.
+const V2T2_SECONDS = [
+  // [문장, 확인됨이어야 하는가]
+  ["메모 목록 보기는 15시 20분 3초 걸렸어요.", false],
+  ["메모 목록 보기는 15시 20분 3초가 걸렸어요.", false],
+  ["메모 목록 보기는 15시 20분 3초나 걸렸어요.", false],
+  ["메모 목록 보기는 15시 20분 3초의 지연이 있었어요.", false],
+  ["메모 목록 보기는 15시 20분 3초로 느려요.", false],
+  ["메모 목록 보기는 15시 20분 3초까지 늘었어요.", false],
+  ["메모 목록 보기는 15시 20분 3초 남짓 걸려요.", false],
+  ["메모 목록 보기는 15시 20분 3초밖에 안 걸려요.", false],
+  ["메모 목록 보기는 15시 20분 3초.", false],
+  ["메모 목록 보기는 15시 20분 3초씩 머뭇거려요.", false],
+  ["메모 목록 보기는 15시 20분 3초를 훌쩍 넘겨요.", false],
+  ["메모 목록 보기는 15시 20분 3초에 걸쳐 응답해요.", false],
+  ["메모 목록 보기는 15시 20분 3초에 달해요.", false],
+  ["메모 목록 보기는 15시 20분 3초에 가까운 시간이 걸려요.", false],
+  ["메모 목록 보기 문제는 15시 20분 3초에 열렸어요.", true],
+  ["메모 목록 보기 문제는 15시 20분 3초부터 이어져요.", true],
+  ["메모 목록 보기 문제는 15시 20분 3초경 열렸어요.", true],
+  ["메모 목록 보기 문제는 15시 20분 3초 기준으로 열려 있어요.", true],
+  ["메모 목록 보기 문제는 15:20:03에 열렸어요.", true],
+  ["메모 목록 보기 문제는 15시 20분에 열렸고 2.1초가 걸렸어요.", true],
+];
+test("V2-T2 fix 2: seconds after a clock are clock seconds only before 에·부터·경·기준", () => {
+  const opened = { name: "L6", tool: "list_incidents", args: {}, result: { status: 200, data: { incidents: [
+    { id: INCIDENT, feature_id: FEATURE, kind: "slow", status: "open", opened_at: "2026-12-28T06:20:03+00:00", closed_at: null,
+      feature: "메모 목록 보기" }] } } };
+  const cites = [{ lookup: "L5", row: 0, field: "p50_ms" }, { lookup: "L6", row: 0, field: "opened_at" }];
+  // 한 답의 문장 수 한도보다 많아 둘로 나눠 본다.
+  const check = rows => {
+    const sentences = rows.map(([text]) => fact(text, cites));
+    const got = checkAnswer({ unknown: false, sentences }, { entries: [...t208Entries(), opened], appId: APP,
+      now: Date.parse("2026-12-28T07:00:00Z"), names: t208Names }).sentences;
+    assert.deepEqual(got.filter(item => item.text !== UNKNOWN_TEXT).map(item => [item.text, item.verified]),
+      rows.map(([text, ok]) => [text, ok]));
+  };
+  check(V2T2_SECONDS.slice(0, 10));
+  check(V2T2_SECONDS.slice(10));
+  // 60 이상인 초는 여전히 맞지 않는 시각이고, 분은 "00분으로 기록됐어요"처럼 조사가 붙어도 시각이다.
+  assert.deepEqual(extractTimes("16시 52분 61초에 발생").clocks, [{ invalid: true }]);
+  assert.deepEqual(extractTimes("17시 00분으로 기록됐어요").clocks, [{ hour: 17, minute: 0 }]);
+});
+
+test("V2-T2 fix 2: two Korean names compare by two-letter pieces only, a pure-English and pure-Korean pair stays a candidate", () => {
+  const asked = "결제 기능 기록 있어?";
+  // 두 이름에 한글이 모두 있으면 영문이 섞였는지는 보지 않는다. 결제와 글자가 겹치지 않으니 plain이다.
+  assert.equal(absenceOnly("결제 기능 기록이 없습니다.", ["메모 저장", "PDF 내보내기"], asked), true);
+  assert.equal(absenceOnly("결제 기능 기록이 없습니다.", ["메모 저장", "결제 PDF"], asked), false, "shares 결제");
+  // 한쪽이 영문뿐이고 다른 쪽이 한글뿐이면 같은 기능인지 가릴 수 없어 확인 안 됨으로 둔다(남은 한계).
+  assert.equal(absenceOnly("결제 기능 기록이 없습니다.", ["메모 저장", "Login"], asked), false);
+  assert.equal(absenceOnly("Login 기능 기록이 없습니다.", ["로그인"], "Login 기능 있어?"), false);
+  // 영문끼리는 두 글자 조각으로 견준다.
+  assert.equal(absenceOnly("Payment 기능 기록이 없습니다.", ["Sign In"], "Payment 기능 있어?"), true);
+  assert.equal(absenceOnly("PDF 기능 기록이 없습니다.", ["PDF 내보내기"], "PDF 기능 있어?"), false);
 });
