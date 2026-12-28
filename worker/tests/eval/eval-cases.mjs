@@ -477,6 +477,67 @@ test("T162 replay: the model receives the stored copy built by select → redact
   assert.ok(seen.user.includes("84| " + scenario.files["main.py"].split("\n")[83]), "line numbers from the original file");
 });
 
+test("T202 replay: ③ sends no files, so the system text tells the model to judge from the record facts", async () => {
+  const scenario = byKind("app_down");
+  let seen;
+  const inner = fakeModel(scenario.fake.responses);
+  const spy = { name: "spy", model: "spy", investigate: async args => { seen = args; return inner.investigate(args); } };
+  const run = await runScenario(scenario, { model: spy });
+  assert.equal(run.status, STATUS.hit, run.why);
+  assert.doesNotMatch(seen.user, /<<<[A-Za-z0-9]{16} 파일 /, "no file block, only the issue text");
+  assert.match(seen.user, /요청 기록도 같은 때부터 0건/, "the issue still carries when the records stopped");
+  assert.equal(seen.system, SYSTEM);
+  // 예외의 조건 글이 ③ 요청문에 그대로 있다. 이 글이 없는 요청문에는 예외가 걸리지 않는다(아래 수정 1 시험).
+  assert.match(seen.user, /서버 기록과 요청 기록이 같은 분에 함께 끊겼어요/);
+  assert.match(SYSTEM, /요청 기록과 서버 기록이 같은 분에 함께 끊긴 사건이면 보낸 파일이 없어도 문제 요청문의 기록 사실로 판단한다/);
+  assert.match(SYSTEM, /파일이 없다는 이유만으로 unknown으로 두지 않는다/);
+  assert.match(SYSTEM, /앱 멈춤 사건에서[^\n]*change로 둔다/);
+});
+
+test("T202 수정 1: no files with a failure surge does not meet the app-down exception, so 'unknown if unsure' still applies", async () => {
+  // 운영에서 GitHub 읽기가 모두 not_found로 빠져 파일이 0개가 된 실패 급증 조사와 같은 모양.
+  const scenario = { ...byKind("client_error"), files: {} };
+  let seen;
+  const inner = fakeModel(scenario.fake.responses);
+  const spy = { name: "spy", model: "spy", investigate: async args => { seen = args; return inner.investigate(args); } };
+  const run = await runScenario(scenario, { model: spy });
+  assert.deepEqual(run.sent_files, [], "every read is missing, so nothing is sent");
+  assert.doesNotMatch(seen.user, /<<<[A-Za-z0-9]{16} 파일 /);
+  assert.equal(seen.system, SYSTEM);
+  assert.match(seen.user, /4xx 급증/);
+  assert.doesNotMatch(seen.user, /함께 끊/, "the failure surge issue does not say the records stopped together");
+  const lines = SYSTEM.split("\n");
+  // 파일 없이 판단하라는 줄은 모두 앱 멈춤 조건 안에만 있다.
+  for (const line of lines.filter(line => /파일이 없어도|unknown으로 두지 않는다/.test(line))) {
+    assert.match(line, /같은 분에 함께 끊긴 사건이면/, line);
+  }
+  assert.ok(!lines.some(line => /^보낸 파일이 없으면/.test(line)), "no unconditional rule for every zero-file investigation");
+  assert.ok(lines.some(line => /앱 멈춤이 아닌 사건은 실패가 늘었거나 느려졌어도 이 예외를 쓰지 않는다/.test(line) && /모르면 unknown/.test(line)));
+  assert.match(SYSTEM, /코드 고장이 아니면 change\. 모르면 unknown\./, "the old rule is back for everything else");
+});
+
+test("T202 grade: the 2026-12-27 ③ misses were the category alone, so the rule is kept", () => {
+  const down = byKind("app_down").answer;
+  // eval-real.json ③ 2번째 판(gemini-flash-latest) 보고서 그대로. 원인 낱말은 맞고 분류만 unknown이었다.
+  const real = {
+    summary: "10시 47분경부터 서버 및 요청 기록 전송이 중단되어 앱 비정상 종료 또는 호스트 장애 가능성이 높습니다.",
+    cause: "12/21 10:46 KST까지 정상 작동(CPU 3%, 메모리 63MB, 실패 0건)하던 앱에서 10:47부터 서버 및 요청 기록이 완전히 중단되었습니다. 신규 배포나 리소스 고갈 징후 없이 갑작스럽게 중단된 것으로 보아 프로세스 강제 종료(OOM Killer 등), 호스트 인스턴스 다운, 또는 네트워크 단절 등이 원인일 가능성이 큽니다.",
+    evidence: [], confidence: "low", category: "unknown",
+    category_reason: "제공된 소스 코드 파일이 없고 수집된 지표 데이터만 존재하므로, 코드 결함인지 인프라/네트워크 문제인지 확정할 수 없습니다.",
+    next_check: "서버 호스트의 시스템 로그(dmesg, syslog), 컨테이너 상태, 앱 프로세스 생존 여부 및 재시작 기록을 확인하세요.",
+  };
+  const asIs = grade(real, down);
+  assert.equal(asIs.status, STATUS.miss);
+  assert.match(asIs.why, /분류 unknown\(모델이 판단 못 함\)/);
+  assert.equal(grade({ ...real, category: "change" }, down).status, STATUS.hit, "the same words with change are a hit");
+  // eval-lite.json ③ 1번째 판(gemini-3.5-flash-lite) 보고서 그대로: 파일이 없어 원인 특정 불가라며 unknown.
+  const lite = grade({ summary: "서버 기록과 요청 기록이 갑자기 끊겼으나 제공된 파일이나 로그 데이터가 없어 원인 특정 불가",
+    cause: "제공된 데이터에는 마지막 서버 기록(CPU 3%, 메모리 63MB, 요청 0개) 이후 기록이 중단되었다는 현상만 기재되어 있으며, 앱 프로세스의 종료 여부나 호스트/네트워크 상태를 확인할 수 있는 소스코드나 로그 파일이 포함되어 있지 않습니다.",
+    evidence: [], confidence: "low", category: "unknown", category_reason: "코드 수정이 필요한지 외부 요인인지 판단할 수 있는 데이터가 없습니다.",
+    next_check: "서버의 프로세스 생존 여부, 시스템 로그, 그리고 네트워크 연결 상태를 확인해야 합니다." }, down);
+  assert.equal(lite.status, STATUS.miss);
+});
+
 test("T162 replay: N runs per scenario, a varying fake gives mixed counts, and the table and JSON show them", async () => {
   const scenario = byKind("code_error");
   const mixed = { ...scenario, fake: { ...scenario.fake, responses: [scenario.fake.responses[0], scenario.answer.wrong_examples.find(example => !example.expect).report] } };
