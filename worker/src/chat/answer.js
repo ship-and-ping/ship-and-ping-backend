@@ -311,6 +311,61 @@ function copiedFrom(text, records) {
   return false;
 }
 
+// T210: 기능 이름 나열 문장("메모 저장, 메모 보기 기능만 있습니다", "기록된 기능은 메모 저장, 메모 보기입니다")은
+// 인용할 칸이 없다. 기능 목록이 인용 불가인 get_status에만 있어서 cites 없는 사실 문장이 되고 늘 확인 안 됨이었다.
+// 받은 get_status의 기능 목록과 서버가 직접 맞춘다. 앞뒤 말은 아래 낱말만 허용해 "메모 저장 기능만 실패했어요" 같은
+// 다른 주장은 맞추지 않는다.
+// 이름 하나를 사용자 영역 글자 한 자(U+E000부터 색인 순서)로 바꿔 맞춘다.
+const LIST_MARK = /[\uE000-\uF8FF]/g;
+const LIST_BODY = "[\\uE000-\\uF8FF](?:\\s*(?:,|、|와|과|및|그리고|,\\s*그리고)\\s*[\\uE000-\\uF8FF])*";
+const LIST_LEAD = /^(?:이|그|앱|감시|수집된|기록된|받은|조회|결과|상태|목록|기록|현재|지금)(?:의|에는|에|엔|에서는|상)?$/;
+// 꼴 1: [앞말] 목록 기능(만|뿐)[이|은] [있다류]. 꼴 2: [앞말] 기능은 목록(뿐)?(입니다류).
+const LIST_TAIL = new RegExp("^(" + LIST_BODY + ")\\s*(?:의\\s*)?기능(?:들)?\\s*(만|뿐)?\\s*(?:이|은|는)?\\s*"
+  + "(?:(?:수집|기록|감시)(?:되어|돼|되고)\\s*)?(?:있습니다|있어요|있다|있음|입니다|이에요|예요|이다)\\.?$");
+const LIST_IS = new RegExp("^(.*?)(?:감시하는\\s*|감시되는\\s*)?기능(?:들)?\\s*(?:은|는)\\s*(" + LIST_BODY
+  + ")\\s*(?:뿐\\s*)?(?:입니다|이에요|예요|이다)\\.?$");
+
+/** 받은 조회 중 get_status의 기능 이름 목록. 없으면 null. */
+function featureList(entries) {
+  const entry = entries.find(item => item.tool === "get_status" && !item.rejected && item.result?.status === 200);
+  const rows = entry?.result?.data?.features;
+  if (!Array.isArray(rows)) return null;
+  const list = [...new Set(rows.map(row => (typeof row?.name === "string" ? clean(row.name) : "")).filter(Boolean))];
+  return list.length ? list : null;
+}
+
+/**
+ * 문장이 받은 기능 목록의 이름만 나열하는가. 목록에 없는 이름이 섞이면(남은 글이 꼴에 맞지 않으면) 거짓.
+ * "만·뿐"이나 "기능은 ~이다"처럼 전체를 말하면 받은 목록과 정확히 같아야 한다.
+ */
+export function featureListMatches(text, list) {
+  if (!list?.length || list.length > 0x1800) return false;
+  // 문장에 원래 있던 사용자 영역 글자는 먼저 지운다. 긴 이름부터 바꿔 "메모 보기"가 "메모 목록 보기"를 먹지 않게 한다.
+  let marked = String(text).replace(LIST_MARK, " ");
+  const order = list.map((name, index) => [name, index]).sort((a, b) => b[0].length - a[0].length);
+  for (const [name, index] of order) marked = marked.split(name).join(String.fromCharCode(0xE000 + index));
+  const first = marked.search(/[\uE000-\uF8FF]/);
+  if (first < 0) return false;
+  const leadOk = words => words.trim() === "" || words.trim().split(/\s+/).every(word => LIST_LEAD.test(word));
+  let body;
+  let whole;
+  const isForm = LIST_IS.exec(marked);
+  const tailForm = LIST_TAIL.exec(marked.slice(first));
+  if (isForm && leadOk(isForm[1])) {
+    body = isForm[2];
+    whole = true;
+  } else if (tailForm && leadOk(marked.slice(0, first))) {
+    body = tailForm[1];
+    whole = Boolean(tailForm[2]);
+  } else {
+    return false;
+  }
+  const named = [...body.matchAll(LIST_MARK)].map(match => match[0].charCodeAt(0) - 0xE000);
+  const unique = new Set(named);
+  if (unique.size !== named.length) return false;
+  return !whole || unique.size === list.length;
+}
+
 const clean = text => String(text ?? "").replace(/[\u0000-\u001f\u007f\u202a-\u202e\u2066-\u2069]/g, " ").replace(/\s+/g, " ").trim();
 
 /**
@@ -335,6 +390,8 @@ export function checkAnswer(raw, { entries, appId, now = Date.now(), names = new
   const keys = new Map();
   let usedReport = false;
   const sentences = [];
+  const listed = new Set();
+  let list = null;
   let total = 0;
   for (const item of Array.isArray(raw?.sentences) ? raw.sentences.slice(0, LIMITS.sentences) : []) {
     let text = clean(item?.text).slice(0, LIMITS.sentenceChars);
@@ -384,11 +441,21 @@ export function checkAnswer(raw, { entries, appId, now = Date.now(), names = new
         && numbers.every(number => numberMatches(number, values))
         && timeMatches(times, good.map(hit => hit.evidence));
     }
-    sentences.push({ text, kind, refs, verified });
+    const sentence = { text, kind, refs, verified };
+    // T210: 인용 없는(또는 get_status만 인용한) 기능 나열 문장은 받은 기능 목록으로 확인한다. get_status는 인용 불가라 ref는 붙이지 않는다.
+    // 기능 목록은 질문의 답이 아니므로 이 문장만으로 unknown을 거짓으로 바꾸지 않는다(17번처럼 모르는 질문의 덧붙임 말).
+    // 모델이 get_status 줄을 인용했어도(인용 불가라 resolveCite는 null) 같은 목록 검사로 본다.
+    const statusOnly = cites.every(cite => entries.find(entry => entry.name === cite?.lookup)?.tool === "get_status");
+    if (kind === "fact" && !verified && statusOnly && featureListMatches(text, list ??= featureList(entries) ?? [])) {
+      sentence.verified = true;
+      listed.add(sentence);
+    }
+    sentences.push(sentence);
   }
   const used = new Set(sentences.flatMap(sentence => sentence.refs));
   const kept = evidence.filter(item => used.has(item.id));
-  const unknown = raw?.unknown === true || !sentences.some(sentence => sentence.kind === "fact" && sentence.verified);
+  const unknown = raw?.unknown === true
+    || !sentences.some(sentence => sentence.kind === "fact" && sentence.verified && !listed.has(sentence));
   if (unknown && sentences[0]?.text !== UNKNOWN_TEXT) {
     sentences.unshift({ text: UNKNOWN_TEXT, kind: "plain", refs: [], verified: false });
     if (sentences.length > LIMITS.sentences) sentences.length = LIMITS.sentences;

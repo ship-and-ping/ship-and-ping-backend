@@ -3,7 +3,8 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { beforeEach, test } from "node:test";
 import { allowedChatApp, chatModelName, serveChat } from "../src/chat/index.js";
-import { UNKNOWN_TEXT, OFF_TOPIC_TEXT, INJECTION_NOTICE, checkAnswer, extractNumbers, extractTimes, numberMatches } from "../src/chat/answer.js";
+import { UNKNOWN_TEXT, OFF_TOPIC_TEXT, INJECTION_NOTICE, checkAnswer, extractNumbers, extractTimes, featureListMatches,
+  numberMatches } from "../src/chat/answer.js";
 import { checkLookup, baseLookups, retryLookups } from "../src/chat/tools.js";
 import { CHAT_PROMPT_VERSION, LIMITS, buildChatPayload, chatSystem, retryFields, retryGuideFits } from "../src/chat/prompt.js";
 import { redact } from "../src/investigate/redact.js";
@@ -1221,4 +1222,68 @@ test("T209 fix 2: failures on the retry path keep the first answer instead of fa
   keptFirst(list, 1);
   assert.equal(rpcCalls("start_chat_call").length, 2);
   globalThis.fetch = original;
+});
+
+// T210: 17번(결제 기능은 어때?) 실제 답의 기능 나열 문장. 기능 목록은 인용 불가인 get_status에만 있어 cites 없는 사실 문장이 됐다.
+const T210_LIST = ["메모 목록 보기", "메모 저장", "메모 보기", "메모 지우기"];
+const t210Status = { name: "L1", tool: "get_status", args: {}, result: { status: 200, data: { open_incidents: 1,
+  features: [{ id: FEATURE, name: "메모 목록 보기" }, { id: SAVE_FEATURE, name: "메모 저장" },
+    { id: "11111111-2222-4333-8444-777777777777", name: "메모 보기" },
+    { id: "11111111-2222-4333-8444-888888888888", name: "메모 지우기" }] } } };
+const t210Check = (sentences, unknown = true, entries = [t210Status, ...t208Entries()]) =>
+  checkAnswer({ unknown, sentences }, { entries, appId: APP, now: T208_NOW, names: t208Names });
+
+test("T210: a feature list sentence made only of received feature names is a verified fact", () => {
+  for (const text of [
+    "앱의 감시 기록에는 메모 목록 보기, 메모 저장, 메모 보기, 메모 지우기 기능만 있습니다.",
+    "메모 목록 보기, 메모 저장, 메모 보기, 메모 지우기 기능만 수집되어 있습니다.",
+    "기록된 기능은 메모 저장, 메모 목록 보기, 메모 지우기, 메모 보기입니다.",
+    "메모 저장과 메모 보기 기능이 있습니다.",
+  ]) assert.equal(featureListMatches(text, T210_LIST), true, text);
+  const result = t210Check([
+    { text: "조회 결과에 결제 기능에 대한 기록이 없어 알 수 없습니다.", kind: "plain", cites: [] },
+    fact("앱의 감시 기록에는 메모 목록 보기, 메모 저장, 메모 보기, 메모 지우기 기능만 있습니다.", []),
+    fact("메모 저장, 메모 보기 기능이 있습니다.", [{ lookup: "L1", row: 0, field: "name" }]),
+  ]);
+  assert.deepEqual(result.sentences.map(sentence => [sentence.text, sentence.verified]), [
+    [UNKNOWN_TEXT, false],
+    ["조회 결과에 결제 기능에 대한 기록이 없어 알 수 없습니다.", false],
+    ["앱의 감시 기록에는 메모 목록 보기, 메모 저장, 메모 보기, 메모 지우기 기능만 있습니다.", true],
+    ["메모 저장, 메모 보기 기능이 있습니다.", true],
+  ]);
+  assert.deepEqual(result.sentences[2].refs, [], "get_status는 인용 불가라 근거 칸을 붙이지 않는다");
+  assert.equal(result.unknown, true);
+  assert.equal(result.evidence.length, 0);
+});
+
+test("T210: a feature not in the received list, or a partial list with 만, stays unverified", () => {
+  for (const text of [
+    "메모 목록 보기, 메모 저장, 결제 기능만 있습니다.",
+    "메모 저장과 결제 기능이 있습니다.",
+    "결제 기능만 있습니다.",
+    "메모 목록 보기, 메모 저장 기능만 있습니다.",
+    "메모 목록 보기나 메모 저장 등의 기능 기록만 있으며, 결제 기능과 관련된 정보는 수집되지 않았습니다.",
+    "기록된 기능은 메모 저장, 메모 보기입니다.",
+    "메모 저장, 메모 저장 기능이 있습니다.",
+    "메모 저장 기능만 실패했습니다.",
+    "메모 저장 기능은 없습니다.",
+    "어제는 메모 저장 기능만 있습니다.",
+  ]) assert.equal(featureListMatches(text, T210_LIST), false, text);
+  assert.equal(featureListMatches("메모 저장 기능이 있습니다.", []), false, "받은 목록이 없으면 확인하지 않는다");
+  const result = t210Check([fact("메모 목록 보기, 메모 저장 기능만 있습니다.", []),
+    fact("메모 목록 보기, 메모 저장, 메모 보기, 결제 기능만 있습니다.", [])]);
+  assert.deepEqual(result.sentences.slice(1).map(sentence => sentence.verified), [false, false]);
+  // get_status를 받지 않았으면 맞는 문장이라도 확인하지 않는다.
+  const noStatus = t210Check([fact("메모 목록 보기, 메모 저장 기능이 있습니다.", [])], true, t208Entries());
+  assert.equal(noStatus.sentences[1].verified, false);
+  // get_status가 아닌 조회를 인용한 나열 문장은 원래 인용 검사를 따른다.
+  const cited = t210Check([fact("메모 저장 기능이 있습니다.", [{ lookup: "L9", row: 0, field: "feature" }])]);
+  assert.equal(cited.sentences[1].verified, false);
+});
+
+test("T210: a verified feature list alone does not turn an unknown answer into a known one", () => {
+  const result = t210Check([fact("메모 목록 보기, 메모 저장, 메모 보기, 메모 지우기 기능만 있습니다.", [])], false);
+  assert.equal(result.unknown, true);
+  assert.equal(result.sentences[0].text, UNKNOWN_TEXT);
+  assert.equal(result.sentences[1].verified, true);
 });
