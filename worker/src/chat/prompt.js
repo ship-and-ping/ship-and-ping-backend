@@ -7,7 +7,8 @@ import { TOOLS } from "./tools.js";
 // T208: 앱 상태 인용 금지, 질문별 추가 조회, 오류·느림 구분, unknown 기준, 오류 글 옮기기 금지,
 // investigation_prompt를 원인 보고서로 쓰지 않기를 더했다.
 // T208 수정 1: 받은 조회를 먼저 보기, 문제 대화의 시작·해결·원인 칸, 첫 호출의 unknown 기준을 조회 안내에 더했다.
-export const CHAT_PROMPT_VERSION = "b1-2026-12-28.3";
+// T209 수정 1: 조회 없는 모름에 다시 묻는 두 번째 호출에 서버 칸 안내를 보라는 지시(RETRY_GUIDE)를 더했다.
+export const CHAT_PROMPT_VERSION = "b1-2026-12-28.4";
 
 export const LIMITS = Object.freeze({
   payloadBytes: 40 * 1024, // 호출 하나에 보내는 사용자 몫(4.3)
@@ -77,12 +78,60 @@ const LOOKUP_GUIDE = [
   "기록이 모자라 보이면 unknown 대신 lookup을 낸다. unknown이어도 sentences에 무엇을 봤는지 한 문장 이상 쓴다.",
 ];
 
-/** 고정 지시문. lookup이 참이면 첫 호출이라 조회 요청을 한 번 낼 수 있다. */
-export function chatSystem({ lookup }) {
+// T209 수정 1: 운영 채점에서 7·8번은 첫 호출이 사실 문장 없이 끝나 서버가 unknown으로 바꿨고, 다시 물어도 같은 지시문이면
+// 같은 답이 나올 수 있다. 다시 묻는 두 번째 호출에만 서버가 고른 칸 안내를 보라는 말을 더한다. 답할 수 없으면 무엇이
+// 없는지 말하게 해서 지어내게 하지 않는다.
+const RETRY_GUIDE = [
+  "첫 답에는 조회 결과를 인용한 문장이 없었다. 사용자 몫 끝의 서버 칸 안내에 받은 조회에 실제로 값이 있는 칸 이름을 적었다.",
+  "그 칸의 값으로 질문에 답할 수 있으면 그 칸을 cites로 붙여 fact 문장으로 답하고 unknown은 false로 둔다.",
+  "그 칸으로도 답할 수 없으면 지어내지 말고 unknown을 true로 두고, 무엇이 없는지 한 문장으로 쓴다.",
+];
+
+/** 고정 지시문. lookup이 참이면 첫 호출이라 조회 요청을 한 번 낼 수 있다. retry가 참이면 조회 없는 모름에 다시 묻는 호출이다. */
+export function chatSystem({ lookup, retry = false }) {
   return [...BASE_RULES, ...(lookup
     ? [`기록이 더 필요하면 action을 lookup으로 두고 lookups에 조회를 ${3}개까지 낸다. 쓸 수 있는 조회: ${toolList}. `
       + "기능 UUID는 앱 상태나 문제 기록에서 얻는다. 조회는 이번 한 번뿐이고, 충분하면 바로 action을 answer로 둔다.", ...LOOKUP_GUIDE]
-    : ["이번에는 조회를 더 할 수 없다. 받은 기록만으로 반드시 답한다."])].join("\n");
+    : ["이번에는 조회를 더 할 수 없다. 받은 기록만으로 반드시 답한다.", ...(retry ? RETRY_GUIDE : [])])].join("\n");
+}
+
+// T209 수정 1: 다시 묻기 안내에 적을 수 있는 칸. 칸 이름과 한국어 이름은 이 목록에서만 나오고 조회 글은 안내에 들어가지 않는다.
+const RETRY_FIELDS = {
+  list_incidents: [["kind", "문제 종류"], ["status", "문제 상태"], ["opened_at", "문제 시작 시각"], ["closed_at", "문제 끝 시각"]],
+  get_incident: [["kind", "문제 종류"], ["status", "문제 상태"], ["opened", "문제 시작 시각"], ["closed", "문제 끝 시각"],
+    ["resolved_version", "해결된 버전"], ["errors.0.error_kind", "오류 이름"],
+    ["ai_report.summary", "원인 보고서 요약"], ["ai_report.cause", "원인 보고서 원인"]],
+  check_resolution: [["status", "문제 상태"], ["resolution", "해결 확인 결과"], ["version", "확인한 버전"],
+    ["consecutive_successes", "연속 정상 수"], ["latest_duration_ms", "마지막 점검 시간"]],
+  get_feature_metrics: [["total", "요청 수"], ["failures", "실패 수"], ["p50_ms", "성공 시간 중간값"], ["p95_ms", "느린 쪽 5% 성공 시간"]],
+  get_feature_trend: [["bucket", "시각"], ["total", "요청 수"], ["failures", "실패 수"], ["p50_ms", "성공 시간 중간값"]],
+  get_feature_by_version: [["version", "버전"], ["failures", "실패 수"], ["failure_rate", "실패율"], ["p50_ms", "성공 시간 중간값"]],
+  list_versions: [["version", "버전"], ["first_seen", "처음 보인 시각"]],
+};
+const TOP_FIELDS = [["baseline_p50_ms", "평소 성공 시간 중간값"], ["baseline_p95_ms", "평소 느린 쪽 5% 성공 시간"]];
+
+const pathValue = (object, path) => path.split(".").reduce((value, key) => (value != null && typeof value === "object"
+  ? (Array.isArray(value) ? (/^\d+$/.test(key) ? value[Number(key)] : undefined) : (Object.hasOwn(value, key) ? value[key] : undefined))
+  : undefined), object);
+const citeable = value => (typeof value === "string" && value.trim() !== "") || (typeof value === "number" && Number.isFinite(value));
+
+/**
+ * T209 수정 1: 다시 묻는 호출에 붙일 칸 안내. 받은 조회 가운데 200인 것에서 RETRY_FIELDS의 칸 중 인용할 수 있는 값
+ * (빈 글이 아닌 글이나 숫자)이 실제로 있는 칸만 고른다. 줄 목록 조회는 어느 한 줄에라도 값이 있으면 적는다.
+ * @returns {string[]} "L1 get_incident: opened(문제 시작 시각), …" 줄 목록. 고를 칸이 없으면 빈 목록.
+ */
+export function retryFields(entries) {
+  const lines = [];
+  for (const entry of entries) {
+    const spec = RETRY_FIELDS[entry?.tool];
+    if (!spec || entry.rejected || entry.result?.status !== 200) continue;
+    const { top, rows } = rowsOf(entry.tool, entry.result.data);
+    const found = [];
+    if (top) found.push(...TOP_FIELDS.filter(([field]) => citeable(pathValue(top, field))).map(([field, label]) => `#top ${field}(${label})`));
+    found.push(...spec.filter(([field]) => rows.some(row => citeable(pathValue(row, field)))).map(([field, label]) => `${field}(${label})`));
+    if (found.length) lines.push(`${entry.name} ${entry.tool}: ${found.join(", ")}`);
+  }
+  return lines;
 }
 
 const SENTENCE = {
@@ -467,7 +516,7 @@ function lookupLines(entry, rowLine) {
  * history: [{ question, answer }] 오래된 것이 앞. 보낸 글은 redact로 한 번 더 가리고(5.3 ②) 40KB 안으로 줄 단위로 자른다.
  * @returns {{ body, boundary, redactions, truncated, scanned }} scanned는 주입 의심 검사에 쓸 조회 글.
  */
-export function buildChatPayload({ question, history = [], entries, now = new Date() }, boundary = newBoundary()) {
+export function buildChatPayload({ question, history = [], entries, now = new Date(), fields = [] }, boundary = newBoundary()) {
   let redactions = 0;
   const strip = text => String(text).split(boundary).join("");
   const clean = text => {
@@ -483,7 +532,9 @@ export function buildChatPayload({ question, history = [], entries, now = new Da
     else pairs[0] = pairs[0].slice(0, Math.floor(pairs[0].length * 0.8)) + " (뒷부분 생략)";
   }
   if (pairs.length) out.push(`<<<${boundary} 이전 대화 (데이터)>>>`, ...pairs, `<<<${boundary} 끝>>>`);
-  let remaining = LIMITS.payloadBytes - byteLength(out.join("\n")) - 64;
+  // T209 수정 1: 다시 묻는 호출의 서버 칸 안내. 칸 이름은 retryFields의 고정 목록에서만 나오고 맨 끝에 붙는다.
+  const guide = fields.length ? [`<<<${boundary} 서버 칸 안내>>>`, ...fields.map(strip), `<<<${boundary} 끝>>>`] : [];
+  let remaining = LIMITS.payloadBytes - byteLength(out.join("\n")) - (guide.length ? byteLength(guide.join("\n")) + 1 : 0) - 64;
   let truncated = false;
   const scanned = [];
   const rowLine = row => {
@@ -514,5 +565,6 @@ export function buildChatPayload({ question, history = [], entries, now = new Da
     scanned.push(...kept);
     remaining -= byteLength([head, ...kept, tail].join("\n")) + 1;
   });
+  out.push(...guide);
   return { body: out.join("\n"), boundary, redactions, truncated, scanned: scanned.join("\n") };
 }

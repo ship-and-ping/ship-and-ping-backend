@@ -352,3 +352,27 @@ test("T205 command line: defaults, model name and CI refusal", async () => {
   assert.equal(nextCommand(parseArgs(["--model", "gemini", "--ai-model", "gemini-3.5-flash"]), "darwin"),
     "node tests/eval/chat/run.mjs --model gemini --ai-model gemini-3.5-flash --json chat-eval.json");
 });
+
+test("T209 fix 1: the real 7·8번 first reply (no unknown flag, no sentences) is asked again, and 17~19 stay unknown", async () => {
+  // 운영 채점(chat-real-lite-1228-t209)에서 7·8번 첫 응답은 unknown 칸도 문장도 없었고 출력이 17~27토큰이었다.
+  const bare = { action: "answer" };
+  const eight = await askQuestion(byId(8), { responses: [bare, byId(8).fake.at(-1)] });
+  assert.equal(eight.unknown_retry, true);
+  assert.equal(eight.calls, 2);
+  assert.deepEqual(eight.lookups, [], "the incident chat already read its default lookups");
+  assert.equal(eight.status, "hit", eight.why);
+  const seven = await askQuestion(byId(7), { responses: [bare, answer([
+    fact("메모 저장 실패 문제는 12월 27일 오후 5시 31분에 해결됐어요.", [{ lookup: "L2", row: 0, field: "closed_at" }])])] });
+  assert.equal(seven.unknown_retry, true);
+  assert.equal(seven.calls, 2);
+  assert.deepEqual(seven.lookups, ["get_incident"], "the app chat attaches the open problem record");
+  assert.equal(seven.answer.unknown, false);
+  // 모르는 질문은 같은 첫 응답에서 다시 물어도 기록에 없으니 unknown으로 남고 맞음이다.
+  for (const id of [17, 18, 19]) {
+    const run = await askQuestion(byId(id), { responses: [bare, byId(id).fake[0]] });
+    assert.equal(run.unknown_retry, true, `${id}번은 다시 묻는다`);
+    assert.equal(run.calls, 2);
+    assert.equal(run.answer.unknown, true, `${id}번은 다시 물어도 unknown`);
+    assert.equal(run.status, "hit", `${id}번: ${run.why}`);
+  }
+});
