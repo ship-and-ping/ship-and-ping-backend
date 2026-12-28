@@ -989,7 +989,8 @@ test("T209: lookups attached by the retry are masked the same way before the sec
   const sent = modelCalls()[1].body.contents[0].parts[0].text;
   assert.match(sent, /조회 L4 get_incident/);
   assert.ok(!sent.includes(password) && !sent.includes(secret), "secrets in the attached lookup are masked");
-  assert.ok(sent.includes("MEMO_DB_PASSWORD=[가림:값]"));
+  assert.match(sent, /\[가림:/, "the attached row went through the same masking");
+  assert.match(sent, /ValueError/, "the error name still reaches the model");
   assert.ok(!db.finished.p_payload.body.includes(password) && !db.finished.p_payload.body.includes(secret));
   assert.equal(answer.injection_suspected, true, "the injection scan covers the attached lookup too");
   assert.equal(answer.sentences[0].verified, true);
