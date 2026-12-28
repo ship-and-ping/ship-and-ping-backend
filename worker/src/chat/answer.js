@@ -237,13 +237,17 @@ export function extractTimes(text) {
 }
 
 // V2-T2: p95의 이름 "느린 쪽 5% 성공 시간"(METRIC_LABELS, 화면 근거 칸과 같은 말)의 5%를 주장한 숫자로 읽어 맞는 문장이
-// 확인 안 됨이 됐다. 채점 10번(새 버전에서 느려졌어?)은 p95를 말하는 판마다 틀렸다. 분위 이름 속 숫자는 맞출 값이 아니다.
-const METRIC_NAME = /(?:느린\s*쪽|가장\s*느린|느린|상위)\s*5\s*(?:%|퍼센트)|(?:95|50)\s*(?:번째\s*)?(?:백분위|분위)\s*(?:수|값)?|(?:95|50)\s*(?:%|퍼센트)\s*(?:지점|분위|백분위)/g;
+// 확인 안 됨이 됐다. 채점 10번(새 버전에서 느려졌어?)은 p95를 말하는 판마다 틀렸다.
+// V2-T2 수정 3: "상위 5%", "느린 5%", "95% 지점"까지 지우던 규칙은 그 숫자가 실제 주장일 때도 맞추기를 건너뛰었다. 화면 이름표
+// 그대로인 "느린 쪽 5% 성공 시간" 전체 꼴만, 그것도 p95_ms나 baseline_p95_ms를 인용한 문장에서만 뺀다(p95Label).
+// 띄어쓰기 차이와 %를 퍼센트로 쓴 것까지만 받는다. 같은 값을 다르게 부른 말 속 숫자는 origin/main처럼 맞출 숫자다.
+const P95_LABEL = /느린\s*쪽\s*5\s*(?:%|퍼센트)\s*성공\s*시간/g;
+const P95_FIELD = /(?:^|\.)(?:baseline_)?p95_ms$/;
 
-/** 문장 속 숫자와 단위. 기간 말과 분위 이름은 뺀다. */
-export function extractNumbers(text) {
+/** 문장 속 숫자와 단위. 기간 말은 빼고, p95Label이 참이면 p95 이름표 속 5%도 뺀다. */
+export function extractNumbers(text, { p95Label = false } = {}) {
   const numbers = [];
-  const rest = text.replace(METRIC_NAME, " ").replace(PERIOD, " ");
+  const rest = (p95Label ? text.replace(P95_LABEL, " ") : text).replace(PERIOD, " ");
   for (const match of rest.matchAll(NUMBER)) {
     const whole = match[1].replace(/,/g, "");
     const decimals = match[2] ?? "";
@@ -558,7 +562,7 @@ export function checkAnswer(raw, { entries, appId, now = Date.now(), names = new
     for (const word of [...good.flatMap(hit => hit.strings), ...names.values()].filter(Boolean).sort((a, b) => b.length - a.length)) {
       scan = scan.split(word).join(" ");
     }
-    const numbers = extractNumbers(scan);
+    const numbers = extractNumbers(scan, { p95Label: cites.some((cite, at) => resolved[at] && P95_FIELD.test(String(cite?.field ?? ""))) });
     // T208 수정 1: 연도만 쓴 문장도 확인할 사실이다. 빠지면 틀린 연도가 표시 없이 보였다.
     if (kind === "plain" && (numbers.length || times.dates.length || times.clocks.length || times.years?.length)) kind = "fact";
     let verified = false;

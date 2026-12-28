@@ -1644,16 +1644,32 @@ test("V2-T2: nameInQuestion takes a name that ends at a question word or before 
   }
 });
 
-test("V2-T2 question 10: the p95 name '느린 쪽 5%' is not a number to match", () => {
-  assert.deepEqual(extractNumbers("느린 쪽 5% 성공 시간은 2600ms예요"), [{ value: 2600, decimals: 0, unit: "ms" }]);
-  assert.deepEqual(extractNumbers("상위 5% 응답이 2.6초, 95번째 백분위수도 같아요"), [{ value: 2.6, decimals: 1, unit: "초" }]);
-  assert.deepEqual(extractNumbers("실패율이 5%예요"), [{ value: 5, decimals: 0, unit: "%" }], "a plain 5% is still a claim");
-  const cites = [{ lookup: "L5", row: 0, field: "p95_ms" }];
-  const result = checkAnswer({ unknown: false, sentences: [
-    fact("메모 목록 보기의 느린 쪽 5% 성공 시간은 2600ms예요.", cites),
-    fact("메모 목록 보기의 느린 쪽 5% 성공 시간은 3600ms예요.", cites),
-  ] }, { entries: t208Entries(), appId: APP, now: T208_NOW, names: t208Names });
-  assert.deepEqual(result.sentences.map(sentence => sentence.verified), [true, false]);
+// V2-T2 수정 3: 화면 이름표 그대로인 "느린 쪽 5% 성공 시간"만, p95_ms나 baseline_p95_ms를 인용한 문장에서만 뺀다.
+// L5는 failures 0, p95_ms 2600, baseline_p95_ms 600이다.
+const P95 = [{ lookup: "L5", row: 0, field: "p95_ms" }];
+const BASE_P95 = [{ lookup: "L5", row: 0, field: "baseline_p95_ms" }];
+const FAILURES = [{ lookup: "L5", row: 0, field: "failures" }];
+const V2T2_P95_LABEL = [
+  // [문장, 인용, 확인됨이어야 하는가]
+  ["메모 목록 보기의 느린 쪽 5% 성공 시간은 2600ms예요.", P95, true],
+  ["메모 목록 보기의 느린쪽 5퍼센트 성공시간은 2600ms예요.", P95, true],
+  ["메모 목록 보기의 평소 느린 쪽 5% 성공 시간은 600ms예요.", BASE_P95, true],
+  ["메모 목록 보기의 느린 쪽 5% 성공 시간은 3600ms예요.", P95, false],
+  ["메모 목록 보기는 상위 5% 요청이 실패했어요.", FAILURES, false],
+  ["메모 목록 보기는 느린 5% 요청이 실패했어요.", FAILURES, false],
+  ["메모 목록 보기의 실패율이 95% 지점이에요.", FAILURES, false],
+  ["메모 목록 보기의 느린 쪽 5% 성공 시간 요청이 실패했어요.", FAILURES, false],
+  ["메모 목록 보기의 상위 5% 응답은 2600ms예요.", P95, false],
+  ["메모 목록 보기의 95번째 백분위수는 2600ms예요.", P95, false],
+];
+test("V2-T2 fix 3: only the exact p95 label is skipped, and only when the sentence cites p95", () => {
+  const result = checkAnswer({ unknown: false, sentences: V2T2_P95_LABEL.map(([text, cites]) => fact(text, cites)) },
+    { entries: t208Entries(), appId: APP, now: T208_NOW, names: t208Names });
+  assert.deepEqual(result.sentences.filter(item => item.text !== UNKNOWN_TEXT).map(item => [item.text, item.verified]),
+    V2T2_P95_LABEL.map(([text, , ok]) => [text, ok]));
+  // 인용을 모르는 extractNumbers는 이름표 속 5%도 맞출 숫자로 둔다.
+  assert.deepEqual(extractNumbers("느린 쪽 5% 성공 시간은 2600ms예요").map(item => item.value), [5, 2600]);
+  assert.deepEqual(extractNumbers("느린 쪽 5% 성공 시간은 2600ms예요", { p95Label: true }), [{ value: 2600, decimals: 0, unit: "ms" }]);
 });
 
 // V2-T2 수정 2: 초는 바로 뒤가 에·부터·경·기준일 때만 시각의 초다. 걸린 시간 꼴과 시각 꼴을 표로 본다.
