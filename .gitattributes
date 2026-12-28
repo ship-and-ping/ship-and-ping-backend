@@ -1,0 +1,9 @@
+# 글 파일은 어느 운영체제에서 받아도 LF로 둔다. core.autocrlf=true인 윈도우에서도 같다.
+* text=auto eol=lf
+
+# 이미지, 영상, jar는 줄바꿈을 건드리지 않는다.
+*.jpg   binary
+*.png   binary
+*.webm  binary
+*.mp4   binary
+*.jar   binary
