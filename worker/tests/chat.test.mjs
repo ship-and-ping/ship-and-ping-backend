@@ -1380,6 +1380,33 @@ test("T210 fix 3: only '<name> 기능 기록이 없다' with a name outside the 
   assert.equal(absenceOnly("결제 기능 기록이 없습니다.", []), false);
 });
 
+test("T211: a clause, predicate or particle word in the name slot keeps the absence sentence an unverified fact", () => {
+  const result = t210Check([
+    // 이름 자리에 이음 어미 마디나 조사가 붙은 주어가 들어오면 다른 주장이 섞인 문장이라 내리지 않는다.
+    fact("앱은 괜찮고 결제 기능 기록이 없습니다.", []),
+    fact("정상이지만 결제 기능 기록이 없습니다.", []),
+    fact("결제는 기능 기록이 없습니다.", []),
+    // 기능 이름 모양만 있으면 그대로 내린다. 장바구니 담기는 받은 목록에 없다.
+    fact("결제 기능 기록이 없습니다.", []),
+    fact("장바구니 담기 기능에 대한 기록이 없어 알 수 없습니다.", []),
+  ]);
+  assert.equal(result.unknown, true);
+  assert.deepEqual(result.sentences.slice(1).map(sentence => [sentence.kind, sentence.verified]), [
+    ["fact", false], ["fact", false], ["fact", false],
+    ["plain", false], ["plain", false],
+  ]);
+  for (const text of ["서버는 빠르고 결제 기능 기록이 없습니다.", "앱은 무사하며 결제 기능 기록이 없습니다.",
+    "잘 되고 결제 기능 정보가 없어요.", "느려서 결제 기능 기록이 없습니다.", "좋은 결제 기능 기록이 없습니다."]) {
+    assert.equal(absenceName(text), null, text);
+  }
+  assert.equal(absenceName("장바구니 담기 기능에 대한 기록이 없어 알 수 없습니다."), "장바구니 담기");
+  assert.equal(absenceName("메인 화면 기능 기록이 없습니다."), "메인 화면");
+  // 이름 낱말 수는 받은 기능 이름 중 가장 긴 것까지만 받는다.
+  assert.equal(absenceOnly("장바구니 담기 기능 기록이 없습니다.", ["메모 저장"]), true);
+  assert.equal(absenceOnly("온라인 장바구니 담기 기능 기록이 없습니다.", ["메모 저장"]), false);
+  assert.equal(absenceOnly("장바구니 담기 기능 기록이 없습니다.", ["메모"]), false);
+});
+
 test("T210: a verified feature list alone does not turn an unknown answer into a known one", () => {
   const result = t210Check([fact("메모 목록 보기, 메모 저장, 메모 보기, 메모 지우기 기능만 있습니다.", [])], false);
   assert.equal(result.unknown, true);
