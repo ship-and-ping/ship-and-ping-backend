@@ -699,6 +699,37 @@ test("V2-T1: plain Korean text without a separator after a secret word is not ma
   assert.equal(redact(longLine).text, longLine);
 });
 
+// V2-T1 수정 1: 조각만 2000자를 넘는 줄. 줄 하나를 JSON.stringify하면 앞뒤 따옴표와 \n이 붙어 1997자부터 조각이 2000자를
+// 넘는다. 구분자 없는 평범한 문장은 조각이 길어도 짝이 될 수 없으므로 그 줄도, 같은 조회 줄의 다른 칸도 남아야 한다.
+// 2001자 줄은 긴 줄 규칙으로 그 줄만 가린다(구현 전과 같다).
+test("V2-T1 fix1: a plain sentence line near 2000 characters keeps itself and the other fields", () => {
+  for (const unit of ["비밀번호 재설정 기능이 느려요 ", "토큰 발급이 늦어요 ", "password reset is slow ", "로그인 후 화면이 멈춰요 "]) {
+    for (const length of [1996, 1997, 1998, 1999, 2000, 2001]) {
+      let line = unit.repeat(Math.ceil(length / unit.length)).slice(0, length);
+      if (line.endsWith(" ")) line = line.slice(0, -1) + "끝";
+      assert.equal(line.length, length);
+      const row = { id: INCIDENT, message: `${line}\n다음 줄`, other: "다른 칸의 평범한 글", lines: ["배열 원소", "둘째 원소"], count: 7 };
+      const body = chatBody(row);
+      const label = `${unit.trim()} ${length}`;
+      for (const text of ["다른 칸의 평범한 글", "배열 원소", "둘째 원소", '"count":7', "다음 줄"]) assert.ok(body.includes(text), `${label}: keeps ${text}`);
+      if (length <= 2000) {
+        assert.ok(body.includes(line), `${label}: keeps the line`);
+        assert.doesNotMatch(body, /\[가림:/, `${label}: no mask`);
+      } else {
+        assert.equal(body.match(/\[가림:[^\]]*\]/g).join(), "[가림:긴 줄]", `${label}: only the long line is masked`);
+      }
+    }
+  }
+  // 조각만 2000자를 넘어도 짝이 있으면 그대로 가린다. 역슬래시는 조각에서 두 배가 되어 줄은 2000자 아래, 조각은 위다.
+  for (const name of ["token", "토큰"]) {
+    const line = `run ${name}="" escapedMid61 ` + "\\".repeat(1200);
+    assert.ok(line.length < 2000 && JSON.stringify(line).length > 2000);
+    const row = { id: INCIDENT, message: line, next: "escapedNext62" };
+    const body = chatBody(row);
+    for (const secret of ["escapedMid61", "escapedNext62"]) assert.ok(!body.includes(secret), `${name}: ${secret}`);
+  }
+});
+
 const base64Lines = (bytes, width) => {
   const text = Buffer.from(Array.from({ length: bytes }, (_, n) => (n * 37 + 11) % 256)).toString("base64");
   return text.match(new RegExp(`.{1,${width}}`, "g"));

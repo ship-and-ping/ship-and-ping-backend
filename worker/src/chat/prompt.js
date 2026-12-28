@@ -302,10 +302,15 @@ function pendingAtEnd(text) {
 // main 방식 조각 검사: 줄 하나를 JSON.stringify한 조각으로 redact했을 때 비밀 규칙이 걸리는지 본다. main은 글을
 // 이스케이프한 채 넣어 닫힌 따옴표 값(token=\"abc\")과 빈 따옴표 값(token=\"\")도 짝 뒤를 줄 끝까지 가렸다.
 // 뒤에 줄이 더 있으면 main처럼 \n을 붙인다. 이스케이프로 조각만 2000자를 넘으면 볼 수 없으므로 걸린 것으로 본다.
+// 다만 = : 와 --가 하나도 없는 줄은 걸린 것으로 보지 않는다(V2-T1 수정 1). 짝·헤더 규칙은 모두 구분자 = :나
+// 명령줄 --키 값이 있어야 걸리고, 조각은 줄 앞에 따옴표가 붙어 Dockerfile ENV 짝도 생기지 않는다. 그래서 비밀 단어가
+// 든 평범한 문장이 1997자를 넘어도 그 줄과 뒤 칸을 가리지 않는다.
+const PAIR_PUNCT = /[=:]|--/;
 function fragmentHits(line, more) {
   if (!PAIR_HINT.test(line)) return false;
   const fragment = JSON.stringify(more ? line + "\n" : line);
-  return fragment.length > MAX_LINE || SECRET_MARK.test(redact(fragment).text);
+  if (fragment.length > MAX_LINE) return PAIR_PUNCT.test(line);
+  return SECRET_MARK.test(redact(fragment).text);
 }
 
 // 가린 자리 앞부분 끝에 붙은 키·구분자·여는 따옴표를 뗀다. 그 가린 자리를 만든 짝 자신이다. 뒤에서 한 번만 훑는다.
