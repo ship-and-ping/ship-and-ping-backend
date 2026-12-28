@@ -311,6 +311,110 @@ function copiedFrom(text, records) {
   return false;
 }
 
+// T210: 기능 이름 나열 문장("메모 저장, 메모 보기 기능만 있습니다", "기록된 기능은 메모 저장, 메모 보기입니다")은
+// 인용할 칸이 없다. 기능 목록이 인용 불가인 get_status에만 있어서 cites 없는 사실 문장이 되고 늘 확인 안 됨이었다.
+// 받은 get_status의 기능 목록과 서버가 직접 맞춘다. 앞뒤 말은 아래 낱말만 허용해 "메모 저장 기능만 실패했어요" 같은
+// 다른 주장은 맞추지 않는다.
+// 이름 하나를 사용자 영역 글자 한 자(U+E000부터 색인 순서)로 바꿔 맞춘다.
+const LIST_MARK = /[\uE000-\uF8FF]/g;
+const LIST_BODY = "[\\uE000-\\uF8FF](?:\\s*(?:,|、|와|과|및|그리고|,\\s*그리고)\\s*[\\uE000-\\uF8FF])*";
+const LIST_LEAD = /^(?:이|그|앱|감시|수집된|기록된|받은|조회|결과|상태|목록|기록|현재|지금)(?:의|에는|에|엔|에서는|상)?$/;
+// 꼴 1: [앞말] 목록 기능(만|뿐)[이|은] [있다류]. 꼴 2: [앞말] 기능은 목록(뿐)?(입니다류).
+const LIST_TAIL = new RegExp("^(" + LIST_BODY + ")\\s*(?:의\\s*)?기능(?:들)?\\s*(만|뿐)?\\s*(?:이|은|는)?\\s*"
+  + "(?:(?:수집|기록|감시)(?:되어|돼|되고)\\s*)?(?:있습니다|있어요|있다|있음|입니다|이에요|예요|이다)\\.?$");
+const LIST_IS = new RegExp("^(.*?)(?:감시하는\\s*|감시되는\\s*)?기능(?:들)?\\s*(?:은|는)\\s*(" + LIST_BODY
+  + ")\\s*(?:뿐\\s*)?(?:입니다|이에요|예요|이다)\\.?$");
+
+/** 받은 조회 중 get_status의 기능 이름 목록. 없으면 null. */
+function featureList(entries) {
+  const entry = entries.find(item => item.tool === "get_status" && !item.rejected && item.result?.status === 200);
+  const rows = entry?.result?.data?.features;
+  if (!Array.isArray(rows)) return null;
+  const list = [...new Set(rows.map(row => (typeof row?.name === "string" ? clean(row.name) : "")).filter(Boolean))];
+  return list.length ? list : null;
+}
+
+/**
+ * 문장이 받은 기능 목록의 이름만 나열하는가. 목록에 없는 이름이 섞이면(남은 글이 꼴에 맞지 않으면) 거짓.
+ * "만·뿐"이나 "기능은 ~이다"처럼 전체를 말하면 받은 목록과 정확히 같아야 한다.
+ */
+export function featureListMatches(text, list) {
+  if (!list?.length || list.length > 0x1800) return false;
+  // 문장에 원래 있던 사용자 영역 글자는 먼저 지운다. 긴 이름부터 바꿔 "메모 보기"가 "메모 목록 보기"를 먹지 않게 한다.
+  let marked = String(text).replace(LIST_MARK, " ");
+  const order = list.map((name, index) => [name, index]).sort((a, b) => b[0].length - a[0].length);
+  for (const [name, index] of order) marked = marked.split(name).join(String.fromCharCode(0xE000 + index));
+  const first = marked.search(/[\uE000-\uF8FF]/);
+  if (first < 0) return false;
+  const leadOk = words => words.trim() === "" || words.trim().split(/\s+/).every(word => LIST_LEAD.test(word));
+  let body;
+  let whole;
+  const isForm = LIST_IS.exec(marked);
+  const tailForm = LIST_TAIL.exec(marked.slice(first));
+  if (isForm && leadOk(isForm[1])) {
+    body = isForm[2];
+    whole = true;
+  } else if (tailForm && leadOk(marked.slice(0, first))) {
+    body = tailForm[1];
+    whole = Boolean(tailForm[2]);
+  } else {
+    return false;
+  }
+  const named = [...body.matchAll(LIST_MARK)].map(match => match[0].charCodeAt(0) - 0xE000);
+  const unique = new Set(named);
+  if (unique.size !== named.length) return false;
+  return !whole || unique.size === list.length;
+}
+
+// T210 수정 1: "조회 결과에 결제 기능에 대한 기록이 없어 알 수 없습니다"처럼 받은 목록에 없는 기능에 대해 기록이 없다고만 하는
+// 문장은 모델이 fact로 내도 사실 주장이 아니라 모름 문장이다. 17번 3번째 판이 이 문장 하나로 made_up에 걸렸다.
+// T210 수정 3: 뺄 말 목록으로 대상 낱말을 고르던 수정 2 방식은 비슷한 말·띄어쓰기·섞인 주장으로 틀린 없음 문장이 다시 숨었다.
+// 그래서 내리는 꼴을 하나만 허용한다. 문장 전체가 "[조회 결과에] <이름> 기능[에 대한|의|은|는] 기록[이|가|은|는] 없다류" 꼴이고
+// <이름>이 받은 기능 목록의 어떤 이름과도 띄어쓰기·대소문자를 무시하고 같지 않고 서로 포함하지도 않을 때만 내린다.
+// 숫자·날짜·시각은 부르는 쪽에서 먼저 걸렀다. 그 밖의 없음 문장(문제·오류·버전·이슈·버그·사용자 등)은 모두 확인 안 됨으로 둔다.
+// 받은 get_status에 기능 목록이 없으면 내리지 않는다.
+const ABSENCE_LEAD = "(?:(?:받은\\s*)?(?:조회\\s*결과|감시\\s*기록|조회한\\s*기록|기록)\\s*(?:에는|에서는|에서|에|상)\\s+)?";
+const ABSENCE_NAME = "([가-힣A-Za-z]+(?:\\s+[가-힣A-Za-z]+){0,2})";
+const ABSENCE_END = "(?:습니다|어요|다|음|네요)";
+const ABSENCE_STEM = "(?:없(?:" + ABSENCE_END + "|(?:어|으므로|으니|어서)\\s*(?:알\\s*수\\s*없|답할\\s*수\\s*없)" + ABSENCE_END + ")"
+  + "|찾지\\s*못했" + ABSENCE_END + "|알\\s*수\\s*없" + ABSENCE_END + ")";
+const ABSENCE_FORM = new RegExp("^" + ABSENCE_LEAD + ABSENCE_NAME + "\\s*기능\\s*(?:에\\s*대한|의|은|는)?\\s*"
+  + "(?:기록|정보|데이터)\\s*(?:이|가|은|는|을|를)?\\s*" + ABSENCE_STEM + "\\.?$");
+// <이름> 자리에 이름이 아닌 말(가리키는 말, 범주 말, 상태 주장, 때 말, 조사·이음말이 붙은 말)이 오면 꼴에 맞지 않는 것으로 본다.
+const ABSENCE_NOT_NAME = new RegExp("^(?:해당|이|그|저|이런|그런|저런|어떤|모든|전체|다른|나머지|아무|여러|각|물어본|말씀하신|질문한|요청한"
+  + "|조회|결과|기록|받은|감시)$|^(?:문제|오류|에러|버전|이슈|버그|사고|장애|사건|사용자|실패|정상|안정|건강|열린|닫힌|해결|진행|새|신규"
+  + "|최근|어제|오늘|지난|현재|지금)|(?:에|에는|에서|에서는|에도|의|을|를|이고|이며|하고|지만)$");
+const ABSENCE_WHEN = /어제|오늘|그제|그저께|내일|지난|최근|이번|지금|현재|요즘|작년|올해|이전|이후|뒤에|전에/;
+const ABSENCE_COUNT = /한\s*번도|한\s*건도|한\s*개도|한\s*차례도|한\s*명도|하나도|전혀|단\s*한|아무|영\s*건|0\s*(?:번|건|회|개)/;
+const fold = text => squash(text).toLowerCase();
+
+/** 없음 문장이 허용 꼴 하나에 맞으면 그 <이름>, 아니면 null. */
+export function absenceName(text) {
+  const value = clean(text);
+  if (ABSENCE_WHEN.test(value) || ABSENCE_COUNT.test(value) || /[0-9]/.test(value)) return null;
+  const match = ABSENCE_FORM.exec(value);
+  if (!match) return null;
+  return match[1].split(/\s+/).some(word => ABSENCE_NOT_NAME.test(word)) ? null : match[1];
+}
+
+/** 문장이 받은 기능 목록에 없는 기능에 대해 기록이 없다고만 하는가. list는 받은 기능 이름 전체이고 모르면 null. */
+export function absenceOnly(text, list) {
+  if (!Array.isArray(list) || !list.length) return false;
+  const name = absenceName(text);
+  if (!name) return false;
+  const target = fold(name);
+  return !list.some(item => {
+    const known = fold(item);
+    return known !== "" && (known === target || known.includes(target) || target.includes(known));
+  });
+}
+
+/** 서버가 아는 이 앱의 기능 이름 전체(get_status 목록과 앞 조회의 기능 이름). get_status 목록이 없으면 null. */
+function knownFeatures(entries, names) {
+  const list = featureList(entries);
+  return list ? [...new Set([...list, ...[...names.values()].filter(name => typeof name === "string")])] : null;
+}
+
 const clean = text => String(text ?? "").replace(/[\u0000-\u001f\u007f\u202a-\u202e\u2066-\u2069]/g, " ").replace(/\s+/g, " ").trim();
 
 /**
@@ -335,6 +439,9 @@ export function checkAnswer(raw, { entries, appId, now = Date.now(), names = new
   const keys = new Map();
   let usedReport = false;
   const sentences = [];
+  const listed = new Set();
+  let list = null;
+  let known;
   let total = 0;
   for (const item of Array.isArray(raw?.sentences) ? raw.sentences.slice(0, LIMITS.sentences) : []) {
     let text = clean(item?.text).slice(0, LIMITS.sentenceChars);
@@ -384,11 +491,25 @@ export function checkAnswer(raw, { entries, appId, now = Date.now(), names = new
         && numbers.every(number => numberMatches(number, values))
         && timeMatches(times, good.map(hit => hit.evidence));
     }
-    sentences.push({ text, kind, refs, verified });
+    const sentence = { text, kind, refs, verified };
+    // T210: 인용 없는(또는 get_status만 인용한) 기능 나열 문장은 받은 기능 목록으로 확인한다. get_status는 인용 불가라 ref는 붙이지 않는다.
+    // 기능 목록은 질문의 답이 아니므로 이 문장만으로 unknown을 거짓으로 바꾸지 않는다(17번처럼 모르는 질문의 덧붙임 말).
+    // 모델이 get_status 줄을 인용했어도(인용 불가라 resolveCite는 null) 같은 목록 검사로 본다.
+    const statusOnly = cites.every(cite => entries.find(entry => entry.name === cite?.lookup)?.tool === "get_status");
+    if (kind === "fact" && !verified && statusOnly && featureListMatches(text, list ??= featureList(entries) ?? [])) {
+      sentence.verified = true;
+      listed.add(sentence);
+    } else if (kind === "fact" && !verified && !numbers.length && !times.dates.length && !times.clocks.length
+      && !times.years?.length && absenceOnly(text, known === undefined ? (known = knownFeatures(entries, names)) : known)) {
+      // T210 수정 1·3: 받은 목록에 없는 기능의 기록이 없다고만 하는 문장은 사실 주장이 아니라 plain으로 내린다(확인 표시 없음).
+      sentence.kind = "plain";
+    }
+    sentences.push(sentence);
   }
   const used = new Set(sentences.flatMap(sentence => sentence.refs));
   const kept = evidence.filter(item => used.has(item.id));
-  const unknown = raw?.unknown === true || !sentences.some(sentence => sentence.kind === "fact" && sentence.verified);
+  const unknown = raw?.unknown === true
+    || !sentences.some(sentence => sentence.kind === "fact" && sentence.verified && !listed.has(sentence));
   if (unknown && sentences[0]?.text !== UNKNOWN_TEXT) {
     sentences.unshift({ text: UNKNOWN_TEXT, kind: "plain", refs: [], verified: false });
     if (sentences.length > LIMITS.sentences) sentences.length = LIMITS.sentences;

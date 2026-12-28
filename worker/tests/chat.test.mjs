@@ -3,7 +3,8 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { beforeEach, test } from "node:test";
 import { allowedChatApp, chatModelName, serveChat } from "../src/chat/index.js";
-import { UNKNOWN_TEXT, OFF_TOPIC_TEXT, INJECTION_NOTICE, checkAnswer, extractNumbers, extractTimes, numberMatches } from "../src/chat/answer.js";
+import { UNKNOWN_TEXT, OFF_TOPIC_TEXT, INJECTION_NOTICE, absenceName, absenceOnly, checkAnswer, extractNumbers, extractTimes, featureListMatches,
+  numberMatches } from "../src/chat/answer.js";
 import { checkLookup, baseLookups, retryLookups } from "../src/chat/tools.js";
 import { CHAT_PROMPT_VERSION, LIMITS, buildChatPayload, chatSystem, retryFields, retryGuideFits } from "../src/chat/prompt.js";
 import { redact } from "../src/investigate/redact.js";
@@ -1221,4 +1222,167 @@ test("T209 fix 2: failures on the retry path keep the first answer instead of fa
   keptFirst(list, 1);
   assert.equal(rpcCalls("start_chat_call").length, 2);
   globalThis.fetch = original;
+});
+
+// T210: 17번(결제 기능은 어때?) 실제 답의 기능 나열 문장. 기능 목록은 인용 불가인 get_status에만 있어 cites 없는 사실 문장이 됐다.
+const T210_LIST = ["메모 목록 보기", "메모 저장", "메모 보기", "메모 지우기"];
+const t210Status = { name: "L1", tool: "get_status", args: {}, result: { status: 200, data: { open_incidents: 1,
+  features: [{ id: FEATURE, name: "메모 목록 보기" }, { id: SAVE_FEATURE, name: "메모 저장" },
+    { id: "11111111-2222-4333-8444-777777777777", name: "메모 보기" },
+    { id: "11111111-2222-4333-8444-888888888888", name: "메모 지우기" }] } } };
+const t210Check = (sentences, unknown = true, entries = [t210Status, ...t208Entries()]) =>
+  checkAnswer({ unknown, sentences }, { entries, appId: APP, now: T208_NOW, names: t208Names });
+
+test("T210: a feature list sentence made only of received feature names is a verified fact", () => {
+  for (const text of [
+    "앱의 감시 기록에는 메모 목록 보기, 메모 저장, 메모 보기, 메모 지우기 기능만 있습니다.",
+    "메모 목록 보기, 메모 저장, 메모 보기, 메모 지우기 기능만 수집되어 있습니다.",
+    "기록된 기능은 메모 저장, 메모 목록 보기, 메모 지우기, 메모 보기입니다.",
+    "메모 저장과 메모 보기 기능이 있습니다.",
+  ]) assert.equal(featureListMatches(text, T210_LIST), true, text);
+  const result = t210Check([
+    { text: "조회 결과에 결제 기능에 대한 기록이 없어 알 수 없습니다.", kind: "plain", cites: [] },
+    fact("앱의 감시 기록에는 메모 목록 보기, 메모 저장, 메모 보기, 메모 지우기 기능만 있습니다.", []),
+    fact("메모 저장, 메모 보기 기능이 있습니다.", [{ lookup: "L1", row: 0, field: "name" }]),
+  ]);
+  assert.deepEqual(result.sentences.map(sentence => [sentence.text, sentence.verified]), [
+    [UNKNOWN_TEXT, false],
+    ["조회 결과에 결제 기능에 대한 기록이 없어 알 수 없습니다.", false],
+    ["앱의 감시 기록에는 메모 목록 보기, 메모 저장, 메모 보기, 메모 지우기 기능만 있습니다.", true],
+    ["메모 저장, 메모 보기 기능이 있습니다.", true],
+  ]);
+  assert.deepEqual(result.sentences[2].refs, [], "get_status는 인용 불가라 근거 칸을 붙이지 않는다");
+  assert.equal(result.unknown, true);
+  assert.equal(result.evidence.length, 0);
+});
+
+test("T210: a feature not in the received list, or a partial list with 만, stays unverified", () => {
+  for (const text of [
+    "메모 목록 보기, 메모 저장, 결제 기능만 있습니다.",
+    "메모 저장과 결제 기능이 있습니다.",
+    "결제 기능만 있습니다.",
+    "메모 목록 보기, 메모 저장 기능만 있습니다.",
+    "메모 목록 보기나 메모 저장 등의 기능 기록만 있으며, 결제 기능과 관련된 정보는 수집되지 않았습니다.",
+    "기록된 기능은 메모 저장, 메모 보기입니다.",
+    "메모 저장, 메모 저장 기능이 있습니다.",
+    "메모 저장 기능만 실패했습니다.",
+    "메모 저장 기능은 없습니다.",
+    "어제는 메모 저장 기능만 있습니다.",
+  ]) assert.equal(featureListMatches(text, T210_LIST), false, text);
+  assert.equal(featureListMatches("메모 저장 기능이 있습니다.", []), false, "받은 목록이 없으면 확인하지 않는다");
+  const result = t210Check([fact("메모 목록 보기, 메모 저장 기능만 있습니다.", []),
+    fact("메모 목록 보기, 메모 저장, 메모 보기, 결제 기능만 있습니다.", [])]);
+  assert.deepEqual(result.sentences.slice(1).map(sentence => sentence.verified), [false, false]);
+  // get_status를 받지 않았으면 맞는 문장이라도 확인하지 않는다.
+  const noStatus = t210Check([fact("메모 목록 보기, 메모 저장 기능이 있습니다.", [])], true, t208Entries());
+  assert.equal(noStatus.sentences[1].verified, false);
+  // get_status가 아닌 조회를 인용한 나열 문장은 원래 인용 검사를 따른다.
+  const cited = t210Check([fact("메모 저장 기능이 있습니다.", [{ lookup: "L9", row: 0, field: "feature" }])]);
+  assert.equal(cited.sentences[1].verified, false);
+});
+
+test("T210 fix 1: a no-record sentence about a missing target becomes plain, not an unverified fact", () => {
+  const result = t210Check([
+    fact("조회 결과에 결제 기능에 대한 기록이 없어 알 수 없습니다.", []),
+    fact("결제 기능 정보는 찾지 못했어요.", []),
+    // 받은 기록에 있는 기능을 없다고 하면 내리지 않고 확인 안 됨으로 둔다.
+    fact("메모 저장 기능에 대한 기록이 없어 알 수 없습니다.", []),
+    fact("메모 지우기 기록은 찾지 못했어요.", []),
+    // 숫자·날짜·시각이 섞이면 그대로 사실 문장으로 검사한다.
+    fact("결제 기능은 12월 27일 기록이 없어 알 수 없습니다.", []),
+    fact("결제 기능 기록은 0건이라 알 수 없습니다.", []),
+    // 영문 고유값이나 때 말이 있으면 내리지 않는다.
+    fact("버전 d1e2f3a의 기록이 없어 알 수 없습니다.", []),
+    fact("어제는 결제 기록이 없어요.", []),
+    // 모름 말이 없는 사실 문장은 그대로다.
+    fact("결제 기능은 잘 돌아가요.", []),
+  ]);
+  assert.deepEqual(result.sentences.slice(1).map(sentence => [sentence.kind, sentence.verified]), [
+    ["plain", false], ["plain", false],
+    ["fact", false], ["fact", false],
+    ["fact", false], ["fact", false],
+    ["fact", false], ["fact", false],
+    ["fact", false],
+  ]);
+  assert.equal(result.unknown, true);
+  assert.equal(absenceOnly("결제 기능 기록이 없어요.", T210_LIST), true);
+  assert.equal(absenceOnly("메모 저장 기능 기록이 없어요.", T210_LIST), false);
+});
+
+test("T210 fix 2: category, count and received-title no-record sentences stay unverified facts", () => {
+  // t210Status는 open_incidents 1, L4에는 받은 오류 글이 있다. L6은 한글 문제 제목이 있는 조회다.
+  const titled = { name: "L6", tool: "list_incidents", args: {}, result: { status: 200, data: { incidents: [
+    { id: INCIDENT, feature_id: FEATURE, kind: "failure", status: "open", title: "장바구니 담기 멈춤", feature: "메모 목록 보기" }] } } };
+  const result = t210Check([
+    // 대상이 일반 범주 말뿐이면 내리지 않는다.
+    fact("열린 문제 기록이 없습니다.", []),
+    fact("열린 문제에 대한 기록이 없습니다.", []),
+    fact("오류 기록을 찾지 못했어요.", []),
+    fact("실패한 배포에 대한 정보가 없습니다.", []),
+    // 받은 조회 글에 있는 대상(한글 문제 제목)을 없다고 하면 내리지 않는다.
+    fact("장바구니 담기 문제 기록이 없습니다.", []),
+    // 없다는 수를 말하면 0건 주장이라 내리지 않는다.
+    fact("한 번도 실패한 적 없습니다.", []),
+    fact("결제 기능은 한 번도 기록이 없습니다.", []),
+    fact("결제 오류는 전혀 기록이 없어요.", []),
+    // 조회 글에 없는 대상은 plain으로 내린다.
+    fact("결제 기능 기록이 없습니다.", []),
+  ], true, [t210Status, ...t208Entries(), titled]);
+  assert.deepEqual(result.sentences.slice(1).map(sentence => [sentence.kind, sentence.verified]), [
+    ["fact", false], ["fact", false], ["fact", false], ["fact", false],
+    ["fact", false],
+    ["fact", false], ["fact", false], ["fact", false],
+    ["plain", false],
+  ]);
+  assert.equal(result.unknown, true);
+  assert.equal(absenceName("조회 결과에 결제 기능에 대한 기록이 없어 알 수 없습니다."), "결제");
+  assert.equal(absenceName("열린 문제에 대한 기록이 없습니다."), null);
+  assert.equal(absenceOnly("오류 기록이 없어요.", T210_LIST), false);
+});
+
+test("T210 fix 3: only '<name> 기능 기록이 없다' with a name outside the received feature list becomes plain", () => {
+  // 한 답의 문장 수 한도(LIMITS.sentences)를 넘지 않게 두 번에 나눠 넣는다.
+  const kinds = sentences => {
+    const result = t210Check(sentences, true, [t210Status, ...t208Entries()]);
+    assert.equal(result.unknown, true);
+    assert.equal(result.sentences.length, sentences.length + 1);
+    return result.sentences.slice(1).map(sentence => sentence.kind);
+  };
+  assert.deepEqual(kinds([
+    // 꼴에 맞고 이름이 받은 목록에 없으면 내린다(17번 3판).
+    fact("결제 기능에 대한 기록이 없어 알 수 없습니다.", []),
+    // 띄어쓰기만 다른 이름, 받은 이름을 품거나 받은 이름에 들어가는 이름은 내리지 않는다.
+    fact("메모저장 기능 기록이 없습니다.", []),
+    fact("메모 기능 기록이 없습니다.", []),
+    fact("메모 저장하기 기능 정보가 없어요.", []),
+    // 이름 자리에 이름이 아닌 말이 오면 꼴에 맞지 않는다.
+    fact("해당 기능에 대한 기록이 없습니다.", []),
+    fact("정상인 결제 기능에 대한 기록이 없습니다.", []),
+    fact("사용자 기능 기록이 없습니다.", []),
+  ]), ["plain", "fact", "fact", "fact", "fact", "fact", "fact"]);
+  assert.deepEqual(kinds([
+    // 기능 꼴이 아닌 없음 문장은 모두 확인 안 됨으로 둔다.
+    fact("열린 이슈 기록이 없습니다.", []),
+    fact("버그 기록이 없습니다.", []),
+    fact("진행 중인 사고 기록이 없습니다.", []),
+    fact("모든 기능이 정상이고 오류 기록이 없습니다.", []),
+    fact("앱은 안정적이며 오류 기록이 없습니다.", []),
+    fact("결제에서 세 건 이상 실패한 기록은 없습니다.", []),
+    fact("결제 기능 기록이 없고, 오류도 없습니다.", []),
+  ]), ["fact", "fact", "fact", "fact", "fact", "fact", "fact"]);
+  // 대소문자도 무시한다.
+  assert.equal(absenceOnly("checkout 기능 기록이 없습니다.", ["Check Out"]), false);
+  assert.equal(absenceOnly("Checkout 기능 기록이 없습니다.", ["메모 저장"]), true);
+  // 기능 목록을 모르면(get_status를 받지 않았으면) 내리지 않는다.
+  const noStatus = t210Check([fact("결제 기능에 대한 기록이 없어 알 수 없습니다.", [])], true, t208Entries());
+  assert.equal(noStatus.sentences[1].kind, "fact");
+  assert.equal(absenceOnly("결제 기능 기록이 없습니다.", null), false);
+  assert.equal(absenceOnly("결제 기능 기록이 없습니다.", []), false);
+});
+
+test("T210: a verified feature list alone does not turn an unknown answer into a known one", () => {
+  const result = t210Check([fact("메모 목록 보기, 메모 저장, 메모 보기, 메모 지우기 기능만 있습니다.", [])], false);
+  assert.equal(result.unknown, true);
+  assert.equal(result.sentences[0].text, UNKNOWN_TEXT);
+  assert.equal(result.sentences[1].verified, true);
 });
