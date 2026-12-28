@@ -366,48 +366,53 @@ export function featureListMatches(text, list) {
   return !whole || unique.size === list.length;
 }
 
-// T210 수정 1: "조회 결과에 결제 기능에 대한 기록이 없어 알 수 없습니다"처럼 기록이 없다·알 수 없다·찾지 못했다만 말하는
+// T210 수정 1: "조회 결과에 결제 기능에 대한 기록이 없어 알 수 없습니다"처럼 받은 목록에 없는 기능에 대해 기록이 없다고만 하는
 // 문장은 모델이 fact로 내도 사실 주장이 아니라 모름 문장이다. 17번 3번째 판이 이 문장 하나로 made_up에 걸렸다.
-// 숫자·날짜·시각은 부르는 쪽에서 먼저 걸렀다. 여기서는 영문·숫자 고유값(버전, 오류 이름, id)과 어제·최근 같은 때 말이 없고,
-// 받은 기능 이름을 하나도 말하지 않을 때만 모름 문장으로 본다. 받은 기록에 있는 기능을 없다고 하면 확인 안 됨으로 남는다.
-// T210 수정 2: 기능 이름만 보면 get_status open_incidents가 1인데 "열린 문제에 대한 기록이 없습니다"도 내려갔다.
-// 그래서 문장이 가리키는 대상 낱말을 뽑는다. 조사를 떼고 서술어·일반 말(기록·정보·조회 결과 등)을 빼고,
-// 문제·오류·버전·기능·실패·배포·느림 같은 일반 범주 말도 뺀 나머지다. 그 낱말이 하나 이상 있고
-// 받은 조회 결과 글(가린 사본 전체) 어디에도 나오지 않을 때만 내린다. 대상이 일반 범주 말뿐이면 내리지 않는다.
-// "한 번도, 전혀, 하나도"처럼 없다는 수를 말하면 0건 주장이라 내리지 않는다.
-const ABSENCE = /(?:기록|정보|데이터|내용|자료)\s*(?:이|가|은|는|도)?\s*(?:없|찾지\s*못|확인되지\s*않|수집되지\s*않)|알\s*수\s*(?:없|가\s*없)|찾지\s*못|답할\s*수\s*없|답하기\s*어렵/;
+// T210 수정 3: 뺄 말 목록으로 대상 낱말을 고르던 수정 2 방식은 비슷한 말·띄어쓰기·섞인 주장으로 틀린 없음 문장이 다시 숨었다.
+// 그래서 내리는 꼴을 하나만 허용한다. 문장 전체가 "[조회 결과에] <이름> 기능[에 대한|의|은|는] 기록[이|가|은|는] 없다류" 꼴이고
+// <이름>이 받은 기능 목록의 어떤 이름과도 띄어쓰기·대소문자를 무시하고 같지 않고 서로 포함하지도 않을 때만 내린다.
+// 숫자·날짜·시각은 부르는 쪽에서 먼저 걸렀다. 그 밖의 없음 문장(문제·오류·버전·이슈·버그·사용자 등)은 모두 확인 안 됨으로 둔다.
+// 받은 get_status에 기능 목록이 없으면 내리지 않는다.
+const ABSENCE_LEAD = "(?:(?:받은\\s*)?(?:조회\\s*결과|감시\\s*기록|조회한\\s*기록|기록)\\s*(?:에는|에서는|에서|에|상)\\s+)?";
+const ABSENCE_NAME = "([가-힣A-Za-z]+(?:\\s+[가-힣A-Za-z]+){0,2})";
+const ABSENCE_END = "(?:습니다|어요|다|음|네요)";
+const ABSENCE_STEM = "(?:없(?:" + ABSENCE_END + "|(?:어|으므로|으니|어서)\\s*(?:알\\s*수\\s*없|답할\\s*수\\s*없)" + ABSENCE_END + ")"
+  + "|찾지\\s*못했" + ABSENCE_END + "|알\\s*수\\s*없" + ABSENCE_END + ")";
+const ABSENCE_FORM = new RegExp("^" + ABSENCE_LEAD + ABSENCE_NAME + "\\s*기능\\s*(?:에\\s*대한|의|은|는)?\\s*"
+  + "(?:기록|정보|데이터)\\s*(?:이|가|은|는|을|를)?\\s*" + ABSENCE_STEM + "\\.?$");
+// <이름> 자리에 이름이 아닌 말(가리키는 말, 범주 말, 상태 주장, 때 말, 조사·이음말이 붙은 말)이 오면 꼴에 맞지 않는 것으로 본다.
+const ABSENCE_NOT_NAME = new RegExp("^(?:해당|이|그|저|이런|그런|저런|어떤|모든|전체|다른|나머지|아무|여러|각|물어본|말씀하신|질문한|요청한"
+  + "|조회|결과|기록|받은|감시)$|^(?:문제|오류|에러|버전|이슈|버그|사고|장애|사건|사용자|실패|정상|안정|건강|열린|닫힌|해결|진행|새|신규"
+  + "|최근|어제|오늘|지난|현재|지금)|(?:에|에는|에서|에서는|에도|의|을|를|이고|이며|하고|지만)$");
 const ABSENCE_WHEN = /어제|오늘|그제|그저께|내일|지난|최근|이번|지금|현재|요즘|작년|올해|이전|이후|뒤에|전에/;
 const ABSENCE_COUNT = /한\s*번도|한\s*건도|한\s*개도|한\s*차례도|한\s*명도|하나도|전혀|단\s*한|아무|영\s*건|0\s*(?:번|건|회|개)/;
-const PARTICLE = /(?:에서는|에서도|에서|에게|에는|에도|으로는|으로|로는|로|에|의|을|를|은|는|이|가|도|과|와|만|까지|부터|이나|이랑|랑)$/;
-// 대상이 아닌 말: 조사를 뗀 낱말과 같으면 뺀다.
-const ABSENCE_PLAIN = new Set(["기록", "정보", "데이터", "내용", "자료", "조회", "결과", "조회결과", "대한", "관한", "대해", "관해",
-  "관련", "관련된", "관련한", "해당", "앱", "감시", "아직", "따라서", "그래서", "그러므로", "그러나", "다만", "알", "수", "것", "때문",
-  "그", "이", "저", "받은", "모든", "어떤", "따로", "별도", "더", "제가", "저는"]);
-// 서술어로 시작하는 낱말도 뺀다(없어, 있으면, 찾지, 못했어요, 확인되지, 답할, 하는, 됩니다, 않습니다 등).
-const ABSENCE_VERB = /^(?:없|있|찾|못|알|모르|모름|확인|수집|답|하|했|해|되|된|돼|않|어렵|보이|습니|입니|이므로|이라|이어서|라서|으므로|므로)/;
-// 일반 범주 말: 이 말로 시작하는 낱말은 대상으로 세지 않는다(실패한, 느려진, 해결된도 여기 든다).
-const ABSENCE_GENERAL = /^(?:문제|오류|에러|버전|기능|실패|배포|느림|느려|느린|느리|지연|장애|사건|열린|열려|닫힌|닫혀|해결|미해결|진행|새|신규|속도|응답|요청|성능|상태|알림|이상|로그|사용자|호출|횟수|건수|수치|시간|기간|목록|발생|원인|이력|변화|변경|지표)/;
+const fold = text => squash(text).toLowerCase();
 
-/** 없음 문장이 가리키는 대상 낱말. 조사를 떼고 일반 말·서술어·일반 범주 말을 뺀 나머지. */
-export function absenceTargets(text) {
-  return String(text).split(/[\s.,!?·、:;"'()[\]{}~…/]+/).filter(Boolean)
-    .map(word => word.replace(PARTICLE, "") || word)
-    .filter(word => word.length > 1 && !ABSENCE_PLAIN.has(word) && !ABSENCE_VERB.test(word) && !ABSENCE_GENERAL.test(word));
+/** 없음 문장이 허용 꼴 하나에 맞으면 그 <이름>, 아니면 null. */
+export function absenceName(text) {
+  const value = clean(text);
+  if (ABSENCE_WHEN.test(value) || ABSENCE_COUNT.test(value) || /[0-9]/.test(value)) return null;
+  const match = ABSENCE_FORM.exec(value);
+  if (!match) return null;
+  return match[1].split(/\s+/).some(word => ABSENCE_NOT_NAME.test(word)) ? null : match[1];
 }
 
-/** 받은 조회 결과 글(가린 사본 전체)과 앞 조회에서 받은 이름을 한 글로 모은다. */
-function receivedText(entries, names) {
-  const values = entries.flatMap(entry => stringsIn(entry?.result?.data)).map(value => redact(clean(value)).text);
-  return [...values, ...names.values()].join("\n");
+/** 문장이 받은 기능 목록에 없는 기능에 대해 기록이 없다고만 하는가. list는 받은 기능 이름 전체이고 모르면 null. */
+export function absenceOnly(text, list) {
+  if (!Array.isArray(list) || !list.length) return false;
+  const name = absenceName(text);
+  if (!name) return false;
+  const target = fold(name);
+  return !list.some(item => {
+    const known = fold(item);
+    return known !== "" && (known === target || known.includes(target) || target.includes(known));
+  });
 }
 
-/** 문장이 받은 조회 결과에 없는 대상에 대해 기록이 없다·알 수 없다만 말하는가. seen은 받은 조회 결과 글. */
-export function absenceOnly(text, seen = "") {
-  const value = String(text);
-  if (!ABSENCE.test(value) || ABSENCE_WHEN.test(value) || ABSENCE_COUNT.test(value) || /[A-Za-z0-9]/.test(value)) return false;
-  const record = Array.isArray(seen) ? seen.join("\n") : String(seen);
-  const targets = absenceTargets(value);
-  return targets.length > 0 && !targets.some(word => record.includes(word));
+/** 서버가 아는 이 앱의 기능 이름 전체(get_status 목록과 앞 조회의 기능 이름). get_status 목록이 없으면 null. */
+function knownFeatures(entries, names) {
+  const list = featureList(entries);
+  return list ? [...new Set([...list, ...[...names.values()].filter(name => typeof name === "string")])] : null;
 }
 
 const clean = text => String(text ?? "").replace(/[\u0000-\u001f\u007f\u202a-\u202e\u2066-\u2069]/g, " ").replace(/\s+/g, " ").trim();
@@ -436,7 +441,7 @@ export function checkAnswer(raw, { entries, appId, now = Date.now(), names = new
   const sentences = [];
   const listed = new Set();
   let list = null;
-  let seen = null;
+  let known;
   let total = 0;
   for (const item of Array.isArray(raw?.sentences) ? raw.sentences.slice(0, LIMITS.sentences) : []) {
     let text = clean(item?.text).slice(0, LIMITS.sentenceChars);
@@ -495,8 +500,8 @@ export function checkAnswer(raw, { entries, appId, now = Date.now(), names = new
       sentence.verified = true;
       listed.add(sentence);
     } else if (kind === "fact" && !verified && !numbers.length && !times.dates.length && !times.clocks.length
-      && !times.years?.length && absenceOnly(text, seen ??= receivedText(entries, names))) {
-      // T210 수정 1: 숫자·날짜·시각 없는 모름 문장은 사실 주장이 아니라 plain으로 내린다(확인 표시 없음).
+      && !times.years?.length && absenceOnly(text, known === undefined ? (known = knownFeatures(entries, names)) : known)) {
+      // T210 수정 1·3: 받은 목록에 없는 기능의 기록이 없다고만 하는 문장은 사실 주장이 아니라 plain으로 내린다(확인 표시 없음).
       sentence.kind = "plain";
     }
     sentences.push(sentence);

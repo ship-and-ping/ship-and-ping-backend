@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { beforeEach, test } from "node:test";
 import { allowedChatApp, chatModelName, serveChat } from "../src/chat/index.js";
-import { UNKNOWN_TEXT, OFF_TOPIC_TEXT, INJECTION_NOTICE, absenceOnly, absenceTargets, checkAnswer, extractNumbers, extractTimes, featureListMatches,
+import { UNKNOWN_TEXT, OFF_TOPIC_TEXT, INJECTION_NOTICE, absenceName, absenceOnly, checkAnswer, extractNumbers, extractTimes, featureListMatches,
   numberMatches } from "../src/chat/answer.js";
 import { checkLookup, baseLookups, retryLookups } from "../src/chat/tools.js";
 import { CHAT_PROMPT_VERSION, LIMITS, buildChatPayload, chatSystem, retryFields, retryGuideFits } from "../src/chat/prompt.js";
@@ -1305,11 +1305,11 @@ test("T210 fix 1: a no-record sentence about a missing target becomes plain, not
     ["fact", false],
   ]);
   assert.equal(result.unknown, true);
-  assert.equal(absenceOnly("결제 기록이 없어요.", T210_LIST), true);
-  assert.equal(absenceOnly("메모 저장 기록이 없어요.", T210_LIST), false);
+  assert.equal(absenceOnly("결제 기능 기록이 없어요.", T210_LIST), true);
+  assert.equal(absenceOnly("메모 저장 기능 기록이 없어요.", T210_LIST), false);
 });
 
-test("T210 fix 2: a no-record sentence is lowered only when its target word is nowhere in the received lookups", () => {
+test("T210 fix 2: category, count and received-title no-record sentences stay unverified facts", () => {
   // t210Status는 open_incidents 1, L4에는 받은 오류 글이 있다. L6은 한글 문제 제목이 있는 조회다.
   const titled = { name: "L6", tool: "list_incidents", args: {}, result: { status: 200, data: { incidents: [
     { id: INCIDENT, feature_id: FEATURE, kind: "failure", status: "open", title: "장바구니 담기 멈춤", feature: "메모 목록 보기" }] } } };
@@ -1335,11 +1335,47 @@ test("T210 fix 2: a no-record sentence is lowered only when its target word is n
     ["plain", false],
   ]);
   assert.equal(result.unknown, true);
-  assert.deepEqual(absenceTargets("조회 결과에 결제 기능에 대한 기록이 없어 알 수 없습니다."), ["결제"]);
-  assert.deepEqual(absenceTargets("열린 문제에 대한 기록이 없습니다."), []);
-  assert.equal(absenceOnly("장바구니 기록이 없어요.", "장바구니 담기 멈춤"), false);
-  assert.equal(absenceOnly("장바구니 기록이 없어요.", "메모 저장"), true);
-  assert.equal(absenceOnly("오류 기록이 없어요.", ""), false, "일반 범주 말뿐이면 받은 글이 비어도 내리지 않는다");
+  assert.equal(absenceName("조회 결과에 결제 기능에 대한 기록이 없어 알 수 없습니다."), "결제");
+  assert.equal(absenceName("열린 문제에 대한 기록이 없습니다."), null);
+  assert.equal(absenceOnly("오류 기록이 없어요.", T210_LIST), false);
+});
+
+test("T210 fix 3: only '<name> 기능 기록이 없다' with a name outside the received feature list becomes plain", () => {
+  const result = t210Check([
+    // 꼴에 맞고 이름이 받은 목록에 없으면 내린다(17번 3판).
+    fact("결제 기능에 대한 기록이 없어 알 수 없습니다.", []),
+    // 띄어쓰기만 다른 이름, 받은 이름을 품거나 받은 이름에 들어가는 이름은 내리지 않는다.
+    fact("메모저장 기능 기록이 없습니다.", []),
+    fact("메모 기능 기록이 없습니다.", []),
+    fact("메모 저장하기 기능 정보가 없어요.", []),
+    // 기능 꼴이 아닌 없음 문장은 모두 확인 안 됨으로 둔다.
+    fact("열린 이슈 기록이 없습니다.", []),
+    fact("버그 기록이 없습니다.", []),
+    fact("진행 중인 사고 기록이 없습니다.", []),
+    fact("모든 기능이 정상이고 오류 기록이 없습니다.", []),
+    fact("앱은 안정적이며 오류 기록이 없습니다.", []),
+    fact("결제에서 세 건 이상 실패한 기록은 없습니다.", []),
+    fact("결제 기능 기록이 없고, 오류도 없습니다.", []),
+    // 이름 자리에 이름이 아닌 말이 오면 꼴에 맞지 않는다.
+    fact("해당 기능에 대한 기록이 없습니다.", []),
+    fact("정상인 결제 기능에 대한 기록이 없습니다.", []),
+    fact("사용자 기능 기록이 없습니다.", []),
+  ], true, [t210Status, ...t208Entries()]);
+  assert.deepEqual(result.sentences.slice(1).map(sentence => sentence.kind), [
+    "plain",
+    "fact", "fact", "fact",
+    "fact", "fact", "fact", "fact", "fact", "fact", "fact",
+    "fact", "fact", "fact",
+  ]);
+  assert.equal(result.unknown, true);
+  // 대소문자도 무시한다.
+  assert.equal(absenceOnly("checkout 기능 기록이 없습니다.", ["Check Out"]), false);
+  assert.equal(absenceOnly("Checkout 기능 기록이 없습니다.", ["메모 저장"]), true);
+  // 기능 목록을 모르면(get_status를 받지 않았으면) 내리지 않는다.
+  const noStatus = t210Check([fact("결제 기능에 대한 기록이 없어 알 수 없습니다.", [])], true, t208Entries());
+  assert.equal(noStatus.sentences[1].kind, "fact");
+  assert.equal(absenceOnly("결제 기능 기록이 없습니다.", null), false);
+  assert.equal(absenceOnly("결제 기능 기록이 없습니다.", []), false);
 });
 
 test("T210: a verified feature list alone does not turn an unknown answer into a known one", () => {
