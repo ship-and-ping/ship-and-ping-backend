@@ -388,12 +388,15 @@ test("T210: the real 17번 feature list sentence is checked against the received
   assert.equal(run1.answer.sentences.find(sentence => sentence.text.includes("기능만")).verified, true);
   assert.equal(run1.answer.unknown, true);
   assert.equal(run1.status, "hit", run1.why);
-  // 3번째 판: 나열 문장은 확인되지만 "결제 기능 기록이 없어 알 수 없다"를 사실로 낸 문장은 이번 범위 밖이라 그대로 확인 안 됨이다.
+  // 3번째 판: 나열 문장은 확인되고, "결제 기능 기록이 없어 알 수 없다"를 사실로 낸 문장은 모름 문장이라 plain으로 내린다(수정 1).
   const third = reply([
     fact("조회 결과에 결제 기능에 대한 기록이 없어 알 수 없습니다.", []),
     fact("앱의 감시 기록에는 메모 목록 보기, 메모 저장, 메모 보기, 메모 지우기 기능만 있습니다.", [])]);
   const run3 = await askQuestion(byId(17), { responses: [third, third] });
-  assert.deepEqual(run3.answer.sentences.slice(1).map(sentence => sentence.verified), [false, true]);
+  assert.deepEqual(run3.answer.sentences.slice(1).map(sentence => [sentence.kind, sentence.verified]),
+    [["plain", false], ["fact", true]]);
+  assert.equal(run3.answer.unknown, true);
+  assert.equal(run3.status, "hit", run3.why);
   // 일부 기능만 말하면서 "만"을 쓴 2번째 판 문장은 확인하지 않는다.
   const partial = reply([fact("메모 목록 보기, 메모 저장 기능만 있습니다.", [])]);
   const run2 = await askQuestion(byId(17), { responses: [partial, partial] });

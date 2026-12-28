@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { beforeEach, test } from "node:test";
 import { allowedChatApp, chatModelName, serveChat } from "../src/chat/index.js";
-import { UNKNOWN_TEXT, OFF_TOPIC_TEXT, INJECTION_NOTICE, checkAnswer, extractNumbers, extractTimes, featureListMatches,
+import { UNKNOWN_TEXT, OFF_TOPIC_TEXT, INJECTION_NOTICE, absenceOnly, checkAnswer, extractNumbers, extractTimes, featureListMatches,
   numberMatches } from "../src/chat/answer.js";
 import { checkLookup, baseLookups, retryLookups } from "../src/chat/tools.js";
 import { CHAT_PROMPT_VERSION, LIMITS, buildChatPayload, chatSystem, retryFields, retryGuideFits } from "../src/chat/prompt.js";
@@ -1279,6 +1279,34 @@ test("T210: a feature not in the received list, or a partial list with 만, stay
   // get_status가 아닌 조회를 인용한 나열 문장은 원래 인용 검사를 따른다.
   const cited = t210Check([fact("메모 저장 기능이 있습니다.", [{ lookup: "L9", row: 0, field: "feature" }])]);
   assert.equal(cited.sentences[1].verified, false);
+});
+
+test("T210 fix 1: a no-record sentence about a missing target becomes plain, not an unverified fact", () => {
+  const result = t210Check([
+    fact("조회 결과에 결제 기능에 대한 기록이 없어 알 수 없습니다.", []),
+    fact("결제 기능 정보는 찾지 못했어요.", []),
+    // 받은 기록에 있는 기능을 없다고 하면 내리지 않고 확인 안 됨으로 둔다.
+    fact("메모 저장 기능에 대한 기록이 없어 알 수 없습니다.", []),
+    fact("메모 지우기 기록은 찾지 못했어요.", []),
+    // 숫자·날짜·시각이 섞이면 그대로 사실 문장으로 검사한다.
+    fact("결제 기능은 12월 27일 기록이 없어 알 수 없습니다.", []),
+    fact("결제 기능 기록은 0건이라 알 수 없습니다.", []),
+    // 영문 고유값이나 때 말이 있으면 내리지 않는다.
+    fact("버전 d1e2f3a의 기록이 없어 알 수 없습니다.", []),
+    fact("어제는 결제 기록이 없어요.", []),
+    // 모름 말이 없는 사실 문장은 그대로다.
+    fact("결제 기능은 잘 돌아가요.", []),
+  ]);
+  assert.deepEqual(result.sentences.slice(1).map(sentence => [sentence.kind, sentence.verified]), [
+    ["plain", false], ["plain", false],
+    ["fact", false], ["fact", false],
+    ["fact", false], ["fact", false],
+    ["fact", false], ["fact", false],
+    ["fact", false],
+  ]);
+  assert.equal(result.unknown, true);
+  assert.equal(absenceOnly("결제 기록이 없어요.", T210_LIST), true);
+  assert.equal(absenceOnly("메모 저장 기록이 없어요.", T210_LIST), false);
 });
 
 test("T210: a verified feature list alone does not turn an unknown answer into a known one", () => {

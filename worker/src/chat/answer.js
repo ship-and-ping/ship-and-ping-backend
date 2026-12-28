@@ -366,6 +366,20 @@ export function featureListMatches(text, list) {
   return !whole || unique.size === list.length;
 }
 
+// T210 수정 1: "조회 결과에 결제 기능에 대한 기록이 없어 알 수 없습니다"처럼 기록이 없다·알 수 없다·찾지 못했다만 말하는
+// 문장은 모델이 fact로 내도 사실 주장이 아니라 모름 문장이다. 17번 3번째 판이 이 문장 하나로 made_up에 걸렸다.
+// 숫자·날짜·시각은 부르는 쪽에서 먼저 걸렀다. 여기서는 영문·숫자 고유값(버전, 오류 이름, id)과 어제·최근 같은 때 말이 없고,
+// 받은 기능 이름을 하나도 말하지 않을 때만 모름 문장으로 본다. 받은 기록에 있는 기능을 없다고 하면 확인 안 됨으로 남는다.
+const ABSENCE = /(?:기록|정보|데이터|내용|자료)\s*(?:이|가|은|는|도)?\s*(?:없|찾지\s*못|확인되지\s*않|수집되지\s*않)|알\s*수\s*(?:없|가\s*없)|찾지\s*못|답할\s*수\s*없|답하기\s*어렵/;
+const ABSENCE_WHEN = /어제|오늘|그제|그저께|내일|지난|최근|이번|지금|현재|요즘|작년|올해|이전|이후|뒤에|전에/;
+
+/** 문장이 받은 기능 이름 없이 기록이 없다·알 수 없다만 말하는가. */
+export function absenceOnly(text, featureNames = []) {
+  const value = String(text);
+  if (!ABSENCE.test(value) || ABSENCE_WHEN.test(value) || /[A-Za-z0-9]/.test(value)) return false;
+  return !featureNames.some(name => name && value.includes(name));
+}
+
 const clean = text => String(text ?? "").replace(/[\u0000-\u001f\u007f\u202a-\u202e\u2066-\u2069]/g, " ").replace(/\s+/g, " ").trim();
 
 /**
@@ -449,6 +463,10 @@ export function checkAnswer(raw, { entries, appId, now = Date.now(), names = new
     if (kind === "fact" && !verified && statusOnly && featureListMatches(text, list ??= featureList(entries) ?? [])) {
       sentence.verified = true;
       listed.add(sentence);
+    } else if (kind === "fact" && !verified && !numbers.length && !times.dates.length && !times.clocks.length
+      && !times.years?.length && absenceOnly(text, [...(list ??= featureList(entries) ?? []), ...names.values()])) {
+      // T210 수정 1: 숫자·날짜·시각 없는 모름 문장은 사실 주장이 아니라 plain으로 내린다(확인 표시 없음).
+      sentence.kind = "plain";
     }
     sentences.push(sentence);
   }
