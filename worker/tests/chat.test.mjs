@@ -859,6 +859,14 @@ test("T208: the chat prompt names follow-up lookups per question and keeps get_s
   const second = chatSystem({ lookup: false });
   assert.match(second, /조회를 더 할 수 없다/);
   assert.doesNotMatch(second, /get_feature_by_version\(range 7d\)/, "the second call has no lookup guide");
+  // T208 수정 1: 받은 조회로 답되면 바로 답하고, 첫 호출의 unknown은 조회해도 답이 없을 때만 쓴다.
+  assert.notEqual(CHAT_PROMPT_VERSION, "b1-2026-12-28.2", "the lookup guide changed again, so its version moved");
+  assert.match(first, /먼저 이미 받은 조회\(L1, L2 …\)를 본다/);
+  assert.match(first, /해결 확인\(check_resolution\) 줄/);
+  assert.match(first, /get_incident\)의 ai_report 칸/);
+  assert.match(first, /unknown 대신 lookup을 낸다/);
+  assert.doesNotMatch(first, /최근 문제 줄의 시각·상태만으로 답이 되는 질문일 때만/);
+  assert.doesNotMatch(second, /unknown 대신 lookup/, "the second call cannot look up");
   const payload = buildChatPayload({ question: "요즘 어때?", entries: [{ name: "L1", tool: "get_status", args: {}, result: status },
     { name: "L2", tool: "list_incidents", args: {}, result: incidents }] }, "B".repeat(16));
   assert.match(payload.body, /조회 L1 get_status \(기능 목록, 인용 불가\)>>>/);
