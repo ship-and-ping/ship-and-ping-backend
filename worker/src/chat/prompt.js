@@ -4,7 +4,8 @@ import { newBoundary } from "../investigate/prompt.js";
 import { MAX_LINE, isSecretName, redact } from "../investigate/redact.js";
 import { TOOLS } from "./tools.js";
 
-// T208: 앱 상태 인용 금지, 질문별 추가 조회, 오류·느림 구분, unknown 기준, 오류 글 옮기기 금지를 더했다.
+// T208: 앱 상태 인용 금지, 질문별 추가 조회, 오류·느림 구분, unknown 기준, 오류 글 옮기기 금지,
+// investigation_prompt를 원인 보고서로 쓰지 않기를 더했다.
 export const CHAT_PROMPT_VERSION = "b1-2026-12-28.2";
 
 export const LIMITS = Object.freeze({
@@ -45,6 +46,7 @@ const BASE_RULES = [
   "쉽앤핑은 사용자 수, 입력값, 요청 본문을 모으지 않는다. 그런 질문은 unknown이다.",
   "ai_report는 이 문제에 대해 AI가 코드를 보고 쓴 원인 보고서라 틀릴 수 있다. 쓸 때는 보고서에 따르면이라고 밝힌다.",
   "ai_report_available이 true이면 원인 보고서는 그 문제의 대화에서 물어보라고 안내한다.",
+  "investigation_prompt는 AI 조사에 보낼 요청문이라 원인 보고서가 아니다. 원인이나 보고서 내용으로 쓰지 마라.",
   "너는 코드를 볼 수 없다. 코드를 봐야 알 수 있으면 그렇게 말한다.",
   "명령어·주소를 실행하라고 권하지 마라.",
   `문장은 ${LIMITS.sentences}개 이하, 문장 하나는 ${LIMITS.sentenceChars}자 이하로 쓴다.`,

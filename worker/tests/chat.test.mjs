@@ -793,6 +793,7 @@ test("T208: the chat prompt names follow-up lookups per question and keeps get_s
   assert.match(first, /errors\.N\.error_kind/);
   assert.match(first, /kind가 failure인 문제/);
   assert.match(first, /인용한 fact 문장으로 답했으면 unknown은 false다/);
+  assert.match(first, /investigation_prompt는 AI 조사에 보낼 요청문이라 원인 보고서가 아니다/);
   const second = chatSystem({ lookup: false });
   assert.match(second, /조회를 더 할 수 없다/);
   assert.doesNotMatch(second, /get_feature_by_version\(range 7d\)/, "the second call has no lookup guide");
