@@ -548,6 +548,41 @@ test("redacting 60KB of code stays cheap (CPU estimate for stage ①)", t => {
   assert.ok(ms < 200, "far below the Cron budget even on a slow CI runner");
 });
 
+// V2-T1: 한글 이름 뒤 콜론·작은따옴표·따옴표 없는 값·닫히지 않은 따옴표·다음 줄의 들여쓴 값은 영문 이름과 같은 범위로 가린다.
+test("V2-T1: Korean secret names mask the same range as English names", () => {
+  const names = [["비밀번호", "password"], ["패스워드", "passwd"], ["암호", "password"], ["토큰", "token"], ["시크릿", "secret"],
+    ["비밀키", "secret_key"], ["개인키", "private_key"], ["인증키", "auth_token"], ["API키", "API_KEY"], ["api_키", "api_key"],
+    ["DB비밀번호", "dbPassword"], ["비밀번호_2", "password_2"]];
+  const forms = [
+    name => `${name}: colonValue`,
+    name => `${name}='singleValue'`,
+    name => `${name}="doubleValue"`,
+    name => `${name}=plainValue rest`,
+    name => `${name}="openHead\nopenTail\n끝`,
+    name => `${name}:\n  indentValue\n다음: 값`,
+    name => `${name}: |\n  blockValue\n다음: 값`,
+    name => `로그 ${name}=midValue`,
+    name => `run --${name} flagValue`,
+    name => `env: {${name}: flowValue}`,
+    name => `export ${name}=exportValue`,
+    name => `ENV ${name} dockerValue`,
+    name => `- ${name}: listValue`,
+  ];
+  for (const [korean, english] of names) {
+    for (const form of forms) {
+      const out = redact(form(korean));
+      assert.equal(out.text.replaceAll(korean, english), redact(form(english)).text, form(korean));
+      assert.equal(out.count, redact(form(english)).count, "count: " + form(korean));
+      assert.ok(out.count >= 1, "masked: " + form(korean));
+    }
+  }
+  // 한글 단어가 덩어리 끝에 없으면(조사·다른 말이 붙으면) 비밀 이름이 아니다. 띄어 쓴 이름도 보지 않는다.
+  for (const text of ["비밀번호를: 바꿨어요", "토큰이: 만료", "암호화: 켜짐", "인증키값=abc", "API 키: 화면", "비밀 키=설명",
+    "비밀번호 재설정 기능이 느려요", "토큰 발급 실패: 다시 시도"]) {
+    assert.equal(redact(text).text, text, text);
+  }
+});
+
 // T112 수정1: 긴 한 줄에서 정규식이 제곱 시간이 되던 입력(@ 없는 긴 글자 덩어리, 비밀 단어 반복 등).
 // 고치기 전에는 MAX_LINE 줄 하나에 수백만 단계(덩어리 길이²)였다. 파일 하나 최대 128KB로 잰다.
 test("worst-case long lines redact in linear time", t => {
@@ -580,6 +615,16 @@ test("worst-case long lines redact in linear time", t => {
     // T115 수정4: 앵커·태그·주석만 있는 값도 빈 값이다.
     "secret key, many anchors then text": fill("password: " + "&a !t ".repeat(160) + "x\n"),
     "secret key, anchors then comment": fill("token: " + "&a ".repeat(320) + "# c\n"),
+    // V2-T1: 키 덩어리에 한글 음절을 넣고 한글 비밀 단어를 더했다.
+    "Korean run, no secret word": fill("가나다라"),
+    "Korean secret word repeated": fill("비밀번호"),
+    "Korean secret word + separator": fill("비밀번호="),
+    "Korean secret words split by spaces": fill("토큰 "),
+    "Korean name with particle + separator": fill("비밀번호를:"),
+    "Korean secret suffix run": fill("DB비밀번호_"),
+    "Korean unclosed quotes": fill("암호=\"x\\"),
+    "Korean flow pairs, no secret value": fill(",토큰==x"),
+    "Korean short words around one secret word": fill("토큰" + " 가".repeat(999)),
   };
   for (const [name, input] of Object.entries(inputs)) {
     redact(input);
