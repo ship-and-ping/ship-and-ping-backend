@@ -550,11 +550,15 @@ Worker:
   → chat_read(message, 기본 묶음) → SSE looking
   → 가리기 → 칸 조립 → start_chat_call(message): 몫 안인지 확인하고 ai_calls 올리기 → Gemini 1번째 → SSE thinking
   → [lookup이고 몫이 2이면] 조회 검사 → chat_read(message, 추가) → SSE looking → start_chat_call → Gemini 2번째
+  → [lookup 없이 근거 검사 뒤 unknown이고 off_topic이 아니고 몫이 2이면] 서버가 고른 기본 조회 → chat_read(message, 붙인 조회, 남은 것이 있을 때만) → SSE looking → start_chat_call → Gemini 2번째(기록에 없는 질문이 아니면 서버 칸 안내). 이 경로의 읽기·호출 실패는 첫 답으로 마무리
   → 근거 검사(3.2) → 답 가림 → finish_chat_answer(message, answer, payload, usage) → SSE answer
   실패: fail_chat_answer(message, reason) → SSE error
 웹: 화면을 다시 열면 RPC chat_thread(app, incident)로 저장된 대화를 읽는다
 ```
 
+- **조회 없는 모름은 한 번 더 묻는다(T209).** 운영 모델 gemini-3.5-flash-lite로 B3를 채점하니 2·7·8·11번이 첫 호출에서 조회 요청 없이 `unknown`만 냈고(호출 1번, 출력 18토큰 안팎), 지시문을 두 번 고친 판 b1-2026-12-28.3에서도 그대로였다. 그래서 첫 응답이 `unknown`이고 `off_topic`이 아니고 이번 질문에서 추가 조회를 한 번도 하지 않았고 몫이 2이고 남은 시간이 40초 이상이면, 서버가 질문 범위의 기본 조회를 직접 붙여 두 번째 호출을 한다. 붙이는 조회는 AI 글로 만들지 않는다. 질문에 기능 이름이 있으면 그 기능의 `get_feature_trend(7d)`, 문제 대화면 그 문제의 `get_incident`·`check_resolution`, 앱 대화면 `list_incidents`와 열린 문제마다 `get_incident` 하나이고, 이미 받은 조회는 빼고 `chat_read` 상한대로 3개까지다. 문제 대화처럼 다 받은 뒤라 붙일 것이 없으면 읽지 않고 다시 묻기만 한다. 두 번째 호출은 `lookup`이 없는 형식이라 다시 묻기는 한 번뿐이고 몫 2를 넘지 않는다. 지어내게 하는 지시는 더하지 않으므로 기록에 없는 질문(17~19번)은 다시 물어도 `unknown`이고 그대로 `unknown`으로 답한다. 붙인 조회도 같은 칸 조립과 가리기, 주입 검사를 지난다. 다시 물었으면 `notices`에 `"unknown_retry"`를 남겨 채점 표에서 센다. 다른 선택지와 비교하면, 모델을 올리면 같은 질문에 호출 단가가 계속 오르고 무료 등급 하루 요청 수가 더 빠듯해지며 이번 결정에서 모델은 그대로 두기로 했다. 지시문만 고치는 길은 두 판을 고쳐도 같은 4문제가 남아 가벼운 모델이 지시를 따르는지에 기대는 방식이 한계를 보였다. 서버가 다시 묻는 방식은 이미 잡아 둔 두 번째 몫만 쓰고 모델의 판단에 기대지 않으며, 모르는 질문에서는 호출 1번이 늘어나는 비용만 든다.
+- **다시 묻기는 근거 검사 결과로 정하고 칸 안내를 붙인다(T209 수정 1).** 첫 판을 운영 모델로 채점하니 다시 물은 판은 17~19번뿐이었고 7·8번은 그대로 호출 1번이었다. 첫 응답이 `unknown`을 참으로 두지 않은 채 문장 없이 끝나 `checkAnswer`만 `unknown`으로 바꿨는데, 조건이 모델 원본의 `unknown`만 봤기 때문이다. 그래서 조건을 첫 응답에 `checkAnswer`를 돌린 결과로 바꾼다. 첫 응답이 `lookup`이 아니고, 근거 검사 뒤 `unknown`이고, `off_topic`이 아니고, 몫이 2이고, 남은 시간이 40초 이상일 때 다시 묻는다. `off_topic` 응답은 `checkAnswer`가 `unknown`을 거짓으로 돌려주므로 다시 묻지 않는다. 문제 대화처럼 붙일 새 조회가 없어도 다시 묻는다. 같은 지시문으로 다시 물으면 같은 답이 나오기 쉬우므로, 다시 묻는 호출에는 받은 조회 가운데 인용할 수 있는 값(빈 글이 아닌 글이나 숫자)이 실제로 있는 칸 이름만 서버가 고정 목록(`RETRY_FIELDS`)에서 골라 사용자 몫 끝의 서버 칸 안내로 붙이고, 지시문에는 "그 칸으로 답할 수 있으면 인용해 답하고, 없으면 지어내지 말고 무엇이 없는지 한 문장으로 쓴다"는 세 문장만 더한다(판 `b1-2026-12-28.4`). 안내에는 칸 이름과 한국어 이름만 들어가고 조회 글이나 정답 내용은 들어가지 않는다.
+- **다시 묻기가 실패하면 첫 답으로 마무리하고, 기록에 없는 질문에는 칸 안내를 붙이지 않는다(T209 수정 2).** 다시 묻기는 이미 근거 검사를 마친 첫 답 위에 하는 덤이다. 그래서 붙인 조회의 `chat_read` 실패, 두 번째 호출의 429·시간 초과·형식 오류, `start_chat_call`의 몫 거절이 나면 오류로 끝내지 않고 첫 답의 근거 검사 결과를 그대로 저장한다. 이때 `notices`에는 `"unknown_retry"` 대신 `"unknown_retry_failed"`를 남긴다. 답 행이 사라져 `chat_read`가 `null`이면 저장할 곳이 없어 전과 같이 `interrupted`다. `lookup` 경로는 첫 응답에 답이 없으므로 전과 같이 실패 이유로 끝난다. 근거 검사는 인용이 질문과 관계있는지 보지 않으므로, 칸 안내가 모르는 질문에서 관계없는 칸 인용을 부추겨 `unknown`을 뒤집을 수 있다. 그래서 지시문에 "질문이 묻는 것과 직접 관계있는 칸일 때만 인용하고 관계없는 칸으로 다른 사실을 답으로 내지 않는다"를 넣고, 다시 묻는 조건이 추측이나 근거가 맞지 않는 문장만 있던 첫 답까지 넓어진 것에 맞게 첫 문장을 고쳤다(판 `b1-2026-12-28.5`). 질문이 기록에 없는 것을 묻는 게 분명하면(`retryGuideFits`) 다시 묻되 칸 안내 없이 보통 두 번째 호출의 지시문으로 묻는다. 기준은 고정 지시문의 `unknown` 기준과 같다. 모으지 않는 값(사용자 수·매출 같은 말), 30일보다 오래된 기록(작년·몇 개월 전 같은 말), 받은 기능 목록에 없는 기능 이름("결제 기능"처럼 "기능" 앞 낱말)이다.
 - 읽기는 웹이 Supabase RPC를 직접 부른다(A단계 `ai_report`와 같다). Worker를 거치는 것은 AI를 부르는 질문 하나뿐이다.
 - 알림 주소는 바꾸지 않는다. 지금 알림은 이미 `/apps/{app}/issues/{id}`로 가므로 B2가 문제 화면 안에 대화창을 두면 "알림을 누르면 그 문제의 대화로"가 된다. `notify.rs`·`delivery.rs`는 고치지 않는다.
 
@@ -689,7 +693,7 @@ data: {"code":"rate_limited","message":"AI가 바빠요. 1분 뒤 다시 물어�
 - `evidence.kind`는 `metric`·`version`·`incident`·`server`. 지표 `metric` 이름은 `total`·`failures`·`failure_rate`·`p50_ms`·`p95_ms`와 서버 자원 칸 이름(`process_cpu_pct` 등, MCP `get_server_metrics`와 같은 이름)만 쓴다. `label`은 서버가 붙인 한국어 이름이라 웹이 그대로 보여 준다.
 - `link.kind`는 `feature`·`incident`·`server`. `incident`는 `{ "kind": "incident", "app_id": …, "incident_id": … }`, `server`는 `{ "kind": "server", "app_id": …, "period": "1h", "from": …, "to": … }`. `period`는 `1h`·`24h`·`7d` 중 하나로 웹의 기간 버튼과 같다. 서버는 3.1의 규칙으로 고르고, 7일보다 오래된 구간이면 `link`가 `null`이다.
 - 질문 행의 답이 1.3 규칙으로 지워졌으면 `chat_thread`는 그 자리에 `{ "role": "assistant", "status": "deleted", "question_id": … }`를 넣는다.
-- `notices`에 들어갈 수 있는 값은 `"more_lookup_skipped"`(시간이 없어 추가 조회 생략), `"truncated"`(보낸 기록 일부 생략)다. 웹은 각각 "기록을 더 보지 못했어요", "기록이 길어 일부만 봤어요"를 보여 준다.
+- `notices`에 들어갈 수 있는 값은 `"more_lookup_skipped"`(시간이 없어 추가 조회 생략), `"truncated"`(보낸 기록 일부 생략)다. 웹은 각각 "기록을 더 보지 못했어요", "기록이 길어 일부만 봤어요"를 보여 준다. T209부터 `"unknown_retry"`(조회 없는 모름에 서버가 기본 조회를 붙여 다시 물음, 8.1)도 들어가고, T209 수정 2부터 다시 묻기가 실패해 첫 답으로 마무리했으면 그 대신 `"unknown_retry_failed"`가 들어간다. 둘 다 기록·채점용이라 웹은 모르는 값으로 보고 보여 주지 않는다.
 - `unknown`이 참이면 첫 문장은 "기록에서 답을 찾지 못했어요."다. `off_topic`이 참이면 문장은 "이 대화창은 이 앱의 기록에 대해서만 답해요." 하나다.
 - 질문 행은 `{ "id", "role": "user", "question": "요즘 왜 느려?", "created_at", "expires_at" }`이다. 질문은 가린 뒤의 글이다.
 

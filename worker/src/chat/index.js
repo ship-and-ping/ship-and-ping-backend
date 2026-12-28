@@ -6,8 +6,8 @@
 import { gemini, geminiModel } from "../investigate/model/gemini.js";
 import { redact } from "../investigate/redact.js";
 import { checkAnswer } from "./answer.js";
-import { ANSWER_SCHEMA, CHAT_PROMPT_VERSION, FIRST_SCHEMA, buildChatPayload, chatSystem } from "./prompt.js";
-import { MAX_EXTRA_LOOKUPS, UUID, baseLookups, checkLookup, featureNames, lookupLabel } from "./tools.js";
+import { ANSWER_SCHEMA, CHAT_PROMPT_VERSION, FIRST_SCHEMA, buildChatPayload, chatSystem, retryFields, retryGuideFits } from "./prompt.js";
+import { MAX_EXTRA_LOOKUPS, UUID, baseLookups, checkLookup, featureNames, lookupLabel, retryLookups } from "./tools.js";
 
 // 한 답 전체 100초, AI 호출 하나 45초, 첫 호출 뒤 남은 시간이 40초가 안 되면 추가 조회를 하지 않는다(2.3).
 export const TIMING = Object.freeze({ totalMs: 100_000, callMs: 45_000, minSecondMs: 40_000, keepAliveMs: 15_000, stepMs: 5_000 });
@@ -293,8 +293,9 @@ async function answer({ env, deps, stream, start, ids, appId, incidentId, questi
   const usage = { input_tokens: 0, output_tokens: 0 };
   const history = Array.isArray(start.history) ? start.history.filter(pair => typeof pair?.question === "string") : [];
 
-  const call = async ({ lookup }) => {
-    const payload = buildChatPayload({ question, history, entries, now: new Date(clock()) });
+  const call = async ({ lookup, retry = false }) => {
+    const fields = retry ? retryFields(entries) : [];
+    const payload = buildChatPayload({ question, history, entries, now: new Date(clock()), fields });
     sent.push(payload.body);
     redactions += payload.redactions;
     truncated ||= payload.truncated;
@@ -304,7 +305,7 @@ async function answer({ env, deps, stream, start, ids, appId, incidentId, questi
     const allowed = await rpc(env, "start_chat_call", { p_message: message }, timing);
     if (allowed !== true) return { ok: false, reason: "interrupted" };
     await stream.event("stage", { stage: "thinking" });
-    const reply = await model.investigate({ system: chatSystem({ lookup }), user: payload.body,
+    const reply = await model.investigate({ system: chatSystem({ lookup, retry }), user: payload.body,
       schema: lookup ? FIRST_SCHEMA : ANSWER_SCHEMA, timeoutMs: Math.min(timing.callMs, deadline - clock()) });
     if (!reply.ok) return reply;
     usage.input_tokens += reply.usage?.input_tokens ?? 0;
@@ -324,40 +325,76 @@ async function answer({ env, deps, stream, start, ids, appId, incidentId, questi
   if (!first.ok) return failCall(first);
   let final = first.parsed;
 
+  let checks = null;
+  let retrying = false;
+  let guided = false;
+  let firstChecked = null;
   if (allowLookup && first.parsed.action === "lookup") {
     if (deadline - clock() < timing.minSecondMs) {
       // 시간이 모자라 추가 조회를 하지 않는다. 첫 호출에 답이 없으면 timeout(2.3).
       if (!Array.isArray(first.parsed.sentences) || !first.parsed.sentences.length) return fail("timeout");
       notices.add("more_lookup_skipped");
     } else {
-      const checks = (Array.isArray(first.parsed.lookups) ? first.parsed.lookups : []).slice(0, MAX_EXTRA_LOOKUPS).map(checkLookup);
-      const valid = checks.filter(check => check.ok).map(({ tool, args }) => ({ tool, args }));
-      await stream.event("stage", { stage: "looking", lookups: valid.map(item => ({ tool: item.tool, label: lookupLabel(item, names) })) });
-      let extra = [];
-      if (valid.length) {
-        try {
-          extra = await read(valid);
-        } catch {
-          return fail("read_failed");
-        }
-        if (extra === null) return interrupted();
+      checks = (Array.isArray(first.parsed.lookups) ? first.parsed.lookups : []).slice(0, MAX_EXTRA_LOOKUPS).map(checkLookup);
+    }
+  } else if (allowLookup && deadline - clock() >= timing.minSecondMs
+      && (firstChecked = checkAnswer(first.parsed, { entries, appId, now: clock(), names, isStrong: text => Boolean(isStrong(text)) })).unknown) {
+    // T209: 첫 호출이 조회 요청 없이 모름으로 끝났다. 서버가 질문 범위의 기본 조회를 붙여 남은 몫 1번으로 한 번 더 묻는다.
+    // T209 수정 1: 모델이 unknown을 참으로 두었는지가 아니라 근거 검사 결과로 본다. 운영 채점의 7·8번은 unknown 칸 없이
+    // 사실 문장 하나 없는 답을 내서 checkAnswer만 unknown으로 바꿨고, 모델 원본만 보던 조건에 걸리지 않았다.
+    // off_topic은 checkAnswer가 unknown을 거짓으로 돌려주므로 다시 묻지 않는다. 붙일 조회가 없어도(문제 대화) 다시 묻는다.
+    // 두 번째 호출은 조회를 더 낼 수 없는 형식이라 다시 묻기는 한 번뿐이다. 받은 조회에 값이 있는 칸 이름만 서버가 골라
+    // 안내하고, 답할 수 없으면 무엇이 없는지 말하게 한다. 붙인 조회도 같은 buildChatPayload를 지나 같은 가리기를 받는다.
+    // T209 수정 2: 질문이 기록에 없는 것을 묻는 게 분명하면 칸 안내 없이 보통 두 번째 호출로 묻는다(retryGuideFits).
+    checks = retryLookups({ question, incidentId, entries, names }).map(checkLookup);
+    retrying = true;
+    guided = retryGuideFits(question, names);
+    notices.add("unknown_retry");
+  }
+  // T209 수정 2: 다시 묻기는 이미 마친 첫 답 위에 하는 덤이다. 붙인 조회 읽기나 두 번째 호출이 실패하면(429·시간 초과·
+  // 형식 오류·몫 거절) 오류로 끝내지 않고 첫 답의 근거 검사 결과를 그대로 답으로 저장한다. 답 행이 사라져 chat_read가
+  // null을 돌려준 경우만 저장할 곳이 없으므로 interrupted로 끝난다.
+  let fallback = false;
+  const giveUpRetry = () => {
+    fallback = true;
+    notices.delete("unknown_retry");
+    notices.add("unknown_retry_failed");
+  };
+  if (checks) {
+    const valid = checks.filter(check => check.ok).map(({ tool, args }) => ({ tool, args }));
+    await stream.event("stage", { stage: "looking", lookups: valid.map(item => ({ tool: item.tool, label: lookupLabel(item, names) })) });
+    let extra = [];
+    let readOk = true;
+    if (valid.length) {
+      try {
+        extra = await read(valid);
+      } catch {
+        if (!retrying) return fail("read_failed");
+        readOk = false;
+        giveUpRetry();
       }
+      if (extra === null) return interrupted();
+    }
+    if (readOk) {
       // 목록에 없는 도구·틀린 인자는 조회하지 않고 그 칸에 거절 이유를 넣는다(2.3).
       let next = 0;
       addEntries(checks.map(check => (check.ok ? extra[next++] : { tool: check.tool || "unknown", args: {}, rejected: check.reason })));
       names = featureNames(entries.map(entry => entry.result), names);
       let second;
       try {
-        second = await call({ lookup: false });
+        second = await call({ lookup: false, retry: guided });
       } catch {
-        return interrupted();
+        if (!retrying) return interrupted();
+        second = { ok: false, reason: "interrupted" };
       }
-      if (!second.ok) return failCall(second);
-      final = second.parsed;
+      if (second.ok) final = second.parsed;
+      else if (retrying) giveUpRetry();
+      else return failCall(second);
     }
   }
 
-  const checked = checkAnswer(final, { entries, appId, now: clock(), names, isStrong: text => Boolean(isStrong(text)) });
+  const checked = fallback ? firstChecked
+    : checkAnswer(final, { entries, appId, now: clock(), names, isStrong: text => Boolean(isStrong(text)) });
   redactions += checked.redactions;
   injection ||= checked.injection; // T208: 기록 속 지시 문장을 옮긴 답 문장도 주입 의심이다
   if (truncated) notices.add("truncated");

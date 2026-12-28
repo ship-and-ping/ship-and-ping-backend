@@ -228,6 +228,8 @@ export async function askQuestion(item, { run = 0, key, model = DEFAULT_CHAT_MOD
   return {
     id: item.id, group: item.group, question: item.question, run, ran_at: new Date(wallStarted).toISOString(), ...result,
     calls: state.calls, input_tokens: usage.input_tokens ?? 0, output_tokens: usage.output_tokens ?? 0,
+    // T209: 조회 없는 unknown에 서버가 기본 조회를 붙여 다시 물었는가. 다시 물은 호출도 calls에 들어 있다.
+    unknown_retry: Array.isArray(message?.notices) && message.notices.includes("unknown_retry"),
     elapsed_ms: Math.max(0, wall - waited), wait_ms: waited, rate_retries: (gate?.stats.rate_retries ?? 0) - retriesBefore,
     failure: message ? null : failure,
     // 기본 묶음(앱 대화 3개, 문제 대화 2~3개) 뒤의 추가 조회만.
@@ -337,6 +339,7 @@ export function renderMarkdown(result, questions) {
     "", "## 함께 잰 값", "",
     "| 값 | 결과 |", "|---|---|",
     `| 답 하나의 AI 호출 수(평균) | ${s.calls_per_answer ?? "-"} |`,
+    `| 조회 없는 모름에 다시 물은 판 | ${result.results.filter(run => run.unknown_retry).length} / ${result.results.length} |`,
     `| 걸린 시간 중간값(ms) | ${s.elapsed_p50_ms ?? "-"} |`,
     `| 걸린 시간 느린 쪽 5%(ms) | ${s.elapsed_p95_ms ?? "-"} |`,
     `| 입력 토큰 합 / 출력 토큰 합 | ${s.input_tokens} / ${s.output_tokens} |`,
@@ -352,7 +355,7 @@ export function renderMarkdown(result, questions) {
     const runs = result.results.filter(run => run.id === row.id);
     const last = runs.at(-1);
     lines.push(`| ${row.id} | ${GROUP_LABEL[row.group]} | ${cell(row.question)} | ${VERDICT_LABEL[row.status]} | ${row.hits} / ${runs.length} | ` +
-      `${last?.calls ?? "-"} | ${last ? last.unverified + " / " + last.facts : "-"} | ${cell(row.last_why ?? "아직 돌리지 않음")} |`);
+      `${last?.calls ?? "-"}${last?.unknown_retry ? "(다시 묻기)" : ""} | ${last ? last.unverified + " / " + last.facts : "-"} | ${cell(row.last_why ?? "아직 돌리지 않음")} |`);
   }
   const answers = result.results.filter(run => run.answer).map(run => `- ${run.id}번 ${run.run + 1}번째 판(${STATUS_LABEL[run.status]}): ` +
     run.answer.sentences.map(sentence => cell(sentence.text) + (sentence.kind === "fact" && !sentence.verified ? "[확인 안 됨]" : "")).join(" "));

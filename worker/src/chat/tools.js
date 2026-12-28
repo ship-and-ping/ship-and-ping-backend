@@ -90,3 +90,41 @@ export function featureNames(results, names = new Map()) {
   }
   return names;
 }
+
+const squash = text => String(text ?? "").replace(/\s+/g, "").toLowerCase();
+const lookupKey = ({ tool, args = {} }) => tool + JSON.stringify(Object.keys(args).sort().map(key => [key, args[key]]));
+
+/**
+ * T209: 첫 호출이 조회 요청 없이 unknown만 냈을 때 서버가 붙이는 기본 조회. AI 글로 만들지 않고 질문 범위와 받은 조회에서만 고른다.
+ * 질문에 기능 이름이 있으면 그 기능의 get_feature_trend(7d)를 먼저 넣는다. 문제 대화면 그 문제의 get_incident·check_resolution,
+ * 앱 대화면 list_incidents와 열린 문제마다 get_incident 하나를 넣는다. 이미 받은 조회는 빼고 MAX_EXTRA_LOOKUPS개까지만 돌려준다.
+ * 다 받은 뒤라 빈 목록이면 조회 없이 다시 묻기만 한다.
+ */
+export function retryLookups({ question, incidentId, entries = [], names = new Map() }) {
+  const asked = squash(question);
+  const named = [...names.entries()].filter(([id, name]) => UUID.test(id) && squash(name).length >= 2 && asked.includes(squash(name)))
+    .sort((a, b) => squash(b[1]).length - squash(a[1]).length)
+    .map(([id]) => ({ tool: "get_feature_trend", args: { feature: id, range: "7d" } }));
+  const scoped = [];
+  if (incidentId) {
+    scoped.push({ tool: "get_incident", args: { id: incidentId } }, { tool: "check_resolution", args: { id: incidentId } });
+  } else {
+    scoped.push({ tool: "list_incidents", args: {} });
+    const list = entries.find(entry => entry.tool === "list_incidents" && entry.result?.status === 200)?.result.data?.incidents;
+    for (const row of Array.isArray(list) ? list : []) {
+      if (row?.status === "open" && typeof row.id === "string") scoped.push({ tool: "get_incident", args: { id: row.id } });
+    }
+  }
+  const seen = new Set(entries.filter(entry => !entry.rejected).map(lookupKey));
+  const out = [];
+  for (const lookup of [...named, ...scoped]) {
+    const check = checkLookup(lookup);
+    if (!check.ok) continue;
+    const key = lookupKey(check);
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push({ tool: check.tool, args: check.args });
+    if (out.length === MAX_EXTRA_LOOKUPS) break;
+  }
+  return out;
+}
