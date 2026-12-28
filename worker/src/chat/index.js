@@ -7,7 +7,7 @@ import { gemini, geminiModel } from "../investigate/model/gemini.js";
 import { redact } from "../investigate/redact.js";
 import { checkAnswer } from "./answer.js";
 import { ANSWER_SCHEMA, CHAT_PROMPT_VERSION, FIRST_SCHEMA, buildChatPayload, chatSystem } from "./prompt.js";
-import { MAX_EXTRA_LOOKUPS, UUID, baseLookups, checkLookup, featureNames, lookupLabel } from "./tools.js";
+import { MAX_EXTRA_LOOKUPS, UUID, baseLookups, checkLookup, featureNames, lookupLabel, retryLookups } from "./tools.js";
 
 // 한 답 전체 100초, AI 호출 하나 45초, 첫 호출 뒤 남은 시간이 40초가 안 되면 추가 조회를 하지 않는다(2.3).
 export const TIMING = Object.freeze({ totalMs: 100_000, callMs: 45_000, minSecondMs: 40_000, keepAliveMs: 15_000, stepMs: 5_000 });
@@ -324,37 +324,47 @@ async function answer({ env, deps, stream, start, ids, appId, incidentId, questi
   if (!first.ok) return failCall(first);
   let final = first.parsed;
 
+  let checks = null;
   if (allowLookup && first.parsed.action === "lookup") {
     if (deadline - clock() < timing.minSecondMs) {
       // 시간이 모자라 추가 조회를 하지 않는다. 첫 호출에 답이 없으면 timeout(2.3).
       if (!Array.isArray(first.parsed.sentences) || !first.parsed.sentences.length) return fail("timeout");
       notices.add("more_lookup_skipped");
     } else {
-      const checks = (Array.isArray(first.parsed.lookups) ? first.parsed.lookups : []).slice(0, MAX_EXTRA_LOOKUPS).map(checkLookup);
-      const valid = checks.filter(check => check.ok).map(({ tool, args }) => ({ tool, args }));
-      await stream.event("stage", { stage: "looking", lookups: valid.map(item => ({ tool: item.tool, label: lookupLabel(item, names) })) });
-      let extra = [];
-      if (valid.length) {
-        try {
-          extra = await read(valid);
-        } catch {
-          return fail("read_failed");
-        }
-        if (extra === null) return interrupted();
-      }
-      // 목록에 없는 도구·틀린 인자는 조회하지 않고 그 칸에 거절 이유를 넣는다(2.3).
-      let next = 0;
-      addEntries(checks.map(check => (check.ok ? extra[next++] : { tool: check.tool || "unknown", args: {}, rejected: check.reason })));
-      names = featureNames(entries.map(entry => entry.result), names);
-      let second;
-      try {
-        second = await call({ lookup: false });
-      } catch {
-        return interrupted();
-      }
-      if (!second.ok) return failCall(second);
-      final = second.parsed;
+      checks = (Array.isArray(first.parsed.lookups) ? first.parsed.lookups : []).slice(0, MAX_EXTRA_LOOKUPS).map(checkLookup);
     }
+  } else if (allowLookup && first.parsed.unknown === true && first.parsed.off_topic !== true
+      && deadline - clock() >= timing.minSecondMs) {
+    // T209: 첫 호출이 조회 요청 없이 unknown만 냈다. 서버가 질문 범위의 기본 조회를 붙여 남은 몫 1번으로 한 번 더 묻는다.
+    // 두 번째 호출은 조회를 더 낼 수 없는 형식이라 다시 묻기는 한 번뿐이다. 지어내게 하는 지시는 더하지 않고,
+    // 다시 물어도 unknown이면 그대로 unknown으로 답한다. 붙인 조회도 같은 buildChatPayload를 지나 같은 가리기를 받는다.
+    checks = retryLookups({ question, incidentId, entries, names }).map(checkLookup);
+    notices.add("unknown_retry");
+  }
+  if (checks) {
+    const valid = checks.filter(check => check.ok).map(({ tool, args }) => ({ tool, args }));
+    await stream.event("stage", { stage: "looking", lookups: valid.map(item => ({ tool: item.tool, label: lookupLabel(item, names) })) });
+    let extra = [];
+    if (valid.length) {
+      try {
+        extra = await read(valid);
+      } catch {
+        return fail("read_failed");
+      }
+      if (extra === null) return interrupted();
+    }
+    // 목록에 없는 도구·틀린 인자는 조회하지 않고 그 칸에 거절 이유를 넣는다(2.3).
+    let next = 0;
+    addEntries(checks.map(check => (check.ok ? extra[next++] : { tool: check.tool || "unknown", args: {}, rejected: check.reason })));
+    names = featureNames(entries.map(entry => entry.result), names);
+    let second;
+    try {
+      second = await call({ lookup: false });
+    } catch {
+      return interrupted();
+    }
+    if (!second.ok) return failCall(second);
+    final = second.parsed;
   }
 
   const checked = checkAnswer(final, { entries, appId, now: clock(), names, isStrong: text => Boolean(isStrong(text)) });

@@ -550,11 +550,13 @@ Worker:
   → chat_read(message, 기본 묶음) → SSE looking
   → 가리기 → 칸 조립 → start_chat_call(message): 몫 안인지 확인하고 ai_calls 올리기 → Gemini 1번째 → SSE thinking
   → [lookup이고 몫이 2이면] 조회 검사 → chat_read(message, 추가) → SSE looking → start_chat_call → Gemini 2번째
+  → [lookup 없이 unknown이고 몫이 2이면] 서버가 고른 기본 조회 → chat_read(message, 붙인 조회, 남은 것이 있을 때만) → SSE looking → start_chat_call → Gemini 2번째
   → 근거 검사(3.2) → 답 가림 → finish_chat_answer(message, answer, payload, usage) → SSE answer
   실패: fail_chat_answer(message, reason) → SSE error
 웹: 화면을 다시 열면 RPC chat_thread(app, incident)로 저장된 대화를 읽는다
 ```
 
+- **조회 없는 모름은 한 번 더 묻는다(T209).** 운영 모델 gemini-3.5-flash-lite로 B3를 채점하니 2·7·8·11번이 첫 호출에서 조회 요청 없이 `unknown`만 냈고(호출 1번, 출력 18토큰 안팎), 지시문을 두 번 고친 판 b1-2026-12-28.3에서도 그대로였다. 그래서 첫 응답이 `unknown`이고 이번 질문에서 추가 조회를 한 번도 하지 않았고 몫이 2이고 남은 시간이 40초 이상이면, 서버가 질문 범위의 기본 조회를 직접 붙여 두 번째 호출을 한다. 붙이는 조회는 AI 글로 만들지 않는다. 질문에 기능 이름이 있으면 그 기능의 `get_feature_trend(7d)`, 문제 대화면 그 문제의 `get_incident`·`check_resolution`, 앱 대화면 `list_incidents`와 열린 문제마다 `get_incident` 하나이고, 이미 받은 조회는 빼고 `chat_read` 상한대로 3개까지다. 문제 대화처럼 다 받은 뒤라 붙일 것이 없으면 읽지 않고 다시 묻기만 한다. 두 번째 호출은 `lookup`이 없는 형식이라 다시 묻기는 한 번뿐이고 몫 2를 넘지 않는다. 지어내게 하는 지시는 더하지 않으므로 기록에 없는 질문(17~19번)은 다시 물어도 `unknown`이고 그대로 `unknown`으로 답한다. 붙인 조회도 같은 칸 조립과 가리기, 주입 검사를 지난다. 다시 물었으면 `notices`에 `"unknown_retry"`를 남겨 채점 표에서 센다. 다른 선택지와 비교하면, 모델을 올리면 같은 질문에 호출 단가가 계속 오르고 무료 등급 하루 요청 수가 더 빠듯해지며 이번 결정에서 모델은 그대로 두기로 했다. 지시문만 고치는 길은 두 판을 고쳐도 같은 4문제가 남아 가벼운 모델이 지시를 따르는지에 기대는 방식이 한계를 보였다. 서버가 다시 묻는 방식은 이미 잡아 둔 두 번째 몫만 쓰고 모델의 판단에 기대지 않으며, 모르는 질문에서는 호출 1번이 늘어나는 비용만 든다.
 - 읽기는 웹이 Supabase RPC를 직접 부른다(A단계 `ai_report`와 같다). Worker를 거치는 것은 AI를 부르는 질문 하나뿐이다.
 - 알림 주소는 바꾸지 않는다. 지금 알림은 이미 `/apps/{app}/issues/{id}`로 가므로 B2가 문제 화면 안에 대화창을 두면 "알림을 누르면 그 문제의 대화로"가 된다. `notify.rs`·`delivery.rs`는 고치지 않는다.
 
@@ -689,7 +691,7 @@ data: {"code":"rate_limited","message":"AI가 바빠요. 1분 뒤 다시 물어�
 - `evidence.kind`는 `metric`·`version`·`incident`·`server`. 지표 `metric` 이름은 `total`·`failures`·`failure_rate`·`p50_ms`·`p95_ms`와 서버 자원 칸 이름(`process_cpu_pct` 등, MCP `get_server_metrics`와 같은 이름)만 쓴다. `label`은 서버가 붙인 한국어 이름이라 웹이 그대로 보여 준다.
 - `link.kind`는 `feature`·`incident`·`server`. `incident`는 `{ "kind": "incident", "app_id": …, "incident_id": … }`, `server`는 `{ "kind": "server", "app_id": …, "period": "1h", "from": …, "to": … }`. `period`는 `1h`·`24h`·`7d` 중 하나로 웹의 기간 버튼과 같다. 서버는 3.1의 규칙으로 고르고, 7일보다 오래된 구간이면 `link`가 `null`이다.
 - 질문 행의 답이 1.3 규칙으로 지워졌으면 `chat_thread`는 그 자리에 `{ "role": "assistant", "status": "deleted", "question_id": … }`를 넣는다.
-- `notices`에 들어갈 수 있는 값은 `"more_lookup_skipped"`(시간이 없어 추가 조회 생략), `"truncated"`(보낸 기록 일부 생략)다. 웹은 각각 "기록을 더 보지 못했어요", "기록이 길어 일부만 봤어요"를 보여 준다.
+- `notices`에 들어갈 수 있는 값은 `"more_lookup_skipped"`(시간이 없어 추가 조회 생략), `"truncated"`(보낸 기록 일부 생략)다. 웹은 각각 "기록을 더 보지 못했어요", "기록이 길어 일부만 봤어요"를 보여 준다. T209부터 `"unknown_retry"`(조회 없는 모름에 서버가 기본 조회를 붙여 다시 물음, 8.1)도 들어간다. 기록·채점용이라 웹은 모르는 값으로 보고 보여 주지 않는다.
 - `unknown`이 참이면 첫 문장은 "기록에서 답을 찾지 못했어요."다. `off_topic`이 참이면 문장은 "이 대화창은 이 앱의 기록에 대해서만 답해요." 하나다.
 - 질문 행은 `{ "id", "role": "user", "question": "요즘 왜 느려?", "created_at", "expires_at" }`이다. 질문은 가린 뒤의 글이다.
 

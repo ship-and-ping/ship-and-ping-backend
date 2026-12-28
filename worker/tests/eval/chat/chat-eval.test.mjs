@@ -80,6 +80,16 @@ test("T205 replay: the fake model runs every question through the production cha
   assert.equal(result.results.find(run => run.id === 8).answer.used_ai_report, true);
   assert.deepEqual(result.results.find(run => run.id === 3).lookups, ["get_feature_metrics", "get_feature_metrics", "get_feature_metrics"]);
   assert.equal(result.results.find(run => run.id === 16).calls, 1, "기본 묶음으로 답하면 AI 호출 1번");
+  // T209: 가짜 응답이 조회 없는 unknown인 17~19번은 서버가 기본 조회를 붙여 한 번 더 묻고, 다시 물어도 unknown이라 맞음 그대로다.
+  for (const id of [17, 18, 19]) {
+    const run = result.results.find(item => item.id === id);
+    assert.equal(run.unknown_retry, true, `${id}번은 다시 묻는다`);
+    assert.equal(run.calls, 2, `${id}번 다시 묻기도 AI 호출 수에 센다`);
+    assert.equal(run.answer.unknown, true);
+  }
+  assert.deepEqual(result.results.find(run => run.id === 17).lookups, ["get_incident"], "앱 대화는 열린 문제 기록을 붙인다");
+  assert.equal(result.results.filter(run => run.unknown_retry).length, 3);
+  assert.match(renderMarkdown(result, set.questions), /\| 조회 없는 모름에 다시 물은 판 \| 3 \/ 20 \|/);
   assert.equal(result.model, "fake-fixed");
 });
 
