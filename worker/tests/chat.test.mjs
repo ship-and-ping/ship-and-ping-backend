@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 import { beforeEach, test } from "node:test";
 import { allowedChatApp, chatModelName, serveChat } from "../src/chat/index.js";
 import { UNKNOWN_TEXT, OFF_TOPIC_TEXT, INJECTION_NOTICE, absenceName, absenceOnly, checkAnswer, extractNumbers, extractTimes, featureListMatches,
-  numberMatches } from "../src/chat/answer.js";
+  nameInQuestion, numberMatches } from "../src/chat/answer.js";
 import { checkLookup, baseLookups, retryLookups } from "../src/chat/tools.js";
 import { CHAT_PROMPT_VERSION, LIMITS, buildChatPayload, chatSystem, retryFields, retryGuideFits } from "../src/chat/prompt.js";
 import { redact } from "../src/investigate/redact.js";
@@ -1230,8 +1230,10 @@ const t210Status = { name: "L1", tool: "get_status", args: {}, result: { status:
   features: [{ id: FEATURE, name: "메모 목록 보기" }, { id: SAVE_FEATURE, name: "메모 저장" },
     { id: "11111111-2222-4333-8444-777777777777", name: "메모 보기" },
     { id: "11111111-2222-4333-8444-888888888888", name: "메모 지우기" }] } } };
-const t210Check = (sentences, unknown = true, entries = [t210Status, ...t208Entries()]) =>
-  checkAnswer({ unknown, sentences }, { entries, appId: APP, now: T208_NOW, names: t208Names });
+// T211 수정 1: 없음 문장의 <이름>은 사용자 질문에 있어야 내리므로 17번 질문을 함께 넘긴다.
+const T17_QUESTION = "결제 기능은 어때?";
+const t210Check = (sentences, unknown = true, entries = [t210Status, ...t208Entries()], question = T17_QUESTION) =>
+  checkAnswer({ unknown, sentences }, { entries, appId: APP, now: T208_NOW, names: t208Names, question });
 
 test("T210: a feature list sentence made only of received feature names is a verified fact", () => {
   for (const text of [
@@ -1296,7 +1298,7 @@ test("T210 fix 1: a no-record sentence about a missing target becomes plain, not
     fact("어제는 결제 기록이 없어요.", []),
     // 모름 말이 없는 사실 문장은 그대로다.
     fact("결제 기능은 잘 돌아가요.", []),
-  ]);
+  ], true, undefined, "결제 기능이랑 메모 저장, 메모 지우기는 어때?");
   assert.deepEqual(result.sentences.slice(1).map(sentence => [sentence.kind, sentence.verified]), [
     ["plain", false], ["plain", false],
     ["fact", false], ["fact", false],
@@ -1305,8 +1307,8 @@ test("T210 fix 1: a no-record sentence about a missing target becomes plain, not
     ["fact", false],
   ]);
   assert.equal(result.unknown, true);
-  assert.equal(absenceOnly("결제 기능 기록이 없어요.", T210_LIST), true);
-  assert.equal(absenceOnly("메모 저장 기능 기록이 없어요.", T210_LIST), false);
+  assert.equal(absenceOnly("결제 기능 기록이 없어요.", T210_LIST, T17_QUESTION), true);
+  assert.equal(absenceOnly("메모 저장 기능 기록이 없어요.", T210_LIST, "메모 저장 기능은 어때?"), false);
 });
 
 test("T210 fix 2: category, count and received-title no-record sentences stay unverified facts", () => {
@@ -1342,8 +1344,10 @@ test("T210 fix 2: category, count and received-title no-record sentences stay un
 
 test("T210 fix 3: only '<name> 기능 기록이 없다' with a name outside the received feature list becomes plain", () => {
   // 한 답의 문장 수 한도(LIMITS.sentences)를 넘지 않게 두 번에 나눠 넣는다.
+  // 받은 목록 비교만 보도록 시험할 이름을 모두 질문에 넣는다.
+  const asked = "결제 기능, 메모저장 기능, 메모 기능, 메모 저장하기 기능은 어때?";
   const kinds = sentences => {
-    const result = t210Check(sentences, true, [t210Status, ...t208Entries()]);
+    const result = t210Check(sentences, true, [t210Status, ...t208Entries()], asked);
     assert.equal(result.unknown, true);
     assert.equal(result.sentences.length, sentences.length + 1);
     return result.sentences.slice(1).map(sentence => sentence.kind);
@@ -1371,40 +1375,57 @@ test("T210 fix 3: only '<name> 기능 기록이 없다' with a name outside the 
     fact("결제 기능 기록이 없고, 오류도 없습니다.", []),
   ]), ["fact", "fact", "fact", "fact", "fact", "fact", "fact"]);
   // 대소문자도 무시한다.
-  assert.equal(absenceOnly("checkout 기능 기록이 없습니다.", ["Check Out"]), false);
-  assert.equal(absenceOnly("Checkout 기능 기록이 없습니다.", ["메모 저장"]), true);
+  assert.equal(absenceOnly("checkout 기능 기록이 없습니다.", ["Check Out"], "CHECKOUT 기능 있어?"), false);
+  assert.equal(absenceOnly("Checkout 기능 기록이 없습니다.", ["메모 저장"], "CHECKOUT 기능 있어?"), true);
   // 기능 목록을 모르면(get_status를 받지 않았으면) 내리지 않는다.
   const noStatus = t210Check([fact("결제 기능에 대한 기록이 없어 알 수 없습니다.", [])], true, t208Entries());
   assert.equal(noStatus.sentences[1].kind, "fact");
-  assert.equal(absenceOnly("결제 기능 기록이 없습니다.", null), false);
-  assert.equal(absenceOnly("결제 기능 기록이 없습니다.", []), false);
+  assert.equal(absenceOnly("결제 기능 기록이 없습니다.", null, T17_QUESTION), false);
+  assert.equal(absenceOnly("결제 기능 기록이 없습니다.", [], T17_QUESTION), false);
 });
 
-test("T211: a clause, predicate or particle word in the name slot keeps the absence sentence an unverified fact", () => {
-  const result = t210Check([
-    // 이름 자리에 이음 어미 마디나 조사가 붙은 주어가 들어오면 다른 주장이 섞인 문장이라 내리지 않는다.
-    fact("앱은 괜찮고 결제 기능 기록이 없습니다.", []),
-    fact("정상이지만 결제 기능 기록이 없습니다.", []),
-    fact("결제는 기능 기록이 없습니다.", []),
-    // 기능 이름 모양만 있으면 그대로 내린다. 장바구니 담기는 받은 목록에 없다.
+test("T211 fix 1: the absence name must come from the user's question, so mixed claims stay unverified facts", () => {
+  const kinds = (sentences, question) => {
+    const result = t210Check(sentences, true, [t210Status, ...t208Entries()], question);
+    assert.equal(result.unknown, true);
+    assert.equal(result.sentences.length, sentences.length + 1);
+    return result.sentences.slice(1).map(sentence => [sentence.kind, sentence.verified]);
+  };
+  assert.deepEqual(kinds([
+    // 17번 3판: 질문에 있는 이름이고 받은 목록에 없으니 내린다.
     fact("결제 기능 기록이 없습니다.", []),
-    fact("장바구니 담기 기능에 대한 기록이 없어 알 수 없습니다.", []),
+    // 이름 자리에 끼운 상태 주장은 질문에 그대로 들어 있지 않아 내리지 않는다(검수 T211-1의 모양들).
+    fact("작동하나 결제 기능 기록이 없습니다.", []),
+    fact("이상없음 결제 기능 기록이 없습니다.", []),
+    fact("OK 결제 기능 기록이 없습니다.", []),
+    fact("앱은 괜찮고 결제 기능 기록이 없습니다.", []),
+    fact("빠름 결제 기능 기록이 없습니다.", []),
+    fact("불안정한 결제 기능 기록이 없습니다.", []),
+    fact("다운된 결제 기능 기록이 없습니다.", []),
+  ], T17_QUESTION), [
+    ["plain", false],
+    ["fact", false], ["fact", false], ["fact", false], ["fact", false], ["fact", false], ["fact", false], ["fact", false],
   ]);
-  assert.equal(result.unknown, true);
-  assert.deepEqual(result.sentences.slice(1).map(sentence => [sentence.kind, sentence.verified]), [
-    ["fact", false], ["fact", false], ["fact", false],
-    ["plain", false], ["plain", false],
-  ]);
-  for (const text of ["서버는 빠르고 결제 기능 기록이 없습니다.", "앱은 무사하며 결제 기능 기록이 없습니다.",
-    "잘 되고 결제 기능 정보가 없어요.", "느려서 결제 기능 기록이 없습니다.", "좋은 결제 기능 기록이 없습니다."]) {
-    assert.equal(absenceName(text), null, text);
+  assert.deepEqual(kinds([
+    // 끝 모양 목록이 막던 흔한 이름도 질문에 있으면 내린다.
+    fact("좋아요 기능 기록이 없습니다.", []),
+    // 질문에 없는 이름은 목록에 없어도 내리지 않는다.
+    fact("결제 기능 기록이 없습니다.", []),
+    // 질문에 있어도 받은 목록에 있는 이름은 내리지 않는다.
+    fact("메모 저장 기능 기록이 없습니다.", []),
+  ], "좋아요 기능 있어? 메모 저장은?"), [["plain", false], ["fact", false], ["fact", false]]);
+  // 질문을 모르면 내리지 않는다.
+  assert.deepEqual(kinds([fact("결제 기능 기록이 없습니다.", [])], ""), [["fact", false]]);
+  for (const [name, question] of [["결제", "결제는 어때?"], ["카카오페이", "카카오페이 기능은?"], ["지도", "지도 기능 있나요"],
+    ["Check Out", "checkout 기능 있어?"], ["장바구니 담기", "장바구니  담기는 잘 돼?"]]) {
+    assert.equal(nameInQuestion(name, question), true, name);
   }
-  assert.equal(absenceName("장바구니 담기 기능에 대한 기록이 없어 알 수 없습니다."), "장바구니 담기");
-  assert.equal(absenceName("메인 화면 기능 기록이 없습니다."), "메인 화면");
-  // 이름 낱말 수는 받은 기능 이름 중 가장 긴 것까지만 받는다.
-  assert.equal(absenceOnly("장바구니 담기 기능 기록이 없습니다.", ["메모 저장"]), true);
-  assert.equal(absenceOnly("온라인 장바구니 담기 기능 기록이 없습니다.", ["메모 저장"]), false);
-  assert.equal(absenceOnly("장바구니 담기 기능 기록이 없습니다.", ["메모"]), false);
+  for (const [name, question] of [["제", "결제 기능은 어때?"], ["OK 결제", "결제 기능은 어때?"], ["앱은 괜찮고 결제", "결제 기능은 어때?"],
+    ["결제", ""], ["기능", "결제 가능?"]]) {
+    assert.equal(nameInQuestion(name, question), false, name);
+  }
+  assert.equal(absenceOnly("카카오페이 기능 기록이 없습니다.", T210_LIST, "카카오페이 기능은?"), true);
+  assert.equal(absenceOnly("카카오페이 기능 기록이 없습니다.", T210_LIST, T17_QUESTION), false);
 });
 
 test("T210: a verified feature list alone does not turn an unknown answer into a known one", () => {
