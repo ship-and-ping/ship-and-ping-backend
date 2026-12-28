@@ -357,8 +357,9 @@ async function answer({ env, deps, stream, start, ids, appId, incidentId, questi
     }
   }
 
-  const checked = checkAnswer(final, { entries, appId, now: clock(), names });
+  const checked = checkAnswer(final, { entries, appId, now: clock(), names, isStrong: text => Boolean(isStrong(text)) });
   redactions += checked.redactions;
+  injection ||= checked.injection; // T208: 기록 속 지시 문장을 옮긴 답 문장도 주입 의심이다
   if (truncated) notices.add("truncated");
   const looked = entries.filter(entry => !entry.rejected).map(entry => ({ tool: entry.tool, label: lookupLabel(entry, names) }));
   let body = sent.join("\n\n<<<두 번째 호출>>>\n\n");
