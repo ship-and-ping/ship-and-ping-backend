@@ -1,7 +1,7 @@
 // T199 대화 고정 지시문, 응답 형식, 사용자 몫 조립(docs/adr/2026-12-27-ai-chat-stage-b.md 3·5.1·8.3).
 // 고정 지시문은 공개 상수라 보낸 사본에는 판 번호(CHAT_PROMPT_VERSION)만 남긴다. 바꾸면 판 번호를 올린다.
 import { newBoundary } from "../investigate/prompt.js";
-import { redact } from "../investigate/redact.js";
+import { MAX_LINE, isSecretName, redact } from "../investigate/redact.js";
 import { TOOLS } from "./tools.js";
 
 export const CHAT_PROMPT_VERSION = "b1-2026-12-28";
@@ -120,10 +120,236 @@ export function rowsOf(tool, data) {
   return { top: null, rows: [data] };
 }
 
+// T206: 조회 한 줄을 JSON 한 줄 그대로 redact에 넣으면 2000자(MAX_LINE)를 넘는 줄이 [가림:긴 줄]로 통째 가려졌다
+// (get_incident). 그래서 줄 하나를 통째로 넣지 않고 글 값마다 원문 줄바꿈 그대로 가린다(T206 수정 1).
+// ① 칸 이름이 비밀 이름(isSecretName)이거나 헤더 이름이면 그 아래 값은 모두 가린다.
+// ② 그 밖의 글 값은 PEM 블록과 여러 줄 base64 덩어리를 먼저 가리고 redact에 넣는다. 값이 줄 처음에서 시작하므로
+//    줄 처음 규칙이 첫 줄부터 걸리고, 따옴표가 이스케이프되지 않아 열린 따옴표도 이어진다.
+// ③ redact가 어떤 줄을 줄 끝까지 가렸으면(비밀 짝·헤더) 그 글의 나머지 줄도 모두 가린다.
+// ④ 배열 안에서 이어지는 글 원소는 실제 줄바꿈으로 이어 한 글로 가린다. 원소 사이에서 줄 상태(password: | 다음 원소)가
+//    끊기지 않는다(T206 수정 2). 가리기는 줄 수를 바꾸지 않으므로 가린 글을 원소마다 원래 줄 수대로 다시 나눈다.
+//    한 객체의 칸 이름도 같은 방법으로 이어 한 번에 가린다.
+// ⑤ 원문의 "[가림:"은 "<가림:"으로 바꿔 넣는다. 이미 가린 자리를 남기는 규칙이 원문 글자에 속지 않는다(수정 2).
+// ⑥ 줄 끝까지 가림이 열림(T206 수정 3): main은 JSON 한 줄을 넣으므로 비밀 짝·헤더 규칙이 걸리면 그 조회 줄의 뒤에 오는
+//    모든 값이 함께 가려졌다. 그래서 조회 줄 하나를 문서 순서(JSON.stringify와 같은 순서)대로 걸으며 열림 상태 하나를 둔다.
+//    글 값·이어 붙인 글 묶음·칸 이름을 redact한 결과가 줄 끝까지 가린 자리([가림:값]·[가림:헤더])로 끝나거나,
+//    redact의 줄 상태(블록 값, 열린 따옴표, 빈 값 뒤 들여쓴 줄)가 글 끝에서 이어지는 중이거나, PEM 블록이 닫히지 않았으면
+//    열린다. 열리면 그 조회 줄에서 뒤에 오는 모든 잎 값(글·숫자·불·null·칸 이름, 객체 배열의 다음 객체 포함)을 통째로
+//    가린다. 줄 길이와 상관없이 똑같이 적용해 main의 '줄 끝까지'와 같은 범위를 지킨다. 보장 장치가 통째로 가린 값은
+//    열림을 만들지 않는다. 평범한 줄을 지나치게 가리지 않기 위해서다.
+// 보장 장치(T206 수정 2·3): 같은 줄을 main 방식(JSON 한 줄을 redact)으로도 가려 본다. 그 줄이 2000자 이하이면
+// main 결과에서 원래 모습이 하나라도 사라진 글 값·칸 이름·숫자·불 값은 새 방식에서도 통째로 가린다. 그래서 2000자 이하
+// 줄에서는 main이 가린 비밀 조각을 새 방식이 남길 수 없다. 2000자를 넘는 줄은 main이 통째로 가리던 경우라 ①~⑥으로 가린다.
+// 비밀값 규칙으로는 main보다 약해지지 않고, 다른 점은 긴 줄 규칙뿐이다. main은 2000자 넘는 조회 줄 전체를 가렸고
+// 여기서는 그 규칙을 글 값 하나에만 쓴다. 긴 줄 규칙은 CPU 장치라 줄바꿈 없이 2000자를 넘는 글 하나는 A단계와 같이 가린다.
+const mark = kind => `[가림:${kind}]`;
+const HEADER_NAME = /(?<![A-Za-z0-9_])(?:authorization|cookie)$/i;
+const secretKey = key => isSecretName(key) || HEADER_NAME.test(key);
+// 비밀 이름 칸에서 남기는 값: 빈 값, 값 전체가 ${NAME}. 가린 자리처럼 보이는 값도 가린다(수정 2).
+const KEPT_SECRET = /^(?:\s*|\$\{[A-Z_][A-Z0-9_]*\})$/;
+const PLANTED_MARK = /\[가림:/g;
+const ANY_MARK = /\[가림:[^\]]*\]/g;
+const PEM_BLOCK = /-----BEGIN ([A-Z0-9 ]{1,60})-----[\s\S]*?(?:-----END \1-----|$)/g;
+const BASE64_LINE = /^[ \t]*[A-Za-z0-9+/_-]+={0,2}[ \t]*\r?$/;
+const BASE64_MIN = 60;
+const BASE64_LINES = 3;
+const LINE_END_MASK = /\[가림:(?:값|헤더)\]$/;
+// redact.js의 SECRET_HINT와 같은 단어. 이 단어가 없는 글에서는 redact가 줄 상태를 열지 않는다.
+const SECRET_HINT = /password|passwd|secret|token|api[_-]?key|private[_-]?key/i;
+const PROBE = "가";
+const lineCount = text => text.split("\n").length;
+// 비지 않은 마지막 줄이 줄 끝까지 가린 자리로 끝나는지.
+function endsOpen(text) {
+  const lines = text.split("\n");
+  for (let n = lines.length - 1; n >= 0; n--) if (lines[n].trim()) return LINE_END_MASK.test(lines[n].trimEnd());
+  return false;
+}
+// 글 끝에서 redact의 줄 상태가 이어지는 중인지. 어느 줄보다 더 들여쓴 시험 줄을 붙여 그 줄이 가려지는지 본다.
+// 블록 값·들여쓴 값·빈 값 상태는 더 들여쓴 줄을, 열린 따옴표 상태는 모든 줄을 가린다. 시험 줄은 2000자를 넘지 않는다.
+function pendingAtEnd(text) {
+  if (!SECRET_HINT.test(text)) return false;
+  const widest = text.split("\n").reduce((most, line) => Math.max(most, line.length), 0);
+  const probed = maskText(text + "\n" + " ".repeat(Math.min(widest, MAX_LINE - 2) + 1) + PROBE).text.split("\n");
+  return LINE_END_MASK.test(probed[probed.length - 1].trimEnd());
+}
+
+// 줄마다 base64 글자만 있고 마지막 줄 말고는 60자 이상인 줄이 3줄 이상 이어지면 그 덩어리를 가린다. 줄 수는 그대로다.
+function maskBase64Runs(lines) {
+  const out = lines.slice();
+  let count = 0;
+  for (let n = 0; n < lines.length;) {
+    let end = n;
+    while (end < lines.length && BASE64_LINE.test(lines[end]) && lines[end].trim().length >= BASE64_MIN) end++;
+    if (end > n && end < lines.length && lines[end].trim() && BASE64_LINE.test(lines[end])) end++; // 짧은 끝 줄
+    if (end - n >= BASE64_LINES) {
+      out.fill("", n, end);
+      out[n] = mark("긴 값");
+      count++;
+      n = end;
+    } else n++;
+  }
+  return { lines: out, count };
+}
+
+/** 글 하나를 가린다. 줄 수는 그대로다. unclosed: 닫히지 않은 PEM 블록이 글 끝까지 갔다. @returns {{ text, count, unclosed }} */
+export function maskText(value) {
+  const input = String(value).replace(PLANTED_MARK, "<가림:");
+  const total = lineCount(input);
+  let count = 0;
+  let unclosed = false;
+  let text = input.replace(PEM_BLOCK, (block, label) => {
+    count++;
+    if (!block.endsWith(`-----END ${label}-----`)) unclosed = true;
+    return mark(/PRIVATE KEY/.test(label) ? "개인 키" : "인증서") + "\n".repeat(lineCount(block) - 1);
+  });
+  if (total > 1) {
+    const runs = maskBase64Runs(text.split("\n"));
+    count += runs.count;
+    text = runs.lines.join("\n");
+  }
+  const masked = redact(text);
+  count += masked.count;
+  const lines = masked.text.split("\n");
+  // redact의 토큰 규칙(Bearer 뒤 공백)은 줄바꿈을 넘을 수 있다. 그러면 줄을 맞출 수 없어 모든 줄을 가린다.
+  if (lines.length !== total) return { text: Array(total).fill(mark("값")).join("\n"), count: count + 1, unclosed };
+  const cut = lines.findIndex(line => LINE_END_MASK.test(line.trimEnd()));
+  if (cut >= 0) {
+    let changed = false;
+    for (let n = cut + 1; n < lines.length; n++) {
+      if (!lines[n].trim()) continue;
+      if (lines[n].trim() !== mark("값")) changed = true;
+      lines[n] = mark("값");
+    }
+    if (changed) count++;
+  }
+  return { text: lines.join("\n"), count, unclosed };
+}
+
+// 글 여러 개를 줄바꿈으로 이어 redact 한 번으로 가리고 원래 줄 수대로 다시 나눈다. 앞 글의 줄 상태가 다음 글로 이어진다.
+// opens[i]: i번째 글 뒤에서 줄 끝까지 가림이 열린다(⑥).
+function maskJoined(texts) {
+  const masked = maskText(texts.join("\n"));
+  const lines = masked.text.split("\n");
+  let at = 0;
+  const parts = texts.map(text => lines.slice(at, at += lineCount(text)).join("\n"));
+  const opens = parts.map((part, index) => endsOpen(part) || pendingAtEnd(texts[index])
+    || (masked.unclosed && index === texts.length - 1));
+  return { texts: parts, opens, count: masked.count };
+}
+
+// 겹치는 것까지 센 개수. 가린 결과에 나온 자리는 모두 원문의 같은 자리에서 왔으므로 이 수는 가리면 줄기만 한다.
+function occurrences(haystack, needle) {
+  let total = 0;
+  for (let at = haystack.indexOf(needle); at >= 0; at = haystack.indexOf(needle, at + 1)) total++;
+  return total;
+}
+
+// JSON 줄에서 숫자·불 값 자리(앞이 : , [ 이고 뒤가 , } ])의 개수.
+function leafOccurrences(haystack, needle) {
+  let total = 0;
+  for (let at = haystack.indexOf(needle); at >= 0; at = haystack.indexOf(needle, at + 1)) {
+    if (":,[".includes(haystack[at - 1] ?? "") && ",}]".includes(haystack[at + needle.length] ?? "")) total++;
+  }
+  return total;
+}
+
+// main 방식으로 가렸을 때 원래 모습이 하나라도 사라진 글(칸 이름 포함)·숫자·불 값의 모음. 줄이 2000자를 넘으면 null.
+function mainMasked(row, strip) {
+  const line = strip(JSON.stringify(row));
+  if (line.length > MAX_LINE) return null;
+  // 가린 자리를 JSON 글 안에 날로 나오지 않는 \u0000으로 바꿔, 가린 자리 글자가 새 일치를 만들지 못하게 한다.
+  // 원문에 심은 "[가림:…]"도 여기서 지워지므로 그런 글 값은 사라진 것으로 센다.
+  const kept = redact(line).text.replace(ANY_MARK, "\u0000");
+  const lost = new Set();
+  const visit = value => {
+    if (typeof value === "string") {
+      const needle = JSON.stringify(strip(value));
+      // 원문 줄에서 찾지 못하면(경계 지우기가 걸친 경우) 사라진 것으로 본다.
+      if (value && !lost.has(value) && occurrences(kept, needle) < Math.max(1, occurrences(line, needle))) lost.add(value);
+    } else if (typeof value === "number" || typeof value === "boolean") {
+      const needle = JSON.stringify(value);
+      if (!lost.has(value) && leafOccurrences(kept, needle) < Math.max(1, leafOccurrences(line, needle))) lost.add(value);
+    } else if (Array.isArray(value)) value.forEach(visit);
+    else if (value && typeof value === "object") {
+      for (const [key, inner] of Object.entries(value)) {
+        visit(key);
+        visit(inner);
+      }
+    }
+  };
+  visit(row);
+  return lost;
+}
+
+/** 조회 줄 하나(객체)를 가린 사본으로 바꾼다. strip은 경계 문자열을 지운다. @returns {{ row, count }} */
+export function maskRow(row, strip = text => text) {
+  let count = 0;
+  let open = false; // ⑥ 줄 끝까지 가림이 열림. JSON.stringify와 같은 문서 순서로 걸으며 한 번 열리면 닫히지 않는다.
+  const lost = mainMasked(row, strip) ?? new Set();
+  const hide = () => {
+    count++;
+    return mark("값");
+  };
+  // 글 묶음을 redact 한 번으로 가려 둔다. 이미 열렸으면 가릴 필요가 없다.
+  const group = raws => {
+    if (open) return null;
+    const masked = maskJoined(raws.map(strip));
+    count += masked.count;
+    return masked;
+  };
+  // 묶음에서 가린 글 하나를 문서 순서대로 꺼낸다. 열렸으면 통째로 가리고, 이 글이 열면 그 뒤가 모두 가려진다.
+  // 보장 장치로 통째로 가린 값은 열림을 만들지 않는다(redact 결과로만 연다).
+  const leaf = (raw, masked, index) => {
+    if (open || !masked) return hide();
+    const text = lost.has(raw) && masked.texts[index] !== mark("값") ? hide() : masked.texts[index];
+    if (masked.opens[index]) open = true;
+    return text;
+  };
+  const walk = (value, secret) => {
+    if (value === undefined) return value;
+    if (secret && !open) {
+      if (value === null || (typeof value === "string" && KEPT_SECRET.test(value))) return value;
+      return hide();
+    }
+    if (Array.isArray(value)) {
+      const out = [];
+      for (let n = 0; n < value.length;) {
+        let end = n;
+        while (end < value.length && typeof value[end] === "string") end++;
+        if (end > n) {
+          const raws = value.slice(n, end);
+          const masked = group(raws);
+          raws.forEach((raw, index) => out.push(leaf(raw, masked, index)));
+          n = end;
+        } else out.push(walk(value[n++], false));
+      }
+      return out;
+    }
+    if (value !== null && typeof value === "object") {
+      const entries = Object.entries(value);
+      const names = entries.length ? group(entries.map(([key]) => key)) : null;
+      const out = {};
+      entries.forEach(([key, inner], index) => {
+        const named = leaf(key, names, index); // 칸 이름 다음에 그 값, 그다음 칸 이름 순서다
+        let name = named;
+        for (let n = 2; Object.hasOwn(out, name); n++) name = `${named}${n}`; // 가린 이름이 겹치면 번호를 붙인다
+        out[name] = walk(inner, secretKey(key));
+      });
+      return out;
+    }
+    if (open) return hide();
+    if (value === null) return value;
+    if (typeof value === "string") return leaf(value, group([value]), 0);
+    if ((typeof value === "number" || typeof value === "boolean") && lost.has(value)) return hide();
+    return value;
+  };
+  return { row: walk(row, false), count };
+}
+
 const argText = args => Object.entries(args ?? {}).map(([key, value]) => `${key}="${String(value)}"`).join(" ");
 
 /** 조회 한 칸의 머리와 줄들(가린 뒤). */
-function lookupLines(entry, clean) {
+function lookupLines(entry, rowLine) {
   const head = `조회 ${entry.name} ${entry.tool}${entry.args && Object.keys(entry.args).length ? " " + argText(entry.args) : ""}`;
   if (entry.rejected) return { head, lines: ["조회 거절: " + entry.rejected] };
   const status = entry.result?.status;
@@ -131,8 +357,8 @@ function lookupLines(entry, clean) {
   if (status !== 200) return { head, lines: ["조회 거절: 인자가 틀림"] };
   const { top, rows } = rowsOf(entry.tool, entry.result.data);
   const lines = [];
-  if (top) lines.push("#top " + clean(JSON.stringify(top)));
-  rows.forEach((row, index) => lines.push(`#${index} ` + clean(JSON.stringify(row))));
+  if (top) lines.push("#top " + rowLine(top));
+  rows.forEach((row, index) => lines.push(`#${index} ` + rowLine(row)));
   if (!rows.length) lines.push("(줄 없음)");
   return { head, lines };
 }
@@ -161,7 +387,12 @@ export function buildChatPayload({ question, history = [], entries, now = new Da
   let remaining = LIMITS.payloadBytes - byteLength(out.join("\n")) - 64;
   let truncated = false;
   const scanned = [];
-  const blocks = entries.map(entry => lookupLines(entry, clean));
+  const rowLine = row => {
+    const masked = maskRow(row, strip);
+    redactions += masked.count;
+    return strip(JSON.stringify(masked.row));
+  };
+  const blocks = entries.map(entry => lookupLines(entry, rowLine));
   blocks.forEach((block, index) => {
     const budget = Math.floor(remaining / (blocks.length - index));
     const head = `<<<${boundary} ${block.head}>>>`;
