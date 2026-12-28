@@ -380,10 +380,20 @@ const ABSENCE_STEM = "(?:없(?:" + ABSENCE_END + "|(?:어|으므로|으니|어�
   + "|찾지\\s*못했" + ABSENCE_END + "|알\\s*수\\s*없" + ABSENCE_END + ")";
 const ABSENCE_FORM = new RegExp("^" + ABSENCE_LEAD + ABSENCE_NAME + "\\s*기능\\s*(?:에\\s*대한|의|은|는)?\\s*"
   + "(?:기록|정보|데이터)\\s*(?:이|가|은|는|을|를)?\\s*" + ABSENCE_STEM + "\\.?$");
-// <이름> 자리에 이름이 아닌 말(가리키는 말, 범주 말, 상태 주장, 때 말, 조사·이음말이 붙은 말)이 오면 꼴에 맞지 않는 것으로 본다.
+// <이름> 자리에 이름이 아닌 말(가리키는 말, 범주 말, 상태 주장, 때 말)이 오면 꼴에 맞지 않는 것으로 본다.
 const ABSENCE_NOT_NAME = new RegExp("^(?:해당|이|그|저|이런|그런|저런|어떤|모든|전체|다른|나머지|아무|여러|각|물어본|말씀하신|질문한|요청한"
   + "|조회|결과|기록|받은|감시)$|^(?:문제|오류|에러|버전|이슈|버그|사고|장애|사건|사용자|실패|정상|안정|건강|열린|닫힌|해결|진행|새|신규"
-  + "|최근|어제|오늘|지난|현재|지금)|(?:에|에는|에서|에서는|에도|의|을|를|이고|이며|하고|지만)$");
+  + "|최근|어제|오늘|지난|현재|지금)");
+// T211: 이름 자리는 기능 이름 모양만 받는다. "앱은 괜찮고 결제"처럼 다른 마디나 주어가 이름 자리에 들어오면 꼴에 맞지 않는다.
+// 서술어 어간으로 시작하는 낱말(괜찮고·좋은·느려서·없지만 등)은 상태 주장이다.
+const ABSENCE_PREDICATE = /^(?:괜찮|좋|나쁘|나빠|나쁜|느리|느려|느린|빠르|빨라|빠른|없|있|무사|원활|양호|멀쩡|훌륭|잘$|안$|못$)/;
+// 이음 어미·조사로 끝나는 낱말은 이름이 아니라 앞 마디나 주어다. 니·면·서 하나만으로는 장바구니·화면·주문서 같은 이름 끝과 겹쳐 어미 꼴로만 막는다.
+// 추가·속도처럼 조사 글자로 끝나는 이름도 막히지만 그 문장은 확인 안 됨으로 남을 뿐이라 안전한 쪽이다.
+const ABSENCE_JOINT = new RegExp("(?:고|며|면서|지만|는데|은데|던데|거나|든지|니까|으니|어서|아서|해서|라서|으면|하면|되면"
+  + "|에|에는|에서|에서는|에도|의|와|과|랑|은|는|이|가|을|를|도|만|다|요)$");
+const ABSENCE_MAX_WORDS = 3;
+const notName = word => ABSENCE_NOT_NAME.test(word) || ABSENCE_PREDICATE.test(word) || ABSENCE_JOINT.test(word);
+const wordCount = text => clean(text).split(" ").filter(Boolean).length;
 const ABSENCE_WHEN = /어제|오늘|그제|그저께|내일|지난|최근|이번|지금|현재|요즘|작년|올해|이전|이후|뒤에|전에/;
 const ABSENCE_COUNT = /한\s*번도|한\s*건도|한\s*개도|한\s*차례도|한\s*명도|하나도|전혀|단\s*한|아무|영\s*건|0\s*(?:번|건|회|개)/;
 const fold = text => squash(text).toLowerCase();
@@ -394,7 +404,7 @@ export function absenceName(text) {
   if (ABSENCE_WHEN.test(value) || ABSENCE_COUNT.test(value) || /[0-9]/.test(value)) return null;
   const match = ABSENCE_FORM.exec(value);
   if (!match) return null;
-  return match[1].split(/\s+/).some(word => ABSENCE_NOT_NAME.test(word)) ? null : match[1];
+  return match[1].split(/\s+/).some(notName) ? null : match[1];
 }
 
 /** 문장이 받은 기능 목록에 없는 기능에 대해 기록이 없다고만 하는가. list는 받은 기능 이름 전체이고 모르면 null. */
@@ -402,6 +412,8 @@ export function absenceOnly(text, list) {
   if (!Array.isArray(list) || !list.length) return false;
   const name = absenceName(text);
   if (!name) return false;
+  // 이름 낱말 수는 받은 기능 이름 중 가장 긴 것의 낱말 수까지만 받는다(최대 3).
+  if (wordCount(name) > Math.min(ABSENCE_MAX_WORDS, Math.max(...list.map(wordCount)))) return false;
   const target = fold(name);
   return !list.some(item => {
     const known = fold(item);
