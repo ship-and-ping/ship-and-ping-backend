@@ -122,26 +122,32 @@ export function rowsOf(tool, data) {
 
 // T206: 조회 한 줄을 JSON 한 줄 그대로 redact에 넣으면 2000자(MAX_LINE)를 넘는 줄이 [가림:긴 줄]로 통째 가려졌다
 // (get_incident). 그래서 줄 하나를 통째로 넣지 않고 글 값마다 원문 줄바꿈 그대로 가린다(T206 수정 1).
-// ① 칸 이름이 비밀 이름(isSecretName)이거나 헤더 이름이면 그 아래 값은 모두 가린다.
-// ② 그 밖의 글 값은 PEM 블록과 여러 줄 base64 덩어리를 먼저 가리고 redact에 넣는다. 값이 줄 처음에서 시작하므로
-//    줄 처음 규칙이 첫 줄부터 걸리고, 따옴표가 이스케이프되지 않아 열린 따옴표도 이어진다.
-// ③ redact가 어떤 줄을 줄 끝까지 가렸으면(비밀 짝·헤더) 그 글의 나머지 줄도 모두 가린다.
-// ④ 배열 안에서 이어지는 글 원소는 실제 줄바꿈으로 이어 한 글로 가린다. 원소 사이에서 줄 상태(password: | 다음 원소)가
-//    끊기지 않는다(T206 수정 2). 가리기는 줄 수를 바꾸지 않으므로 가린 글을 원소마다 원래 줄 수대로 다시 나눈다.
-//    한 객체의 칸 이름도 같은 방법으로 이어 한 번에 가린다.
-// ⑤ 원문의 "[가림:"은 "<가림:"으로 바꿔 넣는다. 이미 가린 자리를 남기는 규칙이 원문 글자에 속지 않는다(수정 2).
-// ⑥ 줄 끝까지 가림이 열림(T206 수정 3): main은 JSON 한 줄을 넣으므로 비밀 짝·헤더 규칙이 걸리면 그 조회 줄의 뒤에 오는
-//    모든 값이 함께 가려졌다. 그래서 조회 줄 하나를 문서 순서(JSON.stringify와 같은 순서)대로 걸으며 열림 상태 하나를 둔다.
-//    글 값·이어 붙인 글 묶음·칸 이름을 redact한 결과가 줄 끝까지 가린 자리([가림:값]·[가림:헤더])로 끝나거나,
-//    redact의 줄 상태(블록 값, 열린 따옴표, 빈 값 뒤 들여쓴 줄)가 글 끝에서 이어지는 중이거나, PEM 블록이 닫히지 않았으면
-//    열린다. 열리면 그 조회 줄에서 뒤에 오는 모든 잎 값(글·숫자·불·null·칸 이름, 객체 배열의 다음 객체 포함)을 통째로
-//    가린다. 줄 길이와 상관없이 똑같이 적용해 main의 '줄 끝까지'와 같은 범위를 지킨다. 보장 장치가 통째로 가린 값은
-//    열림을 만들지 않는다. 평범한 줄을 지나치게 가리지 않기 위해서다.
+// 비밀 이름 칸: 칸 이름이 비밀 이름(isSecretName)이거나 헤더 이름이면 그 아래 값은 모두 가린다.
+// 글 값: PEM 블록과 여러 줄 base64 덩어리를 먼저 가리고 redact에 넣는다. 값이 줄 처음에서 시작하므로 줄 처음 규칙이
+//   첫 줄부터 걸리고, 따옴표가 이스케이프되지 않아 열린 따옴표도 이어진다.
+// 글 묶음: 배열 안에서 이어지는 글 원소는 실제 줄바꿈으로 이어 한 글로 가린다. 원소 사이에서 줄 상태(password: | 다음
+//   원소)가 끊기지 않는다(T206 수정 2). 가리기는 줄 수를 바꾸지 않으므로 가린 글을 원소마다 원래 줄 수대로 다시 나눈다.
+//   한 객체의 칸 이름도 같은 방법으로 이어 한 번에 가린다.
+// 심은 가린 자리: 원문의 "[가림:"은 "<가림:"으로 바꿔 넣는다. 이미 가린 자리를 남기는 규칙이 원문 글자에 속지 않는다.
+// 비밀 규칙이 걸린 글(T207 수정 1): main은 JSON 한 줄을 넣으므로 비밀 짝·헤더·블록·PEM 규칙이 걸리면 걸린 자리부터
+//   그 조회 줄 끝까지 함께 가려졌다. 그래서 글 값, 이어 붙인 글 묶음의 글 하나, 칸 이름마다 다음 중 하나라도 맞으면
+//   비밀 규칙이 걸린 글로 본다. 새 방식 결과에 비밀 규칙의 가린 자리([가림:값]·[가림:헤더]·[가림:개인 키]·[가림:인증서])가
+//   있다. 그 글의 어느 줄을 main 방식(줄 하나를 JSON.stringify한 조각)으로 redact하면 비밀 규칙이 걸린다. 닫힌 따옴표
+//   값 token="abc"와 빈 값 token=""도 여기서 걸리고, 줄마다 보므로 글 전체 길이와 상관없다. redact의 줄 상태(블록 값,
+//   열린 따옴표, 빈 값 뒤 들여쓴 줄)가 글 끝에서 이어지는 중이다. PEM 블록이 닫히지 않았다.
+//   걸린 글은 처음 걸린 자리부터 그 글 끝까지 가리고 열림을 켠다. 걸린 자리가 새 방식의 가린 자리이면 그 줄에서 가린
+//   자리 앞부분은 남긴다. main도 그 앞부분을 남겼다. 다만 그 앞부분을 main 방식 조각으로 보아 비밀 규칙이 걸리면 그 줄
+//   전체를 가린다. main 방식 조각으로만 걸렸으면 그 줄 전체부터, 줄 상태만으로 걸렸으면 글 전체를 가린다.
+//   열리면 그 조회 줄에서 뒤에 오는 모든 잎 값(글·숫자·불·null·칸 이름, 객체 배열의 다음 객체 포함)을 통째로 가린다.
+//   조회 줄은 문서 순서(JSON.stringify와 같은 순서)대로 걷는다. 그래서 줄 길이와 상관없이 가리는 범위가 main의
+//   '걸린 자리부터 줄 끝까지'보다 넓거나 같다. 비밀 이름 칸도 값 종류(글·숫자·불·null·객체)와 상관없이 열림을 켠다.
+//   main도 열지 않던 빈 글과 값 전체가 ${NAME}인 글만 뺀다. 지나치게 가리는 것은 비밀 규칙이 걸린 글과 그 뒤에만
+//   생기므로 받아들인다. 비밀 규칙에 걸리지 않은 글은 모양 규칙(이메일·키 모양 등)만 거쳐 그대로 남는다.
 // 보장 장치(T206 수정 2·3): 같은 줄을 main 방식(JSON 한 줄을 redact)으로도 가려 본다. 그 줄이 2000자 이하이면
-// main 결과에서 원래 모습이 하나라도 사라진 글 값·칸 이름·숫자·불 값은 새 방식에서도 통째로 가린다. 그래서 2000자 이하
-// 줄에서는 main이 가린 비밀 조각을 새 방식이 남길 수 없다. 2000자를 넘는 줄은 main이 통째로 가리던 경우라 ①~⑥으로 가린다.
+// main 결과에서 원래 모습이 하나라도 사라진 글 값·칸 이름·숫자·불 값은 새 방식에서도 통째로 가린다. 보장 장치가 통째로
+// 가린 값은 열림을 만들지 않는다. 평범한 줄을 지나치게 가리지 않기 위해서다. 2000자를 넘는 줄은 위 규칙만으로 가린다.
 // 비밀값 규칙으로는 main보다 약해지지 않고, 다른 점은 긴 줄 규칙뿐이다. main은 2000자 넘는 조회 줄 전체를 가렸고
-// 여기서는 그 규칙을 글 값 하나에만 쓴다. 긴 줄 규칙은 CPU 장치라 줄바꿈 없이 2000자를 넘는 글 하나는 A단계와 같이 가린다.
+// 여기서는 그 규칙을 글 값의 줄 하나에만 쓴다. 긴 줄 규칙은 CPU 장치라 줄바꿈 없이 2000자를 넘는 줄은 A단계와 같이 가린다.
 const mark = kind => `[가림:${kind}]`;
 const HEADER_NAME = /(?<![A-Za-z0-9_])(?:authorization|cookie)$/i;
 const secretKey = key => isSecretName(key) || HEADER_NAME.test(key);
@@ -157,13 +163,14 @@ const LINE_END_MASK = /\[가림:(?:값|헤더)\]$/;
 // redact.js의 SECRET_HINT와 같은 단어. 이 단어가 없는 글에서는 redact가 줄 상태를 열지 않는다.
 const SECRET_HINT = /password|passwd|secret|token|api[_-]?key|private[_-]?key/i;
 const PROBE = "가";
+// 비밀 규칙(짝·헤더·블록·PEM)이 남기는 가린 자리. 모양 규칙의 가린 자리(이메일·키·토큰·긴 값·긴 줄)는 넣지 않는다.
+const SECRET_MARK = /\[가림:(?:값|헤더|개인 키|인증서)\]/;
+// main 방식 조각 검사를 할 줄. 비밀 단어와 헤더 단어가 없으면 짝·헤더 규칙이 걸리지 않는다.
+const PAIR_HINT = /password|passwd|secret|token|api[_-]?key|private[_-]?key|authorization|cookie/i;
+// 비밀 이름 칸에서 열지 않는 값. main도 따옴표 값 규칙이 이 두 모양을 건너뛰어 뒤를 가리지 않았다.
+const NO_OPEN_SECRET = /^(?:[ \t]*|\$\{[A-Z_][A-Z0-9_]*\})$/;
+const KEY_CHAR = /[A-Za-z0-9_.$-]/;
 const lineCount = text => text.split("\n").length;
-// 비지 않은 마지막 줄이 줄 끝까지 가린 자리로 끝나는지.
-function endsOpen(text) {
-  const lines = text.split("\n");
-  for (let n = lines.length - 1; n >= 0; n--) if (lines[n].trim()) return LINE_END_MASK.test(lines[n].trimEnd());
-  return false;
-}
 // 글 끝에서 redact의 줄 상태가 이어지는 중인지. 어느 줄보다 더 들여쓴 시험 줄을 붙여 그 줄이 가려지는지 본다.
 // 블록 값·들여쓴 값·빈 값 상태는 더 들여쓴 줄을, 열린 따옴표 상태는 모든 줄을 가린다. 시험 줄은 2000자를 넘지 않는다.
 function pendingAtEnd(text) {
@@ -171,6 +178,51 @@ function pendingAtEnd(text) {
   const widest = text.split("\n").reduce((most, line) => Math.max(most, line.length), 0);
   const probed = maskText(text + "\n" + " ".repeat(Math.min(widest, MAX_LINE - 2) + 1) + PROBE).text.split("\n");
   return LINE_END_MASK.test(probed[probed.length - 1].trimEnd());
+}
+
+// main 방식 조각 검사: 줄 하나를 JSON.stringify한 조각으로 redact했을 때 비밀 규칙이 걸리는지 본다. main은 글을
+// 이스케이프한 채 넣어 닫힌 따옴표 값(token=\"abc\")과 빈 따옴표 값(token=\"\")도 짝 뒤를 줄 끝까지 가렸다.
+// 뒤에 줄이 더 있으면 main처럼 \n을 붙인다. 이스케이프로 조각만 2000자를 넘으면 볼 수 없으므로 걸린 것으로 본다.
+function fragmentHits(line, more) {
+  if (!PAIR_HINT.test(line)) return false;
+  const fragment = JSON.stringify(more ? line + "\n" : line);
+  return fragment.length > MAX_LINE || SECRET_MARK.test(redact(fragment).text);
+}
+
+// 가린 자리 앞부분 끝에 붙은 키·구분자·여는 따옴표를 뗀다. 그 가린 자리를 만든 짝 자신이다. 뒤에서 한 번만 훑는다.
+function withoutPairHead(text) {
+  let end = text.length;
+  const skip = test => {
+    while (end > 0 && test(text[end - 1])) end--;
+  };
+  skip(ch => " \t\"'`".includes(ch));
+  skip(ch => "=:>".includes(ch));
+  skip(ch => " \t\"'".includes(ch));
+  skip(ch => KEY_CHAR.test(ch));
+  return text.slice(0, end);
+}
+
+// 글 하나에서 비밀 규칙이 처음 걸린 자리. masked는 새 방식으로 가린 줄들, raws는 원문 줄들이다.
+// @returns {{ line, at, kept } | null} line 줄의 앞 at글자를 남기고 그 뒤를 kept로 바꾼다.
+function firstHit(masked, raws) {
+  for (let n = 0; n < masked.length; n++) {
+    const found = SECRET_MARK.exec(masked[n]);
+    if (found) {
+      const head = masked[n].slice(0, found.index);
+      return fragmentHits(withoutPairHead(head), true) ? { line: n, at: 0, kept: mark("값") }
+        : { line: n, at: found.index, kept: found[0] };
+    }
+    if (fragmentHits(raws[n], n < raws.length - 1)) return { line: n, at: 0, kept: mark("값") };
+  }
+  return null;
+}
+
+// 걸린 자리부터 글 끝까지 가린다. 빈 줄은 그대로 두어 줄 수를 지킨다.
+function cutFrom(lines, hit) {
+  const out = lines.slice();
+  out[hit.line] = out[hit.line].slice(0, hit.at) + hit.kept;
+  for (let n = hit.line + 1; n < out.length; n++) if (out[n].trim()) out[n] = mark("값");
+  return out;
 }
 
 // 줄마다 base64 글자만 있고 마지막 줄 말고는 60자 이상인 줄이 3줄 이상 이어지면 그 덩어리를 가린다. 줄 수는 그대로다.
@@ -226,15 +278,26 @@ export function maskText(value) {
 }
 
 // 글 여러 개를 줄바꿈으로 이어 redact 한 번으로 가리고 원래 줄 수대로 다시 나눈다. 앞 글의 줄 상태가 다음 글로 이어진다.
-// opens[i]: i번째 글 뒤에서 줄 끝까지 가림이 열린다(⑥).
+// 비밀 규칙이 걸린 글은 처음 걸린 자리부터 글 끝까지 가린다. opens[i]: i번째 글에서 비밀 규칙이 걸려 뒤가 열린다.
 function maskJoined(texts) {
   const masked = maskText(texts.join("\n"));
   const lines = masked.text.split("\n");
+  let count = masked.count;
   let at = 0;
-  const parts = texts.map(text => lines.slice(at, at += lineCount(text)).join("\n"));
-  const opens = parts.map((part, index) => endsOpen(part) || pendingAtEnd(texts[index])
-    || (masked.unclosed && index === texts.length - 1));
-  return { texts: parts, opens, count: masked.count };
+  const opens = [];
+  const parts = texts.map((text, index) => {
+    const from = at;
+    at += lineCount(text);
+    const part = lines.slice(from, at);
+    const hit = firstHit(part, text.replace(PLANTED_MARK, "<가림:").split("\n"))
+      ?? (pendingAtEnd(text) || (masked.unclosed && index === texts.length - 1) ? { line: 0, at: 0, kept: mark("값") } : null);
+    opens.push(Boolean(hit));
+    if (!hit) return part.join("\n");
+    const cut = cutFrom(part, hit).join("\n");
+    if (cut !== part.join("\n")) count++;
+    return cut;
+  });
+  return { texts: parts, opens, count };
 }
 
 // 겹치는 것까지 센 개수. 가린 결과에 나온 자리는 모두 원문의 같은 자리에서 왔으므로 이 수는 가리면 줄기만 한다.
@@ -284,7 +347,7 @@ function mainMasked(row, strip) {
 /** 조회 줄 하나(객체)를 가린 사본으로 바꾼다. strip은 경계 문자열을 지운다. @returns {{ row, count }} */
 export function maskRow(row, strip = text => text) {
   let count = 0;
-  let open = false; // ⑥ 줄 끝까지 가림이 열림. JSON.stringify와 같은 문서 순서로 걸으며 한 번 열리면 닫히지 않는다.
+  let open = false; // 비밀 규칙이 걸려 뒤가 열림. JSON.stringify와 같은 문서 순서로 걸으며 한 번 열리면 닫히지 않는다.
   const lost = mainMasked(row, strip) ?? new Set();
   const hide = () => {
     count++;
@@ -334,6 +397,8 @@ export function maskRow(row, strip = text => text) {
         let name = named;
         for (let n = 2; Object.hasOwn(out, name); n++) name = `${named}${n}`; // 가린 이름이 겹치면 번호를 붙인다
         out[name] = walk(inner, secretKey(key));
+        // 비밀 이름 칸은 값 종류(글·숫자·불·null·객체)와 상관없이 뒤를 연다. main에서는 짝 뒤가 줄 끝까지 가려졌다.
+        if (isSecretName(key) && !(typeof inner === "string" && NO_OPEN_SECRET.test(inner))) open = true;
       });
       return out;
     }
