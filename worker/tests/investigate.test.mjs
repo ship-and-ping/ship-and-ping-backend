@@ -6,7 +6,7 @@ import { redact, hasPrivateKey, MAX_LINE } from "../src/investigate/redact.js";
 import { buildPayload, SYSTEM, PROMPT_VERSION } from "../src/investigate/prompt.js";
 import { checkReport } from "../src/investigate/report.js";
 import { chooseModel } from "../src/investigate/model/index.js";
-import { geminiRequest, thinkingConfig } from "../src/investigate/model/gemini.js";
+import { geminiRequest, thinkingConfig, DEFAULT_GEMINI_MODEL } from "../src/investigate/model/gemini.js";
 import { scheduleTarget } from "../src/schedule.js";
 import { runInvestigation, INVESTIGATE_CRON, CRON_INTERVAL_MS, TIMING, fileContent, redactedRanges, RETRY_DELAYS_S, retryDelay } from "../src/investigate/index.js";
 // T162: AI 조사 채점 기반 시험(정답 세트 다시 돌리기·채점, docs/ai-eval.md)도 이 실행에서 같이 돈다.
@@ -1407,6 +1407,32 @@ test("model choice is by AI_PROVIDER, default gemini, unknown providers refused"
   assert.equal(chooseModel(env({ AI_MODEL: "gemini-2.5-flash" })).model, "gemini-2.5-flash");
   assert.equal(chooseModel(env({ AI_MODEL: "../../x" })).model, "gemini-flash-latest", "odd model names fall back");
   assert.equal(chooseModel(env({ AI_PROVIDER: "other" })), null);
+});
+
+// T212: 운영 조사 모델은 가벼운 모델이다(사용자 결정 2026-12-28). T204처럼 wrangler.toml 운영 값을 그대로 읽어
+// 이름이 모양 검사를 통과해 기본값(Flash)으로 돌아가지 않는지, 대화 모델과 같은지, 로컬 [vars]는 그대로인지 본다.
+test("T212: production investigates with the lite model, the same as the chat model, and local stays empty", () => {
+  const config = readFileSync(new URL("../wrangler.toml", import.meta.url), "utf8");
+  const block = name => {
+    const start = config.indexOf(`\n[${name}]\n`);
+    assert.ok(start >= 0, name);
+    const rest = config.slice(start + name.length + 4);
+    const end = rest.search(/^\[/m);
+    return end < 0 ? rest : rest.slice(0, end);
+  };
+  const value = (text, key) => {
+    const found = [...text.matchAll(new RegExp(`^${key} = "([^"]*)"`, "gm"))];
+    assert.equal(found.length, 1, key);
+    return found[0][1];
+  };
+  const prod = block("env.production.vars");
+  const model = value(prod, "AI_MODEL");
+  assert.equal(model, "gemini-3.5-flash-lite");
+  assert.equal(model, value(prod, "AI_CHAT_MODEL"), "investigation and chat use the same lite model");
+  assert.equal(chooseModel(env({ AI_MODEL: model })).model, model, "the name passes the shape check instead of falling back");
+  assert.notEqual(model, DEFAULT_GEMINI_MODEL);
+  assert.deepEqual(thinkingConfig(model), { thinkingLevel: "low" });
+  assert.equal(value(block("vars"), "AI_MODEL"), "", "local keeps its value");
 });
 
 // T130: Workers와 Node 차이를 못 잡은 전례(T119)가 있어 Gemini에 보내는 본문 모양을 그대로 고정한다.

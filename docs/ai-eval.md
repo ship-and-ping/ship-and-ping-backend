@@ -402,6 +402,10 @@ node tests/eval/run.mjs --model gemini --ai-model gemini-3.5-flash-lite --judge 
 node tests/eval/run.mjs --model gemini --ai-model gemini-3.5-flash-lite --judge gemini --runs 3 --wait --budget 200 --resume eval-lite-a1227.json --md eval-lite-a1227.md --json eval-lite-a1227.json
 ```
 
+### 운영 조사 모델(T212)
+
+2026-12-28부터 운영 조사 모델은 가벼운 모델 `gemini-3.5-flash-lite`다(`wrangler.toml` `[env.production.vars]`의 `AI_MODEL`, 대화 모델과 같은 이름). 그날 채점에서 Flash 무료 하루 한도가 요청 7번 만에 바닥났고, 이 모델의 A단계 채점(2026-12-28, 시나리오마다 3판, 정답 규칙 기준)에서 질문지 판 `a1-2026-12-15`는 5개 중 4개를 맞혔고(③ 앱 멈춤 0/3), T202로 고친 판 `a1-2026-12-27`은 5개 중 5개를 맞혔다(측정한 14판 모두 맞음, 1판은 일시 오류로 측정 못 함, Flash 한도 소진으로 AI 심사는 끔). 결과 파일은 매니저 레포 `projects/ship-and-ping/evals/eval-lite-1228.md`와 `eval-lite-a1227.md`다. 사용자 결정에 따라 바꾸는 기준은 이렇다. 다음 채점이나 운영 보고서가 나쁘면 모델부터 올리지 않고 위 T202처럼 틀린 판의 원인을 찾아 지시문·수집·채점 규칙을 고친 뒤 같은 모델로 다시 채점한다. 그래도 기준에 못 미치면 `AI_MODEL`을 더 센 모델로 올리는 PR을 낸다. 실행 중에 다른 모델로 자동으로 넘기는 방식(위 표 B)은 넣지 않는다. 앞 절의 `gemini-flash-latest` 결과는 바꾸기 전 운영 모델 기록이다.
+
 ## 7. 가짜 모델 표 예시
 
 CI 시험 `T162 replay: the fake model …`이 시나리오마다 1번 돈 표다(`node tests/eval/run.mjs --runs 1`과 같다). 토큰은 바이트/4 어림값이다.
