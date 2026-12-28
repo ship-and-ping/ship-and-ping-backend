@@ -5,7 +5,7 @@ import { beforeEach, test } from "node:test";
 import { allowedChatApp, chatModelName, serveChat } from "../src/chat/index.js";
 import { UNKNOWN_TEXT, OFF_TOPIC_TEXT, INJECTION_NOTICE, checkAnswer, extractNumbers, extractTimes, numberMatches } from "../src/chat/answer.js";
 import { checkLookup, baseLookups, retryLookups } from "../src/chat/tools.js";
-import { CHAT_PROMPT_VERSION, LIMITS, buildChatPayload, chatSystem, retryFields } from "../src/chat/prompt.js";
+import { CHAT_PROMPT_VERSION, LIMITS, buildChatPayload, chatSystem, retryFields, retryGuideFits } from "../src/chat/prompt.js";
 import { redact } from "../src/investigate/redact.js";
 
 const APP = "8c0b6f3e-2b1a-4c5d-9e7f-1a2b3c4d5e6f";
@@ -905,6 +905,10 @@ test("T209: a first unknown with no lookup gets the default lookups and one more
   assert.equal(system, chatSystem({ lookup: false, retry: true }));
   assert.ok(system.startsWith(chatSystem({ lookup: false })), "the retry keeps every rule of the normal second call");
   assert.match(system, /그 칸으로도 답할 수 없으면 지어내지 말고 unknown을 true로 두고, 무엇이 없는지 한 문장으로 쓴다/);
+  // T209 수정 2: 질문과 관계있는 칸일 때만 인용하라는 조건과 넓어진 다시 묻기 조건에 맞춘 첫 문장.
+  assert.match(system, /질문이 묻는 것과 직접 관계있는 칸이 있고 그 값으로 답할 수 있을 때만/);
+  assert.match(system, /모름이었거나 추측이나 근거가 맞지 않는 문장뿐이었다/);
+  assert.doesNotMatch(system, /인용한 문장이 없었다/);
   assert.match(sent, /서버 칸 안내>>>\n[^<]*L4 get_feature_trend: #top baseline_p50_ms\(평소 성공 시간 중간값\)/);
   assert.equal(answer.unknown, false);
   assert.equal(answer.sentences[0].verified, true);
@@ -965,6 +969,34 @@ test("T209: asked again and still unknown stays unknown", async () => {
   assert.deepEqual(answer.notices, ["unknown_retry"]);
   // 질문에 없는 기능은 붙이지 않는다. 앱 대화의 열린 문제 기록 하나만 붙는다.
   assert.deepEqual(rpcCalls("chat_read")[1].body.p_lookups, [{ tool: "get_incident", args: { id: INCIDENT } }]);
+  // T209 수정 2: 기능 목록에 없는 기능 이름을 물었으므로 칸 안내 없이 보통 두 번째 호출의 지시문으로 묻는다.
+  assert.equal(modelCalls()[1].body.systemInstruction.parts[0].text, chatSystem({ lookup: false }));
+  assert.doesNotMatch(modelCalls()[1].body.contents[0].parts[0].text, /서버 칸 안내/);
+});
+
+test("T209 fix 2: the field guide is left out when the question asks for something the records cannot hold", () => {
+  const names = new Map([[FEATURE, "장소 목록 보기"], ["33333333-4444-4555-8666-777777777777", "메모 저장"]]);
+  // 기능 목록에 없는 기능 이름, 모으지 않는 값, 30일보다 오래된 기록
+  for (const question of ["결제 기능은 어때?", "결제기능 실패율 알려 줘", "사용자가 몇 명이야?", "사용자 수 알려 줘",
+    "작년 이맘때는 어땠어?", "3개월 전에는 어땠어?", "이번 달 매출은?"]) {
+    assert.equal(retryGuideFits(question, names), false, question);
+  }
+  // 기록이 답할 수 있는 질문은 그대로 안내를 붙인다. 꾸미는 말 뒤의 "기능"은 기능 이름으로 보지 않는다.
+  for (const question of ["가장 느린 기능이 뭐야?", "장소 목록 보기 기능 지금도 느려?", "저장 기능 오류 몇 번이야?", "모든 기능 괜찮아?",
+    "어느 기능이 제일 많이 실패해?", "오류가 아직 나?", "이 문제 원인이 뭐래?", "이번 주가 지난주보다 나빠?", "요즘 어때?"]) {
+    assert.equal(retryGuideFits(question, names), true, question);
+  }
+  assert.equal(retryGuideFits("결제 기능은 어때?"), false, "no feature list means the named feature is unknown");
+});
+
+test("T209 fix 2: a question about values the service does not collect is asked again without the guide", async () => {
+  models.push(bareAnswer, unknownReply("사용자 수는 모으지 않아요."));
+  const answer = (await events(await serveChat(ask({ question: "사용자가 몇 명이야?" }), env(), deps()))).at(-1).data.message;
+  assert.equal(modelCalls().length, 2);
+  assert.equal(modelCalls()[1].body.systemInstruction.parts[0].text, chatSystem({ lookup: false }));
+  assert.doesNotMatch(modelCalls()[1].body.contents[0].parts[0].text, /서버 칸 안내/);
+  assert.equal(answer.unknown, true);
+  assert.deepEqual(answer.notices, ["unknown_retry"]);
 });
 
 test("T209: an incident chat already holds its default lookups, so it asks again without reading more", async () => {
@@ -1073,7 +1105,7 @@ test("T209 fix 1: the field guide names only fields that hold a citable value", 
   assert.doesNotMatch(body, /서버 칸 안내/, "no guide unless the retry asks for one");
 });
 
-test("T209 fix 1: asked again with the guide and still unknown stays unknown, and one reservation never asks again", async () => {
+test("T209 fix 1: asked again and still unknown stays unknown, and one reservation never asks again", async () => {
   models.push(bareAnswer, unknownReply("받은 조회에 사용자 수 칸이 없어요."));
   let answer = (await events(await serveChat(ask({ question: "사용자가 몇 명이야?" }), env(), deps()))).at(-1).data.message;
   assert.equal(modelCalls().length, 2);
@@ -1091,7 +1123,19 @@ test("T209 fix 1: asked again with the guide and still unknown stays unknown, an
   assert.deepEqual(answer.notices, ["more_lookup_skipped"]);
 });
 
-test("T209 fix 1: failures on the retry path end the answer the same way as the lookup path", async () => {
+// T209 수정 2: 다시 묻기는 이미 마친 첫 답 위의 덤이라 실패해도 첫 답의 근거 검사 결과로 마무리한다.
+const keptFirst = (list, calls) => {
+  assert.equal(list.at(-1).event, "answer", "the retry failure does not end in an error");
+  const answer = list.at(-1).data.message;
+  assert.equal(answer.unknown, true);
+  assert.deepEqual(answer.sentences.map(item => item.text), [UNKNOWN_TEXT, "받은 기록으로는 알 수 없어요."]);
+  assert.deepEqual(answer.notices, ["unknown_retry_failed"], "a failed retry is not counted as a retry");
+  assert.equal(db.failed, null, "no fail_chat_answer");
+  assert.deepEqual(db.finished.p_answer.notices, ["unknown_retry_failed"]);
+  assert.equal(modelCalls().length, calls);
+};
+
+test("T209 fix 2: failures on the retry path keep the first answer instead of failing", async () => {
   const original = globalThis.fetch;
   let reads = 0;
   let mode = "fail";
@@ -1102,11 +1146,21 @@ test("T209 fix 1: failures on the retry path end the answer the same way as the 
     }
     return original(input, init);
   };
-  // 붙인 조회의 chat_read가 실패하면 read_failed로 끝나고 두 번째 호출을 하지 않는다.
-  models.push(bareAnswer);
+  // 붙인 조회의 chat_read가 실패하면 두 번째 호출 없이 첫 답을 저장한다.
+  models.push(unknownReply("받은 기록으로는 알 수 없어요."));
   let list = await events(await serveChat(ask(), env(), deps()));
+  keptFirst(list, 1);
+  assert.equal(rpcCalls("start_chat_call").length, 1);
+  // lookup 경로는 첫 응답에 답이 없으므로 추가 조회 읽기가 실패하면 그대로 read_failed다.
+  calls = [];
+  reads = 0;
+  db.finished = null;
+  db.reads = [[status, incidents, versions]];
+  models.push({ action: "lookup", lookups: [{ tool: "get_feature_by_version", args: { feature: FEATURE, range: "7d" } }] });
+  list = await events(await serveChat(ask(), env(), deps()));
   assert.equal(list.at(-1).data.code, "read_failed");
   assert.deepEqual(db.failed, { p_message: MESSAGE, p_reason: "read_failed" });
+  assert.equal(db.finished, null);
   assert.equal(modelCalls().length, 1);
   // 답 행이 사라져 chat_read가 null이면 interrupted이고 실패 기록도 하지 않는다.
   calls = [];
@@ -1119,22 +1173,40 @@ test("T209 fix 1: failures on the retry path end the answer the same way as the 
   assert.equal(list.at(-1).data.code, "interrupted");
   assert.equal(db.failed, null);
   assert.equal(modelCalls().length, 1);
-  // 두 번째 호출이 실패하면 그 이유로 fail_chat_answer를 하고 답을 저장하지 않는다.
-  calls = [];
-  reads = 0;
-  mode = "ok";
-  db.finished = null;
-  db.reads = [[status, incidents, versions]];
-  models.push(bareAnswer, { status: 429, body: { error: { status: "RESOURCE_EXHAUSTED", details: [{
-    "@type": "type.googleapis.com/google.rpc.RetryInfo", retryDelay: "30s" }] } } });
-  list = await events(await serveChat(ask(), env(), deps()));
-  assert.equal(modelCalls().length, 2);
-  assert.equal(list.at(-1).data.code, "rate_limited");
-  assert.deepEqual(db.failed, { p_message: MESSAGE, p_reason: "rate_limited" });
-  assert.equal(db.finished, null);
-  // 두 번째 몫을 DB가 거절하면(start_chat_call false) interrupted다.
+  // 두 번째 호출이 429나 형식 오류로 실패해도 첫 답을 저장한다.
+  for (const broken of [{ status: 429, body: { error: { status: "RESOURCE_EXHAUSTED", details: [{
+    "@type": "type.googleapis.com/google.rpc.RetryInfo", retryDelay: "30s" }] } } }, { notjson: true }]) {
+    calls = [];
+    reads = 0;
+    mode = "ok";
+    db.finished = null;
+    db.failed = null;
+    db.reads = [[status, incidents, versions]];
+    if (broken.notjson) {
+      // 본문이 JSON이 아닌 두 번째 응답은 bad_response다.
+      const plainFetch = globalThis.fetch;
+      let geminiCalls = 0;
+      globalThis.fetch = async (input, init) => {
+        if (String(input).startsWith(GEMINI) && ++geminiCalls === 2) {
+          calls.push({ url: String(input), body: JSON.parse(init.body), headers: new Headers(init.headers) });
+          return Response.json({ candidates: [{ finishReason: "STOP", content: { parts: [{ text: "not json" }] } }] });
+        }
+        return plainFetch(input, init);
+      };
+      models.push(unknownReply("받은 기록으로는 알 수 없어요."));
+      list = await events(await serveChat(ask(), env(), deps()));
+      globalThis.fetch = plainFetch;
+    } else {
+      models.push(unknownReply("받은 기록으로는 알 수 없어요."), broken);
+      list = await events(await serveChat(ask(), env(), deps()));
+    }
+    keptFirst(list, 2);
+    assert.match(db.finished.p_payload.body, /<<<두 번째 호출>>>/, "the second payload was still sent and is stored");
+  }
+  // 두 번째 몫을 DB가 거절해도(start_chat_call false) 첫 답을 저장한다.
   calls = [];
   db.failed = null;
+  db.finished = null;
   db.reads = [[status, incidents, versions]];
   let allowed = 0;
   globalThis.fetch = async (input, init) => {
@@ -1144,10 +1216,9 @@ test("T209 fix 1: failures on the retry path end the answer the same way as the 
     }
     return original(input, init);
   };
-  models.push(bareAnswer);
+  models.push(unknownReply("받은 기록으로는 알 수 없어요."));
   list = await events(await serveChat(ask(), env(), deps()));
-  assert.equal(list.at(-1).data.code, "interrupted");
-  assert.equal(modelCalls().length, 1);
+  keptFirst(list, 1);
   assert.equal(rpcCalls("start_chat_call").length, 2);
   globalThis.fetch = original;
 });
