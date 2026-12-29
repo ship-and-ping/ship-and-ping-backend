@@ -42,4 +42,14 @@ describe("첫 그림과 상태 표시줄 색(T127 M1·M2, T171 B4)", () => {
     expect(firstPaint).toContain("@media (display-mode: standalone) { html { background: #efeeeb; } }");
     expect(firstPaint).toContain("@media (display-mode: standalone) and (prefers-color-scheme: dark) { html { background: #121417; } }");
   });
+  it("V2-T8: 브라우저 탭의 첫 그림은 그대로다. root 안 시작 화면은 hidden이고 그것을 보이게 하는 규칙은 설치한 앱 조건 안에만 있다", () => {
+    const doc = new DOMParser().parseFromString(html, "text/html");
+    const root = doc.getElementById("root")!;
+    expect([...root.children].map(el => el.id)).toEqual(["launch"]);
+    expect(root.firstElementChild!.hasAttribute("hidden")).toBe(true);
+    // first-paint.css 밖(번들 CSS)에는 시작 화면 규칙이 없다
+    const bundled = Object.values(import.meta.glob<string>("./src/styles/*.css", { query: "?raw", import: "default", eager: true })).join("\n");
+    expect(bundled).not.toMatch(/\.launch\b|\.lc-/);
+    expect(firstPaint).toContain("@media (display-mode: standalone) { .launch { display: grid; } }");
+  });
 });

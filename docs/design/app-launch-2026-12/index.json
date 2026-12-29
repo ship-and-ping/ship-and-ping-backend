@@ -1,0 +1,567 @@
+{
+  "captured_with": "qa/t8-app-launch.mjs",
+  "fixed_time_for_data": "2026-11-25T09:10:00Z",
+  "viewport": "390x844 @2x (글자 200% 장면은 320x640)",
+  "first_paint_bytes": {
+    "this": {
+      "index.html": {
+        "raw": 13659,
+        "gzip": 4341
+      },
+      "first-paint.css": {
+        "raw": 14110,
+        "gzip": 5542
+      }
+    },
+    "base": {
+      "index.html": {
+        "raw": 1564,
+        "gzip": 700
+      },
+      "first-paint.css": {
+        "raw": 531,
+        "gzip": 419
+      }
+    },
+    "before": {
+      "index.html": {
+        "raw": 4854,
+        "gzip": 1915
+      },
+      "first-paint.css": {
+        "raw": 7757,
+        "gzip": 3561
+      }
+    }
+  },
+  "cpu4_launch_frames": {
+    "this": {
+      "span": 2656,
+      "frames": 124,
+      "fps": 46.3,
+      "p95": 16.8,
+      "long": 5,
+      "max": 300
+    },
+    "base": {
+      "span": 2658,
+      "frames": 134,
+      "fps": 50,
+      "p95": 16.9,
+      "long": 4,
+      "max": 200
+    },
+    "note": "rAF 간격, 3회 가운데 값. span 시작 화면이 보인 ms, long 34ms 넘는 간격 수"
+  },
+  "checks": [
+    {
+      "id": "오픈소스 고지에 빌드 묶음에 든 패키지가 모두 있다",
+      "ok": true,
+      "detail": "묶음 @supabase/auth-js, @supabase/functions-js, @supabase/phoenix, @supabase/postgrest-js, @supabase/realtime-js, @supabase/storage-js, @supabase/supabase-js, iceberg-js, qrcode.react, react, react-dom, react-router, scheduler, tslib · 빠짐 없음"
+    },
+    {
+      "id": "S1 light 첫 프레임부터 양이 화면 가운데 512/3 칸에 보인다",
+      "ok": true,
+      "detail": "칸 109.7,336.7,170.7,170.7"
+    },
+    {
+      "id": "S1 light 빈 화면 프레임이 없다",
+      "ok": true,
+      "detail": "빈 프레임 0/136"
+    },
+    {
+      "id": "S1 light 기다리는 동안 양이 떠오른다(최대 10px)",
+      "ok": true,
+      "detail": "가장 높이 10.00px"
+    },
+    {
+      "id": "S1 light 시작 그림 크기에서 0.6초 동안 1.55배로 커진다",
+      "ok": true,
+      "detail": "앞 프레임 520ms, 536ms에 264.0px"
+    },
+    {
+      "id": "S1 light JS가 뜨고 로그인을 확인하는 동안 같은 요소가 이어져 양이 튀지 않는다",
+      "ok": true,
+      "detail": "기다린 프레임 107, 튐 0, 어긋남 false"
+    },
+    {
+      "id": "S1 light 준비가 끝나면 기다리지 않고 300ms 안에 홈으로 바뀐다",
+      "ok": true,
+      "detail": "홈 2123ms, 넘어가기 264ms"
+    },
+    {
+      "id": "S1 light CSP 위반이 없다",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "id": "S3 light 6초에 말풍선 쪽을 올려다볼 때 돌아보기가 튀지 않는다",
+      "ok": true,
+      "detail": "프레임당 가장 큰 변화 0.44도, 7초 각도 12.3도"
+    },
+    {
+      "id": "S3 light JS 없이도 6초 뒤 조금 걸리고 있어요와 다시 시도가 보인다",
+      "ok": true,
+      "detail": "5.5초 hidden, 7초 visible 단추 118,48"
+    },
+    {
+      "id": "S3 light 안내 대비 4.5 이상",
+      "ok": true,
+      "detail": "[[\".lc-late .lc-title\",13.1],[\".lc-late .lc-text\",7.23],[\".lc-late .lc-btn\",6.78]]"
+    },
+    {
+      "id": "S3 light 다시 시도를 누르면 다시 열려 홈이 나온다",
+      "ok": true
+    },
+    {
+      "id": "S3 light CSP 위반이 없다",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "id": "S4 light 서비스 워커가 오프라인 화면 파일 세 개만 저장한다",
+      "ok": true,
+      "detail": "[\"/offline.css\",\"/offline.html\",\"/offline.js\"]"
+    },
+    {
+      "id": "S4 light 오프라인 안내가 나오고 주소 안 값을 화면·저장소에 남기지 않는다",
+      "ok": true
+    },
+    {
+      "id": "S4 light 오프라인 화면 대비 4.5 이상",
+      "ok": true,
+      "detail": "[[\"h1\",13.1],[\".offline-note p\",7.23],[\".offline-btn\",6.78]]"
+    },
+    {
+      "id": "S4 light 연결되면 열려던 주소를 한 번만 다시 연다",
+      "ok": true,
+      "detail": "http://127.0.0.1:4188/apps?next=qa-fixture-secret"
+    },
+    {
+      "id": "S4 light CSP 위반이 없다",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "id": "S5 light 서버 500은 오프라인 화면으로 바뀌지 않고 그대로 나온다",
+      "ok": true,
+      "detail": "상태 500"
+    },
+    {
+      "id": "S6 light 문제가 생겼어요, 다시 열기, 홈으로가 보이고 오류 원문이 화면·콘솔에 없다",
+      "ok": true,
+      "detail": "[[\"다시 열기\",116,50,null],[\"홈으로\",94,50,\"/apps\"]]"
+    },
+    {
+      "id": "S6 light 오류 안내 대비 4.5 이상",
+      "ok": true,
+      "detail": "[[\".screen-error h1\",13.1],[\".screen-error p\",7.23],[\".screen-error-btn\",6.78]]"
+    },
+    {
+      "id": "S6 light 다시 열기가 같은 오류로 돌아와도 저절로 되풀이하지 않는다",
+      "ok": true,
+      "detail": "열린 횟수 1"
+    },
+    {
+      "id": "S6 light CSP 위반이 없다",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "id": "설정 light 화면 버전이 빌드 ID에서 만든 날짜 꼴이다",
+      "ok": true,
+      "detail": "2026.12.29-xbvsxs"
+    },
+    {
+      "id": "설정 light 개인정보처리방침에서 뒤로 가기로 설정에 돌아온다",
+      "ok": true
+    },
+    {
+      "id": "설정 light 오픈소스 고지에서 뒤로 가기로 설정에 돌아온다",
+      "ok": true
+    },
+    {
+      "id": "설정 light CSP 위반이 없다",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "id": "S1 dark 첫 프레임부터 양이 화면 가운데 512/3 칸에 보인다",
+      "ok": true,
+      "detail": "칸 109.7,336.7,170.7,170.7"
+    },
+    {
+      "id": "S1 dark 빈 화면 프레임이 없다",
+      "ok": true,
+      "detail": "빈 프레임 0/124"
+    },
+    {
+      "id": "S1 dark 기다리는 동안 양이 떠오른다(최대 10px)",
+      "ok": true,
+      "detail": "가장 높이 10.00px"
+    },
+    {
+      "id": "S1 dark 시작 그림 크기에서 0.6초 동안 1.55배로 커진다",
+      "ok": true,
+      "detail": "앞 프레임 526ms, 542ms에 264.2px"
+    },
+    {
+      "id": "S1 dark JS가 뜨고 로그인을 확인하는 동안 같은 요소가 이어져 양이 튀지 않는다",
+      "ok": true,
+      "detail": "기다린 프레임 95, 튐 0, 어긋남 false"
+    },
+    {
+      "id": "S1 dark 준비가 끝나면 기다리지 않고 300ms 안에 홈으로 바뀐다",
+      "ok": true,
+      "detail": "홈 2116ms, 넘어가기 264ms"
+    },
+    {
+      "id": "S1 dark CSP 위반이 없다",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "id": "S3 dark 6초에 말풍선 쪽을 올려다볼 때 돌아보기가 튀지 않는다",
+      "ok": true,
+      "detail": "프레임당 가장 큰 변화 0.44도, 7초 각도 12.2도"
+    },
+    {
+      "id": "S3 dark JS 없이도 6초 뒤 조금 걸리고 있어요와 다시 시도가 보인다",
+      "ok": true,
+      "detail": "5.5초 hidden, 7초 visible 단추 118,48"
+    },
+    {
+      "id": "S3 dark 안내 대비 4.5 이상",
+      "ok": true,
+      "detail": "[[\".lc-late .lc-title\",15.24],[\".lc-late .lc-text\",9.25],[\".lc-late .lc-btn\",8.78]]"
+    },
+    {
+      "id": "S3 dark 다시 시도를 누르면 다시 열려 홈이 나온다",
+      "ok": true
+    },
+    {
+      "id": "S3 dark CSP 위반이 없다",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "id": "S4 dark 서비스 워커가 오프라인 화면 파일 세 개만 저장한다",
+      "ok": true,
+      "detail": "[\"/offline.css\",\"/offline.html\",\"/offline.js\"]"
+    },
+    {
+      "id": "S4 dark 오프라인 안내가 나오고 주소 안 값을 화면·저장소에 남기지 않는다",
+      "ok": true
+    },
+    {
+      "id": "S4 dark 오프라인 화면 대비 4.5 이상",
+      "ok": true,
+      "detail": "[[\"h1\",15.24],[\".offline-note p\",9.25],[\".offline-btn\",8.78]]"
+    },
+    {
+      "id": "S4 dark 연결되면 열려던 주소를 한 번만 다시 연다",
+      "ok": true,
+      "detail": "http://127.0.0.1:4188/apps?next=qa-fixture-secret"
+    },
+    {
+      "id": "S4 dark CSP 위반이 없다",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "id": "S5 dark 서버 500은 오프라인 화면으로 바뀌지 않고 그대로 나온다",
+      "ok": true,
+      "detail": "상태 500"
+    },
+    {
+      "id": "S6 dark 문제가 생겼어요, 다시 열기, 홈으로가 보이고 오류 원문이 화면·콘솔에 없다",
+      "ok": true,
+      "detail": "[[\"다시 열기\",116,50,null],[\"홈으로\",94,50,\"/apps\"]]"
+    },
+    {
+      "id": "S6 dark 오류 안내 대비 4.5 이상",
+      "ok": true,
+      "detail": "[[\".screen-error h1\",15.24],[\".screen-error p\",9.25],[\".screen-error-btn\",8.78]]"
+    },
+    {
+      "id": "S6 dark 다시 열기가 같은 오류로 돌아와도 저절로 되풀이하지 않는다",
+      "ok": true,
+      "detail": "열린 횟수 1"
+    },
+    {
+      "id": "S6 dark CSP 위반이 없다",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "id": "설정 dark 화면 버전이 빌드 ID에서 만든 날짜 꼴이다",
+      "ok": true,
+      "detail": "2026.12.29-xbvsxs"
+    },
+    {
+      "id": "설정 dark 개인정보처리방침에서 뒤로 가기로 설정에 돌아온다",
+      "ok": true
+    },
+    {
+      "id": "설정 dark 오픈소스 고지에서 뒤로 가기로 설정에 돌아온다",
+      "ok": true
+    },
+    {
+      "id": "설정 dark CSP 위반이 없다",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "id": "S7 동작 줄이기에서 양은 멈춰 있고 넘어가기는 150ms 투명도 전환 하나다",
+      "ok": true,
+      "detail": "기다리는 동안 없음, 넘어가기 lc-leave:150"
+    },
+    {
+      "id": "S7 동작 줄이기에서도 6초 뒤 느릴 때 안내와 말풍선이 나오고 이름은 사라진다. 양은 시작 그림 크기 그대로다",
+      "ok": true,
+      "detail": "안내 visible, 말풍선 1, 이름 0, 양 폭 170.7, 읽은 CSS 3개"
+    },
+    {
+      "id": "CPU 4배에서 켜는 장면의 긴 프레임(34ms 넘음)이 바꾸기 전보다 크게 늘지 않는다",
+      "ok": true,
+      "detail": "{\"this\":{\"span\":2656,\"frames\":124,\"fps\":46.3,\"p95\":16.8,\"long\":5,\"max\":300},\"base\":{\"span\":2658,\"frames\":134,\"fps\":50,\"p95\":16.9,\"long\":4,\"max\":200}}"
+    },
+    {
+      "id": "글자 200%·폭 320 slow 가로 넘침과 잘림이 없다",
+      "ok": true,
+      "detail": "글자 32px 잘림 없음"
+    },
+    {
+      "id": "글자 200%·폭 320 offline 가로 넘침과 잘림이 없다",
+      "ok": true,
+      "detail": "글자 32px 잘림 없음"
+    },
+    {
+      "id": "글자 200%·폭 320 settings 가로 넘침과 잘림이 없다",
+      "ok": true,
+      "detail": "글자 32px 잘림 없음"
+    },
+    {
+      "id": "글자 200%·폭 320 error 가로 넘침과 잘림이 없다",
+      "ok": true,
+      "detail": "글자 32px 잘림 없음"
+    },
+    {
+      "id": "글자 200%·폭 320 slow 양과 안내 제목이 첫 화면에 보이고 단추는 스크롤로 닿는다",
+      "ok": true,
+      "detail": "그림 167~439, 제목 위 433, 단추 스크롤 뒤 568~640, 화면 640"
+    },
+    {
+      "id": "글자 200%·폭 320 offline 양과 안내 제목이 첫 화면에 보이고 단추는 스크롤로 닿는다",
+      "ok": true,
+      "detail": "그림 195~420, 제목 위 433, 단추 스크롤 뒤 568~640, 화면 640"
+    },
+    {
+      "id": "글자 200%·폭 320 error 양과 안내 제목이 첫 화면에 보이고 단추는 스크롤로 닿는다",
+      "ok": true,
+      "detail": "그림 24~136, 제목 위 156, 단추 스크롤 뒤 566~640, 화면 640"
+    },
+    {
+      "id": "S2 light / 브라우저 탭에서는 시작 화면이 한 프레임도 보이지 않고 DOM에서 지워진다",
+      "ok": true
+    },
+    {
+      "id": "S2 light / CSP 위반이 없다",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "id": "S2 light / origin/main 빌드와 첫 화면 픽셀이 같다",
+      "ok": true,
+      "detail": "다른 픽셀 0"
+    },
+    {
+      "id": "S2 light /login 브라우저 탭에서는 시작 화면이 한 프레임도 보이지 않고 DOM에서 지워진다",
+      "ok": true
+    },
+    {
+      "id": "S2 light /login CSP 위반이 없다",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "id": "S2 light /login origin/main 빌드와 첫 화면 픽셀이 같다",
+      "ok": true,
+      "detail": "다른 픽셀 0"
+    },
+    {
+      "id": "S2 light /apps 브라우저 탭에서는 시작 화면이 한 프레임도 보이지 않고 DOM에서 지워진다",
+      "ok": true
+    },
+    {
+      "id": "S2 light /apps CSP 위반이 없다",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "id": "S2 light /apps origin/main 빌드와 첫 화면 픽셀이 같다",
+      "ok": true,
+      "detail": "다른 픽셀 0"
+    },
+    {
+      "id": "S2 dark / 브라우저 탭에서는 시작 화면이 한 프레임도 보이지 않고 DOM에서 지워진다",
+      "ok": true
+    },
+    {
+      "id": "S2 dark / CSP 위반이 없다",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "id": "S2 dark / origin/main 빌드와 첫 화면 픽셀이 같다",
+      "ok": true,
+      "detail": "다른 픽셀 0"
+    },
+    {
+      "id": "S2 dark /login 브라우저 탭에서는 시작 화면이 한 프레임도 보이지 않고 DOM에서 지워진다",
+      "ok": true
+    },
+    {
+      "id": "S2 dark /login CSP 위반이 없다",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "id": "S2 dark /login origin/main 빌드와 첫 화면 픽셀이 같다",
+      "ok": true,
+      "detail": "다른 픽셀 0"
+    },
+    {
+      "id": "S2 dark /apps 브라우저 탭에서는 시작 화면이 한 프레임도 보이지 않고 DOM에서 지워진다",
+      "ok": true
+    },
+    {
+      "id": "S2 dark /apps CSP 위반이 없다",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "id": "S2 dark /apps origin/main 빌드와 첫 화면 픽셀이 같다",
+      "ok": true,
+      "detail": "다른 픽셀 0"
+    }
+  ],
+  "shots": [
+    {
+      "file": "launch-390-light.png",
+      "scene": "켤 때(1.8초, 다 커져 떠오르며 돌아본 자세)",
+      "scheme": "light"
+    },
+    {
+      "file": "launch-strip-390-light.png",
+      "scene": "켜는 장면 낱장(시작부터 홈까지)",
+      "scheme": "light",
+      "frames": [
+        "0.0초",
+        "0.3초",
+        "0.7초",
+        "1.8초",
+        "넘어가기 60ms",
+        "넘어가기 120ms",
+        "넘어가기 180ms",
+        "홈"
+      ]
+    },
+    {
+      "file": "slow-390-light.png",
+      "scene": "느릴 때(JS를 막고 7초)",
+      "scheme": "light"
+    },
+    {
+      "file": "offline-390-light.png",
+      "scene": "인터넷 없이 켤 때",
+      "scheme": "light"
+    },
+    {
+      "file": "error-390-light.png",
+      "scene": "화면 오류",
+      "scheme": "light"
+    },
+    {
+      "file": "settings-390-light.png",
+      "scene": "설정 탭(정보 묶음)",
+      "scheme": "light"
+    },
+    {
+      "file": "settings-privacy-390-light.png",
+      "scene": "설정 > 개인정보처리방침",
+      "scheme": "light"
+    },
+    {
+      "file": "settings-notices-390-light.png",
+      "scene": "설정 > 오픈소스 고지",
+      "scheme": "light"
+    },
+    {
+      "file": "launch-390-dark.png",
+      "scene": "켤 때(1.8초, 다 커져 떠오르며 돌아본 자세)",
+      "scheme": "dark"
+    },
+    {
+      "file": "launch-strip-390-dark.png",
+      "scene": "켜는 장면 낱장(시작부터 홈까지)",
+      "scheme": "dark",
+      "frames": [
+        "0.0초",
+        "0.3초",
+        "0.7초",
+        "1.8초",
+        "넘어가기 60ms",
+        "넘어가기 120ms",
+        "넘어가기 180ms",
+        "홈"
+      ]
+    },
+    {
+      "file": "slow-390-dark.png",
+      "scene": "느릴 때(JS를 막고 7초)",
+      "scheme": "dark"
+    },
+    {
+      "file": "offline-390-dark.png",
+      "scene": "인터넷 없이 켤 때",
+      "scheme": "dark"
+    },
+    {
+      "file": "error-390-dark.png",
+      "scene": "화면 오류",
+      "scheme": "dark"
+    },
+    {
+      "file": "settings-390-dark.png",
+      "scene": "설정 탭(정보 묶음)",
+      "scheme": "dark"
+    },
+    {
+      "file": "settings-privacy-390-dark.png",
+      "scene": "설정 > 개인정보처리방침",
+      "scheme": "dark"
+    },
+    {
+      "file": "settings-notices-390-dark.png",
+      "scene": "설정 > 오픈소스 고지",
+      "scheme": "dark"
+    },
+    {
+      "file": "slow-320-text200.png",
+      "scene": "느릴 때 · 폭 320 · 글자 200%"
+    },
+    {
+      "file": "offline-320-text200.png",
+      "scene": "오프라인 · 폭 320 · 글자 200%"
+    },
+    {
+      "file": "settings-320-text200.png",
+      "scene": "설정 · 폭 320 · 글자 200%"
+    },
+    {
+      "file": "error-320-text200.png",
+      "scene": "화면 오류 · 폭 320 · 글자 200%"
+    }
+  ]
+}

@@ -10,11 +10,79 @@ function issueUrl(value) {
   return null;
 }
 
-self.addEventListener("install", event => event.waitUntil(self.skipWaiting()));
+// Offline launch (V2-T8). Only page navigations go through this worker, network first.
+// The saved offline page is used only when the network request itself fails; a 404 or 500 from the
+// server is passed through unchanged. Nothing else is cached: no API responses, sign-in data, user
+// data, index.html or app JS. The cache name carries a hash of the offline files (sw.test.ts checks
+// it) so a changed page gets a new cache and the old one is deleted on activate.
+const offlineCache = "ship-ping-offline-5cb4226603";
+const offlinePage = "/offline.html";
+const offlineFiles = [offlinePage, "/offline.css", "/offline.js"];
+
+async function saveOfflineFiles() {
+  const cache = await caches.open(offlineCache);
+  await Promise.all(offlineFiles.map(async path => {
+    const response = await fetch(path, { cache: "reload" });
+    if (!response.ok) throw Error("offline file " + response.status);
+    // A followed redirect (Pages drops ".html") cannot answer a navigation, so store a plain copy.
+    const plain = response.redirected
+      ? new Response(await response.blob(), { status: response.status, statusText: response.statusText, headers: response.headers })
+      : response;
+    await cache.put(path, plain);
+  }));
+}
+
+self.addEventListener("install", event => {
+  // Requests other than navigations and the offline files skip the worker where the browser
+  // supports static routing, so online pages load exactly as without a fetch handler.
+  // Without support (or if the rules are refused) every request reaches the fetch handler, which ignores them.
+  try {
+    if (event.addRoutes && typeof URLPattern === "function") {
+      event.addRoutes([
+        { condition: { requestMode: "navigate" }, source: "fetch-event" },
+        { condition: { urlPattern: new URLPattern({ pathname: "/offline*" }) }, source: "fetch-event" },
+        { condition: { not: { requestMode: "navigate" } }, source: "network" },
+      ]).catch(() => {});
+    }
+  } catch { /* Same fallback as above. */ }
+  // A failed save must not block install or push.
+  event.waitUntil(Promise.all([self.skipWaiting(), saveOfflineFiles().catch(() => {})]));
+});
 self.addEventListener("activate", event => event.waitUntil((async () => {
   await caches.delete("ship-ping-push-device");
+  const names = await caches.keys().catch(() => []);
+  await Promise.all(names.filter(name => name.startsWith("ship-ping-offline-") && name !== offlineCache)
+    .map(name => caches.delete(name)));
+  // The navigation request starts while the worker boots, so online navigations are not delayed.
+  await self.registration.navigationPreload?.enable().catch(() => {});
   await self.clients.claim();
 })()));
+
+async function navigate(event) {
+  try {
+    const preloaded = await event.preloadResponse;
+    if (preloaded) return preloaded;
+    return await fetch(event.request);
+  } catch (failure) {
+    const saved = await caches.match(offlinePage, { cacheName: offlineCache }).catch(() => undefined);
+    if (saved) return saved;
+    throw failure;
+  }
+}
+
+async function offlineFile(request, path) {
+  const saved = await caches.match(path, { cacheName: offlineCache }).catch(() => undefined);
+  return saved ?? fetch(request);
+}
+
+self.addEventListener("fetch", event => {
+  const request = event.request;
+  if (request.method !== "GET") return;
+  const url = new URL(request.url);
+  if (url.origin !== self.location.origin) return;
+  if (request.mode === "navigate") event.respondWith(navigate(event));
+  else if (offlineFiles.includes(url.pathname) && url.pathname !== offlinePage) event.respondWith(offlineFile(request, url.pathname));
+});
 
 // Serialize notifications and account transitions, including browser unsubscribe.
 // A delayed locked push must never unsubscribe a newly registered device.

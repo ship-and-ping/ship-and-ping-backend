@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>인터넷 연결 없음 · 쉽앤핑</title>
+  <meta name="theme-color" content="#EFEEEB" media="(prefers-color-scheme: light)" />
+  <meta name="theme-color" content="#121417" media="(prefers-color-scheme: dark)" />
+  <link rel="icon" type="image/png" sizes="32x32" href="/favicon-m3b-32.png" />
+  <link rel="stylesheet" href="/offline.css" />
+  <script src="/offline.js" defer></script>
+</head>
+<body>
+  <!-- V2-T8 인터넷 없이 켤 때. 서비스 워커(sw.js)가 화면 이동 요청이 네트워크에서 실패한 때만 이 파일을 원래 주소의 응답으로 준다.
+       그래서 주소는 열려던 주소 그대로이고, 다시 시도는 그 주소를 다시 연다. 주소 안의 값은 화면에도 저장소에도 옮기지 않는다. -->
+  <main class="offline">
+    <div class="lc-sky" aria-hidden="true"><div class="lc-glow"></div></div>
+    <div class="lc-hero">
+      <div class="lc-stage" aria-hidden="true">
+        <!-- 양 공유 시작: index.html의 시작 화면과 offline.html이 같은 글자로 쓴다(시험이 둘을 비교한다) -->
+        <div class="lc-near">
+          <svg class="lc-l lc-shadow" viewBox="0 0 512 512" focusable="false"><defs><filter id="lc-b" x="-50%" y="-80%" width="200%" height="260%"><feGaussianBlur stdDeviation="4"/></filter><radialGradient id="lc-g" cx="0.38" cy="0.3" r="0.82"><stop offset="0" stop-color="#FFFFFF"/><stop offset="0.42" stop-color="#F1EAFB"/><stop offset="0.8" stop-color="#C8B6EA"/><stop offset="1" stop-color="#A28DD3"/></radialGradient><path id="lc-p" d="M68 67 A9.5 9.5 0 0 1 84 63 A9.5 9.5 0 0 1 100 62 A9.5 9.5 0 0 1 116 63 A9.5 9.5 0 0 1 132 67 A9.5 9.5 0 0 1 139 80 A9.5 9.5 0 0 1 140 96 A9.5 9.5 0 0 1 140 112 A9.5 9.5 0 0 1 140 128 A9.5 9.5 0 0 1 139 144 A9.5 9.5 0 0 1 132 157 C122 165 78 165 68 157 A9.5 9.5 0 0 1 61 144 A9.5 9.5 0 0 1 60 128 A9.5 9.5 0 0 1 60 112 A9.5 9.5 0 0 1 60 96 A9.5 9.5 0 0 1 61 80 A9.5 9.5 0 0 1 68 67 Z"/></defs><g transform="translate(36 -3.6) scale(2.2)"><ellipse cx="100" cy="176" rx="44" ry="7" fill="#1D0F4A" opacity="0.4" filter="url(#lc-b)"/></g></svg>
+          <div class="lc-float">
+            <div class="lc-turn">
+              <svg class="lc-l lc-k0" viewBox="0 0 512 512" focusable="false"><g transform="translate(36 -3.6) scale(2.2) translate(100 113) scale(.982) translate(-100 -113)"><use href="#lc-p" fill="#8E79C4"/></g></svg>
+              <svg class="lc-l lc-k1" viewBox="0 0 512 512" focusable="false"><g transform="translate(36 -3.6) scale(2.2) translate(100 113) scale(.982) translate(-100 -113)"><use href="#lc-p" fill="#957FCA"/></g></svg>
+              <svg class="lc-l lc-k2" viewBox="0 0 512 512" focusable="false"><g transform="translate(36 -3.6) scale(2.2) translate(100 113) scale(.982) translate(-100 -113)"><use href="#lc-p" fill="#9C87CF"/></g></svg>
+              <svg class="lc-l lc-k3" viewBox="0 0 512 512" focusable="false"><g transform="translate(36 -3.6) scale(2.2) translate(100 113) scale(.982) translate(-100 -113)"><use href="#lc-p" fill="#A28DD3"/></g></svg>
+              <svg class="lc-l lc-k4" viewBox="0 0 512 512" focusable="false"><g transform="translate(36 -3.6) scale(2.2) translate(100 113) scale(.982) translate(-100 -113)"><use href="#lc-p" fill="#AD9AD9"/></g></svg>
+              <svg class="lc-l lc-k5" viewBox="0 0 512 512" focusable="false"><g transform="translate(36 -3.6) scale(2.2) translate(100 113) scale(.982) translate(-100 -113)"><use href="#lc-p" fill="#B8A6DF"/></g></svg>
+              <svg class="lc-l lc-body" viewBox="0 0 512 512" focusable="false"><g transform="translate(36 -3.6) scale(2.2)"><use href="#lc-p" fill="url(#lc-g)"/></g></svg>
+              <svg class="lc-l lc-hi" viewBox="0 0 512 512" focusable="false"><g transform="translate(36 -3.6) scale(2.2)"><ellipse cx="78" cy="84" rx="10" ry="16" fill="#FFFFFF" opacity="0.85" filter="url(#lc-b)"/></g></svg>
+              <svg class="lc-l lc-dots" viewBox="0 0 512 512" focusable="false"><g transform="translate(36 -3.6) scale(2.2)"><g fill="#FFFFFF" opacity="0.15"><circle cx="120" cy="88" r="9"/><circle cx="124" cy="138" r="10"/><circle cx="78" cy="144" r="9"/></g></g></svg>
+              <div class="lc-l lc-eyes"><svg class="lc-l lc-eye" viewBox="0 0 512 512" focusable="false"><g transform="translate(36 -3.6) scale(2.2)"><g fill="#2E2347"><ellipse cx="88" cy="110" rx="5.6" ry="8.8"/><ellipse cx="112" cy="110" rx="5.6" ry="8.8"/></g><g fill="#FFFFFF"><circle cx="89.7" cy="106.3" r="1.7"/><circle cx="113.7" cy="106.3" r="1.7"/></g></g></svg></div>
+            </div>
+          </div>
+        </div>
+        <!-- 양 공유 끝 -->
+        <svg class="lc-extra lc-wifi" viewBox="0 0 170.67 170.67" focusable="false"><defs><mask id="lc-m" maskUnits="userSpaceOnUse" x="40" y="-40" width="90" height="80"><rect x="40" y="-40" width="90" height="80" fill="#FFFFFF"/><path d="M67 -19 L107 27" stroke="#000000" stroke-width="11" stroke-linecap="round"/></mask></defs><g transform="translate(-10.2 -21) scale(1.12)" fill="none" stroke-linecap="round" stroke-width="7"><g mask="url(#lc-m)"><g class="lc-k2s" transform="translate(0 3)"><path class="lc-w lc-w3" d="M57.3 -6 A40 40 0 0 1 113.3 -6"/><path class="lc-w lc-w2" d="M66.5 4.5 A27 27 0 0 1 104.1 4.5"/><path class="lc-w" d="M75.6 14 A14 14 0 0 1 95 14"/></g><g class="lc-k1s"><path class="lc-w lc-w3" d="M57.3 -6 A40 40 0 0 1 113.3 -6"/><path class="lc-w lc-w2" d="M66.5 4.5 A27 27 0 0 1 104.1 4.5"/><path class="lc-w" d="M75.6 14 A14 14 0 0 1 95 14"/></g><circle class="lc-k2f" cx="85.3" cy="26" r="5"/><circle class="lc-k1f" cx="85.3" cy="24" r="5"/></g><g class="lc-slash" stroke-width="5"><path d="M67 -16.8 L107 29.2" stroke="#C4573A"/><path d="M67 -19 L107 27" stroke="#FF8A65"/></g></g></svg>
+      </div>
+    </div>
+    <div class="offline-note">
+      <h1>인터넷에 연결되어 있지 않아요</h1>
+      <p>연결되면 열려던 화면을 다시 열게요.<br />와이파이나 데이터를 확인해 주세요.</p>
+      <a class="offline-btn" href="">다시 시도</a>
+      <p class="offline-status" id="offline-status" role="status"></p>
+    </div>
+  </main>
+</body>
+</html>

@@ -9,6 +9,7 @@ import type { AppSummary, Gateway } from "./data";
 import type { Feature, Incident, Monitor } from "./monitor-data";
 import { approximateDuration, failurePeriod } from "./monitor-data";
 import { copyFeedback } from "./app-mode";
+import { buildLabel } from "./update-check";
 import { forgetHome, historyIdx, homeSpot, rememberHome } from "./app-history";
 import { Copy } from "./Connect";
 import { aiCategory, aiConfidence, AiPending, AiReportDetails, useAiReport } from "./AiReport";
@@ -535,7 +536,53 @@ export function AppSettingsTab({ onLogout }: { onLogout: (deviceOnly?: boolean) 
     <ul className="ax-list" aria-label="계정">
       <Row one to="/account" icon="user" label="내 계정" trail={<Icon name="go" size={18} />} />
     </ul>
+    {/* 정보(V2-T8): 두 문서는 앱 안 화면으로 열어 제목 줄의 뒤로로 설정에 돌아온다. 버전은 웹 빌드 ID에서 만든 값이라 '화면 버전'이다 */}
+    <div className="ax-sec"><h2>정보</h2></div>
+    <ul className="ax-list" aria-label="정보">
+      <Row one to="/apps/settings/privacy" icon="lock" label="개인정보처리방침" trail={<Icon name="go" size={18} />} />
+      <Row one to="/apps/settings/notices" icon="list" label="오픈소스 고지" trail={<Icon name="go" size={18} />} />
+      {/* 누르는 줄이 아니라 값만 보이는 줄. 값은 보조 줄로 두어 글자 200%에서도 이름을 밀어내지 않고 줄을 바꾼다 */}
+      <li><div className="ax-row">
+        <span className="ax-lead neutral" aria-hidden="true"><Icon name="apps" size={24} /></span>
+        <span className="ax-tx"><b>화면 버전</b><small className="ax-version">{buildLabel()}</small></span>
+      </div></li>
+    </ul>
     <div className="ax-block ax-logout"><LogoutButton logout={onLogout} /></div>
+  </AppFrame>;
+}
+
+/* ---------- 설정 > 개인정보처리방침 · 오픈소스 고지 ---------- */
+
+type AppDoc = { kind: "privacy"; main: HTMLElement } | { kind: "notices"; text: string };
+const docTitle = { privacy: "개인정보처리방침", notices: "오픈소스 고지" } as const;
+/**
+ * 웹과 같은 정적 문서(public/privacy.html, public/third-party-notices.txt)를 읽어 앱 틀 안에 보인다. 문서를 두 벌로 두지 않는다.
+ * 처리방침은 JS·인라인 style이 없는 우리 정적 파일이고(privacy.test.ts), 그래도 본문만 남기고 스크립트·스타일 요소와 on 속성을 걷어 옮긴다.
+ */
+async function loadDoc(kind: AppDoc["kind"]): Promise<AppDoc> {
+  const response = await fetch(kind === "privacy" ? "/privacy.html" : "/third-party-notices.txt", { cache: "no-cache" });
+  if (!response.ok) throw Error("document " + response.status);
+  const text = await response.text();
+  if (kind === "notices") return { kind, text };
+  const main = new DOMParser().parseFromString(text, "text/html").querySelector("main");
+  if (!main) throw Error("document without main");
+  main.querySelectorAll(".home, h1, script, style, link, iframe, object, embed").forEach(node => node.remove());
+  main.querySelectorAll("*").forEach(node => [...node.attributes].forEach(attr => {
+    if (/^on/i.test(attr.name) || attr.name === "style") node.removeAttribute(attr.name);
+  }));
+  return { kind, main };
+}
+export function AppDocument({ kind }: { kind: AppDoc["kind"] }) {
+  const load = useCallback(() => loadDoc(kind), [kind]);
+  const { data, error, reason, run } = useLoad(load);
+  const body = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (data?.kind === "privacy" && body.current) body.current.replaceChildren(...[...data.main.childNodes].map(node => document.importNode(node, true)));
+  }, [data]);
+  return <AppFrame title={docTitle[kind]} back="/apps/settings" tab="settings">
+    {!data ? error ? <LoadFailed title="문서를 불러오지 못했어요" detail={reason} retry={() => void run()} /> : <Loading />
+      : data.kind === "notices" ? <div className="ax-doc"><pre className="ax-doc-pre">{data.text}</pre></div>
+      : <div className="ax-doc" ref={body} />}
   </AppFrame>;
 }
 
