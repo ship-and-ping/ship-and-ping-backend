@@ -704,3 +704,26 @@ test("V2-T6 fix 3: a by-version baseline citation needs its own label and value 
   assert.equal(v2t6Check(trend, fact("평소 p50은 600ms, p95는 300ms입니다.",
     [{ lookup: "L4", row: -1, field: "baseline_p50_ms" }, { lookup: "L4", row: -1, field: "baseline_p95_ms" }])).sentence.verified, true);
 });
+
+// V2-T6 수정 4: 년 기간 규칙은 네 자리 연도의 뒤쪽(2026년의 026년)을 기간으로 읽지 않는다.
+test("V2-T6 fix 4: a four-digit year is not read as a year period", () => {
+  const entries = v2t6Entries(null, [listByVersion]);
+  const cites = [{ lookup: "L4", row: 0, field: "p50_ms" }];
+  const check = text => v2t6Check(entries, fact(text, cites)).sentence;
+  const rows = [
+    ["2026년 전체에서 메모 목록 보기의 p50은 2100ms입니다.", "fact", true],
+    ["2026년 동안 메모 목록 보기의 p50은 2100ms입니다.", "fact", true],
+    ["2026년간 메모 목록 보기의 p50은 2100ms입니다.", "fact", true],
+    ["2026년 전반 메모 목록 보기의 p50은 2100ms입니다.", "fact", true],
+    ["2026년 동안 메모 목록 보기의 p50은 5000ms입니다.", "fact", false],
+    ["2025년 동안 메모 목록 보기의 p50은 2100ms입니다.", "fact", false], // origin/main과 같다
+    ["1년 전 2100ms였어요.", "fact", false],
+    ["3년 동안 2100ms였어요.", "fact", false],
+    ["10년 전 2100ms였어요.", "fact", false],
+  ];
+  for (const [text, kind, ok] of rows) {
+    const sentence = check(text);
+    assert.equal(sentence.kind, kind, text);
+    assert.equal(sentence.verified, ok, text);
+  }
+});
