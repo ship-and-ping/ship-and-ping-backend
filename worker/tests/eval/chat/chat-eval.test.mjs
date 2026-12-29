@@ -884,6 +884,23 @@ test("V2-T7: a when word must sit next to its label, and comma-joined pairs are 
   assert.equal(v2t7Verified(trend, "평소 p50은 300ms, p95는 600ms입니다.", "L4[-1].baseline_p50_ms, L4[-1].baseline_p95_ms"), true);
 });
 
+// V2-T7: 마침표만 붙은 단위, 천 단위 쉼표, 밀리초도 이름표 짝의 값으로 읽는다. 로·으로로 바뀐 값을 말한 짝은 앞 짝의 때를 물려받지 않는다.
+const V2T7_UNIT_RIGHT = ["평소 p50은 300ms, p95는 2600ms로 늘었습니다.", "p50은 2,100ms입니다.", "p50 2100밀리초, p95 2600밀리초로 느린 상태입니다.",
+  "p50은 2.1초.", "p50은 2100ms.", "p50은 1800ms, p95는 2000ms 늘었습니다.", "p50은 1,800ms 늘었습니다.", "지금은 평소의 7배인 p50 2100ms입니다.",
+  "평소 p50은 300ms, p95는 600ms.", "p95는 500ms 더 깁니다.", "평소 p50은 0.3초, p95는 0.6초입니다."];
+const V2T7_UNIT_WRONG = ["p50은 1800ms.", "p50은 1.8초.", "평소 p50은 600ms, p95는 300ms.", "p50은 2600ms, p95는 2100ms.", "지금 p50은 300ms, 평소 p50은 2100ms.",
+  "p50은 1,800ms입니다.", "p50은 1800밀리초입니다.", "p50은 2,600ms, p95는 2,100ms입니다.", "평소 p50은 600ms, p95는 300ms로 측정됐습니다."];
+
+test("V2-T7: units ending a sentence, thousands separators and 밀리초 are read as the pair value, and a changed value does not inherit the when", () => {
+  const metrics = v2t6Entries(null, [{ tool: "get_feature_metrics", args: { feature: FEATURES.list, range: "1h" } }]);
+  const trend = v2t6Entries(null, [listTrend, listByVersion]);
+  // 세 줄 모두 지금 2100·2600, 평소 300·600이다.
+  for (const [entries, cites] of [[metrics, "L4[0].p50_ms, L4[0].p95_ms"], [trend, "L5[0].p50_ms, L5[0].p95_ms"], [trend, "L4[6].p50_ms, L4[6].p95_ms"]]) {
+    for (const text of V2T7_UNIT_RIGHT) assert.equal(v2t7Verified(entries, text, cites), true, cites + " " + text);
+    for (const text of V2T7_UNIT_WRONG) assert.equal(v2t7Verified(entries, text, cites), false, cites + " " + text);
+  }
+});
+
 // V2-T7: 매니저가 보낸 실제 모델 답 문장. 고정 기록 묶음의 값이다. L 번호는 아래 묶음의 같은 칸으로 바꿨다.
 // app: L4 메모 목록 보기 버전별, L5 같은 기능 추세(7d), L6 메모 저장 버전별, L7 메모 보기 버전별. met: L4~L6 세 기능의 최근 1시간 값.
 // appinc: L4 메모 저장 실패 문제 기록. slow: 메모 목록 보기 문제 대화. 마지막 칸은 origin/main 결과이고 HEAD도 같아야 한다.

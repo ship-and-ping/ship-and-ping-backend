@@ -245,6 +245,9 @@ export function resolveCite(cite, { entries, appId, now, names }) {
 // 같은 이름표의 평소 짝이 있고 그 값이 칸 값과 맞아야 하며, 같은 이름표의 평소 짝이 다른 값을 말하면 안 된다. 인용하지 않은 평소 칸의
 // 짝이 있어도 확인 안 됨이다. 추세 조회의 평소 값은 V2-T7부터 아래 칸 자리 검사(labelSlotsOk)로 본다.
 const BASELINE_PAIR = /(baseline_p50_ms|p50_ms|p50|성공\s*시간\s*중간값|baseline_p95_ms|p95_ms|p95|느린\s*쪽\s*5\s*(?:%|퍼센트)\s*성공\s*시간)(?![A-Za-z0-9_])\s*(?:은|는|이|가|:|=)?\s*(\d+(?:\.\d+)?)\s*(ms|초)?(?![\d.])/gi;
+// V2-T7: 칸 자리 검사에서만 쓰는 이름표 짝. "2100ms."처럼 마침표가 붙은 단위, "2,100ms" 같은 천 단위 쉼표, 밀리초도 읽는다.
+// baselineClaimOk는 BASELINE_PAIR를 그대로 쓴다.
+const LABEL_PAIR = /(baseline_p50_ms|p50_ms|p50|성공\s*시간\s*중간값|baseline_p95_ms|p95_ms|p95|느린\s*쪽\s*5\s*(?:%|퍼센트)\s*성공\s*시간)(?![A-Za-z0-9_])\s*(?:은|는|이|가|:|=)?\s*((?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?)(?![\d]|[.,]\d)\s*(ms|밀리초|초)?/gi;
 const WHEN_WORD = /평소|보통|지금|현재/g;
 // V2-T7: 칸 짝 검사(labelSlotsOk)에서는 잘라 읽을 수 있는 때만 정한다. 버전별 평소 값 검사(baselineClaimOk)는 T6 그대로다.
 // 때는 때 말이 이름표에 바로 붙어 있을 때만 정한다(ATTACHED_WHEN). 평소·보통·지금·현재 뒤에 값·범위·응답 시간 가운데 하나와
@@ -266,7 +269,7 @@ export function baselinePairs(text, { compare = false } = {}) {
   const pairs = [];
   const source = String(text);
   let end = 0;
-  for (const match of source.matchAll(BASELINE_PAIR)) {
+  for (const match of source.matchAll(compare ? LABEL_PAIR : BASELINE_PAIR)) {
     const label = match[1].toLowerCase();
     const name = /p50|중간값/.test(label) ? "p50_ms" : "p95_ms";
     let when = label.startsWith("baseline_") ? "baseline" : null;
@@ -275,14 +278,17 @@ export function baselinePairs(text, { compare = false } = {}) {
     const joined = previous && previous.name !== name && /^[\s,]*$/.test(gap);
     if (!when && compare) {
       const attached = ATTACHED_WHEN.exec(source.slice(0, match.index))?.[1];
-      when = attached ? (/평소|보통/.test(attached) ? "baseline" : "current") : joined ? previous.when : null;
+      // 숫자 바로 뒤가 로·으로인 짝은 바뀐 뒤 값을 말하므로 앞 짝의 때를 물려받지 않는다("평소 p50은 300ms, p95는 2600ms로 늘었습니다").
+      const changed = /^\s*(?:으)?로/.test(source.slice(match.index + match[0].length));
+      when = attached ? (/평소|보통/.test(attached) ? "baseline" : "current") : joined && !changed ? previous.when : null;
     } else if (!when) {
       const words = [...source.slice(0, match.index).matchAll(WHEN_WORD)];
       const last = words.at(-1)?.[0];
       when = last == null ? null : /평소|보통/.test(last) ? "baseline" : "current";
     }
-    const decimals = (match[2].split(".")[1] ?? "").length;
-    const pair = { name, when, number: { value: Number(match[2]), decimals, unit: match[3] ?? null } };
+    const digits = match[2].replace(/,/g, "");
+    const decimals = (digits.split(".")[1] ?? "").length;
+    const pair = { name, when, number: { value: Number(digits), decimals, unit: match[3] === "밀리초" ? "ms" : match[3] ?? null } };
     if (compare) {
       const after = source.slice(match.index + match[0].length);
       pair.value = VALUE_AFTER.test(after);
