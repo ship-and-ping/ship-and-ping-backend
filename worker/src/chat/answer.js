@@ -185,9 +185,22 @@ export function resolveCite(cite, { entries, appId, now, names }) {
 // T208: 연도 "2026년"과 "2026-12-27", "17:00:00"의 초를 시각으로 읽지 않아 남은 2026·00이 숫자 맞추기에서 틀려
 // 맞는 시각 문장이 확인 안 됨이 됐다. 연도는 근거 구간의 해와 맞춘다.
 // T208 수정 1: 초도 버리지 않고 시각에 넣어 맞춘다. 60 이상인 초나 분처럼 있을 수 없는 시각은 맞지 않는 시각으로 남긴다.
+// V2-T2: "15시 20분 3초 걸렸어요"의 3초는 걸린 시간인데 시각의 초로 먹혀 숫자 맞추기를 건너뛰었다. 분·초 바로 뒤에
+// 걸린 시간을 말하는 말(DURATION_AFTER)이 오면 그 분·초는 시각에 넣지 않고 숫자로 남겨 인용 값과 맞춘다.
 const DATE = /(?:(?<!\d)(\d{4})\s*년\s*)?(\d{1,2})\s*월\s*(\d{1,2})\s*일|(?<![\d-])(\d{4})-(\d{1,2})-(\d{1,2})(?![\d-])/g;
 const YEAR = /(?<!\d)(\d{4})\s*년/g;
-const CLOCK = new RegExp("(오전|오후|새벽|아침|낮|저녁|밤)?\\s*(\\d{1,2})\\s*시(?!간)(?:\\s*(\\d{1,2})\\s*분)?(?:\\s*(\\d{1,2})\\s*초)?"
+// V2-T2 수정 1: "3초가 걸렸어요", "3초나 걸렸어요", "3초의 지연"처럼 조사가 끼어도 걸린 시간이다. 조사 하나를 건너 본다.
+// V2-T2 수정 2: 분은 "17시 00분으로 기록됐어요"처럼 여러 말이 붙으므로 걸린 시간 말을 막는 방식을 두고 로·까지·밖에·남짓만 더했다.
+const DURATION_PARTICLE = "(?:가|이|나|이나|의|도|만|은|는|을|를|로|으로|까지|밖에)?";
+const DURATION_AFTER = "(?!\\s*" + DURATION_PARTICLE + "\\s*(?:걸|동안|간|만에|정도|가량|쯤|남짓|내외|안팎|이상|이하|넘|미만|초과|소요|씩|더|늘|줄"
+  + "|느려|빨라|느|늦|지연|기다|대기|응답|처리|로딩))";
+// V2-T2 수정 2: 초는 방향을 뒤집었다. 걸린 시간 말을 막는 목록은 로·까지·밖에·남짓에서 두 번 빠져나갔다. 이제 초는 바로 뒤가
+// 시각에 붙는 말(에·부터·경·기준)일 때만 시각의 초다. 로·까지·쯤·문장 끝처럼 두 뜻이 다 되는 말 뒤의 초는 숫자로 남겨 인용
+// 값과 맞춘다. 애매하면 확인 안 됨이 되는 쪽이 안전하다. "3초에 걸쳐", "3초에 한 번", "3초에 달해", "3초에 가까운"처럼 에 뒤에
+// 걸린 시간 말이 오는 꼴도 시각이 아니다. 콜론으로 쓴 "16:52:10"은 그대로 시각이다.
+const CLOCK_SECOND_AFTER = "(?=\\s*(?:에(?!\\s*(?:걸쳐|걸친|한\\s*번|한\\s*차례|번|달|가까|이르|이른|육박|그쳐|그친|불과|머물|맞먹))|부터|경|기준))";
+const CLOCK = new RegExp("(오전|오후|새벽|아침|낮|저녁|밤)?\\s*(\\d{1,2})\\s*시(?!간)(?:\\s*(\\d{1,2})\\s*분" + DURATION_AFTER + ")?"
+  + "(?:\\s*(\\d{1,2})\\s*초" + CLOCK_SECOND_AFTER + ")?"
   + "|(?<![\\d:])(\\d{1,2}):(\\d{2})(?::(\\d{2}))?(?![\\d:])", "g");
 // 기간·상대 시각("최근 24시간", "7일", "5분 전", "최근 5분 기준")은 맞출 값이 아니다.
 // T208: "최근 5분 기준"의 5분을 300000ms로 읽어 2100ms 문장이 확인 안 됨이 됐다. 최근·지난 뒤와 기준·사이 앞의 분도 기간이다.
@@ -223,10 +236,18 @@ export function extractTimes(text) {
   return years.length ? { dates, clocks, years, rest } : { dates, clocks, rest };
 }
 
-/** 문장 속 숫자와 단위. 기간 말은 뺀다. */
-export function extractNumbers(text) {
+// V2-T2: p95의 이름 "느린 쪽 5% 성공 시간"(METRIC_LABELS, 화면 근거 칸과 같은 말)의 5%를 주장한 숫자로 읽어 맞는 문장이
+// 확인 안 됨이 됐다. 채점 10번(새 버전에서 느려졌어?)은 p95를 말하는 판마다 틀렸다.
+// V2-T2 수정 3: "상위 5%", "느린 5%", "95% 지점"까지 지우던 규칙은 그 숫자가 실제 주장일 때도 맞추기를 건너뛰었다. 화면 이름표
+// 그대로인 "느린 쪽 5% 성공 시간" 전체 꼴만, 그것도 p95_ms나 baseline_p95_ms를 인용한 문장에서만 뺀다(p95Label).
+// 띄어쓰기 차이와 %를 퍼센트로 쓴 것까지만 받는다. 같은 값을 다르게 부른 말 속 숫자는 origin/main처럼 맞출 숫자다.
+const P95_LABEL = /느린\s*쪽\s*5\s*(?:%|퍼센트)\s*성공\s*시간/g;
+const P95_FIELD = /(?:^|\.)(?:baseline_)?p95_ms$/;
+
+/** 문장 속 숫자와 단위. 기간 말은 빼고, p95Label이 참이면 p95 이름표 속 5%도 뺀다. */
+export function extractNumbers(text, { p95Label = false } = {}) {
   const numbers = [];
-  const rest = text.replace(PERIOD, " ");
+  const rest = (p95Label ? text.replace(P95_LABEL, " ") : text).replace(PERIOD, " ");
   for (const match of rest.matchAll(NUMBER)) {
     const whole = match[1].replace(/,/g, "");
     const decimals = match[2] ?? "";
@@ -388,6 +409,12 @@ const ABSENCE_NOT_NAME = new RegExp("^(?:해당|이|그|저|이런|그런|저런
 const ABSENCE_WHEN = /어제|오늘|그제|그저께|내일|지난|최근|이번|지금|현재|요즘|작년|올해|이전|이후|뒤에|전에/;
 const ABSENCE_COUNT = /한\s*번도|한\s*건도|한\s*개도|한\s*차례도|한\s*명도|하나도|전혀|단\s*한|아무|영\s*건|0\s*(?:번|건|회|개)/;
 const fold = text => squash(text).toLowerCase();
+// V2-T2: 질문에 쓴 상태 말이 <이름> 자리에 섞이면("앱은 괜찮은데 결제 기능 기록이 없습니다") 질문에 그대로 있어 T211 검사를
+// 지났다. 상태·평가 말로 시작하는 낱말이나, 주제·연결 끝말(은·는·을·를·에·에서·데·지만·며·면서)로 끝나는 낱말이 있으면
+// 이름이 아닌 말이 섞인 것으로 보고 내리지 않는다. "좋아요" 같은 이름은 막지 않도록 좋은·좋고처럼 꾸미는 꼴만 넣었다.
+const ABSENCE_STATE = new RegExp("^(?:괜찮|멀쩡|원활|이상|느[리린려림렸]|빠[르른름]|빨라|좋(?:은|고|다|습|아서|아졌|아짐)|나쁘|나쁜|잘"
+  + "|안\\s*좋|불안정|작동|동작|돌아가|다운[된되돼됐]|끊[긴기겼]|막[힌혔혀])|^(?:ok|fine|good|bad|normal|slow|fast|down|up)$", "i");
+const ABSENCE_JOINT = /.(?:은|는|을|를|에|에서|데|지만|며|면서)$/;
 
 /** 없음 문장이 허용 꼴 하나에 맞으면 그 <이름>, 아니면 null. */
 export function absenceName(text) {
@@ -395,16 +422,57 @@ export function absenceName(text) {
   if (ABSENCE_WHEN.test(value) || ABSENCE_COUNT.test(value) || /[0-9]/.test(value)) return null;
   const match = ABSENCE_FORM.exec(value);
   if (!match) return null;
-  return match[1].split(/\s+/).some(word => ABSENCE_NOT_NAME.test(word)) ? null : match[1];
+  const words = match[1].split(/\s+/);
+  if (words.some(word => ABSENCE_NOT_NAME.test(word) || ABSENCE_STATE.test(word))) return null;
+  return words.some(word => ABSENCE_JOINT.test(word)) ? null : match[1];
 }
 
 // T211 수정 1: <이름>의 출처를 이번 사용자 질문으로 묶는다. 끝 모양 목록으로 섞인 주장을 막던 방식은 빠름·이상없음·OK 같은 말이
 // 빠져나가고 카카오페이·좋아요 같은 흔한 이름을 거짓으로 막았다. 모델이 지어낸 섞인 주장은 사용자 질문에 그대로 들어 있지 않다.
-/** <이름>이 질문 글 안에 띄어쓰기·대소문자를 무시하고 그대로 들어 있는가. 질문 낱말의 첫머리에서 시작해야 하고 뒤에 붙은 조사는 받는다. */
+// V2-T2: 주석은 "뒤에 붙은 조사는 받는다"였지만 코드는 질문 낱말의 앞부분이면 무엇이든 받아 "결"이 "결제" 안에서 맞았다.
+// 이제 <이름>은 질문 낱말 경계에서 끝나거나, 마지막 낱말 뒤에 조사(QUESTION_PARTICLE)만 붙어야 한다.
+const QUESTION_PARTICLE = /^(?:은|는|이|가|을|를|의|에|에서|에는|도|만|과|와|랑|이랑|로|으로|이나|나|요|이요)$/;
+/**
+ * <이름>이 질문 글 안에 띄어쓰기·대소문자를 무시하고 그대로 들어 있는가. 질문 낱말의 첫머리에서 시작해 질문 낱말 끝에서
+ * 끝나야 하고, 마지막 낱말에는 뒤에 붙은 조사만 더 있어도 된다("결제는" 안의 "결제"는 맞고 "결제" 안의 "결"은 맞지 않는다).
+ */
 export function nameInQuestion(name, question) {
   const target = fold(name);
+  if (target === "") return false;
   const asked = String(question ?? "").split(/[^가-힣A-Za-z]+/).filter(Boolean).map(fold);
-  return target !== "" && asked.some((_, index) => asked.slice(index).join("").startsWith(target));
+  for (let start = 0; start < asked.length; start++) {
+    let joined = "";
+    for (let end = start; end < asked.length; end++) {
+      joined += asked[end];
+      if (joined.length < target.length) {
+        if (!target.startsWith(joined)) break;
+        continue;
+      }
+      // 이름이 이 낱말 안에서 끝난다. 남은 글이 없거나 조사뿐이어야 한다.
+      const rest = joined.slice(target.length);
+      if (joined.startsWith(target) && (rest === "" || QUESTION_PARTICLE.test(rest))) return true;
+      break;
+    }
+  }
+  return false;
+}
+
+// V2-T2: 받은 기능을 비슷한 말("메모 저장"을 "메모 작성")이나 다른 글자("로그인"을 "Login")로 부른 없음 문장도 목록과 같지 않아
+// plain으로 숨었다. 같은 기능인지 확실하지 않으면 내리지 않는다. 받은 이름과 두 글자 조각이 하나라도 겹치면 같은 기능일 수 있다고
+// 본다. 글자가 하나도 겹치지 않는 같은 뜻 말("노트")까지는 가려내지 못한다.
+// V2-T2 수정 2: 한쪽에만 영문이 섞여도 후보로 보던 규칙은 목록에 "PDF 내보내기"가 하나만 있어도 "결제" 없음 문장을 모두 막았다.
+// 두 이름에 한글이 모두 있으면 영문은 보지 않고 두 글자 조각으로만 견준다. 한쪽이 영문뿐이고 다른 쪽이 한글뿐이면 "Login"과
+// "로그인"처럼 같은 기능인지 가릴 수 없어 후보로 둔다(확인 안 됨).
+const HANGUL = /[가-힣]/;
+const LATIN = /[a-z]/;
+const pieces = text => (text.length < 2 ? [text] : Array.from({ length: text.length - 1 }, (_, at) => text.slice(at, at + 2)));
+function mayBeSameFeature(target, known) {
+  if (known === target || known.includes(target) || target.includes(known)) return true;
+  const latinOnly = text => LATIN.test(text) && !HANGUL.test(text);
+  const hangulOnly = text => HANGUL.test(text) && !LATIN.test(text);
+  if ((latinOnly(target) && hangulOnly(known)) || (hangulOnly(target) && latinOnly(known))) return true;
+  const own = new Set(pieces(target));
+  return pieces(known).some(piece => own.has(piece));
 }
 
 /**
@@ -418,7 +486,7 @@ export function absenceOnly(text, list, question) {
   const target = fold(name);
   return !list.some(item => {
     const known = fold(item);
-    return known !== "" && (known === target || known.includes(target) || target.includes(known));
+    return known !== "" && mayBeSameFeature(target, known);
   });
 }
 
@@ -494,7 +562,7 @@ export function checkAnswer(raw, { entries, appId, now = Date.now(), names = new
     for (const word of [...good.flatMap(hit => hit.strings), ...names.values()].filter(Boolean).sort((a, b) => b.length - a.length)) {
       scan = scan.split(word).join(" ");
     }
-    const numbers = extractNumbers(scan);
+    const numbers = extractNumbers(scan, { p95Label: cites.some((cite, at) => resolved[at] && P95_FIELD.test(String(cite?.field ?? ""))) });
     // T208 수정 1: 연도만 쓴 문장도 확인할 사실이다. 빠지면 틀린 연도가 표시 없이 보였다.
     if (kind === "plain" && (numbers.length || times.dates.length || times.clocks.length || times.years?.length)) kind = "fact";
     let verified = false;

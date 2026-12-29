@@ -355,6 +355,9 @@ async function answer({ env, deps, stream, start, ids, appId, incidentId, questi
   // 형식 오류·몫 거절) 오류로 끝내지 않고 첫 답의 근거 검사 결과를 그대로 답으로 저장한다. 답 행이 사라져 chat_read가
   // null을 돌려준 경우만 저장할 곳이 없으므로 interrupted로 끝난다.
   let fallback = false;
+  // V2-T2: 다시 묻기가 실패해 첫 답으로 끝나면 저장하는 looked·주입 의심·잘림 알림도 첫 답이 본 것만 쓴다. 붙인 조회는
+  // 두 번째 호출에만 들어갔고 첫 답은 그 조회를 보지 않았다. 보낸 글(p_payload)은 실제로 보낸 그대로 둔다.
+  const firstSeen = { entries: entries.length, injection, truncated };
   const giveUpRetry = () => {
     fallback = true;
     notices.delete("unknown_retry");
@@ -393,12 +396,13 @@ async function answer({ env, deps, stream, start, ids, appId, incidentId, questi
     }
   }
 
+  if (fallback) ({ injection, truncated } = firstSeen);
   const checked = fallback ? firstChecked
     : checkAnswer(final, { entries, appId, now: clock(), names, isStrong: text => Boolean(isStrong(text)), question });
   redactions += checked.redactions;
   injection ||= checked.injection; // T208: 기록 속 지시 문장을 옮긴 답 문장도 주입 의심이다
   if (truncated) notices.add("truncated");
-  const looked = entries.filter(entry => !entry.rejected).map(entry => ({ tool: entry.tool, label: lookupLabel(entry, names) }));
+  const looked = entries.slice(0, fallback ? firstSeen.entries : entries.length).filter(entry => !entry.rejected).map(entry => ({ tool: entry.tool, label: lookupLabel(entry, names) }));
   let body = sent.join("\n\n<<<두 번째 호출>>>\n\n");
   while (encoder.encode(body).byteLength > PAYLOAD_MAX_BYTES) body = body.slice(0, Math.floor(body.length * 0.9));
   let done;

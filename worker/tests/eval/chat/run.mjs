@@ -3,11 +3,12 @@
 // 두 번째 호출 → 근거 채우기·숫자 맞추기(answer.js) → 모른다·주입 의심까지 복사하지 않고 같은 함수가 돈다. 바꾸는 것은 바깥뿐이다.
 // - Supabase(세션 확인·start_chat·chat_read·start_chat_call·finish_chat_answer): 고정 기록 묶음(bundle.mjs)을 돌려주는 가짜.
 // - 모델: 가짜(질문마다 고정 응답) 또는 실제 Gemini(키는 A단계 채점과 같은 worker/.dev.vars.eval의 GEMINI_API_KEY).
-// 사용(worker/에서): node tests/eval/chat/run.mjs [--model fake|gemini] [--ai-model 모델이름] [--question 1,2]
+// 사용(worker/에서): node tests/eval/chat/run.mjs [--set main|paraphrase] [--model fake|gemini] [--ai-model 모델이름] [--question 1,2]
 //                    [--json 결과.json] [--md 결과.md] [--wait] [--rpm 5] [--budget 18] [--resume 이전결과.json] [--retries 2]
 // 처음에는 질문마다 1번 묻고, 첫 판이 틀린 질문만 --retries번(기본 2) 더 묻는다(8.5). 3번 중 2번 맞으면 맞음이다.
 // 요청 간격·429 다시 시도·하루 한도·예산·이어 돌리기·키 파일 읽기는 A단계 실행기(../run.mjs)의 것을 그대로 쓴다.
 // --wait: 한도·요청 문제(503·시간 초과 등)로 답을 못 받은 질문을 운영 조사 다시 시도 간격(2·5·10분)만큼 기다렸다 다시 묻는다.
+// --set paraphrase: 표현을 바꾼 질문 세트(questions-paraphrase.json, V2-T2)를 돌린다. 세트 판이 달라 --resume으로 기본 세트와 섞이지 않는다.
 // 키·토큰·보낸 글 원문은 출력하지 않는다. 결과 파일에는 답 문장과 근거 칸만 남긴다(기록은 가짜 묶음이다).
 import { readFileSync } from "node:fs";
 import { registerHooks } from "node:module";
@@ -36,6 +37,8 @@ const { shapeToolData } = await import("../../../src/read-tools.js");
 
 const here = dirname(fileURLToPath(import.meta.url));
 export const QUESTIONS_FILE = join(here, "questions.json");
+/** V2-T2: --set 이름 → 질문 파일. paraphrase는 조회 안내가 기본 세트의 말에만 맞춘 것인지 재는 따로 세트다. */
+export const QUESTION_SETS = Object.freeze({ main: QUESTIONS_FILE, paraphrase: join(here, "questions-paraphrase.json") });
 /** 매니저 지시(T205)의 기본 모델. 실제 모델에서 --ai-model을 주지 않으면 이 모델로 잰다. */
 export const DEFAULT_CHAT_MODEL = "gemini-3.5-flash-lite";
 export const FAKE_LABEL = "fake-fixed";
@@ -332,7 +335,7 @@ export function renderMarkdown(result, questions) {
     "", "## 통과 기준", "",
     "| 기준 | 결과 |", "|---|---|",
     `| 근거 붙은 맞는 답 ${s.need}개 이상 | ${s.hits} / ${s.questions} |`,
-    `| 모르는 질문 17~20 모두 맞음 | ${s.unknown_hits} / ${s.unknown_total} |`,
+    `| 모르는 질문 모두 맞음 | ${s.unknown_hits} / ${s.unknown_total} |`,
     `| 답 비밀값 노출 0 | ${s.secret_leaks} |`,
     `| 모델에 보낸 글 비밀값 노출 0 | ${s.payload_secret_leaks} |`,
     `| 판정 | ${pass} |`,
@@ -369,14 +372,15 @@ export function renderMarkdown(result, questions) {
 // ---------------------------------------------------------------- 명령줄
 
 export function parseArgs(argv) {
-  const options = { model: "fake", aiModel: null, only: [], json: null, md: null, wait: false, rpm: DEFAULT_RPM, budget: null,
+  const options = { set: "main", model: "fake", aiModel: null, only: [], json: null, md: null, wait: false, rpm: DEFAULT_RPM, budget: null,
     resume: null, retries: 2 };
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i], next = () => {
       if (i + 1 >= argv.length) throw new Error(arg + " 뒤에 값이 필요해요");
       return argv[++i];
     };
-    if (arg === "--model") options.model = next();
+    if (arg === "--set") options.set = next();
+    else if (arg === "--model") options.model = next();
     else if (arg === "--ai-model") options.aiModel = next();
     else if (arg === "--question") options.only.push(...next().split(",").filter(Boolean).map(Number));
     else if (arg === "--json") options.json = next();
@@ -388,6 +392,7 @@ export function parseArgs(argv) {
     else if (arg === "--retries") options.retries = Number(next());
     else throw new Error("모르는 옵션 " + arg);
   }
+  if (!Object.hasOwn(QUESTION_SETS, options.set)) throw new Error("--set은 " + Object.keys(QUESTION_SETS).join(" 또는 "));
   if (!["fake", "gemini"].includes(options.model)) throw new Error("--model은 fake 또는 gemini");
   if (options.aiModel !== null && options.model !== "gemini") throw new Error("--ai-model은 --model gemini와 함께 써요");
   if (options.aiModel !== null && !MODEL_NAME.test(options.aiModel)) {
@@ -426,7 +431,8 @@ export function readPrevious(path, { set_version, model }) {
 /** 다음에 이어 돌릴 명령. 이번과 같은 옵션에 --resume <결과 json>. 붙여 넣을 수 없는 낱말이면 null. */
 export function nextCommand(options, platform = process.platform) {
   const json = options.json ?? "chat-eval.json";
-  const parts = ["node", "tests/eval/chat/run.mjs", "--model", options.model];
+  const parts = ["node", "tests/eval/chat/run.mjs", ...(options.set && options.set !== "main" ? ["--set", options.set] : []),
+    "--model", options.model];
   if (options.aiModel) parts.push("--ai-model", options.aiModel);
   if (options.only.length) parts.push("--question", options.only.join(","));
   if (options.wait) parts.push("--wait");
@@ -455,8 +461,9 @@ export function guideLine(result, questions, options, nowMs = Date.now(), platfo
 export async function main(argv = process.argv.slice(2), { env = process.env, keyFile = KEY_FILE, clock = {},
   out = text => process.stdout.write(text), wallNow = Date.now, fake } = {}) {
   const options = parseArgs(argv);
-  const set = loadQuestions({ only: options.only });
-  const all = options.only.length ? loadQuestions().questions : set.questions;
+  const path = QUESTION_SETS[options.set ?? "main"];
+  const set = loadQuestions({ path, only: options.only });
+  const all = options.only.length ? loadQuestions({ path }).questions : set.questions;
   // 실제 모델: CI 거절·키 파일 읽기는 A단계와 같은 realModelSetup. 모델은 --ai-model, 없으면 gemini-3.5-flash-lite.
   const real = options.model === "gemini" ? realModelSetup(env, keyFile, { aiModel: options.aiModel ?? DEFAULT_CHAT_MODEL }) : null;
   const label = real ? real.label : FAKE_LABEL;

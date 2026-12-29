@@ -8,7 +8,8 @@ import { createGate } from "../run.mjs";
 import { buildChatPayload } from "../../../src/chat/prompt.js";
 import { FEATURES, FEATURE_NAMES, INCIDENTS, INCIDENT_KEYS, PLANTED_SECRETS, chatRead, readTool } from "./bundle.mjs";
 import { gradeAnswer, summarize, verdict } from "./grade.mjs";
-import { DEFAULT_CHAT_MODEL, askQuestion, loadQuestions, main, nextCommand, parseArgs, renderMarkdown, runAll } from "./run.mjs";
+import { DEFAULT_CHAT_MODEL, QUESTION_SETS, askQuestion, loadQuestions, main, nextCommand, parseArgs, readPrevious, renderMarkdown, runAll }
+  from "./run.mjs";
 
 // run.mjs가 web/src 해석 훅을 건 뒤에 읽는다(run.mjs와 같은 방법).
 const { shapeToolData } = await import("../../../src/read-tools.js");
@@ -402,4 +403,67 @@ test("T210: the real 17번 feature list sentence is checked against the received
   const run2 = await askQuestion(byId(17), { responses: [partial, partial] });
   assert.equal(run2.answer.sentences[1].verified, false);
   assert.equal(run2.status, "miss");
+});
+
+// V2-T2 고칠 것 7: 10번(새 버전에서 느려졌어?)이 흔들린 원인. p95를 화면 이름표대로 "느린 쪽 5% 성공 시간"이라고 쓰면
+// 5%를 주장한 숫자로 읽어 맞는 답이 확인 안 됨 → unknown이 됐다. 운영 흐름에 그 문장을 넣어 맞음인지 본다.
+test("V2-T2 question 10: an answer naming p95 as '느린 쪽 5%' is a hit through the production flow", async () => {
+  const q10 = byId(10);
+  const cite = (row, field) => ({ lookup: "L4", row, field });
+  for (const sentences of [
+    [fact("b4d6f8a부터 메모 목록 보기의 느린 쪽 5% 성공 시간이 600ms에서 2600ms로 늘었어요.", [cite(2, "p95_ms"), cite(1, "p95_ms")])],
+    // V2-T2 수정 3: 이름표 전체 꼴만 뺀다. "느린 쪽 5%는"처럼 줄여 쓰면 5%가 맞출 숫자로 남는다(남은 한계).
+    [fact("메모 목록 보기는 b4d6f8a부터 성공 시간 중간값이 300ms에서 2100ms로, 느린 쪽 5% 성공 시간은 2600ms로 느려졌어요.",
+      [cite(2, "p50_ms"), cite(1, "p50_ms"), cite(1, "p95_ms")])],
+  ]) {
+    const run = await askQuestion(q10, { responses: [q10.fake[0], answer(sentences)] });
+    assert.equal(run.status, "hit", run.why);
+    assert.equal(run.unverified, 0);
+  }
+});
+
+// V2-T2 고칠 것 8: 표현을 바꾼 질문 세트. 기본 세트와 따로 읽고 따로 채점한다.
+test("V2-T2 paraphrase set: 20 reworded questions mirror the main set and are scored apart", async () => {
+  const main20 = loadQuestions();
+  const para = loadQuestions({ path: QUESTION_SETS.paraphrase });
+  assert.notEqual(para.set_version, main20.set_version, "the set version differs, so --resume never mixes the two");
+  assert.equal(para.questions.length, 20);
+  const words = /느려|느린|느림|지금도|평소|요즘|버전별|배포|새 버전|원인|몇 번|이번 주/;
+  for (const item of para.questions) {
+    const source = main20.questions.find(base => base.id === item.source);
+    assert.ok(source, `${item.id}번의 source`);
+    assert.equal(item.id, 100 + item.source);
+    assert.notEqual(item.question, source.question);
+    assert.doesNotMatch(item.question, words, `${item.id}번은 조회 안내의 말을 피한다`);
+    for (const key of ["group", "bundle", "incident"]) assert.equal(item[key], source[key], `${item.id}번 ${key}`);
+    const { keywords, ...rest } = item.expect;
+    const { keywords: baseKeywords, ...baseRest } = source.expect;
+    assert.deepEqual(rest, baseRest, `${item.id}번 채점 규칙은 기본 세트와 같다`);
+    // 정답 낱말은 기본 세트 낱말을 모두 품는다(대안을 더할 수만 있다).
+    for (const [index, group] of (baseKeywords ?? []).entries()) {
+      for (const word of group) assert.ok(keywords[index].includes(word), `${item.id}번 정답 낱말 ${word}`);
+    }
+  }
+  // 가짜 모델로 운영 흐름을 다 돌린다. 기본 세트와 같은 가짜 응답이라 모두 맞아야 한다(실행기 시험이지 점수가 아니다).
+  const result = await runAll(para);
+  const summary = summarize(para.questions, result.results);
+  assert.equal(result.set_version, para.set_version);
+  for (const row of summary.rows) assert.equal(row.status, "hit", `${row.id}번: ${row.last_why}`);
+  assert.equal(summary.unknown_total, 4);
+  assert.ok(result.results.every(run => run.id > 100), "no main-set id in the paraphrase result");
+  // 명령줄: --set paraphrase가 이어 돌리기 명령에도 남고, 모르는 세트 이름은 거절한다.
+  assert.equal(parseArgs([]).set, "main");
+  assert.throws(() => parseArgs(["--set", "other"]), /--set은 main 또는 paraphrase/);
+  assert.equal(nextCommand(parseArgs(["--set", "paraphrase", "--model", "gemini", "--json", "chat-para.json"]), "darwin"),
+    "node tests/eval/chat/run.mjs --set paraphrase --model gemini --resume chat-para.json");
+  const dir = mkdtempSync(join(tmpdir(), "chat-para-"));
+  try {
+    const file = join(dir, "para.json");
+    const done = await main(["--set", "paraphrase", "--question", "117", "--json", file], { out: () => {} });
+    assert.deepEqual(done.result.results.map(run => run.id), [117]);
+    assert.equal(done.questions.length, 20);
+    assert.throws(() => readPrevious(file, { set_version: main20.set_version, model: "fake-fixed" }), /질문 세트/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });
