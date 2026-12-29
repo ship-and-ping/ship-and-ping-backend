@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>인터넷 연결 없음 · 쉽앤핑</title>
+  <meta name="theme-color" content="#EFEEEB" media="(prefers-color-scheme: light)" />
+  <meta name="theme-color" content="#121417" media="(prefers-color-scheme: dark)" />
+  <link rel="icon" type="image/png" sizes="32x32" href="/favicon-m3b-32.png" />
+  <link rel="stylesheet" href="/offline.css" />
+  <script src="/offline.js" defer></script>
+</head>
+<body>
+  <!-- V2-T8 인터넷 없이 켤 때. 서비스 워커(sw.js)가 화면 이동 요청이 네트워크에서 실패한 때만 이 파일을 원래 주소의 응답으로 준다.
+       그래서 주소는 열려던 주소 그대로이고, 다시 시도는 그 주소를 다시 연다. 주소 안의 값은 화면에도 저장소에도 옮기지 않는다. -->
+  <main class="offline">
+    <img class="offline-sheep" src="/offline-sheep.svg" width="171" height="171" alt="" />
+    <div class="offline-note">
+      <h1>인터넷에 연결되어 있지 않아요</h1>
+      <p>연결되면 열려던 화면을 다시 열게요. 와이파이나 모바일 데이터를 확인해 주세요.</p>
+      <a class="offline-btn" href="">다시 시도</a>
+      <p class="offline-status" id="offline-status" role="status"></p>
+    </div>
+  </main>
+</body>
+</html>
