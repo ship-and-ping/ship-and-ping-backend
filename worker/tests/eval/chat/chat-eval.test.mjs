@@ -807,6 +807,11 @@ test("V2-T7 S4·S5 and weakness 3: a single-sided status citation does not back 
     [slow, "아직 해결되지 않았습니다.", "L2[0].status", true], // S4 뒤
     [app, "메모 보기는 과거에 느림 문제가 있었으나 해결되었습니다.", "L2[2].status", true], // S5
     [app, "메모 저장 실패 문제는 아직 열려 있어요.", "L2[0].status", false],
+    // 검증에서 나온 맞는 문장. 꾸미는 꼴 열린은 지금 상태를 잘라 말하지 않는다.
+    [app, "메모 저장 문제는 2026년 12월 27일 14시 8분에 열린 문제입니다.", "L2[0].status, L2[0].opened_at", true],
+    [app, "2026년 12월 27일 14시 8분에 열린 메모 저장 실패 문제가 있었습니다.", "L2[0].status, L2[0].opened_at", true],
+    [app, "2026년 12월 27일 14시 8분에 열린 문제 상태를 확인했습니다.", "L2[0].status", true],
+    [app, "메모 저장 문제는 14시 8분에 열렸습니다.", "L2[0].status, L2[0].opened_at", true],
     [app, "메모 저장 실패 문제는 해결되지 않았습니다.", "L2[0].status", false],
     [app, "메모 목록 보기 문제는 닫혔습니다.", "L2[1].status, L2[1].feature", false],
     [app, "새 버전에서 해결됐어요.", "L2[1].status", false],
@@ -818,6 +823,38 @@ test("V2-T7 S4·S5 and weakness 3: a single-sided status citation does not back 
     [app, "해결된 것 같지 않습니다.", "L2[0].status", true],
     [app, "현재 열린 문제는 없습니다.", "L2[0].status", true],
   ]) assert.equal(v2t7Verified(entries, text, cites), ok, text);
+});
+
+// V2-T7: 지금 상태를 잘라 말하는 끝 꼴만 반대쪽 status를 만나면 확인 안 됨이다. [끝 꼴, 해결 쪽이면 true]
+const V2T7_STATUS_END = [["열려 있습니다.", false], ["열려 있어요.", false], ["해결되지 않았습니다.", false], ["해결되지 않았어요.", false],
+  ["해결 안 됐어요.", false], ["open입니다.", false], ["open 상태입니다.", false], ["진행 중입니다.", false],
+  ["해결됐습니다.", true], ["해결되었습니다.", true], ["해결됐어요.", true], ["해결되었어요.", true], ["닫혔습니다.", true], ["닫혔어요.", true],
+  ["resolved입니다.", true], ["resolved 상태입니다.", true]];
+// 꾸미는 꼴과 과거 꼴, 끝 꼴이 아닌 꼴은 반대쪽 status를 만나도 origin/main과 같이 확인됨이다.
+const V2T7_STATUS_KEEP = ["메모 저장 문제는 2026년 12월 27일 14시 8분에 열린 문제입니다.", "2026년 12월 27일 14시 8분에 열린 메모 저장 실패 문제가 있었습니다.",
+  "2026년 12월 27일 14시 8분에 열린 문제 상태를 확인했습니다.", "c7e9a0b에서 열린 문제입니다.", "열린 문제가 있었습니다.", "문제가 열려 있었습니다.",
+  "해결되지 않았었습니다.", "17시 31분에 닫힌 문제입니다.", "c7e9a0b에서 해결된 문제입니다.", "새 버전에서 해결된 문제가 있었습니다.", "해결됐었습니다.",
+  "현재 열린 문제가 있습니다."];
+
+test("V2-T7 weakness 3: only a fixed end form saying the present state is compared with a single-sided status", () => {
+  const app = v2t6Entries(null);
+  for (const [end, resolvedSide] of V2T7_STATUS_END) {
+    const text = "문제가 " + end;
+    assert.equal(v2t7Verified(app, text, "L2[0].status"), resolvedSide, "resolved: " + text);
+    assert.equal(v2t7Verified(app, text, "L2[1].status"), !resolvedSide, "open: " + text);
+  }
+  for (const text of V2T7_STATUS_KEEP) for (const cites of ["L2[0].status", "L2[1].status"]) {
+    assert.equal(v2t7Verified(app, text, cites), true, cites + " " + text);
+  }
+});
+
+// V2-T7: 값이라고 잘라 말하지 않은 이름표 짝은 칸 자리 검사를 하지 않는다. 다른 이름표 칸과의 차이도 전과 같다.
+test("V2-T7 weakness 2: a label pair not stated as a value keeps the origin/main number match", () => {
+  const entries = v2t6Entries(null, [listTrend, listByVersion]);
+  const both = "L5[0].p50_ms, L5[0].p95_ms";
+  assert.equal(v2t7Verified(entries, "p95는 500ms 더 깁니다.", both), true);
+  assert.equal(v2t7Verified(entries, "p95는 2600ms로 p50보다 500ms 깁니다.", both), true);
+  assert.equal(v2t7Verified(entries, "p95는 500ms입니다.", both), false);
 });
 
 // V2-T7: 매니저가 보낸 실제 모델 답 문장. 고정 기록 묶음의 값이다. L 번호는 아래 묶음의 같은 칸으로 바꿨다.

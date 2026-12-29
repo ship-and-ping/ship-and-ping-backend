@@ -1800,7 +1800,8 @@ test("V2-T7: label pairs match their own slot, only a stated value skips the dif
   assert.equal(numberMatches({ value: 1800, decimals: 0, unit: "ms" }, values, { difference: false }), false);
   assert.equal(numberMatches({ value: 1800, decimals: 0, unit: "ms" }, values), true);
   for (const [text, side] of [
-    ["해결됐어요.", "resolved"], ["아직 해결되지 않았습니다.", "open"], ["아직 열려 있어요.", "open"], ["resolved는 false입니다.", "open"],
+    ["해결됐어요.", "resolved"], ["아직 해결되지 않았습니다.", "open"], ["아직 열려 있어요.", "open"], ["resolved는 false입니다.", null],
+    ["14시 8분에 열린 문제입니다.", null], ["문제가 열려 있었습니다.", null], ["현재 열린 문제가 있습니다.", null], ["resolved 상태입니다.", "resolved"],
     ["새 버전에서 해결됐어요.", "resolved"], ["해결된 것 같지 않습니다.", null], ["현재 열린 문제는 없습니다.", null],
     ["저장 오류는 해결됐지만 목록 보기는 열려 있습니다.", null], ["문제 상태를 확인했습니다.", null],
   ]) assert.equal(statusSide(text), side, text);

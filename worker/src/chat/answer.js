@@ -310,7 +310,7 @@ export function baselinePairs(text, { compare = false } = {}) {
 // 꼴은 전처럼 숫자 맞추기만 한다.
 // 때를 정하지 않은 짝은 같은 이름표의 어느 칸 자리와 맞아도 된다.
 // 약점 2: 지금 값 칸을 인용하면 평소 값도 함께 묶음에 들어가 "p50은 1800ms입니다"가 두 값의 차이로 맞았다. 칸의 값이라고 잘라
-// 말한 짝(VALUE_AFTER)은 칸 자리 값 하나와 맞아야 하고 차이로 맞추지 않는다. 그 밖의 짝과 이름표 없는 숫자는 전과 같이 차이로도 맞춘다.
+// 말한 짝(VALUE_AFTER)만 칸 자리 값 하나와 맞아야 하고 차이로 맞추지 않는다. 그 밖의 짝과 이름표 없는 숫자는 전과 같다.
 const SLOT_LEAVES = { p50_ms: ["p50_ms", "current"], p50: ["p50_ms", "current"], worst_p50: ["p50_ms", "current"],
   p95_ms: ["p95_ms", "current"], p95: ["p95_ms", "current"], baseline_p50_ms: ["p50_ms", "baseline"],
   baseline_p50: ["p50_ms", "baseline"], baseline_p95_ms: ["p95_ms", "baseline"], baseline_p95: ["p95_ms", "baseline"] };
@@ -333,31 +333,38 @@ export function labelSlotsOk(text, slots) {
   if (!slots.length) return true;
   const ms = slot => ({ v: slot.v, unit: "ms" });
   for (const pair of baselinePairs(text, { compare: true })) {
-    if (pair.other) continue;
-    const own = slots.filter(slot => slot.name === pair.name);
-    const side = own.filter(slot => pair.when == null || slot.when === pair.when);
-    const ok = pair.value ? numberMatches(pair.number, side.map(ms), { difference: false }) : numberMatches(pair.number, own.map(ms));
-    if (!ok) return false;
+    // 값이라고 잘라 말한 짝만 본다. 그 밖의 짝은 전처럼 숫자 맞추기만 한다("p95는 500ms 더 깁니다").
+    if (pair.other || !pair.value) continue;
+    const side = slots.filter(slot => slot.name === pair.name && (pair.when == null || slot.when === pair.when));
+    if (!numberMatches(pair.number, side.map(ms), { difference: false })) return false;
   }
   return true;
 }
 
 // V2-T7 약점 3: status 칸 하나만 달면 값이 open이어도 "해결됐어요"가, resolved여도 "아직 열려 있어요"가 통과했다. 인용한 status 값이
-// 모두 한쪽이고 문장이 그 반대쪽을 잘라 말하면 확인 안 됨이다. 두 쪽 말이 함께 있거나, 부정·추측·조건·과거 말이 남으면 잘라 말한
-// 것으로 보지 않고 전과 같이 둔다. 열린 쪽 말을 먼저 지운 뒤 해결 쪽 말을 찾아 "resolved는 false"의 resolved를 해결 쪽으로 읽지 않는다.
-const OPEN_SAY = /resolved\s*(?:는|가|=|:)?\s*false|해결\s*여부\s*(?:는|가)?\s*거짓|해결(?:이)?\s*(?:되지\s*않(?:았|은|아|습|음|고)?|안\s*(?:됐|되|된|됨))|미해결|열려\s*있|열린|열림|(?<![A-Za-z])open(?![A-Za-z])|진행\s*중/gi;
-const RESOLVED_SAY = /resolved\s*(?:는|가|=|:)?\s*true|해결\s*여부\s*(?:는|가)?\s*참|해결(?:이)?\s*(?:됐|되었|되어|된|됨|완료|했)|복구\s*(?:됐|되었|되어|된|됨)|닫혔|닫힌|닫혀|닫힘|(?<![A-Za-z])(?:resolved|closed)(?![A-Za-z])/gi;
-const STATUS_HEDGE = /않|아니|아닌|아닙|없|못|모르|모릅|같|듯|수\s*(?:도\s*)?있|가능|아마|만약|혹시|라면|이면|되면|인지|는지|여부|\?|까요|예정|과거|이전|(?:^|\s)전에|었던|였던|다시|재발/;
+// 모두 한쪽이고 문장이 그 반대쪽을 잘라 말하면 확인 안 됨이다. 문장 안 아무 낱말이 아니라 문장 끝이 지금 상태를 잘라 말하는 정해진
+// 끝 꼴(STATUS_END)일 때만 그 쪽을 말한 것으로 본다. "열려 있었습니다" 같은 과거 꼴과 "14시 8분에 열린 문제입니다" 같은 꾸미는 꼴은
+// 끝 꼴이 아니다. 끝 꼴 앞부분에 반대쪽 상태 말(OPEN_SAY·RESOLVED_SAY)이나 부정·추측·조건·과거 말이 있으면 전과 같이 둔다.
+// 문장 앞의 답 말(아니요·네)과 "해결 여부 확인 결과"는 T6처럼 뗀다(RESOLVED_LEAD).
+const STATUS_END = {
+  open: /(?:열려\s*있(?:습니다|어요|다)|해결(?:이)?\s*되지\s*않았(?:습니다|어요|다)|해결\s*안\s*됐(?:습니다|어요|다)|(?<![A-Za-z])open\s*(?:상태)?(?:입니다|이에요|이다)|진행\s*중(?:입니다|이에요|이다))$/i,
+  resolved: /(?:해결(?:이)?\s*(?:됐|되었)(?:습니다|어요|다)|닫혔(?:습니다|어요|다)|(?<![A-Za-z])resolved\s*(?:상태)?(?:입니다|이에요|이다))$/i,
+};
+const OPEN_SAY = /resolved\s*(?:는|가|=|:)?\s*false|해결\s*여부\s*(?:는|가)?\s*거짓|해결(?:이)?\s*(?:되지\s*않|안\s*(?:됐|되|된|됨))|미해결|열려\s*있|열린|열림|(?<![A-Za-z])open(?![A-Za-z])|진행\s*중/i;
+const RESOLVED_SAY = /resolved\s*(?:는|가|=|:)?\s*true|해결\s*여부\s*(?:는|가)?\s*참|해결(?:이)?\s*(?:됐|되었|되어|된|됨|완료|했)|복구\s*(?:됐|되었|되어|된|됨)|닫혔|닫힌|닫혀|닫힘|(?<![A-Za-z])(?:resolved|closed)(?![A-Za-z])/i;
+const STATUS_HEDGE = /않|아니|아닌|아닙|없|못|모르|모릅|같|듯|수\s*(?:도\s*)?있|가능|아마|만약|혹시|라면|이면|되면|인지|는지|여부|\?|까요|예정|과거|이전|(?:^|\s)전에|었던|였던|었으|였으|다시|재발/;
 
-/** 문장이 잘라 말하는 쪽. "open" | "resolved" | null(어느 쪽도 아니거나 두 쪽이거나 부정·추측이 남음). */
+/** 문장이 끝 꼴로 잘라 말하는 지금 상태. "open" | "resolved" | null(끝 꼴이 아니거나 앞부분에 반대쪽 말·부정·추측이 있음). */
 export function statusSide(text) {
-  let rest = clean(text);
-  const open = rest.search(OPEN_SAY) >= 0;
-  rest = rest.replace(OPEN_SAY, " ");
-  const resolved = rest.search(RESOLVED_SAY) >= 0;
-  rest = rest.replace(RESOLVED_SAY, " ");
-  if (open === resolved || STATUS_HEDGE.test(rest)) return null;
-  return open ? "open" : "resolved";
+  const body = clean(text).replace(/[.!。\s]+$/, "").replace(RESOLVED_LEAD, "");
+  for (const side of ["open", "resolved"]) {
+    const match = STATUS_END[side].exec(body);
+    if (!match) continue;
+    const before = body.slice(0, match.index);
+    const opposite = side === "open" ? RESOLVED_SAY : OPEN_SAY;
+    return opposite.test(before) || STATUS_HEDGE.test(before) ? null : side;
+  }
+  return null;
 }
 
 /** 인용한 status 값이 모두 한쪽일 때 문장이 그 반대쪽을 잘라 말하지 않는가. */
