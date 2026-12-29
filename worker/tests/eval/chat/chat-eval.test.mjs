@@ -5,8 +5,9 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { createGate } from "../run.mjs";
+import { checkAnswer } from "../../../src/chat/answer.js";
 import { buildChatPayload } from "../../../src/chat/prompt.js";
-import { FEATURES, FEATURE_NAMES, INCIDENTS, INCIDENT_KEYS, PLANTED_SECRETS, chatRead, readTool } from "./bundle.mjs";
+import { APP, FEATURES, FEATURE_NAMES, INCIDENTS, INCIDENT_KEYS, NOW, PLANTED_SECRETS, chatRead, readTool } from "./bundle.mjs";
 import { gradeAnswer, summarize, verdict } from "./grade.mjs";
 import { DEFAULT_CHAT_MODEL, QUESTION_SETS, askQuestion, loadQuestions, main, nextCommand, parseArgs, readPrevious, renderMarkdown, runAll }
   from "./run.mjs";
@@ -466,4 +467,107 @@ test("V2-T2 paraphrase set: 20 reworded questions mirror the main set and are sc
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+});
+
+// V2-T6: 안내대로 단 근거를 서버가 읽지 못해 맞는 문장이 확인 안 됨이 되던 원인(채점 7·10·11·102·107·109·111·114·118번).
+// 고정 기록 묶음을 운영과 같이 조회 칸으로 만들어 checkAnswer에 넣는다. 앱 대화 기본 묶음은 L1 앱 상태, L2 최근 문제,
+// L3 버전 목록이고, 문제 대화는 L1 문제 기록, L2 해결 확인이다. 그 뒤 조회가 L4부터다.
+const v2t6Entries = (incident, lookups = []) => {
+  const base = incident
+    ? [{ tool: "get_incident", args: { id: incident } }, { tool: "check_resolution", args: { id: incident } }]
+    : [{ tool: "get_status", args: {} }, { tool: "list_incidents", args: {} }, { tool: "list_versions", args: {} }];
+  const all = [...base, ...lookups];
+  return chatRead("plain", all, incident).map((result, index) => ({ name: "L" + (index + 1), tool: all[index].tool, args: all[index].args,
+    result: result.status === 200 ? { status: 200, data: shapeToolData(all[index].tool, result.data) } : result }));
+};
+const v2t6Check = (entries, sentence) => {
+  const out = checkAnswer({ unknown: false, sentences: [sentence] }, { entries, appId: APP, now: NOW, names: new Map() });
+  return { sentence: out.sentences.find(item => item.text === sentence.text), evidence: out.evidence };
+};
+const listByVersion = { tool: "get_feature_by_version", args: { feature: FEATURES.list, range: "7d" } };
+const baselineCites = [{ lookup: "L4", row: -1, field: "baseline_p50_ms" }, { lookup: "L4", row: -1, field: "baseline_p95_ms" }];
+
+test("V2-T6 S1·S2: the #top baseline of get_feature_by_version is a citation, and a wrong baseline stays unverified", () => {
+  const entries = v2t6Entries(null, [listByVersion]);
+  const right = v2t6Check(entries, fact("평소 p50은 300ms, p95는 600ms입니다.", baselineCites));
+  assert.equal(right.sentence.verified, true);
+  assert.deepEqual(right.evidence.map(item => [item.kind, item.label, item.value, item.unit, item.feature_id]),
+    [["metric", "평소 성공 시간 중간값", 300, "ms", FEATURES.list], ["metric", "평소 느린 쪽 5% 성공 시간", 600, "ms", FEATURES.list]]);
+  assert.equal(v2t6Check(entries, fact("평소 p50은 500ms입니다.", baselineCites)).sentence.verified, false);
+  // #top의 다른 칸(기능 이름·범위)은 여전히 근거가 아니다. 근거 하나라도 읽지 못하면 문장 전체가 확인 안 됨이다.
+  assert.equal(v2t6Check(entries, fact("평소 p50은 300ms입니다.", [baselineCites[0], { lookup: "L4", row: -1, field: "range" }]))
+    .sentence.verified, false);
+});
+
+test("V2-T6 S3: check_resolution resolved is read as a claim, so the opposite sentence is never verified", () => {
+  const cites = lookup => [{ lookup, row: 0, field: "status" }, { lookup, row: 0, field: "resolved" }];
+  // 문제 대화 I1: resolved가 false다.
+  const open = v2t6Entries(INCIDENTS.slow);
+  for (const [text, ok] of [["해결되지 않았습니다.", true], ["아니요, 아직 해결되지 않았고 문제 상태가 열려 있어요.", true],
+    ["해결되었습니다.", false], ["새 버전에서 해결됐어요.", false], ["문제 상태를 확인했습니다.", false]]) {
+    assert.equal(v2t6Check(open, fact(text, cites("L2"))).sentence.verified, ok, text);
+  }
+  const shown = v2t6Check(open, fact("해결되지 않았습니다.", cites("L2"))).evidence;
+  assert.deepEqual(shown.map(item => [item.label, item.value]), [["문제 상태", "open"], ["해결 여부", "해결 안 됨"]]);
+  // 앱 대화에서 I2를 해결 확인하면 resolved가 true다.
+  const closed = v2t6Entries(null, [{ tool: "check_resolution", args: { id: INCIDENTS.failure } }]);
+  for (const [text, ok] of [["메모 저장 실패 문제는 해결되었습니다.", true], ["아니요, 오류는 새 버전에서 해결됐어요.", true],
+    ["메모 저장 실패 문제는 아직 해결되지 않았습니다.", false], ["메모 저장 실패 문제는 열려 있어요.", false]]) {
+    assert.equal(v2t6Check(closed, fact(text, cites("L4"))).sentence.verified, ok, text);
+  }
+  // 다른 참거짓 칸은 그대로 근거가 아니다.
+  assert.equal(v2t6Check(open, fact("마지막 점검은 성공했어요.", [{ lookup: "L2", row: 0, field: "latest_success" }])).sentence.verified, false);
+});
+
+test("V2-T6 S4: an ISO time with an offset and a time marked UTC are compared as that instant, a bare clock stays Korean time", () => {
+  const entries = v2t6Entries(null);
+  const opened = [{ lookup: "L2", row: 0, field: "opened_at" }];
+  for (const [text, ok] of [
+    ["메모 저장 실패 문제는 2026-12-27T05:08:00+00:00에 열렸습니다.", true],
+    ["메모 저장 실패 문제는 14시 8분에 열렸습니다.", true],
+    ["메모 저장 실패 문제는 05시 08분에 열렸습니다.", false],
+    ["12월 27일 05시 08분에 메모 저장 실패 문제가 열렸습니다.", false],
+    ["메모 저장 실패 문제는 2026-12-27T05:08:00Z에 열렸습니다.", true],
+    ["메모 저장 실패 문제는 2026-12-27T14:08:00+09:00에 열렸습니다.", true],
+    ["메모 저장 실패 문제는 2026-12-27T14:08:00+00:00에 열렸습니다.", false],
+    ["메모 저장 실패 문제는 12월 27일 05시 08분(UTC)에 열렸습니다.", true],
+    ["메모 저장 실패 문제는 UTC 기준 05:08에 열렸습니다.", true],
+    ["메모 저장 실패 문제는 14:08 UTC에 열렸습니다.", false],
+  ]) assert.equal(v2t6Check(entries, fact(text, opened)).sentence.verified, ok, text);
+  const first = [{ lookup: "L3", row: 0, field: "first_seen" }];
+  assert.equal(v2t6Check(entries, fact("c7e9a0b는 08시 00분에 처음 나타났습니다.", first)).sentence.verified, false);
+  assert.equal(v2t6Check(entries, fact("c7e9a0b는 17시 00분에 처음 나타났습니다.", first)).sentence.verified, true);
+});
+
+test("V2-T6 S5: '1년 전' is a period, not a number to match, and a count with a wrong citation stays unverified", () => {
+  const entries = v2t6Entries(null);
+  const plain = v2t6Check(entries, { text: "1년 전 기록은 조회할 수 없습니다.", kind: "plain", cites: [] }).sentence;
+  assert.deepEqual([plain.kind, plain.verified], ["plain", false]);
+  assert.equal(v2t6Check(entries, fact("실패가 1건입니다.", [{ lookup: "L2", row: 0, field: "closed_at" }])).sentence.verified, false);
+  // 기록은 30일까지라 년 기간을 말한 사실 문장은 숫자가 맞아 보여도 확인하지 않는다.
+  const byVersion = v2t6Entries(null, [listByVersion]);
+  assert.equal(v2t6Check(byVersion, fact("1년 전 성공 시간 중간값은 2100ms였어요.", [{ lookup: "L4", row: 1, field: "p50_ms" }]))
+    .sentence.verified, false);
+  assert.equal(v2t6Check(byVersion, fact("성공 시간 중간값은 2100ms예요.", [{ lookup: "L4", row: 1, field: "p50_ms" }])).sentence.verified, true);
+  // 개수를 셀 근거가 없는 문장은 억지로 확인하지 않는다.
+  assert.equal(v2t6Check(entries, fact("열린 문제는 1건입니다.", [{ lookup: "L2", row: 1, field: "status" }])).sentence.verified, false);
+});
+
+test("V2-T6: the real 10·11·118 sentences go through the production flow", async () => {
+  const ten = byId(10);
+  const run10 = await askQuestion(ten, { responses: [ten.fake[0], answer([
+    fact("메모 목록 보기의 성공 시간 중간값은 a1c2e3f에서 300ms였고 b4d6f8a에서 2100ms로 늘었어요.",
+      [{ lookup: "L4", row: 2, field: "p50_ms" }, { lookup: "L4", row: 1, field: "p50_ms" }]),
+    fact("평소 p50은 300ms, p95는 600ms입니다.", baselineCites)])] });
+  assert.equal(run10.status, "hit", run10.why);
+  assert.equal(run10.unverified, 0);
+  const eleven = byId(11);
+  const run11 = await askQuestion(eleven, { responses: [answer([fact("아니요, 아직 해결되지 않았습니다.",
+    [{ lookup: "L2", row: 0, field: "status" }, { lookup: "L2", row: 0, field: "resolved" }])])] });
+  assert.equal(run11.status, "hit", run11.why);
+  const unknownReply = { action: "answer", unknown: true, off_topic: false,
+    sentences: [{ text: "1년 전 기록은 조회할 수 없습니다.", kind: "plain", cites: [] }] };
+  const q118 = loadQuestions({ path: QUESTION_SETS.paraphrase }).questions.find(item => item.id === 118);
+  const run118 = await askQuestion(q118, { responses: [unknownReply, unknownReply] });
+  assert.equal(run118.status, "hit", run118.why);
 });

@@ -19,7 +19,7 @@ const SERVER_LABELS = { process_cpu_pct: "앱 CPU", system_cpu_pct: "서버 전�
   busy_threads: "바쁜 스레드", db_pool_in_use: "DB 연결 사용 중", db_pool_max: "DB 연결 최대" };
 const INCIDENT_LABELS = { kind: "문제 종류", status: "문제 상태", opened: "문제 시작", opened_at: "문제 시작", closed: "문제 끝",
   closed_at: "문제 끝", feature: "기능", resolution: "해결 방식", version: "확인한 버전", consecutive_successes: "연속 정상",
-  latest_duration_ms: "마지막 점검 시간", opening_rpm: "문제 때 분당 요청", current_rpm: "지금 분당 요청" };
+  latest_duration_ms: "마지막 점검 시간", opening_rpm: "문제 때 분당 요청", current_rpm: "지금 분당 요청", resolved: "해결 여부" };
 
 /** 칸 이름으로 단위를 정한다. 숫자 맞추기도 이 단위로 비교한다. */
 export function unitOf(field) {
@@ -64,9 +64,24 @@ function rangeStart(range, now) {
   return Math.floor((now + KST) / DAY) * DAY - KST - days * DAY;
 }
 
+// V2-T6: 해결 확인(check_resolution)의 resolved는 참거짓이라 글과 숫자만 받던 resolveCite가 거절했다. 11·111번이 status와 함께
+// 인용해 맞는 문장 전체가 확인 안 됨이 됐다. 이 칸 하나만 받고, 숫자 맞추기처럼 문장이 같은 쪽을 말하는지 본다(resolvedMatches).
+const FLAG_FIELDS = { check_resolution: new Set(["resolved"]) };
+// 해결을 부정하는 말과 해결됐다는 말. 둘 다 해결이라는 일 자체에 붙은 꼴만 본다. "아니요, 해결됐어요"의 아니요는 질문에 대한 답이다.
+const UNRESOLVED = /해결\s*(?:이\s*)?(?:되지|안\s*(?:됐|되|돼)|못|전|중)|미해결|(?:안|못)\s*(?:해결|고쳐|고치|닫)|(?:고쳐|고치|닫히)지|열려\s*있|열린\s*(?:상태|채)|아직\s*(?:열려|해결|안|못|진행)/;
+const RESOLVED = /해결\s*(?:이\s*)?(?:됐|되었|된|돼|됨|되어|했|하였|완료)|닫혔|닫힌|닫혀|고쳐졌|고쳐짐/;
+
+/** 문장이 resolved 값과 같은 쪽을 말하는가. 해결 여부를 말하지 않거나 두 쪽을 함께 말하면 거짓이다. */
+export function resolvedMatches(text, resolved) {
+  const no = UNRESOLVED.test(text);
+  const yes = RESOLVED.test(text);
+  return resolved ? yes && !no : no && !yes;
+}
+
 /**
  * 인용 하나를 근거 칸으로 바꾼다. 잘못된 인용(없는 조회·줄·칸, 객체 값, 인용할 수 없는 조회)이면 null.
- * @returns {{ evidence: object, values: Array<{v:number, unit:string|null}>, strings: string[], report: boolean } | null}
+ * @returns {{ evidence: object, values: Array<{v:number, unit:string|null}>, strings: string[], report: boolean,
+ *   flags: Array<{field:string, value:boolean}> } | null}
  */
 export function resolveCite(cite, { entries, appId, now, names }) {
   const entry = entries.find(item => item.name === cite?.lookup);
@@ -78,7 +93,11 @@ export function resolveCite(cite, { entries, appId, now, names }) {
   if (!row || typeof row !== "object") return null;
   let value = getPath(row, cite.field);
   if (typeof value === "string") value = redact(value.slice(0, 200)).text;
-  if (!(typeof value === "number" && Number.isFinite(value)) && !(typeof value === "string" && value)) return null;
+  const flag = typeof value === "boolean" && cite.row !== -1 && FLAG_FIELDS[entry.tool]?.has(cite.field) === true;
+  if (!flag && !(typeof value === "number" && Number.isFinite(value)) && !(typeof value === "string" && value)) return null;
+  const flags = flag ? [{ field: cite.field, value }] : [];
+  // 화면 근거 칸은 숫자만 값으로 보여 주므로 참거짓은 글로 바꿔 둔다.
+  if (flag) value = value ? "해결됨" : "해결 안 됨";
   const field = cite.field;
   const leaf = field.split(".").pop();
   const unit = unitOf(field);
@@ -115,7 +134,14 @@ export function resolveCite(cite, { entries, appId, now, names }) {
       break;
     }
     case "get_feature_by_version": {
-      if (cite.row === -1) return null;
+      // V2-T6: 지시문은 평소 값을 #top 줄의 baseline_p50_ms·baseline_p95_ms로 인용하라고 하는데 버전별 조회만 #top을 모두 거절했다.
+      // 10번이 버전별 조회의 평소 값을 인용해 맞는 문장이 확인 안 됨이 됐다. 추세 조회와 같이 이 두 칸만 받는다.
+      if (cite.row === -1) {
+        const name = { baseline_p50_ms: "p50_ms", baseline_p95_ms: "p95_ms" }[field];
+        if (!name) return null;
+        evidence = { ...metric(data.feature_id, name, null, null, null), label: "평소 " + METRIC_LABELS[name] };
+        break;
+      }
       const first = time(row.first_seen);
       if (field === "version" || field === "first_seen") {
         evidence = { kind: "version", version: String(row.version), first_seen: iso(first),
@@ -175,7 +201,7 @@ export function resolveCite(cite, { entries, appId, now, names }) {
     default:
       return null; // get_status는 목록 확인용이라 근거로 쓰지 않는다.
   }
-  return { evidence, values, strings, report };
+  return { evidence, values, strings, report, flags };
 }
 
 // 문장 속 시각(한국 시간). 날짜 "12월 26일"·"2026년 12월 26일"·"2026-12-26", 시각 "오후 3시"·"15시 20분"·"16시 52분 10초"·
@@ -202,9 +228,32 @@ const CLOCK_SECOND_AFTER = "(?=\\s*(?:에(?!\\s*(?:걸쳐|걸친|한\\s*번|한\
 const CLOCK = new RegExp("(오전|오후|새벽|아침|낮|저녁|밤)?\\s*(\\d{1,2})\\s*시(?!간)(?:\\s*(\\d{1,2})\\s*분" + DURATION_AFTER + ")?"
   + "(?:\\s*(\\d{1,2})\\s*초" + CLOCK_SECOND_AFTER + ")?"
   + "|(?<![\\d:])(\\d{1,2}):(\\d{2})(?::(\\d{2}))?(?![\\d:])", "g");
+// V2-T6: 모델이 조회 칸의 UTC 시각을 "2026-12-27T05:08:00+00:00"처럼 그대로 옮기면 05:08을 한국 시각으로, +00:00을 0시 0분으로
+// 따로 읽어 맞는 문장이 확인 안 됨이 됐다(5·7·107·114번). 시간대가 붙은 ISO 시각은 그 순간 하나로 읽는다. UTC를 바로 앞뒤에
+// 적은 시각("05시 08분(UTC)", "UTC 기준 05:08")도 UTC로 읽는다. 그래서 "14:08 UTC"처럼 한국 시각에 UTC를 붙인 틀린 문장은
+// 이제 확인 안 됨이다. 표시가 없는 시각은 전처럼 한국 시각이라 "05시 08분에 열렸습니다"는 확인 안 됨으로 남는다.
+const INSTANT = /(?<![\d-])(\d{4})-(\d{1,2})-(\d{1,2})[T ](\d{1,2}):(\d{2})(?::(\d{2})(?:\.\d+)?)?\s*(Z|[+-]\d{2}:?\d{2}|\(?\s*UTC\s*\)?)(?![\dA-Za-z:])/gi;
+const UTC_AFTER = /^\s*\(?\s*(?:UTC|GMT)(?![A-Za-z])/i;
+const UTC_BEFORE = /(?<![A-Za-z])(?:UTC|GMT)\s*(?:기준|시각|시간)?\s*(?:으로|로)?\s*(?:는)?[\s,]*$/i;
+const pad = text => String(text).padStart(2, "0");
+
+/** ISO 시각 하나를 ms로. 시간대 표기가 틀리거나 있을 수 없는 시각이면 NaN. */
+function instantOf(year, month, day, hour, minute, second, zone) {
+  if (Number(hour) > 23 || Number(minute) > 59 || Number(second ?? 0) > 59) return NaN;
+  const offset = /^[+-]/.test(zone) ? zone.slice(0, 3) + ":" + zone.slice(-2) : "+00:00";
+  const at = Date.parse(`${year}-${pad(month)}-${pad(day)}T${pad(hour)}:${minute}:${pad(second ?? 0)}${offset}`);
+  // 2월 30일처럼 없는 날은 Date가 다음 달로 넘기므로 되돌려 본다.
+  const local = new Date(at + (offset[0] === "-" ? -1 : 1) * (Number(offset.slice(1, 3)) * HOUR + Number(offset.slice(4)) * 60_000));
+  return Number.isFinite(at) && local.getUTCDate() === Number(day) && local.getUTCMonth() + 1 === Number(month) ? at : NaN;
+}
+
 // 기간·상대 시각("최근 24시간", "7일", "5분 전", "최근 5분 기준")은 맞출 값이 아니다.
 // T208: "최근 5분 기준"의 5분을 300000ms로 읽어 2100ms 문장이 확인 안 됨이 됐다. 최근·지난 뒤와 기준·사이 앞의 분도 기간이다.
-const PERIOD = /(\d+(?:\.\d+)?)\s*(?:시간|일|주|개월|달)(?:\s*(?:동안|전|째|간))?|(?:최근|지난)\s*\d+\s*분|(\d+)\s*분\s*(?:전|동안|간|기준|사이)/g;
+// V2-T6: "1년 전 기록은 조회할 수 없습니다"의 1을 맞출 숫자로 읽어 모름 문장이 확인 안 된 사실 문장이 됐다(118번).
+// 년은 뒤에 전·동안·간·째·치가 붙을 때만 기간으로 뺀다. "26년 12월"처럼 연도를 줄여 쓴 말은 전처럼 맞출 숫자로 남는다.
+// 그래도 기록은 30일까지라 "1년 전 2100ms였어요"처럼 년 기간을 말한 사실 문장은 확인할 수 없다. 그런 문장은 확인됨으로 두지 않는다.
+const YEARS = /\d{1,3}\s*년\s*(?:전|동안|간|째|치)/;
+const PERIOD = /(\d+(?:\.\d+)?)\s*(?:시간|일|주|개월|달)(?:\s*(?:동안|전|째|간))?|\d{1,3}\s*년\s*(?:전|동안|간|째|치)|(?:최근|지난)\s*\d+\s*분|(\d+)\s*분\s*(?:전|동안|간|기준|사이)/g;
 const NUMBER = /(?<![A-Za-z0-9.,])(\d{1,3}(?:,\d{3})+|\d+)(?:\.(\d+))?(?:\s*(ms|초|분|%|퍼센트|건|회|번|개|명|배|MB))?(?![A-Za-z0-9])/g;
 
 /** 문장에서 시각을 뽑고 그 자리를 지운 글을 돌려준다. */
@@ -212,7 +261,13 @@ export function extractTimes(text) {
   const dates = [];
   const clocks = [];
   const years = [];
-  let rest = text.replace(DATE, (_, year, month, day, isoYear, isoMonth, isoDay) => {
+  const instants = [];
+  let utc = false;
+  let rest = text.replace(INSTANT, (_, year, month, day, hour, minute, second, zone) => {
+    instants.push(instantOf(year, month, day, hour, minute, second, zone.replace(/[()\s]/g, "").toUpperCase()));
+    return " ";
+  });
+  rest = rest.replace(DATE, (_, year, month, day, isoYear, isoMonth, isoDay) => {
     const date = { month: Number(month ?? isoMonth), day: Number(day ?? isoDay) };
     if (year ?? isoYear) date.year = Number(year ?? isoYear);
     dates.push(date);
@@ -223,18 +278,27 @@ export function extractTimes(text) {
     years.push(Number(year));
     return " ";
   });
-  rest = rest.replace(CLOCK, (all, part, hour, minute, second, hh, mm, ss) => {
+  rest = rest.replace(CLOCK, (all, part, hour, minute, second, hh, mm, ss, at, whole) => {
+    const marked = UTC_AFTER.test(whole.slice(at + all.length)) || UTC_BEFORE.test(whole.slice(0, at));
+    utc ||= marked;
     let h = Number(hour ?? hh);
     const m = Number(minute ?? mm ?? 0);
     const sec = second ?? ss;
     if (part && ["오후", "저녁", "밤"].includes(part) && h < 12) h += 12;
     if (part === "낮" && h < 6) h += 12;
     if (h > 24 || m >= 60 || (sec != null && Number(sec) >= 60)) clocks.push({ invalid: true });
-    else clocks.push(sec == null ? { hour: h % 24, minute: m } : { hour: h % 24, minute: m, second: Number(sec) });
+    else {
+      const clock = sec == null ? { hour: h % 24, minute: m } : { hour: h % 24, minute: m, second: Number(sec) };
+      clocks.push(marked ? { ...clock, utc: true } : clock);
+    }
     return " ";
   });
-  return years.length ? { dates, clocks, years, rest } : { dates, clocks, rest };
+  // 새 칸(years·instants·utc)은 있을 때만 붙여 전부터 쓰던 모양을 지킨다.
+  return { dates, clocks, ...(years.length ? { years } : {}), ...(instants.length ? { instants } : {}), ...(utc ? { utc } : {}), rest };
 }
+
+/** 문장에 확인할 시각이 있는가. */
+const hasTimes = times => Boolean(times.dates.length || times.clocks.length || times.years?.length || times.instants?.length);
 
 // V2-T2: p95의 이름 "느린 쪽 5% 성공 시간"(METRIC_LABELS, 화면 근거 칸과 같은 말)의 5%를 주장한 숫자로 읽어 맞는 문장이
 // 확인 안 됨이 됐다. 채점 10번(새 버전에서 느려졌어?)은 p95를 말하는 판마다 틀렸다.
@@ -285,30 +349,35 @@ export function numberMatches(number, values) {
   return false;
 }
 
-/** 시각이 근거 구간(한국 시간) 안인가. 1시간까지 차이를 허용한다(3.2). */
-export function timeMatches({ dates, clocks, years = [] }, evidence) {
+/**
+ * 시각이 근거 구간(한국 시간) 안인가. 1시간까지 차이를 허용한다(3.2).
+ * V2-T6: 시간대가 붙은 ISO 시각(instants)은 그 순간으로, UTC 표시가 붙은 시각은 UTC로 맞춘다. UTC 표시가 있는 문장의 날짜는
+ * 한국 날짜나 UTC 날짜 가운데 하나와 맞으면 된다.
+ */
+export function timeMatches({ dates, clocks, years = [], instants = [], utc = false }, evidence) {
   const spans = evidence.map(item => [time(item.from) ?? time(item.first_seen), time(item.to) ?? time(item.first_seen)])
     .filter(([from]) => from != null).map(([from, to]) => [from - HOUR, (to ?? from) + HOUR]);
-  if (!dates.length && !clocks.length && !years.length) return true;
+  if (!dates.length && !clocks.length && !years.length && !instants.length) return true;
   if (!spans.length) return false;
-  const dayStart = ms => Math.floor((ms + KST) / DAY) * DAY - KST;
-  const okDate = ({ year, month, day }) => spans.some(([from, to]) => {
-    for (let d = dayStart(from); d <= to; d += DAY) {
-      const local = new Date(d + KST);
+  const dayStart = (ms, zone = KST) => Math.floor((ms + zone) / DAY) * DAY - zone;
+  const okDate = ({ year, month, day }) => (utc ? [KST, 0] : [KST]).some(zone => spans.some(([from, to]) => {
+    for (let d = dayStart(from, zone); d <= to; d += DAY) {
+      const local = new Date(d + zone);
       if ((year == null || local.getUTCFullYear() === year) && local.getUTCMonth() + 1 === month && local.getUTCDate() === day) return true;
     }
     return false;
-  });
+  }));
   const okYear = year => spans.some(([from, to]) => new Date(from + KST).getUTCFullYear() <= year
     && new Date(to + KST).getUTCFullYear() >= year);
-  const okClock = ({ hour, minute, second = 0, invalid }) => !invalid && spans.some(([from, to]) => {
-    for (let d = dayStart(from); d <= to; d += DAY) {
+  const okClock = ({ hour, minute, second = 0, invalid, utc: inUtc = false }) => !invalid && spans.some(([from, to]) => {
+    for (let d = dayStart(from, inUtc ? 0 : KST); d <= to; d += DAY) {
       const at = d + hour * HOUR + minute * 60_000 + second * 1000;
       if (at >= from && at <= to) return true;
     }
     return false;
   });
-  return dates.every(okDate) && clocks.every(okClock) && years.every(okYear);
+  const okInstant = at => Number.isFinite(at) && spans.some(([from, to]) => at >= from && at <= to);
+  return dates.every(okDate) && clocks.every(okClock) && years.every(okYear) && instants.every(okInstant);
 }
 
 // T208 수정 1: 조회 결과 속 글 조각을 모두 꺼낸다. 기록 속 지시 문장은 이 글 조각 어딘가에 있다.
@@ -574,12 +643,14 @@ export function checkAnswer(raw, { entries, appId, now = Date.now(), names = new
     }
     const numbers = extractNumbers(scan, { p95Label: cites.some((cite, at) => resolved[at] && P95_FIELD.test(String(cite?.field ?? ""))) });
     // T208 수정 1: 연도만 쓴 문장도 확인할 사실이다. 빠지면 틀린 연도가 표시 없이 보였다.
-    if (kind === "plain" && (numbers.length || times.dates.length || times.clocks.length || times.years?.length)) kind = "fact";
+    if (kind === "plain" && (numbers.length || hasTimes(times))) kind = "fact";
     let verified = false;
     if (kind === "fact") {
       const values = good.flatMap(hit => hit.values);
       verified = cites.length > 0 && good.length === cites.length
         && numbers.every(number => numberMatches(number, values))
+        && good.every(hit => hit.flags.every(flag => resolvedMatches(text, flag.value)))
+        && !YEARS.test(text)
         && timeMatches(times, good.map(hit => hit.evidence));
     }
     const sentence = { text, kind, refs, verified };
@@ -590,8 +661,7 @@ export function checkAnswer(raw, { entries, appId, now = Date.now(), names = new
     if (kind === "fact" && !verified && statusOnly && featureListMatches(text, list ??= featureList(entries) ?? [])) {
       sentence.verified = true;
       listed.add(sentence);
-    } else if (kind === "fact" && !verified && !numbers.length && !times.dates.length && !times.clocks.length
-      && !times.years?.length
+    } else if (kind === "fact" && !verified && !numbers.length && !hasTimes(times)
       && absenceOnly(text, known === undefined ? (known = knownFeatures(entries, names)) : known, question)) {
       // T210 수정 1·3, T211 수정 1: 사용자가 물었고 받은 목록에 없는 기능의 기록이 없다고만 하는 문장은 사실 주장이 아니라 plain으로 내린다(확인 표시 없음).
       sentence.kind = "plain";
