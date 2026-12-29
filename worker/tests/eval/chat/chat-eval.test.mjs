@@ -857,6 +857,33 @@ test("V2-T7 weakness 2: a label pair not stated as a value keeps the origin/main
   assert.equal(v2t7Verified(entries, "p95는 500ms입니다.", both), false);
 });
 
+// V2-T7: 때는 이름표에 바로 붙은 때 말로만 정하고, 쉼표로 이어진 짝은 다음 짝이 값일 때만 값이다.
+test("V2-T7: a when word must sit next to its label, and comma-joined pairs are values only when the next pair is", () => {
+  const metrics = v2t6Entries(null, [{ tool: "get_feature_metrics", args: { feature: FEATURES.list, range: "1h" } }]);
+  const trend = v2t6Entries(null, [listTrend, listByVersion]);
+  const right = [
+    "평소보다 p50은 1800ms, p95는 2000ms 늘었습니다.",
+    "p50은 1800ms, p95는 2000ms씩 늘었습니다.",
+    "평소 대비 p50은 1800ms, p95는 2000ms 증가했습니다.",
+    "p50은 1800ms, p95는 2000ms 느립니다.",
+  ];
+  for (const text of right) {
+    assert.equal(v2t7Verified(metrics, text, "L4[0].p50_ms, L4[0].p95_ms"), true, "metrics " + text);
+    assert.equal(v2t7Verified(trend, text, "L5[0].p50_ms, L5[0].p95_ms"), true, "version " + text);
+    assert.equal(v2t7Verified(trend, text, "L4[6].p50_ms, L4[6].p95_ms"), true, "trend " + text);
+  }
+  assert.equal(v2t7Verified(metrics, "지금은 평소의 7배인 p50 2100ms입니다.", "L4[0].p50_ms"), true);
+  assert.equal(v2t7Verified(trend, "지금은 평소의 7배인 p50 2100ms입니다.", "L5[0].p50_ms"), true);
+  assert.equal(v2t7Verified(trend, "지금은 평소의 7배인 p50 2100ms입니다.", "L4[6].p50_ms"), true);
+  // 평소 값을 였는데로 잘라 말한 짝도 칸 자리 검사를 받는다.
+  assert.equal(v2t7Verified(trend, "평소 p50은 2100ms였는데 지금은 p50이 2100ms입니다.", "L4[6].p50_ms"), false);
+  assert.equal(v2t7Verified(trend, "평소 p50은 300ms였는데 지금은 p50이 2100ms입니다.", "L4[6].p50_ms"), true);
+  assert.equal(v2t7Verified(trend, "평소 p50은 300ms이었는데 지금은 p50이 2100ms입니다.", "L4[6].p50_ms"), true);
+  // 쉼표 뒤 짝이 값이면 앞 짝도 값이다.
+  assert.equal(v2t7Verified(trend, "평소 p50은 600ms, p95는 300ms입니다.", "L4[-1].baseline_p50_ms, L4[-1].baseline_p95_ms"), false);
+  assert.equal(v2t7Verified(trend, "평소 p50은 300ms, p95는 600ms입니다.", "L4[-1].baseline_p50_ms, L4[-1].baseline_p95_ms"), true);
+});
+
 // V2-T7: 매니저가 보낸 실제 모델 답 문장. 고정 기록 묶음의 값이다. L 번호는 아래 묶음의 같은 칸으로 바꿨다.
 // app: L4 메모 목록 보기 버전별, L5 같은 기능 추세(7d), L6 메모 저장 버전별, L7 메모 보기 버전별. met: L4~L6 세 기능의 최근 1시간 값.
 // appinc: L4 메모 저장 실패 문제 기록. slow: 메모 목록 보기 문제 대화. 마지막 칸은 origin/main 결과이고 HEAD도 같아야 한다.

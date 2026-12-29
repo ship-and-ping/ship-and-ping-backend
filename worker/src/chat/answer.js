@@ -247,31 +247,20 @@ export function resolveCite(cite, { entries, appId, now, names }) {
 const BASELINE_PAIR = /(baseline_p50_ms|p50_ms|p50|성공\s*시간\s*중간값|baseline_p95_ms|p95_ms|p95|느린\s*쪽\s*5\s*(?:%|퍼센트)\s*성공\s*시간)(?![A-Za-z0-9_])\s*(?:은|는|이|가|:|=)?\s*(\d+(?:\.\d+)?)\s*(ms|초)?(?![\d.])/gi;
 const WHEN_WORD = /평소|보통|지금|현재/g;
 // V2-T7: 칸 짝 검사(labelSlotsOk)에서는 잘라 읽을 수 있는 때만 정한다. 버전별 평소 값 검사(baselineClaimOk)는 T6 그대로다.
-// 짝의 때는 그 짝과 같은 마디에 있는 때 말로만 정한다. 마디는 앞 짝이 끝난 뒤부터 이 이름표 앞까지이고, 그 안에서도 쉼표나
-// 이어 주는 끝(며·고·데·만·나·서·면 뒤 공백) 뒤만 본다. "평소보다", "평소와 달리"처럼 견주는 평소와 "평소 300ms"처럼 바로 뒤에
-// 숫자가 오는 평소는 이 짝의 때가 아니다. 앞 짝의 때는 "평소 p50은 300ms, p95는 600ms"처럼 앞 짝 바로 뒤에 쉼표나 공백만 두고
-// 다른 이름표의 짝이 이어질 때만 물려받는다. 그 밖에는 때를 정하지 않는다.
-const COMPARE_AFTER = /^\s*(?:값|수준|범위)?\s*(?:보다|대비|와|과|에\s*비|처럼|같이|만큼)|^\s*\d/;
-const CLAUSE_CUT = /[,;]|(?:며|고|데|만|나|서|면)(?=\s)/g;
+// 때는 때 말이 이름표에 바로 붙어 있을 때만 정한다(ATTACHED_WHEN). 평소·보통·지금·현재 뒤에 값·범위·응답 시간 가운데 하나와
+// 조사 은·는·에는·의, 공백만 두고 이름표가 와야 한다. "평소의 7배인 p50", "평소보다 p50"처럼 다른 말이 끼면 때를 정하지 않는다.
+// 앞 짝의 때는 "평소 p50은 300ms, p95는 600ms"처럼 앞 짝 바로 뒤에 쉼표나 공백만 두고 다른 이름표의 짝이 이어질 때만 물려받는다.
+const ATTACHED_WHEN = /(평소|보통|지금|현재)\s*(?:(?:값|범위|응답\s*시간)\s*)?(?:은|는|에는|의)?\s*$/;
 // V2-T7: 이름표 짝의 숫자 바로 뒤에 다른 단위(배·%·건)가 오면 칸 값을 말한 짝이 아니다("p50은 7배").
 const OTHER_UNIT_AFTER = /^\s*(?:배|%|퍼센트|건|회|번|개|명|MB|분|시)/;
-// V2-T7: 이름표 짝의 숫자 바로 뒤가 아래 꼴이면 그 칸의 값이라고 잘라 말한 짝이다. 이 짝만 두 값의 차이로 맞추지 않는다.
-// "1800ms 느립니다", "1.8초 오래 걸립니다"처럼 그 밖의 꼴은 전과 같이 차이로도 맞춘다.
-const VALUE_AFTER = /^\s*(?:입니다|이에요|예요|였습니다|였어요|이었습니다|이었어요|이다|였다|이고|이며|인데|이지만|였고|였지만|로|으로|[,.]|$)/;
-
-/** 같은 마디(앞 짝 끝부터 이름표 앞까지, 마지막 쉼표·이어 주는 끝 뒤)의 마지막 때 말. */
-function clauseWhen(segment) {
-  const cuts = [...segment.matchAll(CLAUSE_CUT)];
-  const clause = cuts.length ? segment.slice(cuts.at(-1).index + cuts.at(-1)[0].length) : segment;
-  const words = [...clause.matchAll(WHEN_WORD)]
-    .filter(word => !/평소|보통/.test(word[0]) || !COMPARE_AFTER.test(clause.slice(word.index + word[0].length)));
-  const last = words.at(-1)?.[0];
-  return last == null ? null : /평소|보통/.test(last) ? "baseline" : "current";
-}
+// V2-T7: 이름표 짝의 숫자 바로 뒤가 아래 꼴이면 그 칸의 값이라고 잘라 말한 짝이다. 이 짝만 칸 자리 검사를 하고 차이로 맞추지 않는다.
+// 쉼표나 공백만 두고 다른 이름표의 짝이 이어지는 짝은 그 다음 짝이 값이라고 말한 짝일 때만 값이다(뒤에서부터 정한다). 그래서
+// "p50은 1800ms, p95는 2000ms 늘었습니다"는 둘 다 값이 아니고 "평소 p50은 600ms, p95는 300ms입니다"는 둘 다 값이다.
+const VALUE_AFTER = /^\s*(?:입니다|이에요|예요|였습니다|였어요|이었습니다|이었어요|이다|였다|이고|이며|인데|였는데|이었는데|이지만|였고|였지만|로|으로|\.|$)/;
 
 /**
  * 문장 속 이름표와 값의 짝. { name: "p50_ms"|"p95_ms", number, when: "baseline"|"current"|null }
- * compare가 참이면 때를 같은 마디에서만 정하고(clauseWhen), 짝마다 value(값이라고 잘라 말함)와 other(다른 단위)를 붙인다.
+ * compare가 참이면 때를 이름표에 붙은 때 말로만 정하고(ATTACHED_WHEN), 짝마다 value(값이라고 잘라 말함)와 other(다른 단위)를 붙인다.
  */
 export function baselinePairs(text, { compare = false } = {}) {
   const pairs = [];
@@ -281,11 +270,12 @@ export function baselinePairs(text, { compare = false } = {}) {
     const label = match[1].toLowerCase();
     const name = /p50|중간값/.test(label) ? "p50_ms" : "p95_ms";
     let when = label.startsWith("baseline_") ? "baseline" : null;
+    const gap = source.slice(end, match.index);
+    const previous = pairs.at(-1);
+    const joined = previous && previous.name !== name && /^[\s,]*$/.test(gap);
     if (!when && compare) {
-      const segment = source.slice(end, match.index);
-      const previous = pairs.at(-1);
-      when = clauseWhen(segment)
-        ?? (previous && previous.name !== name && /^[\s,]*$/.test(segment) ? previous.when : null);
+      const attached = ATTACHED_WHEN.exec(source.slice(0, match.index))?.[1];
+      when = attached ? (/평소|보통/.test(attached) ? "baseline" : "current") : joined ? previous.when : null;
     } else if (!when) {
       const words = [...source.slice(0, match.index).matchAll(WHEN_WORD)];
       const last = words.at(-1)?.[0];
@@ -297,10 +287,16 @@ export function baselinePairs(text, { compare = false } = {}) {
       const after = source.slice(match.index + match[0].length);
       pair.value = VALUE_AFTER.test(after);
       pair.other = match[3] == null && OTHER_UNIT_AFTER.test(after);
+      if (joined) previous.joinedNext = true;
     }
     end = match.index + match[0].length;
     pairs.push(pair);
   }
+  // 다음 짝에 이어진 짝은 다음 짝이 값일 때만 값이다.
+  for (let at = pairs.length - 2; at >= 0; at -= 1) {
+    if (pairs[at].joinedNext) pairs[at].value = pairs[at + 1].value;
+  }
+  for (const pair of pairs) delete pair.joinedNext;
   return pairs;
 }
 

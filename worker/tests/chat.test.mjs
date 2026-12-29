@@ -1793,6 +1793,13 @@ test("V2-T7: label pairs match their own slot, only a stated value skips the dif
     ["평소보다 느려져 p50은 2100ms입니다.", true],
     ["p50은 평소의 7배입니다.", true],
     ["평소에는 각 300ms, 600ms입니다.", true],
+    // 때 말은 이름표에 바로 붙어야 한다. 쉼표로 이어진 짝은 다음 짝이 값일 때만 값이다.
+    ["지금은 평소의 7배인 p50 2100ms입니다.", true],
+    ["평소에는 p50 2100ms입니다.", false],
+    ["평소 응답 시간의 p50은 2100ms입니다.", false],
+    ["평소보다 p50은 1800ms, p95는 2000ms 늘었습니다.", true],
+    ["p50은 1800ms, p95는 2000ms씩 늘었습니다.", true],
+    ["평소 p50은 2100ms였는데 지금은 p50이 2100ms입니다.", false],
   ]) assert.equal(labelSlotsOk(text, slots), ok, text);
   assert.equal(labelSlotsOk("p50은 1800ms입니다.", []), true, "p50·p95 칸을 인용하지 않으면 전과 같다");
   // difference가 거짓이면 두 값의 차이로 맞추지 않는다.
