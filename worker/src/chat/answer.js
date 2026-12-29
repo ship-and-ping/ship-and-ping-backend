@@ -19,7 +19,7 @@ const SERVER_LABELS = { process_cpu_pct: "앱 CPU", system_cpu_pct: "서버 전�
   busy_threads: "바쁜 스레드", db_pool_in_use: "DB 연결 사용 중", db_pool_max: "DB 연결 최대" };
 const INCIDENT_LABELS = { kind: "문제 종류", status: "문제 상태", opened: "문제 시작", opened_at: "문제 시작", closed: "문제 끝",
   closed_at: "문제 끝", feature: "기능", resolution: "해결 방식", version: "확인한 버전", consecutive_successes: "연속 정상",
-  latest_duration_ms: "마지막 점검 시간", opening_rpm: "문제 때 분당 요청", current_rpm: "지금 분당 요청" };
+  latest_duration_ms: "마지막 점검 시간", opening_rpm: "문제 때 분당 요청", current_rpm: "지금 분당 요청", resolved: "해결 여부" };
 
 /** 칸 이름으로 단위를 정한다. 숫자 맞추기도 이 단위로 비교한다. */
 export function unitOf(field) {
@@ -64,9 +64,54 @@ function rangeStart(range, now) {
   return Math.floor((now + KST) / DAY) * DAY - KST - days * DAY;
 }
 
+// V2-T6: 해결 확인(check_resolution)의 resolved는 참거짓이라 글과 숫자만 받던 resolveCite가 거절했다. 11·111번이 status와 함께
+// 인용해 맞는 문장 전체가 확인 안 됨이 됐다. 이 칸 하나만 받고, 숫자 맞추기처럼 문장이 같은 쪽을 말하는지 본다(resolvedMatches).
+const FLAG_FIELDS = { check_resolution: new Set(["resolved"]) };
+// V2-T6 수정 1: 막을 말을 모으는 방식은 "해결된 것 같지 않습니다", "해결됐는지 확인되지 않았습니다"처럼 돌려 말하는 꼴이 빠져나갔다.
+// 방향을 뒤집어 해결 여부를 잘라 말하는 끝 꼴(RESOLVED_END)과 정확히 맞을 때만 그 쪽을 말한 것으로 본다. 그 밖은 모두 확인 안 됨이다.
+// 문장을 마디(쉼표, 이며·며·이고·고, 면·지만·는데로 나눈 것)로 나누고, 마지막 마디는 끝 꼴로, 그 앞 마디는 모두 같은 쪽의 마디 끝 꼴
+// (RESOLVED_CLAUSE)로 끝나야 한다. 어느 마디든 끝 꼴 앞에 다른 해결 말이 있으면 안 된다. 그래서 "만약 새 버전이면 해결됐습니다"처럼
+// 조건이나 다른 말이 앞에 붙은 문장도 떨어진다. 문장 앞의 답 말(아니요·네)과 "해결 여부 확인 결과"는 주장이 아니라 뗀다.
+const RESOLVED_END = {
+  false: /(?:해결(?:이)?\s*(?:되지\s*않았|안\s*됐|안\s*되었)(?:습니다|어요|다)|열려\s*있(?:습니다|어요|다)|resolved(?:는|가)\s*false(?:입니다|예요|이다)|해결\s*여부(?:는|가)\s*거짓(?:입니다|이에요|이다))$/i,
+  true: /(?:해결(?:이)?\s*(?:됐|되었)(?:습니다|어요|다)|닫혔(?:습니다|어요|다)|resolved(?:는|가)\s*true(?:입니다|예요|이다)|해결\s*여부(?:는|가)\s*참(?:입니다|이에요|이다))$/i,
+};
+const RESOLVED_CLAUSE = {
+  false: /(?:(?:문제\s*)?상태(?:는|가)\s*open|해결(?:이)?\s*(?:되지\s*않았|안\s*됐)|열려\s*있|resolved(?:는|가)\s*false)$/i,
+  true: /(?:(?:문제\s*)?상태(?:는|가)\s*resolved|해결(?:이)?\s*(?:됐|되었)|닫혔|resolved(?:는|가)\s*true)$/i,
+};
+const RESOLUTION_WORD = /해결|닫|열려|열린|열림|resolved|open|close/i;
+const RESOLVED_LEAD = /^(?:(?:아니요|아뇨|네|예)\s*[,.]?\s*)?(?:해결\s*(?:여부\s*)?확인\s*결과\s*,?\s*)?/;
+const CLAUSE_BREAK = /\s*,\s*|(?:이며|며|이고|고|면|지만|는데)\s+/;
+
+// 끝 꼴 바로 앞 낱말도 정해 둔다. 없거나, 조사(은·는·이·가·의·에서·에·로·으로·부터)로 끝나는 말("문제는", "새 버전에서")이거나,
+// 해결 안 됨 쪽의 "아직"뿐이다. 그래서 "아마 해결됐습니다", "확인해 보니 해결됐습니다"처럼 꾸미는 말이 바로 앞에 붙으면 떨어진다.
+const BEFORE_END = /(?:^|\s)[^\s]+(?:은|는|이|가|의|에서|에|로|으로|부터)$/;
+const BEFORE_END_STILL = /(?:^|\s)아직$/;
+
+/** 마디가 pattern의 끝 꼴로 끝나고 그 앞에 다른 해결 말이 없으며, 바로 앞 낱말이 허용한 꼴인가. */
+const sideOk = (clause, pattern, side) => {
+  const match = pattern.exec(clause);
+  if (!match) return false;
+  const before = clause.slice(0, match.index).trim();
+  return !RESOLUTION_WORD.test(before)
+    && (before === "" || BEFORE_END.test(before) || (side === "false" && BEFORE_END_STILL.test(before)));
+};
+
+/** 문장이 resolved 값과 같은 쪽을 정해진 끝 꼴로 잘라 말하는가. */
+export function resolvedMatches(text, resolved) {
+  const side = resolved ? "true" : "false";
+  const body = clean(text).replace(/[.!。\s]+$/, "").replace(RESOLVED_LEAD, "");
+  const clauses = body.split(CLAUSE_BREAK);
+  const last = clauses.pop();
+  if (!sideOk(last, RESOLVED_END[side], side)) return false;
+  return clauses.every(clause => sideOk(clause, RESOLVED_CLAUSE[side], side));
+}
+
 /**
  * 인용 하나를 근거 칸으로 바꾼다. 잘못된 인용(없는 조회·줄·칸, 객체 값, 인용할 수 없는 조회)이면 null.
- * @returns {{ evidence: object, values: Array<{v:number, unit:string|null}>, strings: string[], report: boolean } | null}
+ * @returns {{ evidence: object, values: Array<{v:number, unit:string|null}>, strings: string[], report: boolean,
+ *   flags: Array<{field:string, value:boolean}> } | null}
  */
 export function resolveCite(cite, { entries, appId, now, names }) {
   const entry = entries.find(item => item.name === cite?.lookup);
@@ -78,7 +123,11 @@ export function resolveCite(cite, { entries, appId, now, names }) {
   if (!row || typeof row !== "object") return null;
   let value = getPath(row, cite.field);
   if (typeof value === "string") value = redact(value.slice(0, 200)).text;
-  if (!(typeof value === "number" && Number.isFinite(value)) && !(typeof value === "string" && value)) return null;
+  const flag = typeof value === "boolean" && cite.row !== -1 && FLAG_FIELDS[entry.tool]?.has(cite.field) === true;
+  if (!flag && !(typeof value === "number" && Number.isFinite(value)) && !(typeof value === "string" && value)) return null;
+  const flags = flag ? [{ field: cite.field, value }] : [];
+  // 화면 근거 칸은 숫자만 값으로 보여 주므로 참거짓은 글로 바꿔 둔다.
+  if (flag) value = value ? "해결됨" : "해결 안 됨";
   const field = cite.field;
   const leaf = field.split(".").pop();
   const unit = unitOf(field);
@@ -97,6 +146,7 @@ export function resolveCite(cite, { entries, appId, now, names }) {
   const baselineFor = name => (name === "p50_ms" ? data.baseline_p50_ms : name === "p95_ms" ? data.baseline_p95_ms : null);
   let evidence = null;
   let report = false;
+  let baseline = null;
   switch (entry.tool) {
     case "get_feature_trend": {
       if (cite.row === -1) {
@@ -115,7 +165,16 @@ export function resolveCite(cite, { entries, appId, now, names }) {
       break;
     }
     case "get_feature_by_version": {
-      if (cite.row === -1) return null;
+      // V2-T6: 지시문은 평소 값을 #top 줄의 baseline_p50_ms·baseline_p95_ms로 인용하라고 하는데 버전별 조회만 #top을 모두 거절했다.
+      // 10번이 버전별 조회의 평소 값을 인용해 맞는 문장이 확인 안 됨이 됐다. 추세 조회와 같이 이 두 칸만 받는다.
+      if (cite.row === -1) {
+        const name = { baseline_p50_ms: "p50_ms", baseline_p95_ms: "p95_ms" }[field];
+        if (!name) return null;
+        evidence = { ...metric(data.feature_id, name, null, null, null), label: "평소 " + METRIC_LABELS[name] };
+        // V2-T6 수정 3: 이 평소 값 인용은 문장에 같은 이름표의 평소 짝이 칸 값과 맞을 때만 받는다(baselineClaimOk).
+        baseline = { name, v: value };
+        break;
+      }
       const first = time(row.first_seen);
       if (field === "version" || field === "first_seen") {
         evidence = { kind: "version", version: String(row.version), first_seen: iso(first),
@@ -175,7 +234,57 @@ export function resolveCite(cite, { entries, appId, now, names }) {
     default:
       return null; // get_status는 목록 확인용이라 근거로 쓰지 않는다.
   }
-  return { evidence, values, strings, report };
+  return { evidence, values, strings, report, flags, baseline };
+}
+
+// V2-T6 수정 3: 숫자 맞추기는 인용 값을 한 묶음으로 보고 어느 칸 값인지, 문장과 관계있는지 보지 않는다. 버전별 조회 #top 평소 값을
+// 새로 받으면서 "평소 p50은 600ms, p95는 300ms입니다"처럼 두 값을 바꿔 쓴 문장과, 숫자 없는 "문제가 열렸어요"가 평소 값 인용으로
+// 확인됨이 됐다. 그래서 이 인용은 받을 꼴을 정한다. 문장에서 이름표(p50·p50_ms·baseline_p50_ms·성공 시간 중간값, p95도 같다) 바로
+// 뒤에 조사·쉼표 없이 공백, 은·는·이·가, :, = 만 두고 온 숫자를 짝으로 읽는다. 짝마다 평소 짝인지 지금 짝인지 정한다. baseline_ 이름표는
+// 평소 짝이고, 그 밖은 짝 앞에서 가장 가까운 때 말(평소·보통 / 지금·현재)로 정하며 때 말이 없으면 정하지 않는다. 인용한 평소 칸마다
+// 같은 이름표의 평소 짝이 있고 그 값이 칸 값과 맞아야 하며, 같은 이름표의 평소 짝이 다른 값을 말하면 안 된다. 인용하지 않은 평소 칸의
+// 짝이 있어도 확인 안 됨이다. 추세 조회의 평소 값은 전과 같다.
+const BASELINE_PAIR = /(baseline_p50_ms|p50_ms|p50|성공\s*시간\s*중간값|baseline_p95_ms|p95_ms|p95|느린\s*쪽\s*5\s*(?:%|퍼센트)\s*성공\s*시간)(?![A-Za-z0-9_])\s*(?:은|는|이|가|:|=)?\s*(\d+(?:\.\d+)?)\s*(ms|초)?(?![\d.])/gi;
+const WHEN_WORD = /평소|보통|지금|현재/g;
+
+/** 문장 속 이름표와 값의 짝. { name: "p50_ms"|"p95_ms", number, when: "baseline"|"current"|null } */
+export function baselinePairs(text) {
+  const pairs = [];
+  for (const match of String(text).matchAll(BASELINE_PAIR)) {
+    const label = match[1].toLowerCase();
+    const name = /p50|중간값/.test(label) ? "p50_ms" : "p95_ms";
+    let when = label.startsWith("baseline_") ? "baseline" : null;
+    if (!when) {
+      const words = [...String(text).slice(0, match.index).matchAll(WHEN_WORD)];
+      const last = words.at(-1)?.[0];
+      when = last == null ? null : /평소|보통/.test(last) ? "baseline" : "current";
+    }
+    const decimals = (match[2].split(".")[1] ?? "").length;
+    pairs.push({ name, when, number: { value: Number(match[2]), decimals, unit: match[3] ?? null } });
+  }
+  return pairs;
+}
+
+/**
+ * 버전별 조회 평소 값 인용(baselines)마다 같은 이름표의 평소 짝이 칸 값과 맞고, 다른 값을 말하는 평소 짝이 없는가.
+ * currents는 같은 문장이 인용한 지금 값 칸(p50_ms·p95_ms)이다. 평소 값과 지금 값을 함께 말하는 문장에서 지금 짝도 같은 이름표의
+ * 지금 값 칸과 맞아야 한다. 같은 이름표의 지금 값 칸을 인용하지 않았으면 지금 짝은 평소 값과 같으면 안 된다.
+ */
+export function baselineClaimOk(text, baselines, currents = []) {
+  if (!baselines.length) return true;
+  const all = baselinePairs(text);
+  const same = (pair, v) => numberMatches(pair.number, [{ v, unit: "ms" }]);
+  for (const pair of all.filter(item => item.when === "current")) {
+    const own = currents.filter(item => item.name === pair.name);
+    if (own.length ? !own.some(item => same(pair, item.v)) : baselines.some(item => same(pair, item.v))) return false;
+  }
+  const pairs = all.filter(pair => pair.when === "baseline");
+  // 인용하지 않은 평소 칸을 말하는 평소 짝은 값을 확인할 수 없다("baseline_p95_ms는 300ms"에 p50만 인용).
+  if (pairs.some(pair => !baselines.some(item => item.name === pair.name))) return false;
+  return baselines.every(item => {
+    const own = pairs.filter(pair => pair.name === item.name);
+    return own.length > 0 && own.every(pair => same(pair, item.v));
+  });
 }
 
 // 문장 속 시각(한국 시간). 날짜 "12월 26일"·"2026년 12월 26일"·"2026-12-26", 시각 "오후 3시"·"15시 20분"·"16시 52분 10초"·
@@ -202,9 +311,40 @@ const CLOCK_SECOND_AFTER = "(?=\\s*(?:에(?!\\s*(?:걸쳐|걸친|한\\s*번|한\
 const CLOCK = new RegExp("(오전|오후|새벽|아침|낮|저녁|밤)?\\s*(\\d{1,2})\\s*시(?!간)(?:\\s*(\\d{1,2})\\s*분" + DURATION_AFTER + ")?"
   + "(?:\\s*(\\d{1,2})\\s*초" + CLOCK_SECOND_AFTER + ")?"
   + "|(?<![\\d:])(\\d{1,2}):(\\d{2})(?::(\\d{2}))?(?![\\d:])", "g");
+// V2-T6: 모델이 조회 칸의 UTC 시각을 "2026-12-27T05:08:00+00:00"처럼 그대로 옮기면 05:08을 한국 시각으로, +00:00을 0시 0분으로
+// 따로 읽어 맞는 문장이 확인 안 됨이 됐다(5·7·107·114번). 시간대가 붙은 ISO 시각은 그 순간 하나로 읽는다. UTC를 바로 앞뒤에
+// 적은 시각("05시 08분(UTC)", "UTC 기준 05:08")도 UTC로 읽는다. 그래서 "14:08 UTC"처럼 한국 시각에 UTC를 붙인 틀린 문장은
+// 이제 확인 안 됨이다. 표시가 없는 시각은 전처럼 한국 시각이라 "05시 08분에 열렸습니다"는 확인 안 됨으로 남는다.
+const INSTANT = /(?<![\d-])(\d{4})-(\d{1,2})-(\d{1,2})[T ](\d{1,2}):(\d{2})(?::(\d{2})(?:\.\d+)?)?\s*(Z|[+-]\d{2}:?\d{2}|\(?\s*UTC\s*\)?)(?![\dA-Za-z:])/gi;
+// V2-T6 수정 1: 시각 바로 뒤 괄호에 UTC만 있으면("05시 08분(UTC)") 앞 시각의 표시다. 괄호 안에 다른 시각이 함께 있으면
+// ("14시 08분(UTC 05:08)", "14시 08분(05:08 UTC)") UTC는 괄호 안 시각의 표시라 두 시각을 따로 맞춘다. 괄호 없이 뒤에 붙은 UTC도
+// 바로 뒤에 다른 시각이 오면 그 시각의 표시로 본다. 앞에 붙은 UTC는 쉼표를 넘어 보지 않는다.
+const UTC_AFTER = /^\s*(?:\(\s*(?:UTC|GMT)\s*\)|(?:UTC|GMT)(?![A-Za-z])(?!\s*(?:기준\s*)?\d))/i;
+const UTC_BEFORE = /(?<![A-Za-z])(?:UTC|GMT)\s*(?:기준|시각|시간)?\s*(?:으로|로)?\s*(?:는)?\s*$/i;
+const pad = text => String(text).padStart(2, "0");
+// V2-T6 수정 2: 날짜와 시각을 따로 맞추면 UTC 표시 문장에서 날짜를 한국 날짜로도 받아 하루 틀린 UTC 날짜가 확인됨이 됐다.
+// 이제 UTC 표시가 붙은 시각 바로 앞(공백만 사이)의 날짜만 그 시각과 묶어 UTC로 맞춘다. 그 밖의 날짜는 한국 날짜다.
+const DATE_MARK_BASE = 0xE100;
+const DATE_MARKS = /[\uE100-\uE1FF]/g;
+const DATE_BEFORE = /([\uE100-\uE1FF])\s*$/;
+
+/** ISO 시각 하나를 ms로. 시간대 표기가 틀리거나 있을 수 없는 시각이면 NaN. */
+function instantOf(year, month, day, hour, minute, second, zone) {
+  if (Number(hour) > 23 || Number(minute) > 59 || Number(second ?? 0) > 59) return NaN;
+  const offset = /^[+-]/.test(zone) ? zone.slice(0, 3) + ":" + zone.slice(-2) : "+00:00";
+  const at = Date.parse(`${year}-${pad(month)}-${pad(day)}T${pad(hour)}:${minute}:${pad(second ?? 0)}${offset}`);
+  // 2월 30일처럼 없는 날은 Date가 다음 달로 넘기므로 되돌려 본다.
+  const local = new Date(at + (offset[0] === "-" ? -1 : 1) * (Number(offset.slice(1, 3)) * HOUR + Number(offset.slice(4)) * 60_000));
+  return Number.isFinite(at) && local.getUTCDate() === Number(day) && local.getUTCMonth() + 1 === Number(month) ? at : NaN;
+}
+
 // 기간·상대 시각("최근 24시간", "7일", "5분 전", "최근 5분 기준")은 맞출 값이 아니다.
 // T208: "최근 5분 기준"의 5분을 300000ms로 읽어 2100ms 문장이 확인 안 됨이 됐다. 최근·지난 뒤와 기준·사이 앞의 분도 기간이다.
-const PERIOD = /(\d+(?:\.\d+)?)\s*(?:시간|일|주|개월|달)(?:\s*(?:동안|전|째|간))?|(?:최근|지난)\s*\d+\s*분|(\d+)\s*분\s*(?:전|동안|간|기준|사이)/g;
+// V2-T6: "1년 전 기록은 조회할 수 없습니다"의 1을 맞출 숫자로 읽어 모름 문장이 확인 안 된 사실 문장이 됐다(118번).
+// 년은 뒤에 전·동안·간·째·치가 붙을 때만 기간으로 뺀다. "26년 12월"처럼 연도를 줄여 쓴 말은 전처럼 맞출 숫자로 남는다.
+// 그래도 기록은 30일까지라 "1년 전 2100ms였어요"처럼 년 기간을 말한 사실 문장은 확인할 수 없다. 그런 문장은 확인됨으로 두지 않는다.
+const YEARS = /(?<!\d)\d{1,3}\s*년\s*(?:전|동안|간|째|치)/;
+const PERIOD = /(\d+(?:\.\d+)?)\s*(?:시간|일|주|개월|달)(?:\s*(?:동안|전|째|간))?|(?<!\d)\d{1,3}\s*년\s*(?:전|동안|간|째|치)|(?:최근|지난)\s*\d+\s*분|(\d+)\s*분\s*(?:전|동안|간|기준|사이)/g;
 const NUMBER = /(?<![A-Za-z0-9.,])(\d{1,3}(?:,\d{3})+|\d+)(?:\.(\d+))?(?:\s*(ms|초|분|%|퍼센트|건|회|번|개|명|배|MB))?(?![A-Za-z0-9])/g;
 
 /** 문장에서 시각을 뽑고 그 자리를 지운 글을 돌려준다. */
@@ -212,29 +352,55 @@ export function extractTimes(text) {
   const dates = [];
   const clocks = [];
   const years = [];
-  let rest = text.replace(DATE, (_, year, month, day, isoYear, isoMonth, isoDay) => {
+  const instants = [];
+  let rest = text.replace(INSTANT, (_, year, month, day, hour, minute, second, zone) => {
+    instants.push(instantOf(year, month, day, hour, minute, second, zone.replace(/[()\s]/g, "").toUpperCase()));
+    return " ";
+  });
+  rest = rest.replace(DATE, (_, year, month, day, isoYear, isoMonth, isoDay) => {
     const date = { month: Number(month ?? isoMonth), day: Number(day ?? isoDay) };
     if (year ?? isoYear) date.year = Number(year ?? isoYear);
     dates.push(date);
-    return " ";
+    // V2-T6 수정 2: 날짜 자리에 숫자 없는 표시 글자를 남겨, 바로 뒤 시각이 이 날짜와 묶이는지 CLOCK에서 본다.
+    return " " + String.fromCharCode(DATE_MARK_BASE + dates.length - 1) + " ";
   });
   // 날짜 없이 연도만 쓴 말("2026년에").
   rest = rest.replace(YEAR, (_, year) => {
     years.push(Number(year));
     return " ";
   });
-  rest = rest.replace(CLOCK, (all, part, hour, minute, second, hh, mm, ss) => {
+  const bound = new Set();
+  rest = rest.replace(CLOCK, (all, part, hour, minute, second, hh, mm, ss, at, whole) => {
+    const before = whole.slice(0, at);
+    const attached = DATE_BEFORE.exec(before);
+    const marked = UTC_AFTER.test(whole.slice(at + all.length)) || UTC_BEFORE.test(attached ? before.slice(0, attached.index) : before);
     let h = Number(hour ?? hh);
     const m = Number(minute ?? mm ?? 0);
     const sec = second ?? ss;
     if (part && ["오후", "저녁", "밤"].includes(part) && h < 12) h += 12;
     if (part === "낮" && h < 6) h += 12;
     if (h > 24 || m >= 60 || (sec != null && Number(sec) >= 60)) clocks.push({ invalid: true });
-    else clocks.push(sec == null ? { hour: h % 24, minute: m } : { hour: h % 24, minute: m, second: Number(sec) });
+    else {
+      const clock = sec == null ? { hour: h % 24, minute: m } : { hour: h % 24, minute: m, second: Number(sec) };
+      if (!marked) clocks.push(clock);
+      else if (!attached) clocks.push({ ...clock, utc: true });
+      else {
+        // UTC 시각 바로 앞의 날짜는 UTC 날짜다. 둘을 묶어 UTC 순간 하나로 맞추고 한국 날짜 목록에서는 뺀다.
+        const index = attached[1].charCodeAt(0) - DATE_MARK_BASE;
+        bound.add(index);
+        clocks.push({ ...clock, utc: true, date: dates[index] });
+      }
+    }
     return " ";
   });
-  return years.length ? { dates, clocks, years, rest } : { dates, clocks, rest };
+  rest = rest.replace(DATE_MARKS, " ");
+  const kst = dates.filter((_, index) => !bound.has(index));
+  // 새 칸(years·instants)은 있을 때만 붙여 전부터 쓰던 모양을 지킨다.
+  return { dates: kst, clocks, ...(years.length ? { years } : {}), ...(instants.length ? { instants } : {}), rest };
 }
+
+/** 문장에 확인할 시각이 있는가. */
+const hasTimes = times => Boolean(times.dates.length || times.clocks.length || times.years?.length || times.instants?.length);
 
 // V2-T2: p95의 이름 "느린 쪽 5% 성공 시간"(METRIC_LABELS, 화면 근거 칸과 같은 말)의 5%를 주장한 숫자로 읽어 맞는 문장이
 // 확인 안 됨이 됐다. 채점 10번(새 버전에서 느려졌어?)은 p95를 말하는 판마다 틀렸다.
@@ -285,30 +451,35 @@ export function numberMatches(number, values) {
   return false;
 }
 
-/** 시각이 근거 구간(한국 시간) 안인가. 1시간까지 차이를 허용한다(3.2). */
-export function timeMatches({ dates, clocks, years = [] }, evidence) {
+/**
+ * 시각이 근거 구간(한국 시간) 안인가. 1시간까지 차이를 허용한다(3.2).
+ * V2-T6: 시간대가 붙은 ISO 시각(instants)은 그 순간으로, UTC 표시가 붙은 시각은 UTC로 맞춘다. 그 시각에 묶인 날짜(date)가 있으면
+ * UTC 날짜와 시각을 한 순간으로 맞춘다. 연도가 없으면 근거 구간의 날로 채우므로 해가 바뀌는 경계도 맞는다.
+ */
+export function timeMatches({ dates, clocks, years = [], instants = [] }, evidence) {
   const spans = evidence.map(item => [time(item.from) ?? time(item.first_seen), time(item.to) ?? time(item.first_seen)])
     .filter(([from]) => from != null).map(([from, to]) => [from - HOUR, (to ?? from) + HOUR]);
-  if (!dates.length && !clocks.length && !years.length) return true;
+  if (!dates.length && !clocks.length && !years.length && !instants.length) return true;
   if (!spans.length) return false;
-  const dayStart = ms => Math.floor((ms + KST) / DAY) * DAY - KST;
-  const okDate = ({ year, month, day }) => spans.some(([from, to]) => {
-    for (let d = dayStart(from); d <= to; d += DAY) {
-      const local = new Date(d + KST);
-      if ((year == null || local.getUTCFullYear() === year) && local.getUTCMonth() + 1 === month && local.getUTCDate() === day) return true;
-    }
+  const dayStart = (ms, zone = KST) => Math.floor((ms + zone) / DAY) * DAY - zone;
+  const sameDay = (local, { year, month, day }) => (year == null || local.getUTCFullYear() === year)
+    && local.getUTCMonth() + 1 === month && local.getUTCDate() === day;
+  const okDate = date => spans.some(([from, to]) => {
+    for (let d = dayStart(from); d <= to; d += DAY) if (sameDay(new Date(d + KST), date)) return true;
     return false;
   });
   const okYear = year => spans.some(([from, to]) => new Date(from + KST).getUTCFullYear() <= year
     && new Date(to + KST).getUTCFullYear() >= year);
-  const okClock = ({ hour, minute, second = 0, invalid }) => !invalid && spans.some(([from, to]) => {
-    for (let d = dayStart(from); d <= to; d += DAY) {
+  const okClock = ({ hour, minute, second = 0, invalid, utc: inUtc = false, date }) => !invalid && spans.some(([from, to]) => {
+    for (let d = dayStart(from, inUtc ? 0 : KST); d <= to; d += DAY) {
+      if (date && !sameDay(new Date(d), date)) continue;
       const at = d + hour * HOUR + minute * 60_000 + second * 1000;
       if (at >= from && at <= to) return true;
     }
     return false;
   });
-  return dates.every(okDate) && clocks.every(okClock) && years.every(okYear);
+  const okInstant = at => Number.isFinite(at) && spans.some(([from, to]) => at >= from && at <= to);
+  return dates.every(okDate) && clocks.every(okClock) && years.every(okYear) && instants.every(okInstant);
 }
 
 // T208 수정 1: 조회 결과 속 글 조각을 모두 꺼낸다. 기록 속 지시 문장은 이 글 조각 어딘가에 있다.
@@ -574,12 +745,17 @@ export function checkAnswer(raw, { entries, appId, now = Date.now(), names = new
     }
     const numbers = extractNumbers(scan, { p95Label: cites.some((cite, at) => resolved[at] && P95_FIELD.test(String(cite?.field ?? ""))) });
     // T208 수정 1: 연도만 쓴 문장도 확인할 사실이다. 빠지면 틀린 연도가 표시 없이 보였다.
-    if (kind === "plain" && (numbers.length || times.dates.length || times.clocks.length || times.years?.length)) kind = "fact";
+    if (kind === "plain" && (numbers.length || hasTimes(times))) kind = "fact";
     let verified = false;
     if (kind === "fact") {
       const values = good.flatMap(hit => hit.values);
       verified = cites.length > 0 && good.length === cites.length
         && numbers.every(number => numberMatches(number, values))
+        && good.every(hit => hit.flags.every(flag => resolvedMatches(text, flag.value)))
+        && baselineClaimOk(text, good.map(hit => hit.baseline).filter(Boolean), good
+          .filter(hit => !hit.baseline && hit.evidence?.kind === "metric" && ["p50_ms", "p95_ms"].includes(hit.evidence.metric))
+          .map(hit => ({ name: hit.evidence.metric, v: hit.evidence.value })))
+        && !YEARS.test(text)
         && timeMatches(times, good.map(hit => hit.evidence));
     }
     const sentence = { text, kind, refs, verified };
@@ -590,8 +766,7 @@ export function checkAnswer(raw, { entries, appId, now = Date.now(), names = new
     if (kind === "fact" && !verified && statusOnly && featureListMatches(text, list ??= featureList(entries) ?? [])) {
       sentence.verified = true;
       listed.add(sentence);
-    } else if (kind === "fact" && !verified && !numbers.length && !times.dates.length && !times.clocks.length
-      && !times.years?.length
+    } else if (kind === "fact" && !verified && !numbers.length && !hasTimes(times)
       && absenceOnly(text, known === undefined ? (known = knownFeatures(entries, names)) : known, question)) {
       // T210 수정 1·3, T211 수정 1: 사용자가 물었고 받은 목록에 없는 기능의 기록이 없다고만 하는 문장은 사실 주장이 아니라 plain으로 내린다(확인 표시 없음).
       sentence.kind = "plain";

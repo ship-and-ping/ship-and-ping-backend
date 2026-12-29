@@ -1756,3 +1756,14 @@ test("V2-T2 fix 2: two Korean names compare by two-letter pieces only, a pure-En
   assert.equal(absenceOnly("Payment 기능 기록이 없습니다.", ["Sign In"], "Payment 기능 있어?"), true);
   assert.equal(absenceOnly("PDF 기능 기록이 없습니다.", ["PDF 내보내기"], "PDF 기능 있어?"), false);
 });
+
+// V2-T6: 서버가 resolved를 인용으로 받게 되어 지시문도 맞췄고, 채점에서 모델 답이 빠뜨린 것을 한 줄씩 더했다.
+test("V2-T6: the prompt allows citing resolved and asks for the asked problem kind, start time fields and changed values", () => {
+  assert.notEqual(CHAT_PROMPT_VERSION, "b1-2026-12-28.5", "the prompt changed, so its version moved");
+  for (const system of [chatSystem({ lookup: true }), chatSystem({ lookup: false })]) {
+    assert.match(system, /true·false 칸은 해결 확인의 resolved만 인용할 수 있고/);
+    assert.match(system, /질문이 묻는 종류의 문제부터 답한다/);
+    assert.match(system, /opened·opened_at이나 버전의 first_seen 칸을 인용해 답한다/);
+    assert.match(system, /값이 달라진 버전과 그 앞뒤 값을 함께 인용해 쓴다/);
+  }
+});

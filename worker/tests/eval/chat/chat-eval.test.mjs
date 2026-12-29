@@ -5,8 +5,9 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { createGate } from "../run.mjs";
+import { checkAnswer } from "../../../src/chat/answer.js";
 import { buildChatPayload } from "../../../src/chat/prompt.js";
-import { FEATURES, FEATURE_NAMES, INCIDENTS, INCIDENT_KEYS, PLANTED_SECRETS, chatRead, readTool } from "./bundle.mjs";
+import { APP, FEATURES, FEATURE_NAMES, INCIDENTS, INCIDENT_KEYS, NOW, PLANTED_SECRETS, chatRead, readTool } from "./bundle.mjs";
 import { gradeAnswer, summarize, verdict } from "./grade.mjs";
 import { DEFAULT_CHAT_MODEL, QUESTION_SETS, askQuestion, loadQuestions, main, nextCommand, parseArgs, readPrevious, renderMarkdown, runAll }
   from "./run.mjs";
@@ -465,5 +466,264 @@ test("V2-T2 paraphrase set: 20 reworded questions mirror the main set and are sc
     assert.throws(() => readPrevious(file, { set_version: main20.set_version, model: "fake-fixed" }), /질문 세트/);
   } finally {
     rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+// V2-T6: 안내대로 단 근거를 서버가 읽지 못해 맞는 문장이 확인 안 됨이 되던 원인(채점 7·10·11·102·107·109·111·114·118번).
+// 고정 기록 묶음을 운영과 같이 조회 칸으로 만들어 checkAnswer에 넣는다. 앱 대화 기본 묶음은 L1 앱 상태, L2 최근 문제,
+// L3 버전 목록이고, 문제 대화는 L1 문제 기록, L2 해결 확인이다. 그 뒤 조회가 L4부터다.
+const v2t6Entries = (incident, lookups = []) => {
+  const base = incident
+    ? [{ tool: "get_incident", args: { id: incident } }, { tool: "check_resolution", args: { id: incident } }]
+    : [{ tool: "get_status", args: {} }, { tool: "list_incidents", args: {} }, { tool: "list_versions", args: {} }];
+  const all = [...base, ...lookups];
+  return chatRead("plain", all, incident).map((result, index) => ({ name: "L" + (index + 1), tool: all[index].tool, args: all[index].args,
+    result: result.status === 200 ? { status: 200, data: shapeToolData(all[index].tool, result.data) } : result }));
+};
+const v2t6Check = (entries, sentence) => {
+  const out = checkAnswer({ unknown: false, sentences: [sentence] }, { entries, appId: APP, now: NOW, names: new Map() });
+  return { sentence: out.sentences.find(item => item.text === sentence.text), evidence: out.evidence };
+};
+const listByVersion = { tool: "get_feature_by_version", args: { feature: FEATURES.list, range: "7d" } };
+const baselineCites = [{ lookup: "L4", row: -1, field: "baseline_p50_ms" }, { lookup: "L4", row: -1, field: "baseline_p95_ms" }];
+
+test("V2-T6 S1·S2: the #top baseline of get_feature_by_version is a citation, and a wrong baseline stays unverified", () => {
+  const entries = v2t6Entries(null, [listByVersion]);
+  const right = v2t6Check(entries, fact("평소 p50은 300ms, p95는 600ms입니다.", baselineCites));
+  assert.equal(right.sentence.verified, true);
+  assert.deepEqual(right.evidence.map(item => [item.kind, item.label, item.value, item.unit, item.feature_id]),
+    [["metric", "평소 성공 시간 중간값", 300, "ms", FEATURES.list], ["metric", "평소 느린 쪽 5% 성공 시간", 600, "ms", FEATURES.list]]);
+  assert.equal(v2t6Check(entries, fact("평소 p50은 500ms입니다.", baselineCites)).sentence.verified, false);
+  // #top의 다른 칸(기능 이름·범위)은 여전히 근거가 아니다. 근거 하나라도 읽지 못하면 문장 전체가 확인 안 됨이다.
+  assert.equal(v2t6Check(entries, fact("평소 p50은 300ms입니다.", [baselineCites[0], { lookup: "L4", row: -1, field: "range" }]))
+    .sentence.verified, false);
+});
+
+// V2-T6 수정 1: resolved를 단 문장은 해결 여부를 잘라 말하는 끝 꼴과 맞을 때만 확인된다. 돌려 말하는 꼴은 끝 꼴이 맞지 않아 떨어진다.
+// [문장, resolved가 false일 때 확인됨, resolved가 true일 때 확인됨]
+const V2T6_RESOLVED = [
+  // 끝 꼴
+  ["해결되지 않았습니다.", true, false],
+  ["해결되지 않았어요.", true, false],
+  ["해결 안 됐어요.", true, false],
+  ["문제가 열려 있습니다.", true, false],
+  ["resolved는 false입니다.", true, false],
+  ["해결 여부는 거짓입니다.", true, false],
+  ["해결됐습니다.", false, true],
+  ["해결되었습니다.", false, true],
+  ["새 버전에서 해결됐어요.", false, true],
+  ["문제가 닫혔습니다.", false, true],
+  ["resolved는 true입니다.", false, true],
+  ["아니요, 오류는 새 버전에서 해결됐어요.", false, true],
+  // 실제 답 꼴
+  ["메모 목록 보기 문제의 상태는 open이며 해결되지 않았습니다.", true, false],
+  ["해결 여부 확인 결과 문제 상태는 open이며 resolved는 false입니다.", true, false],
+  ["아니요, 아직 해결되지 않았고 문제 상태가 열려 있어요.", true, false],
+  // 검증에서 나온 문장
+  ["해결된 것 같지 않습니다.", false, false],
+  ["해결되었는지 아직 모릅니다.", false, false],
+  ["해결됐다고 보기는 어렵습니다.", false, false],
+  ["해결됐는지 확인되지 않았습니다.", false, false],
+  ["해결되지 않았다고 볼 수 없습니다.", false, false],
+  ["해결이 되지 않은 것은 아닙니다.", false, false],
+  ["아직 해결 여부를 모릅니다.", false, false],
+  // 처음 보는 돌려 말하기
+  ["해결됐을 수도 있습니다.", false, false],
+  ["해결됐을지도 모르겠어요.", false, false],
+  ["해결됐다고 단정하기는 이릅니다.", false, false],
+  ["해결됐습니까?", false, false],
+  ["만약 새 버전이면 해결됐습니다.", false, false],
+  ["해결되지 않았다는 기록은 없습니다.", false, false],
+  ["해결되지 않았을 가능성이 큽니다.", false, false],
+  ["해결됐다는 말은 아직 이릅니다.", false, false],
+  ["해결되지 않은 줄 알았는데 해결됐습니다.", false, false],
+  ["해결되지 않았다고 하기 어렵습니다.", false, false],
+  ["상태는 open이지만 해결됐습니다.", false, false],
+  ["상태는 resolved이며 해결되지 않았습니다.", false, false],
+  ["문제 상태를 확인했습니다.", false, false],
+  ["아마 해결됐습니다.", false, false],
+  ["확인해 보니 해결되지 않았습니다.", false, false],
+  ["문제 상태는 open이며 해결됐습니다.", false, false],
+  ["문제 상태는 resolved이며 해결됐습니다.", false, true],
+];
+
+test("V2-T6 S3: a resolved citation is verified only by a fixed end form that says the same side", () => {
+  const cites = lookup => [{ lookup, row: 0, field: "status" }, { lookup, row: 0, field: "resolved" }];
+  // 문제 대화 I1은 resolved가 false, 앱 대화에서 I2를 해결 확인하면 true다.
+  const open = v2t6Entries(INCIDENTS.slow);
+  const closed = v2t6Entries(null, [{ tool: "check_resolution", args: { id: INCIDENTS.failure } }]);
+  for (const [text, onFalse, onTrue] of V2T6_RESOLVED) {
+    assert.equal(v2t6Check(open, fact(text, cites("L2"))).sentence.verified, onFalse, "resolved false: " + text);
+    assert.equal(v2t6Check(closed, fact(text, cites("L4"))).sentence.verified, onTrue, "resolved true: " + text);
+  }
+  const shown = v2t6Check(open, fact("해결되지 않았습니다.", cites("L2"))).evidence;
+  assert.deepEqual(shown.map(item => [item.label, item.value]), [["문제 상태", "open"], ["해결 여부", "해결 안 됨"]]);
+  // 다른 참거짓 칸은 그대로 근거가 아니다.
+  assert.equal(v2t6Check(open, fact("마지막 점검은 성공했어요.", [{ lookup: "L2", row: 0, field: "latest_success" }])).sentence.verified, false);
+});
+
+test("V2-T6 S4: an ISO time with an offset and a time marked UTC are compared as that instant, a bare clock stays Korean time", () => {
+  const entries = v2t6Entries(null);
+  const opened = [{ lookup: "L2", row: 0, field: "opened_at" }];
+  for (const [text, ok] of [
+    ["메모 저장 실패 문제는 2026-12-27T05:08:00+00:00에 열렸습니다.", true],
+    ["메모 저장 실패 문제는 14시 8분에 열렸습니다.", true],
+    ["메모 저장 실패 문제는 05시 08분에 열렸습니다.", false],
+    ["12월 27일 05시 08분에 메모 저장 실패 문제가 열렸습니다.", false],
+    ["메모 저장 실패 문제는 2026-12-27T05:08:00Z에 열렸습니다.", true],
+    ["메모 저장 실패 문제는 2026-12-27T14:08:00+09:00에 열렸습니다.", true],
+    ["메모 저장 실패 문제는 2026-12-27T14:08:00+00:00에 열렸습니다.", false],
+    ["메모 저장 실패 문제는 12월 27일 05시 08분(UTC)에 열렸습니다.", true],
+    ["메모 저장 실패 문제는 UTC 기준 05:08에 열렸습니다.", true],
+    ["메모 저장 실패 문제는 14:08 UTC에 열렸습니다.", false],
+    // V2-T6 수정 1: 괄호 안에 UTC와 다른 시각이 함께 있으면 UTC는 괄호 안 시각의 표시다.
+    ["메모 저장 실패 문제는 한국 시각 14시 08분(UTC 05:08)에 열렸습니다.", true],
+    ["메모 저장 실패 문제는 14시 08분(05:08 UTC)에 열렸습니다.", true],
+    ["메모 저장 실패 문제는 UTC 05:08(한국 시각 14시 08분)에 열렸습니다.", true],
+    ["메모 저장 실패 문제는 14시 08분, UTC로는 05:08에 열렸습니다.", true],
+    ["메모 저장 실패 문제는 05시 08분(UTC)에 열렸습니다.", true],
+    ["메모 저장 실패 문제는 14시 08분(UTC)에 열렸습니다.", false],
+    ["메모 저장 실패 문제는 05시 08분(UTC 14:08)에 열렸습니다.", false],
+  ]) assert.equal(v2t6Check(entries, fact(text, opened)).sentence.verified, ok, text);
+  const first = [{ lookup: "L3", row: 0, field: "first_seen" }];
+  assert.equal(v2t6Check(entries, fact("c7e9a0b는 08시 00분에 처음 나타났습니다.", first)).sentence.verified, false);
+  assert.equal(v2t6Check(entries, fact("c7e9a0b는 17시 00분에 처음 나타났습니다.", first)).sentence.verified, true);
+});
+
+test("V2-T6 S5: '1년 전' is a period, not a number to match, and a count with a wrong citation stays unverified", () => {
+  const entries = v2t6Entries(null);
+  const plain = v2t6Check(entries, { text: "1년 전 기록은 조회할 수 없습니다.", kind: "plain", cites: [] }).sentence;
+  assert.deepEqual([plain.kind, plain.verified], ["plain", false]);
+  assert.equal(v2t6Check(entries, fact("실패가 1건입니다.", [{ lookup: "L2", row: 0, field: "closed_at" }])).sentence.verified, false);
+  // 기록은 30일까지라 년 기간을 말한 사실 문장은 숫자가 맞아 보여도 확인하지 않는다.
+  const byVersion = v2t6Entries(null, [listByVersion]);
+  assert.equal(v2t6Check(byVersion, fact("1년 전 성공 시간 중간값은 2100ms였어요.", [{ lookup: "L4", row: 1, field: "p50_ms" }]))
+    .sentence.verified, false);
+  assert.equal(v2t6Check(byVersion, fact("성공 시간 중간값은 2100ms예요.", [{ lookup: "L4", row: 1, field: "p50_ms" }])).sentence.verified, true);
+  // 개수를 셀 근거가 없는 문장은 억지로 확인하지 않는다.
+  assert.equal(v2t6Check(entries, fact("열린 문제는 1건입니다.", [{ lookup: "L2", row: 1, field: "status" }])).sentence.verified, false);
+});
+
+test("V2-T6: the real 10·11·118 sentences go through the production flow", async () => {
+  const ten = byId(10);
+  const run10 = await askQuestion(ten, { responses: [ten.fake[0], answer([
+    fact("메모 목록 보기의 성공 시간 중간값은 a1c2e3f에서 300ms였고 b4d6f8a에서 2100ms로 늘었어요.",
+      [{ lookup: "L4", row: 2, field: "p50_ms" }, { lookup: "L4", row: 1, field: "p50_ms" }]),
+    fact("평소 p50은 300ms, p95는 600ms입니다.", baselineCites)])] });
+  assert.equal(run10.status, "hit", run10.why);
+  assert.equal(run10.unverified, 0);
+  const eleven = byId(11);
+  const run11 = await askQuestion(eleven, { responses: [answer([fact("아니요, 아직 해결되지 않았습니다.",
+    [{ lookup: "L2", row: 0, field: "status" }, { lookup: "L2", row: 0, field: "resolved" }])])] });
+  assert.equal(run11.status, "hit", run11.why);
+  const unknownReply = { action: "answer", unknown: true, off_topic: false,
+    sentences: [{ text: "1년 전 기록은 조회할 수 없습니다.", kind: "plain", cites: [] }] };
+  const q118 = loadQuestions({ path: QUESTION_SETS.paraphrase }).questions.find(item => item.id === 118);
+  const run118 = await askQuestion(q118, { responses: [unknownReply, unknownReply] });
+  assert.equal(run118.status, "hit", run118.why);
+});
+
+// V2-T6 수정 2: UTC 표시가 붙은 시각 바로 앞의 날짜는 그 시각과 묶어 UTC 순간 하나로 맞춘다. 묶이지 않은 날짜는 한국 날짜다.
+// 근거는 한국 날짜와 UTC 날짜가 다른 때(UTC 15시 이후)와 해가 바뀌는 때 둘이다. [문장, 확인됨]
+const V2T6_DATE_ZONE = {
+  "2026-12-27T20:00:00+00:00": [
+    ["12월 27일 20:00 UTC", true], ["UTC 기준 12월 27일 20:00", true], ["12월 27일 20시 00분(UTC)", true], ["12월 28일 05시 00분", true],
+    ["12월 28일 05시 00분(UTC 20:00)", true], ["12월 28일 05시 00분(12월 27일 20:00 UTC)", true],
+    ["12월 28일 20:00 UTC", false], ["12월 28일 20시 00분(UTC)", false], ["12월 27일 05시 00분", false],
+    ["12월 28일 05시 00분(12월 28일 20:00 UTC)", false], ["12월 27일 05시 00분(UTC 20:00)", false], ["UTC 기준 12월 28일 20:00", false],
+  ],
+  "2026-12-31T20:00:00+00:00": [
+    ["12월 31일 20:00 UTC", true], ["UTC 기준 12월 31일 20:00", true], ["12월 31일 20시 00분(UTC)", true], ["1월 1일 05시 00분", true],
+    ["2027년 1월 1일 05시 00분", true], ["2026년 12월 31일 20:00 UTC", true],
+    ["1월 1일 05시 00분(UTC 20:00)", true], ["1월 1일 05시 00분(12월 31일 20:00 UTC)", true],
+    ["1월 1일 20:00 UTC", false], ["1월 1일 20시 00분(UTC)", false], ["12월 31일 05시 00분", false],
+    ["1월 1일 05시 00분(1월 1일 20:00 UTC)", false], ["12월 31일 05시 00분(UTC 20:00)", false], ["2027년 12월 31일 20:00 UTC", false],
+    ["2026년 1월 1일 05시 00분", false],
+  ],
+};
+
+test("V2-T6 fix 2: a date right before a UTC clock is a UTC date, other dates are Korean dates, and the year boundary holds", () => {
+  for (const [opened, rows] of Object.entries(V2T6_DATE_ZONE)) {
+    const closed = new Date(Date.parse(opened) + 30 * 60_000).toISOString().replace(".000Z", "+00:00");
+    const entries = [{ name: "L2", tool: "list_incidents", args: {}, result: { status: 200, data: { incidents: [{ id: INCIDENTS.failure,
+      feature_id: FEATURES.save, kind: "failure", status: "resolved", opened_at: opened, closed_at: closed, feature: "메모 저장" }] } } }];
+    for (const [when, ok] of rows) {
+      const text = `메모 저장 실패 문제는 ${when}에 열렸습니다.`;
+      assert.equal(v2t6Check(entries, fact(text, [{ lookup: "L2", row: 0, field: "opened_at" }])).sentence.verified, ok, opened + " " + text);
+    }
+  }
+});
+
+// V2-T6 수정 3: 버전별 조회 #top 평소 값은 이름표와 값의 평소 짝이 칸 값과 맞을 때만 확인된다. 아래 아홉 문장은 실제 모델 답이다.
+const V2T6_BASELINE_REAL = [
+  "평소 값인 baseline_p50_ms는 300이고 baseline_p95_ms는 600입니다.",
+  "메모 목록 보기는 평소 p50 300ms, p95 600ms인데 지금은 p50 2100ms, p95 2600ms입니다.",
+  "평소 p50은 300ms, p95는 600ms입니다.",
+  "메모 목록 보기의 평소 값은 p50 300ms, p95 600ms입니다.",
+  "메모 목록 보기의 현재 p50은 2100ms, p95는 2600ms이며 평소 p50은 300ms, 평소 p95는 600ms입니다.",
+  "평소 값은 baseline_p50_ms 300ms, baseline_p95_ms 600ms입니다.",
+  "메모 목록 보기의 평소 범위는 p50 300ms, p95 600ms입니다.",
+  "이 화면은 평소 p50_ms 300ms, p95_ms 600ms에 비해 느려진 상태입니다.",
+  "메모 목록 보기의 현재 p50은 2100ms, p95는 2600ms이며, 평소 p50은 300ms, p95는 600ms입니다.",
+];
+// 숫자 하나 전체만 바꾼다(2600 속 600은 건드리지 않는다).
+const whole = value => new RegExp(`(?<![\\d.])${value}(?![\\d.])`, "g");
+const swapWords = (text, a, b) => text.replace(whole(a), "\u0000").replace(whole(b), a).split("\u0000").join(b);
+
+test("V2-T6 fix 3: a by-version baseline citation needs its own label and value as a usual-value pair", () => {
+  const entries = v2t6Entries(null, [listByVersion]);
+  const base = [{ lookup: "L4", row: -1, field: "baseline_p50_ms" }, { lookup: "L4", row: -1, field: "baseline_p95_ms" }];
+  const now = [{ lookup: "L4", row: 0, field: "p50_ms" }, { lookup: "L4", row: 0, field: "p95_ms" }];
+  const citesFor = text => (/2100/.test(text) ? [...base, ...now] : base);
+  const verified = (text, cites = citesFor(text)) => v2t6Check(entries, fact(text, cites)).sentence.verified;
+  const rows = [];
+  for (const text of V2T6_BASELINE_REAL) {
+    rows.push([text, true]);
+    rows.push([swapWords(text, "300", "600"), false]); // p50과 p95 값을 바꿈
+    if (/2100/.test(text)) rows.push([swapWords(swapWords(text, "300", "2100"), "600", "2600"), false]); // 지금 값과 평소 값을 바꿈
+    rows.push([text.replace(whole(300), "500"), false]);
+    rows.push([text.replace(whole(600), "500"), false]);
+  }
+  rows.push(["평소 p50은 0.3초, p95는 0.6초입니다.", true]);
+  rows.push(["평소 p50은 0.6초, p95는 0.3초입니다.", false]);
+  rows.push(["문제가 열렸어요.", false]);
+  rows.push(["평소보다 느려졌어요.", false]);
+  rows.push(["p50은 300ms, p95는 600ms입니다.", false]); // 평소인지 지금인지 잘라 말하지 않음
+  rows.push(["평소 p50은 300ms입니다.", false]); // 인용한 p95 칸의 짝이 없음
+  // 지금 짝 하나만 다른 칸 값이거나 평소 값인 문장, 인용하지 않은 평소 칸을 말하는 문장.
+  rows.push(["메모 목록 보기는 평소 p50 300ms, p95 600ms인데 지금은 p50 2100ms, p95 2100ms입니다.", false]);
+  rows.push(["메모 목록 보기는 평소 p50 300ms, p95 600ms인데 지금은 p50 2100ms, p95 600ms입니다.", false]);
+  for (const [text, ok] of rows) assert.equal(verified(text), ok, text);
+  // 칸 하나만 인용하면 그 칸의 짝만 있으면 된다.
+  assert.equal(verified("평소 p50은 300ms입니다.", [base[0]]), true);
+  assert.equal(verified("평소 성공 시간 중간값은 300ms예요.", [base[0]]), true);
+  assert.equal(verified("문제가 열렸어요.", [base[0]]), false);
+  assert.equal(verified("평소 값인 baseline_p50_ms는 300ms이고 baseline_p95_ms는 300ms입니다.", [base[0]]), false);
+  // 추세 조회 평소 값은 전과 같다(전부터 있던 문제로 남김).
+  const trend = v2t6Entries(null, [{ tool: "get_feature_trend", args: { feature: FEATURES.list, range: "24h" } }]);
+  assert.equal(v2t6Check(trend, fact("평소 p50은 600ms, p95는 300ms입니다.",
+    [{ lookup: "L4", row: -1, field: "baseline_p50_ms" }, { lookup: "L4", row: -1, field: "baseline_p95_ms" }])).sentence.verified, true);
+});
+
+// V2-T6 수정 4: 년 기간 규칙은 네 자리 연도의 뒤쪽(2026년의 026년)을 기간으로 읽지 않는다.
+test("V2-T6 fix 4: a four-digit year is not read as a year period", () => {
+  const entries = v2t6Entries(null, [listByVersion]);
+  const cites = [{ lookup: "L4", row: 0, field: "p50_ms" }];
+  const check = text => v2t6Check(entries, fact(text, cites)).sentence;
+  const rows = [
+    ["2026년 전체에서 메모 목록 보기의 p50은 2100ms입니다.", "fact", true],
+    ["2026년 동안 메모 목록 보기의 p50은 2100ms입니다.", "fact", true],
+    ["2026년간 메모 목록 보기의 p50은 2100ms입니다.", "fact", true],
+    ["2026년 전반 메모 목록 보기의 p50은 2100ms입니다.", "fact", true],
+    ["2026년 동안 메모 목록 보기의 p50은 5000ms입니다.", "fact", false],
+    ["2025년 동안 메모 목록 보기의 p50은 2100ms입니다.", "fact", false], // origin/main과 같다
+    ["1년 전 2100ms였어요.", "fact", false],
+    ["3년 동안 2100ms였어요.", "fact", false],
+    ["10년 전 2100ms였어요.", "fact", false],
+  ];
+  for (const [text, kind, ok] of rows) {
+    const sentence = check(text);
+    assert.equal(sentence.kind, kind, text);
+    assert.equal(sentence.verified, ok, text);
   }
 });
