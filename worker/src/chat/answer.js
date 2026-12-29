@@ -269,6 +269,11 @@ const INSTANT = /(?<![\d-])(\d{4})-(\d{1,2})-(\d{1,2})[T ](\d{1,2}):(\d{2})(?::(
 const UTC_AFTER = /^\s*(?:\(\s*(?:UTC|GMT)\s*\)|(?:UTC|GMT)(?![A-Za-z])(?!\s*(?:기준\s*)?\d))/i;
 const UTC_BEFORE = /(?<![A-Za-z])(?:UTC|GMT)\s*(?:기준|시각|시간)?\s*(?:으로|로)?\s*(?:는)?\s*$/i;
 const pad = text => String(text).padStart(2, "0");
+// V2-T6 수정 2: 날짜와 시각을 따로 맞추면 UTC 표시 문장에서 날짜를 한국 날짜로도 받아 하루 틀린 UTC 날짜가 확인됨이 됐다.
+// 이제 UTC 표시가 붙은 시각 바로 앞(공백만 사이)의 날짜만 그 시각과 묶어 UTC로 맞춘다. 그 밖의 날짜는 한국 날짜다.
+const DATE_MARK_BASE = 0xE100;
+const DATE_MARKS = /[\uE100-\uE1FF]/g;
+const DATE_BEFORE = /([\uE100-\uE1FF])\s*$/;
 
 /** ISO 시각 하나를 ms로. 시간대 표기가 틀리거나 있을 수 없는 시각이면 NaN. */
 function instantOf(year, month, day, hour, minute, second, zone) {
@@ -295,7 +300,6 @@ export function extractTimes(text) {
   const clocks = [];
   const years = [];
   const instants = [];
-  let utc = false;
   let rest = text.replace(INSTANT, (_, year, month, day, hour, minute, second, zone) => {
     instants.push(instantOf(year, month, day, hour, minute, second, zone.replace(/[()\s]/g, "").toUpperCase()));
     return " ";
@@ -304,16 +308,19 @@ export function extractTimes(text) {
     const date = { month: Number(month ?? isoMonth), day: Number(day ?? isoDay) };
     if (year ?? isoYear) date.year = Number(year ?? isoYear);
     dates.push(date);
-    return " ";
+    // V2-T6 수정 2: 날짜 자리에 숫자 없는 표시 글자를 남겨, 바로 뒤 시각이 이 날짜와 묶이는지 CLOCK에서 본다.
+    return " " + String.fromCharCode(DATE_MARK_BASE + dates.length - 1) + " ";
   });
   // 날짜 없이 연도만 쓴 말("2026년에").
   rest = rest.replace(YEAR, (_, year) => {
     years.push(Number(year));
     return " ";
   });
+  const bound = new Set();
   rest = rest.replace(CLOCK, (all, part, hour, minute, second, hh, mm, ss, at, whole) => {
-    const marked = UTC_AFTER.test(whole.slice(at + all.length)) || UTC_BEFORE.test(whole.slice(0, at));
-    utc ||= marked;
+    const before = whole.slice(0, at);
+    const attached = DATE_BEFORE.exec(before);
+    const marked = UTC_AFTER.test(whole.slice(at + all.length)) || UTC_BEFORE.test(attached ? before.slice(0, attached.index) : before);
     let h = Number(hour ?? hh);
     const m = Number(minute ?? mm ?? 0);
     const sec = second ?? ss;
@@ -322,12 +329,21 @@ export function extractTimes(text) {
     if (h > 24 || m >= 60 || (sec != null && Number(sec) >= 60)) clocks.push({ invalid: true });
     else {
       const clock = sec == null ? { hour: h % 24, minute: m } : { hour: h % 24, minute: m, second: Number(sec) };
-      clocks.push(marked ? { ...clock, utc: true } : clock);
+      if (!marked) clocks.push(clock);
+      else if (!attached) clocks.push({ ...clock, utc: true });
+      else {
+        // UTC 시각 바로 앞의 날짜는 UTC 날짜다. 둘을 묶어 UTC 순간 하나로 맞추고 한국 날짜 목록에서는 뺀다.
+        const index = attached[1].charCodeAt(0) - DATE_MARK_BASE;
+        bound.add(index);
+        clocks.push({ ...clock, utc: true, date: dates[index] });
+      }
     }
     return " ";
   });
-  // 새 칸(years·instants·utc)은 있을 때만 붙여 전부터 쓰던 모양을 지킨다.
-  return { dates, clocks, ...(years.length ? { years } : {}), ...(instants.length ? { instants } : {}), ...(utc ? { utc } : {}), rest };
+  rest = rest.replace(DATE_MARKS, " ");
+  const kst = dates.filter((_, index) => !bound.has(index));
+  // 새 칸(years·instants)은 있을 때만 붙여 전부터 쓰던 모양을 지킨다.
+  return { dates: kst, clocks, ...(years.length ? { years } : {}), ...(instants.length ? { instants } : {}), rest };
 }
 
 /** 문장에 확인할 시각이 있는가. */
@@ -384,26 +400,26 @@ export function numberMatches(number, values) {
 
 /**
  * 시각이 근거 구간(한국 시간) 안인가. 1시간까지 차이를 허용한다(3.2).
- * V2-T6: 시간대가 붙은 ISO 시각(instants)은 그 순간으로, UTC 표시가 붙은 시각은 UTC로 맞춘다. UTC 표시가 있는 문장의 날짜는
- * 한국 날짜나 UTC 날짜 가운데 하나와 맞으면 된다.
+ * V2-T6: 시간대가 붙은 ISO 시각(instants)은 그 순간으로, UTC 표시가 붙은 시각은 UTC로 맞춘다. 그 시각에 묶인 날짜(date)가 있으면
+ * UTC 날짜와 시각을 한 순간으로 맞춘다. 연도가 없으면 근거 구간의 날로 채우므로 해가 바뀌는 경계도 맞는다.
  */
-export function timeMatches({ dates, clocks, years = [], instants = [], utc = false }, evidence) {
+export function timeMatches({ dates, clocks, years = [], instants = [] }, evidence) {
   const spans = evidence.map(item => [time(item.from) ?? time(item.first_seen), time(item.to) ?? time(item.first_seen)])
     .filter(([from]) => from != null).map(([from, to]) => [from - HOUR, (to ?? from) + HOUR]);
   if (!dates.length && !clocks.length && !years.length && !instants.length) return true;
   if (!spans.length) return false;
   const dayStart = (ms, zone = KST) => Math.floor((ms + zone) / DAY) * DAY - zone;
-  const okDate = ({ year, month, day }) => (utc ? [KST, 0] : [KST]).some(zone => spans.some(([from, to]) => {
-    for (let d = dayStart(from, zone); d <= to; d += DAY) {
-      const local = new Date(d + zone);
-      if ((year == null || local.getUTCFullYear() === year) && local.getUTCMonth() + 1 === month && local.getUTCDate() === day) return true;
-    }
+  const sameDay = (local, { year, month, day }) => (year == null || local.getUTCFullYear() === year)
+    && local.getUTCMonth() + 1 === month && local.getUTCDate() === day;
+  const okDate = date => spans.some(([from, to]) => {
+    for (let d = dayStart(from); d <= to; d += DAY) if (sameDay(new Date(d + KST), date)) return true;
     return false;
-  }));
+  });
   const okYear = year => spans.some(([from, to]) => new Date(from + KST).getUTCFullYear() <= year
     && new Date(to + KST).getUTCFullYear() >= year);
-  const okClock = ({ hour, minute, second = 0, invalid, utc: inUtc = false }) => !invalid && spans.some(([from, to]) => {
+  const okClock = ({ hour, minute, second = 0, invalid, utc: inUtc = false, date }) => !invalid && spans.some(([from, to]) => {
     for (let d = dayStart(from, inUtc ? 0 : KST); d <= to; d += DAY) {
+      if (date && !sameDay(new Date(d), date)) continue;
       const at = d + hour * HOUR + minute * 60_000 + second * 1000;
       if (at >= from && at <= to) return true;
     }

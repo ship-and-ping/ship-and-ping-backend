@@ -622,3 +622,34 @@ test("V2-T6: the real 10·11·118 sentences go through the production flow", asy
   const run118 = await askQuestion(q118, { responses: [unknownReply, unknownReply] });
   assert.equal(run118.status, "hit", run118.why);
 });
+
+// V2-T6 수정 2: UTC 표시가 붙은 시각 바로 앞의 날짜는 그 시각과 묶어 UTC 순간 하나로 맞춘다. 묶이지 않은 날짜는 한국 날짜다.
+// 근거는 한국 날짜와 UTC 날짜가 다른 때(UTC 15시 이후)와 해가 바뀌는 때 둘이다. [문장, 확인됨]
+const V2T6_DATE_ZONE = {
+  "2026-12-27T20:00:00+00:00": [
+    ["12월 27일 20:00 UTC", true], ["UTC 기준 12월 27일 20:00", true], ["12월 27일 20시 00분(UTC)", true], ["12월 28일 05시 00분", true],
+    ["12월 28일 05시 00분(UTC 20:00)", true], ["12월 28일 05시 00분(12월 27일 20:00 UTC)", true],
+    ["12월 28일 20:00 UTC", false], ["12월 28일 20시 00분(UTC)", false], ["12월 27일 05시 00분", false],
+    ["12월 28일 05시 00분(12월 28일 20:00 UTC)", false], ["12월 27일 05시 00분(UTC 20:00)", false], ["UTC 기준 12월 28일 20:00", false],
+  ],
+  "2026-12-31T20:00:00+00:00": [
+    ["12월 31일 20:00 UTC", true], ["UTC 기준 12월 31일 20:00", true], ["12월 31일 20시 00분(UTC)", true], ["1월 1일 05시 00분", true],
+    ["2027년 1월 1일 05시 00분", true], ["2026년 12월 31일 20:00 UTC", true],
+    ["1월 1일 05시 00분(UTC 20:00)", true], ["1월 1일 05시 00분(12월 31일 20:00 UTC)", true],
+    ["1월 1일 20:00 UTC", false], ["1월 1일 20시 00분(UTC)", false], ["12월 31일 05시 00분", false],
+    ["1월 1일 05시 00분(1월 1일 20:00 UTC)", false], ["12월 31일 05시 00분(UTC 20:00)", false], ["2027년 12월 31일 20:00 UTC", false],
+    ["2026년 1월 1일 05시 00분", false],
+  ],
+};
+
+test("V2-T6 fix 2: a date right before a UTC clock is a UTC date, other dates are Korean dates, and the year boundary holds", () => {
+  for (const [opened, rows] of Object.entries(V2T6_DATE_ZONE)) {
+    const closed = new Date(Date.parse(opened) + 30 * 60_000).toISOString().replace(".000Z", "+00:00");
+    const entries = [{ name: "L2", tool: "list_incidents", args: {}, result: { status: 200, data: { incidents: [{ id: INCIDENTS.failure,
+      feature_id: FEATURES.save, kind: "failure", status: "resolved", opened_at: opened, closed_at: closed, feature: "메모 저장" }] } } }];
+    for (const [when, ok] of rows) {
+      const text = `메모 저장 실패 문제는 ${when}에 열렸습니다.`;
+      assert.equal(v2t6Check(entries, fact(text, [{ lookup: "L2", row: 0, field: "opened_at" }])).sentence.verified, ok, opened + " " + text);
+    }
+  }
+});
