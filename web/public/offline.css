@@ -1,15 +1,22 @@
 /* V2-T8 오프라인 화면(offline.html). 서비스 워커가 저장해 인터넷 없이도 열린다. 번들 CSS 없이 혼자 그려져야 해서
-   B4 토큰 값을 글자로 적는다(first-paint.css의 시작 화면과 같은 값, 같은 틀).
-   양은 안드로이드 시작 그림과 같은 자리(화면 가운데 512/3 = 170.67px 칸)라 앱을 켤 때 그 자리에서 이어진다. */
+   B4 토큰 값을 글자로 적는다(first-paint.css의 시작 화면과 같은 값, 같은 틀). 기준은 docs/design/app-launch-2026-12/reference/offline.html.
+   양은 시작 화면과 같은 겹·같은 자리에서 1.3배로 커지고, 빛은 색이 빠진 회색이며, 양 위에 빗금 친 와이파이가 있다. */
 html { background: #efeeeb; color: #26252b; -webkit-text-size-adjust: 100%; }
 body { margin: 0; }
 .offline {
   --ink-2: #4f4c57;
   --btn: #2e5e8c;
   --on-btn: #ffffff;
+  --k1: #c8b6ea;
+  --k2: #8e79c4;
+  position: relative;
   box-sizing: border-box;
-  min-height: 100vh;
-  min-height: 100dvh;
+  /* 높이를 화면 높이로 정하고 이 칸이 스크롤한다. 높이가 정해져 있어야 위아래 1fr 칸이 같게 나뉘어 양이 가운데에 오고,
+     아래 안내는 높이 0 칸(.offline-note)에서 넘쳐 그려져 글자가 커도 양을 첫 화면 아래로 밀지 않는다(V2-T8 수정) */
+  height: 100vh;
+  height: 100dvh;
+  overflow-x: hidden;
+  overflow-y: auto;
   display: grid;
   grid-template-rows: 1fr auto 1fr;
   justify-items: center;
@@ -19,18 +26,89 @@ body { margin: 0; }
   html { background: #121417; color: #e8eae6; }
   .offline { --ink-2: #b4b9b2; --btn: #8fb8e3; --on-btn: #0e1620; }
 }
-.offline-sheep { grid-row: 2; display: block; width: calc(512px / 3); height: calc(512px / 3); }
+
+/* 양 공유 시작: first-paint.css(시작 화면)와 offline.css(오프라인 화면)가 같은 글자로 쓴다(시험이 둘을 비교한다).
+   자리: 안드로이드 시작 그림과 이어진다. androidbrowserhelper 2.8.0은 drawable-xxhdpi/splash.png(512)를
+   Drawable.getIntrinsicWidth로 기기 밀도에 맞춘 비트맵으로 만들고 ImageView ScaleType.CENTER로 화면 가운데에 원래 크기로 둔다.
+   xxhdpi는 밀도 3이라 CSS px로 512 / 3 = 170.67px 칸이 화면 가운데에 온다. 그래서 같은 칸(.lc-hero)을 가운데 줄에 둔다.
+   그림은 m3b-clay-icon.svg의 캐릭터 겹(translate(36 -3.6) scale(2.2))을 겹마다 나눈 것이다.
+   입체감: 빛은 왼쪽 위 하나. 몸 뒤에 옆면 겹 여섯 장(.lc-k0~5)을 깊이를 달리해 두고, 깊이 z마다 scale((600 - z) / 600)을 함께 주어
+   정면에서는 원근 확대가 지워진다. 그래서 첫 그림은 시작 그림과 같고 좌우로 돌 때만 옆면이 드러나 도톰해 보인다.
+   빛 번짐(.lc-glow)은 그러데이션만으로 그린다. 흐림 필터는 그림자와 하이라이트 안의 정지 값이고 움직이지 않는다.
+   기준 HTML의 상대 색 표기는 오래된 브라우저에서 안 되므로 색을 "r, g, b" 값으로 두고 rgba(var(--g1), 알파)로 쓴다. */
+.lc-sky { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
+.lc-glow {
+  --g1: 142, 107, 242;
+  --g2: 127, 220, 196;
+  --g3: 243, 184, 220;
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 640px;
+  height: 640px;
+  margin: -354px 0 0 -320px;
+  opacity: .72;
+}
+.lc-glow::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background:
+    radial-gradient(circle at 48% 45%, rgba(var(--g1), .86) 0%, rgba(var(--g1), .74) 10%, rgba(var(--g1), .482) 20%, rgba(var(--g1), .232) 30%, rgba(var(--g1), .069) 40%, rgba(var(--g1), 0) 50%),
+    radial-gradient(circle at 59% 61%, rgba(var(--g2), .72) 0%, rgba(var(--g2), .619) 8%, rgba(var(--g2), .403) 16%, rgba(var(--g2), .194) 24%, rgba(var(--g2), .058) 32%, rgba(var(--g2), 0) 40%),
+    radial-gradient(circle at 33% 58%, rgba(var(--g3), .62) 0%, rgba(var(--g3), .533) 7%, rgba(var(--g3), .347) 14%, rgba(var(--g3), .167) 21%, rgba(var(--g3), .05) 28%, rgba(var(--g3), 0) 36%);
+}
+@media (prefers-color-scheme: dark) {
+  .lc-glow { --g1: 122, 85, 232; --g2: 47, 156, 134; --g3: 138, 63, 134; opacity: .62; }
+}
+.lc-hero { --lc-size: calc(512px / 3); grid-row: 2; position: relative; width: var(--lc-size); height: var(--lc-size); }
+.lc-stage, .lc-near, .lc-float, .lc-turn, .lc-l, .lc-extra { position: absolute; inset: 0; }
+.lc-l, .lc-extra { display: block; width: 100%; height: 100%; overflow: visible; }
+.lc-float { perspective: 600px; }
+.lc-turn { transform-style: preserve-3d; }
+.lc-k0 { transform: translateZ(-24px) scale(1.04); }
+.lc-k1 { transform: translateZ(-20px) scale(1.03333); }
+.lc-k2 { transform: translateZ(-16px) scale(1.02667); }
+.lc-k3 { transform: translateZ(-12px) scale(1.02); }
+.lc-k4 { transform: translateZ(-8px) scale(1.01333); }
+.lc-k5 { transform: translateZ(-4px) scale(1.00667); }
+.lc-hi { transform: translateZ(12px) scale(.98); }
+.lc-dots { transform: translateZ(16px) scale(.97333); }
+.lc-eyes { transform: translateZ(36px) scale(.94); }
+/* 깜빡임과 올려다보기는 눈 겹 안쪽 svg에 scale·translate로 준다. 기준점은 눈 중심(512 판 256, 238.4)이고
+   깊이 보정(.lc-eyes)의 기준점(칸 가운데)은 그대로 둔다 */
+.lc-eye { transform-origin: 50% 46.5625%; }
+/* 그림자 기준점은 타원 중심(512 판 y 383.6 = 칸의 74.9%) */
+.lc-shadow { transform-origin: 50% 74.9%; }
+/* 양 공유 끝 */
+
+/* 인터넷이 없을 때는 빛의 색이 빠져 회색이 된다 */
+.offline .lc-glow { --g1: 185, 181, 201; --g2: 207, 203, 214; --g3: 216, 211, 222; opacity: .6; }
+@media (prefers-color-scheme: dark) {
+  .offline .lc-glow { --g1: 74, 70, 88; --g2: 58, 57, 69; --g3: 64, 60, 76; opacity: .6; }
+}
+/* 양은 와이파이 쪽(위)을 올려다본다 */
+.offline .lc-eye { translate: 0 -4px; }
+/* 빗금 친 와이파이. 빗금 둘레의 틈은 바탕색으로 칠하지 않고 마스크(#lc-m)로 뚫어 회색 빛 위에서도 테두리가 생기지 않는다 */
+.lc-k1s { stroke: var(--k1); }
+.lc-k2s { stroke: var(--k2); }
+.lc-k1f { fill: var(--k1); }
+.lc-k2f { fill: var(--k2); }
+.lc-slash { transform-box: fill-box; transform-origin: center; }
+
 .offline-note {
   grid-row: 3;
   align-self: start;
   box-sizing: border-box;
   width: 100%;
   max-width: 24rem;
-  padding: 28px max(16px, env(safe-area-inset-right)) max(24px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left));
+  height: 0;
+  padding: 28px max(16px, env(safe-area-inset-right)) 0 max(16px, env(safe-area-inset-left));
   text-align: center;
   word-break: keep-all;
   overflow-wrap: anywhere;
 }
+.offline-note::after { content: ""; display: block; height: max(24px, env(safe-area-inset-bottom)); }
 h1 { margin: 0; font-size: 1.1875rem; line-height: 1.37; font-weight: 600; letter-spacing: -0.02em; }
 p { margin: 8px 0 0; font-size: 1rem; line-height: 1.6; color: var(--ink-2); }
 .offline-btn {
@@ -53,3 +131,32 @@ p { margin: 8px 0 0; font-size: 1rem; line-height: 1.6; color: var(--ink-2); }
 }
 .offline-btn:focus-visible { outline: 3px solid var(--btn); outline-offset: 3px; }
 .offline-status { font-size: 0.875rem; min-height: 1.6em; }
+
+@media (prefers-reduced-motion: no-preference) {
+  /* 시작 그림과 같은 자리·크기에서 0.6초 동안 1.3배로 커지며 10px 올라간다. 떠오르기 3px, 돌아보기 좌우 7도 */
+  .lc-stage { transform: translateY(-10px) scale(1.3); animation: lc-grow 600ms cubic-bezier(.77, 0, .175, 1) backwards; }
+  .lc-glow { animation: lc-glow-in 700ms cubic-bezier(.23, 1, .32, 1) backwards; }
+  .lc-glow::before { will-change: transform; animation: lc-glow 9s cubic-bezier(.37, 0, .63, 1) infinite; }
+  .lc-near, .lc-float, .lc-turn, .lc-shadow, .lc-eye { will-change: transform; }
+  .lc-float { animation: lc-float 3.2s cubic-bezier(.37, 0, .63, 1) infinite; }
+  .lc-shadow { animation: lc-ground 3.2s cubic-bezier(.37, 0, .63, 1) infinite; }
+  .lc-turn { animation: lc-turn 6.4s cubic-bezier(.37, 0, .63, 1) infinite; }
+  .lc-eye { animation: lc-blink 5s cubic-bezier(.37, 0, .63, 1) infinite; }
+  .lc-wifi { animation: lc-bob 3.2s cubic-bezier(.37, 0, .63, 1) infinite; }
+  /* 신호 줄이 안쪽부터 차례로 밝아지고 빗금이 살짝 숨 쉰다 */
+  .lc-w { animation: lc-wave 2.4s cubic-bezier(.37, 0, .63, 1) infinite; }
+  .lc-w2 { animation-delay: .22s; }
+  .lc-w3 { animation-delay: .44s; }
+  .lc-slash { animation: lc-slash 2.4s cubic-bezier(.37, 0, .63, 1) infinite; }
+  @keyframes lc-grow { from { transform: none; } }
+  @keyframes lc-glow-in { from { opacity: 0; transform: scale(.6); } }
+  @keyframes lc-glow { 50% { transform: rotate(-22deg) scale(1.08); } }
+  @keyframes lc-float { 50% { transform: translateY(-3px); } }
+  @keyframes lc-ground { 50% { transform: translateX(4px) scale(.78); opacity: .55; } }
+  @keyframes lc-turn { 25% { transform: rotateY(-7deg); } 75% { transform: rotateY(7deg); } }
+  @keyframes lc-blink { 0%, 45%, 49%, 100% { scale: 1 1; } 47% { scale: 1 .08; } }
+  @keyframes lc-bob { 50% { translate: 0 -4px; } }
+  @keyframes lc-wave { 0%, 100% { opacity: .4; } 35%, 60% { opacity: 1; } }
+  @keyframes lc-slash { 50% { transform: scale(1.06); } }
+}
+/* 동작 줄이기: 양, 빛, 와이파이 모두 시작 그림의 크기로 멈춘 채 보인다 */

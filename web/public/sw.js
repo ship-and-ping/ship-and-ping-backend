@@ -15,9 +15,9 @@ function issueUrl(value) {
 // server is passed through unchanged. Nothing else is cached: no API responses, sign-in data, user
 // data, index.html or app JS. The cache name carries a hash of the offline files (sw.test.ts checks
 // it) so a changed page gets a new cache and the old one is deleted on activate.
-const offlineCache = "ship-ping-offline-fbfce6d4fb";
+const offlineCache = "ship-ping-offline-5cb4226603";
 const offlinePage = "/offline.html";
-const offlineFiles = [offlinePage, "/offline.css", "/offline.js", "/offline-sheep.svg"];
+const offlineFiles = [offlinePage, "/offline.css", "/offline.js"];
 
 async function saveOfflineFiles() {
   const cache = await caches.open(offlineCache);
