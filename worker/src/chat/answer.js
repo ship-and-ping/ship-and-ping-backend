@@ -431,7 +431,17 @@ export function absenceName(text) {
 // 빠져나가고 카카오페이·좋아요 같은 흔한 이름을 거짓으로 막았다. 모델이 지어낸 섞인 주장은 사용자 질문에 그대로 들어 있지 않다.
 // V2-T2: 주석은 "뒤에 붙은 조사는 받는다"였지만 코드는 질문 낱말의 앞부분이면 무엇이든 받아 "결"이 "결제" 안에서 맞았다.
 // 이제 <이름>은 질문 낱말 경계에서 끝나거나, 마지막 낱말 뒤에 조사(QUESTION_PARTICLE)만 붙어야 한다.
+// V2-T5: "결제기능 기록 있어?", "결제부터 봐 줘"처럼 붙여 쓴 질문도 띄어 쓴 질문과 같게 본다. 이름 바로 뒤에 기능·쪽·부터·할·할때
+// 가운데 하나가 붙고 그 뒤에 조사만 더 있어도 된다. 기능 이름을 부를 때 붙는 말만 골랐다. "결제수단"의 수단, "결제기록"의 기록,
+// "결제할인"의 할인처럼 다른 낱말이 되는 꼬리는 받지 않는다.
 const QUESTION_PARTICLE = /^(?:은|는|이|가|을|를|의|에|에서|에는|도|만|과|와|랑|이랑|로|으로|이나|나|요|이요)$/;
+const QUESTION_TAIL = /^(?:기능|쪽|부터|할때|할)/;
+const tailOk = rest => {
+  if (rest === "" || QUESTION_PARTICLE.test(rest)) return true;
+  const tail = QUESTION_TAIL.exec(rest);
+  const after = tail ? rest.slice(tail[0].length) : null;
+  return after !== null && (after === "" || QUESTION_PARTICLE.test(after));
+};
 /**
  * <이름>이 질문 글 안에 띄어쓰기·대소문자를 무시하고 그대로 들어 있는가. 질문 낱말의 첫머리에서 시작해 질문 낱말 끝에서
  * 끝나야 하고, 마지막 낱말에는 뒤에 붙은 조사만 더 있어도 된다("결제는" 안의 "결제"는 맞고 "결제" 안의 "결"은 맞지 않는다).
@@ -448,9 +458,9 @@ export function nameInQuestion(name, question) {
         if (!target.startsWith(joined)) break;
         continue;
       }
-      // 이름이 이 낱말 안에서 끝난다. 남은 글이 없거나 조사뿐이어야 한다.
+      // 이름이 이 낱말 안에서 끝난다. 남은 글이 없거나 조사뿐이거나 붙여 쓴 꼬리(QUESTION_TAIL)와 조사뿐이어야 한다.
       const rest = joined.slice(target.length);
-      if (joined.startsWith(target) && (rest === "" || QUESTION_PARTICLE.test(rest))) return true;
+      if (joined.startsWith(target) && tailOk(rest)) return true;
       break;
     }
   }
