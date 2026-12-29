@@ -1644,6 +1644,33 @@ test("V2-T2: nameInQuestion takes a name that ends at a question word or before 
   }
 });
 
+// V2-T5: 기능 이름에 기능·쪽·부터·할 때를 붙여 쓴 질문도 띄어 쓴 질문과 똑같이 본다. 상황 S1~S4는 지시문 표의 번호다.
+test("V2-T5 S1~S4: a joined question word still names the feature, any other tail does not", () => {
+  const kinds = (sentences, question) => {
+    const result = t210Check(sentences, true, [t210Status, ...t208Entries()], question);
+    return result.sentences.slice(1).map(sentence => [sentence.kind, sentence.verified]);
+  };
+  const missing = "결제 기능 기록이 없습니다.";
+  // S1·S2: 띄어 쓰든 붙여 쓰든 목록에 없는 결제의 없음 문장은 plain이다.
+  for (const question of ["결제 기능 기록 있어?", "결제기능 기록 있어?", "결제기능은 어때?", "결제쪽 기록 있어?", "결제부터 봐 줘",
+    "결제할 때 느려?", "결제할때는 느려?", "결제쪽은 어때?"]) {
+    assert.deepEqual(kinds([fact(missing, [])], question), [["plain", false]], question);
+  }
+  // S3: 다른 낱말 안이나 낱말 앞부분에서 맞으면 받지 않는다.
+  assert.deepEqual(kinds([fact(missing, [])], "결제수단 기록 있어?"), [["fact", false]]);
+  assert.deepEqual(kinds([fact("결 기능 기록이 없습니다.", [])], "결제 기록 있어?"), [["fact", false]]);
+  // S4: 붙여 써도 목록의 메모 저장과 비슷한 이름은 숨지 않는다.
+  assert.deepEqual(kinds([fact("메모 작성 기능 기록이 없습니다.", [])], "메모작성기능 기록 있어?"), [["fact", false]]);
+  for (const [name, question] of [["결제", "결제기능 있어?"], ["결제", "결제쪽은?"], ["결제", "결제부터"], ["결제", "결제할 때"],
+    ["메모 작성", "메모작성기능 기록 있어?"]]) {
+    assert.equal(nameInQuestion(name, question), true, `${name} / ${question}`);
+  }
+  for (const [name, question] of [["결제", "결제수단 기록 있어?"], ["결제", "결제기록 있어?"], ["결제", "결제기능성 있어?"],
+    ["결제", "결제할인 있어?"], ["결", "결제기능 있어?"], ["메모", "메모장 기능 있어?"]]) {
+    assert.equal(nameInQuestion(name, question), false, `${name} / ${question}`);
+  }
+});
+
 // V2-T2 수정 3: 화면 이름표 그대로인 "느린 쪽 5% 성공 시간"만, p95_ms나 baseline_p95_ms를 인용한 문장에서만 뺀다.
 // L5는 failures 0, p95_ms 2600, baseline_p95_ms 600이다.
 const P95 = [{ lookup: "L5", row: 0, field: "p95_ms" }];
