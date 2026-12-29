@@ -146,6 +146,7 @@ export function resolveCite(cite, { entries, appId, now, names }) {
   const baselineFor = name => (name === "p50_ms" ? data.baseline_p50_ms : name === "p95_ms" ? data.baseline_p95_ms : null);
   let evidence = null;
   let report = false;
+  let baseline = null;
   switch (entry.tool) {
     case "get_feature_trend": {
       if (cite.row === -1) {
@@ -170,6 +171,8 @@ export function resolveCite(cite, { entries, appId, now, names }) {
         const name = { baseline_p50_ms: "p50_ms", baseline_p95_ms: "p95_ms" }[field];
         if (!name) return null;
         evidence = { ...metric(data.feature_id, name, null, null, null), label: "평소 " + METRIC_LABELS[name] };
+        // V2-T6 수정 3: 이 평소 값 인용은 문장에 같은 이름표의 평소 짝이 칸 값과 맞을 때만 받는다(baselineClaimOk).
+        baseline = { name, v: value };
         break;
       }
       const first = time(row.first_seen);
@@ -231,7 +234,57 @@ export function resolveCite(cite, { entries, appId, now, names }) {
     default:
       return null; // get_status는 목록 확인용이라 근거로 쓰지 않는다.
   }
-  return { evidence, values, strings, report, flags };
+  return { evidence, values, strings, report, flags, baseline };
+}
+
+// V2-T6 수정 3: 숫자 맞추기는 인용 값을 한 묶음으로 보고 어느 칸 값인지, 문장과 관계있는지 보지 않는다. 버전별 조회 #top 평소 값을
+// 새로 받으면서 "평소 p50은 600ms, p95는 300ms입니다"처럼 두 값을 바꿔 쓴 문장과, 숫자 없는 "문제가 열렸어요"가 평소 값 인용으로
+// 확인됨이 됐다. 그래서 이 인용은 받을 꼴을 정한다. 문장에서 이름표(p50·p50_ms·baseline_p50_ms·성공 시간 중간값, p95도 같다) 바로
+// 뒤에 조사·쉼표 없이 공백, 은·는·이·가, :, = 만 두고 온 숫자를 짝으로 읽는다. 짝마다 평소 짝인지 지금 짝인지 정한다. baseline_ 이름표는
+// 평소 짝이고, 그 밖은 짝 앞에서 가장 가까운 때 말(평소·보통 / 지금·현재)로 정하며 때 말이 없으면 정하지 않는다. 인용한 평소 칸마다
+// 같은 이름표의 평소 짝이 있고 그 값이 칸 값과 맞아야 하며, 같은 이름표의 평소 짝이 다른 값을 말하면 안 된다. 인용하지 않은 평소 칸의
+// 짝이 있어도 확인 안 됨이다. 추세 조회의 평소 값은 전과 같다.
+const BASELINE_PAIR = /(baseline_p50_ms|p50_ms|p50|성공\s*시간\s*중간값|baseline_p95_ms|p95_ms|p95|느린\s*쪽\s*5\s*(?:%|퍼센트)\s*성공\s*시간)(?![A-Za-z0-9_])\s*(?:은|는|이|가|:|=)?\s*(\d+(?:\.\d+)?)\s*(ms|초)?(?![\d.])/gi;
+const WHEN_WORD = /평소|보통|지금|현재/g;
+
+/** 문장 속 이름표와 값의 짝. { name: "p50_ms"|"p95_ms", number, when: "baseline"|"current"|null } */
+export function baselinePairs(text) {
+  const pairs = [];
+  for (const match of String(text).matchAll(BASELINE_PAIR)) {
+    const label = match[1].toLowerCase();
+    const name = /p50|중간값/.test(label) ? "p50_ms" : "p95_ms";
+    let when = label.startsWith("baseline_") ? "baseline" : null;
+    if (!when) {
+      const words = [...String(text).slice(0, match.index).matchAll(WHEN_WORD)];
+      const last = words.at(-1)?.[0];
+      when = last == null ? null : /평소|보통/.test(last) ? "baseline" : "current";
+    }
+    const decimals = (match[2].split(".")[1] ?? "").length;
+    pairs.push({ name, when, number: { value: Number(match[2]), decimals, unit: match[3] ?? null } });
+  }
+  return pairs;
+}
+
+/**
+ * 버전별 조회 평소 값 인용(baselines)마다 같은 이름표의 평소 짝이 칸 값과 맞고, 다른 값을 말하는 평소 짝이 없는가.
+ * currents는 같은 문장이 인용한 지금 값 칸(p50_ms·p95_ms)이다. 평소 값과 지금 값을 함께 말하는 문장에서 지금 짝도 같은 이름표의
+ * 지금 값 칸과 맞아야 한다. 같은 이름표의 지금 값 칸을 인용하지 않았으면 지금 짝은 평소 값과 같으면 안 된다.
+ */
+export function baselineClaimOk(text, baselines, currents = []) {
+  if (!baselines.length) return true;
+  const all = baselinePairs(text);
+  const same = (pair, v) => numberMatches(pair.number, [{ v, unit: "ms" }]);
+  for (const pair of all.filter(item => item.when === "current")) {
+    const own = currents.filter(item => item.name === pair.name);
+    if (own.length ? !own.some(item => same(pair, item.v)) : baselines.some(item => same(pair, item.v))) return false;
+  }
+  const pairs = all.filter(pair => pair.when === "baseline");
+  // 인용하지 않은 평소 칸을 말하는 평소 짝은 값을 확인할 수 없다("baseline_p95_ms는 300ms"에 p50만 인용).
+  if (pairs.some(pair => !baselines.some(item => item.name === pair.name))) return false;
+  return baselines.every(item => {
+    const own = pairs.filter(pair => pair.name === item.name);
+    return own.length > 0 && own.every(pair => same(pair, item.v));
+  });
 }
 
 // 문장 속 시각(한국 시간). 날짜 "12월 26일"·"2026년 12월 26일"·"2026-12-26", 시각 "오후 3시"·"15시 20분"·"16시 52분 10초"·
@@ -699,6 +752,9 @@ export function checkAnswer(raw, { entries, appId, now = Date.now(), names = new
       verified = cites.length > 0 && good.length === cites.length
         && numbers.every(number => numberMatches(number, values))
         && good.every(hit => hit.flags.every(flag => resolvedMatches(text, flag.value)))
+        && baselineClaimOk(text, good.map(hit => hit.baseline).filter(Boolean), good
+          .filter(hit => !hit.baseline && hit.evidence?.kind === "metric" && ["p50_ms", "p95_ms"].includes(hit.evidence.metric))
+          .map(hit => ({ name: hit.evidence.metric, v: hit.evidence.value })))
         && !YEARS.test(text)
         && timeMatches(times, good.map(hit => hit.evidence));
     }

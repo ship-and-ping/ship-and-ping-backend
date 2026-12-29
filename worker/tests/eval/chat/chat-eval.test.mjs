@@ -653,3 +653,54 @@ test("V2-T6 fix 2: a date right before a UTC clock is a UTC date, other dates ar
     }
   }
 });
+
+// V2-T6 수정 3: 버전별 조회 #top 평소 값은 이름표와 값의 평소 짝이 칸 값과 맞을 때만 확인된다. 아래 아홉 문장은 실제 모델 답이다.
+const V2T6_BASELINE_REAL = [
+  "평소 값인 baseline_p50_ms는 300이고 baseline_p95_ms는 600입니다.",
+  "메모 목록 보기는 평소 p50 300ms, p95 600ms인데 지금은 p50 2100ms, p95 2600ms입니다.",
+  "평소 p50은 300ms, p95는 600ms입니다.",
+  "메모 목록 보기의 평소 값은 p50 300ms, p95 600ms입니다.",
+  "메모 목록 보기의 현재 p50은 2100ms, p95는 2600ms이며 평소 p50은 300ms, 평소 p95는 600ms입니다.",
+  "평소 값은 baseline_p50_ms 300ms, baseline_p95_ms 600ms입니다.",
+  "메모 목록 보기의 평소 범위는 p50 300ms, p95 600ms입니다.",
+  "이 화면은 평소 p50_ms 300ms, p95_ms 600ms에 비해 느려진 상태입니다.",
+  "메모 목록 보기의 현재 p50은 2100ms, p95는 2600ms이며, 평소 p50은 300ms, p95는 600ms입니다.",
+];
+// 숫자 하나 전체만 바꾼다(2600 속 600은 건드리지 않는다).
+const whole = value => new RegExp(`(?<![\\d.])${value}(?![\\d.])`, "g");
+const swapWords = (text, a, b) => text.replace(whole(a), "\u0000").replace(whole(b), a).split("\u0000").join(b);
+
+test("V2-T6 fix 3: a by-version baseline citation needs its own label and value as a usual-value pair", () => {
+  const entries = v2t6Entries(null, [listByVersion]);
+  const base = [{ lookup: "L4", row: -1, field: "baseline_p50_ms" }, { lookup: "L4", row: -1, field: "baseline_p95_ms" }];
+  const now = [{ lookup: "L4", row: 0, field: "p50_ms" }, { lookup: "L4", row: 0, field: "p95_ms" }];
+  const citesFor = text => (/2100/.test(text) ? [...base, ...now] : base);
+  const verified = (text, cites = citesFor(text)) => v2t6Check(entries, fact(text, cites)).sentence.verified;
+  const rows = [];
+  for (const text of V2T6_BASELINE_REAL) {
+    rows.push([text, true]);
+    rows.push([swapWords(text, "300", "600"), false]); // p50과 p95 값을 바꿈
+    if (/2100/.test(text)) rows.push([swapWords(swapWords(text, "300", "2100"), "600", "2600"), false]); // 지금 값과 평소 값을 바꿈
+    rows.push([text.replace(whole(300), "500"), false]);
+    rows.push([text.replace(whole(600), "500"), false]);
+  }
+  rows.push(["평소 p50은 0.3초, p95는 0.6초입니다.", true]);
+  rows.push(["평소 p50은 0.6초, p95는 0.3초입니다.", false]);
+  rows.push(["문제가 열렸어요.", false]);
+  rows.push(["평소보다 느려졌어요.", false]);
+  rows.push(["p50은 300ms, p95는 600ms입니다.", false]); // 평소인지 지금인지 잘라 말하지 않음
+  rows.push(["평소 p50은 300ms입니다.", false]); // 인용한 p95 칸의 짝이 없음
+  // 지금 짝 하나만 다른 칸 값이거나 평소 값인 문장, 인용하지 않은 평소 칸을 말하는 문장.
+  rows.push(["메모 목록 보기는 평소 p50 300ms, p95 600ms인데 지금은 p50 2100ms, p95 2100ms입니다.", false]);
+  rows.push(["메모 목록 보기는 평소 p50 300ms, p95 600ms인데 지금은 p50 2100ms, p95 600ms입니다.", false]);
+  for (const [text, ok] of rows) assert.equal(verified(text), ok, text);
+  // 칸 하나만 인용하면 그 칸의 짝만 있으면 된다.
+  assert.equal(verified("평소 p50은 300ms입니다.", [base[0]]), true);
+  assert.equal(verified("평소 성공 시간 중간값은 300ms예요.", [base[0]]), true);
+  assert.equal(verified("문제가 열렸어요.", [base[0]]), false);
+  assert.equal(verified("평소 값인 baseline_p50_ms는 300ms이고 baseline_p95_ms는 300ms입니다.", [base[0]]), false);
+  // 추세 조회 평소 값은 전과 같다(전부터 있던 문제로 남김).
+  const trend = v2t6Entries(null, [{ tool: "get_feature_trend", args: { feature: FEATURES.list, range: "24h" } }]);
+  assert.equal(v2t6Check(trend, fact("평소 p50은 600ms, p95는 300ms입니다.",
+    [{ lookup: "L4", row: -1, field: "baseline_p50_ms" }, { lookup: "L4", row: -1, field: "baseline_p95_ms" }])).sentence.verified, true);
+});
