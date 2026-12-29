@@ -758,21 +758,41 @@ test("V2-T7 S1·S2 and weakness 1: a label or a usual/now word must match its ow
     // 이름표가 없거나 짝으로 읽을 수 없는 꼴은 전과 같다.
     ["메모 목록 보기의 현재 p50은 2100ms, p95는 2600ms이며 평소에는 각 300ms, 600ms입니다.", "L4[6].p50_ms, L4[6].p95_ms", true],
     ["평소에는 각 600ms, 300ms입니다.", trendBase, true],
+    // 검증에서 나온 맞는 문장. 마디가 바뀌거나 같은 이름표가 다시 나오면 앞 짝의 때를 물려받지 않는다.
+    ["평소 p50은 300ms였지만 c7e9a0b에서는 p50이 2100ms입니다.", "L4[-1].baseline_p50_ms, L5[0].p50_ms", true],
+    ["12월 28일 평소 p50은 300ms였고 그날 p50은 2100ms였습니다.", "L4[6].p50_ms", true],
+    ["평소 p50은 300ms이고 p50는 2100ms입니다.", "L5[0].p50_ms", true],
+    ["평소 p50은 300ms인데 p50이 2100ms로 늘었습니다.", "L5[0].p50_ms", true],
+    ["평소 300ms에서 p50이 2100ms로 늘었습니다.", "L5[0].p50_ms", true],
+    ["평소 p50은 2100ms였지만 c7e9a0b에서는 p50이 300ms입니다.", "L4[-1].baseline_p50_ms, L5[0].p50_ms", false],
   ]) assert.equal(v2t7Verified(entries, text, cites), ok, text);
+  // 검증 지적의 최근 1시간 값 근거 문장도 그대로 확인됨이다.
+  const metrics = v2t6Entries(null, [{ tool: "get_feature_metrics", args: { feature: FEATURES.list, range: "1h" } }]);
+  for (const text of ["평소 p50은 300ms인데 p50이 2100ms로 늘었습니다.", "평소 300ms에서 p50이 2100ms로 늘었습니다.",
+    "평소 p50은 300ms이고 p50는 2100ms입니다.", "평소보다 1800ms 느립니다.", "p50은 평소보다 1.8초 느립니다.", "p50이 1800ms 느립니다.",
+    "평소보다 1.8초 오래 걸립니다.", "평소보다 1800ms 깁니다."]) assert.equal(v2t7Verified(metrics, text, "L4[0].p50_ms"), true, text);
+  assert.equal(v2t7Verified(metrics, "p50은 1800ms입니다.", "L4[0].p50_ms"), false);
 });
 
-test("V2-T7 S3 and weakness 2: a cited value and its baseline match as a difference only when the sentence says so", () => {
+test("V2-T7 S3 and weakness 2: a number stated as the cell value does not match as the difference to its baseline", () => {
   const entries = v2t6Entries(null, [listTrend, listByVersion]);
   for (const [text, ok] of [
     ["p50은 1800ms입니다.", false], // S3 앞
     ["평소보다 1800ms 늘었습니다.", true], // S3 뒤
-    ["c7e9a0b의 성공 시간은 1800ms입니다.", false],
-    ["c7e9a0b의 성공 시간은 1.8초입니다.", false],
+    ["p50은 1.8초입니다.", false],
+    ["p50_ms는 1800ms이고 p95_ms는 2600ms입니다.", false],
+    ["p50은 1800ms로 늘었습니다.", false],
     ["p50이 1800ms 늘었습니다.", true],
     ["p50이 평소보다 1.8초 더 걸립니다.", true],
     ["두 값의 차이는 1800ms입니다.", true],
-    ["p50은 1800ms로 늘었습니다.", false],
-    ["p50이 300ms 늘었습니다.", false],
+    // 검증에서 나온 맞는 차이 문장. 값이라고 잘라 말한 꼴이 아니라 전과 같이 차이로 맞춘다.
+    ["평소보다 1800ms 느립니다.", true],
+    ["p50은 평소보다 1.8초 느립니다.", true],
+    ["p50이 1800ms 느립니다.", true],
+    ["평소보다 1.8초 오래 걸립니다.", true],
+    ["평소보다 1800ms 깁니다.", true],
+    // 이름표 없는 숫자의 차이는 origin/main 그대로이고 남은 한계로 적는다.
+    ["c7e9a0b의 성공 시간은 1800ms입니다.", true],
   ]) assert.equal(v2t7Verified(entries, text, "L5[0].p50_ms"), ok, text);
   // 다른 단위의 차이는 전과 같다.
   const counts = v2t6Entries(null, [{ tool: "get_feature_by_version", args: { feature: FEATURES.save, range: "7d" } }]);

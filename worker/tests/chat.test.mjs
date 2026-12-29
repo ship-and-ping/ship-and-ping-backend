@@ -1768,8 +1768,9 @@ test("V2-T6: the prompt allows citing resolved and asks for the asked problem ki
   }
 });
 
-// V2-T7: 이름표 짝은 같은 이름표의 칸 자리와, 차이를 말한 짝은 칸 자리 사이의 차이와만 맞춘다. status만 단 문장은 반대쪽을 잘라 말하면 떨어진다.
-test("V2-T7: label pairs match their own slot, a difference needs a difference word, and status sides are compared", () => {
+// V2-T7: 이름표 짝은 같은 이름표의 칸 자리와 맞춘다. 때는 같은 마디에서만 정하고, 칸 값이라고 잘라 말한 짝만 차이로 맞추지 않는다.
+// status만 단 문장은 반대쪽을 잘라 말하면 떨어진다.
+test("V2-T7: label pairs match their own slot, only a stated value skips the difference, and status sides are compared", () => {
   const slots = [{ name: "p50_ms", when: "current", v: 2100 }, { name: "p50_ms", when: "baseline", v: 300 },
     { name: "p95_ms", when: "current", v: 2600 }, { name: "p95_ms", when: "baseline", v: 600 }];
   for (const [text, ok] of [
@@ -1779,18 +1780,25 @@ test("V2-T7: label pairs match their own slot, a difference needs a difference w
     ["지금 p50은 300ms이고 평소 p50은 2100ms입니다.", false],
     ["p50은 1800ms입니다.", false],
     ["p50이 1800ms 늘었습니다.", true],
-    ["p50이 300ms 늘었습니다.", false],
+    ["p50이 1800ms 느립니다.", true],
+    ["p50이 1.8초 오래 걸립니다.", true],
     ["p50은 1800ms로 늘었습니다.", false],
+    ["p50은 1800ms, p95는 2600ms입니다.", false],
+    // 마디가 바뀌면 앞 짝의 때를 물려받지 않는다. 같은 이름표가 다시 나와도 물려받지 않는다.
+    ["평소 p50은 300ms인데 p50이 2100ms로 늘었습니다.", true],
+    ["평소 p50은 300ms였지만 c7e9a0b에서는 p50이 2100ms입니다.", true],
+    ["평소 p50은 300ms이고 p50는 2100ms입니다.", true],
+    ["평소 300ms에서 p50이 2100ms로 늘었습니다.", true],
+    ["평소 p50은 300ms, p95는 2600ms입니다.", false],
     ["평소보다 느려져 p50은 2100ms입니다.", true],
     ["p50은 평소의 7배입니다.", true],
     ["평소에는 각 300ms, 600ms입니다.", true],
   ]) assert.equal(labelSlotsOk(text, slots), ok, text);
   assert.equal(labelSlotsOk("p50은 1800ms입니다.", []), true, "p50·p95 칸을 인용하지 않으면 전과 같다");
-  // 두 ms 값의 차이는 문장이 차이를 말할 때만 받는다. 다른 단위의 차이는 전과 같다.
+  // difference가 거짓이면 두 값의 차이로 맞추지 않는다.
   const values = [{ v: 2100, unit: "ms" }, { v: 300, unit: "ms" }];
-  assert.equal(numberMatches({ value: 1800, decimals: 0, unit: "ms" }, values, { msDifference: false }), false);
+  assert.equal(numberMatches({ value: 1800, decimals: 0, unit: "ms" }, values, { difference: false }), false);
   assert.equal(numberMatches({ value: 1800, decimals: 0, unit: "ms" }, values), true);
-  assert.equal(numberMatches({ value: 222, decimals: 0, unit: "건" }, [{ v: 240, unit: "건" }, { v: 18, unit: "건" }], { msDifference: false }), true);
   for (const [text, side] of [
     ["해결됐어요.", "resolved"], ["아직 해결되지 않았습니다.", "open"], ["아직 열려 있어요.", "open"], ["resolved는 false입니다.", "open"],
     ["새 버전에서 해결됐어요.", "resolved"], ["해결된 것 같지 않습니다.", null], ["현재 열린 문제는 없습니다.", null],

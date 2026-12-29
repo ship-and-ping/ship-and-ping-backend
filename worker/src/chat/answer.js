@@ -246,30 +246,48 @@ export function resolveCite(cite, { entries, appId, now, names }) {
 // 짝이 있어도 확인 안 됨이다. 추세 조회의 평소 값은 V2-T7부터 아래 칸 자리 검사(labelSlotsOk)로 본다.
 const BASELINE_PAIR = /(baseline_p50_ms|p50_ms|p50|성공\s*시간\s*중간값|baseline_p95_ms|p95_ms|p95|느린\s*쪽\s*5\s*(?:%|퍼센트)\s*성공\s*시간)(?![A-Za-z0-9_])\s*(?:은|는|이|가|:|=)?\s*(\d+(?:\.\d+)?)\s*(ms|초)?(?![\d.])/gi;
 const WHEN_WORD = /평소|보통|지금|현재/g;
-// V2-T7: "평소보다 p50은 2100ms", "평소와 달리 p50은 2100ms"처럼 견주는 말 속 평소는 뒤 짝이 평소 값이라는 뜻이 아니다.
-// 칸 짝 검사(labelSlotsOk)에서만 이런 평소는 때 말로 세지 않는다. 버전별 평소 값 검사(baselineClaimOk)는 T6 그대로다.
-const COMPARE_AFTER = /^\s*(?:값|수준|범위)?\s*(?:보다|대비|와|과|에\s*비|처럼|같이|만큼)/;
+// V2-T7: 칸 짝 검사(labelSlotsOk)에서는 잘라 읽을 수 있는 때만 정한다. 버전별 평소 값 검사(baselineClaimOk)는 T6 그대로다.
+// 짝의 때는 그 짝과 같은 마디에 있는 때 말로만 정한다. 마디는 앞 짝이 끝난 뒤부터 이 이름표 앞까지이고, 그 안에서도 쉼표나
+// 이어 주는 끝(며·고·데·만·나·서·면 뒤 공백) 뒤만 본다. "평소보다", "평소와 달리"처럼 견주는 평소와 "평소 300ms"처럼 바로 뒤에
+// 숫자가 오는 평소는 이 짝의 때가 아니다. 앞 짝의 때는 "평소 p50은 300ms, p95는 600ms"처럼 앞 짝 바로 뒤에 쉼표나 공백만 두고
+// 다른 이름표의 짝이 이어질 때만 물려받는다. 그 밖에는 때를 정하지 않는다.
+const COMPARE_AFTER = /^\s*(?:값|수준|범위)?\s*(?:보다|대비|와|과|에\s*비|처럼|같이|만큼)|^\s*\d/;
+const CLAUSE_CUT = /[,;]|(?:며|고|데|만|나|서|면)(?=\s)/g;
 // V2-T7: 이름표 짝의 숫자 바로 뒤에 다른 단위(배·%·건)가 오면 칸 값을 말한 짝이 아니다("p50은 7배").
 const OTHER_UNIT_AFTER = /^\s*(?:배|%|퍼센트|건|회|번|개|명|MB|분|시)/;
-// V2-T7: 이름표 짝의 숫자 바로 뒤에 차이를 말하는 말이 오면("p50이 1800ms 늘었습니다") 칸 값이 아니라 두 값의 차이를 말한 짝이다.
-// "1800ms로 늘었습니다"의 로·으로는 늘어난 뒤 값을 말하므로 받지 않는다.
-const DIFF_AFTER = /^\s*(?:이|가|나|이나|만큼|정도|가량|쯤|씩)?\s*(?:더|늘|줄|차이|증가|감소|느려|빨라|길어|짧아|단축|높아|낮아|올라|떨어)/;
+// V2-T7: 이름표 짝의 숫자 바로 뒤가 아래 꼴이면 그 칸의 값이라고 잘라 말한 짝이다. 이 짝만 두 값의 차이로 맞추지 않는다.
+// "1800ms 느립니다", "1.8초 오래 걸립니다"처럼 그 밖의 꼴은 전과 같이 차이로도 맞춘다.
+const VALUE_AFTER = /^\s*(?:입니다|이에요|예요|였습니다|였어요|이었습니다|이었어요|이다|였다|이고|이며|인데|이지만|였고|였지만|로|으로|[,.]|$)/;
+
+/** 같은 마디(앞 짝 끝부터 이름표 앞까지, 마지막 쉼표·이어 주는 끝 뒤)의 마지막 때 말. */
+function clauseWhen(segment) {
+  const cuts = [...segment.matchAll(CLAUSE_CUT)];
+  const clause = cuts.length ? segment.slice(cuts.at(-1).index + cuts.at(-1)[0].length) : segment;
+  const words = [...clause.matchAll(WHEN_WORD)]
+    .filter(word => !/평소|보통/.test(word[0]) || !COMPARE_AFTER.test(clause.slice(word.index + word[0].length)));
+  const last = words.at(-1)?.[0];
+  return last == null ? null : /평소|보통/.test(last) ? "baseline" : "current";
+}
 
 /**
  * 문장 속 이름표와 값의 짝. { name: "p50_ms"|"p95_ms", number, when: "baseline"|"current"|null }
- * compare가 참이면 견주는 말 속 평소는 때 말로 세지 않고, 짝마다 diff(차이를 말함)와 other(다른 단위)를 붙인다.
+ * compare가 참이면 때를 같은 마디에서만 정하고(clauseWhen), 짝마다 value(값이라고 잘라 말함)와 other(다른 단위)를 붙인다.
  */
 export function baselinePairs(text, { compare = false } = {}) {
   const pairs = [];
   const source = String(text);
+  let end = 0;
   for (const match of source.matchAll(BASELINE_PAIR)) {
     const label = match[1].toLowerCase();
     const name = /p50|중간값/.test(label) ? "p50_ms" : "p95_ms";
     let when = label.startsWith("baseline_") ? "baseline" : null;
-    if (!when) {
-      const before = source.slice(0, match.index);
-      const words = [...before.matchAll(WHEN_WORD)]
-        .filter(word => !compare || !/평소|보통/.test(word[0]) || !COMPARE_AFTER.test(before.slice(word.index + word[0].length)));
+    if (!when && compare) {
+      const segment = source.slice(end, match.index);
+      const previous = pairs.at(-1);
+      when = clauseWhen(segment)
+        ?? (previous && previous.name !== name && /^[\s,]*$/.test(segment) ? previous.when : null);
+    } else if (!when) {
+      const words = [...source.slice(0, match.index).matchAll(WHEN_WORD)];
       const last = words.at(-1)?.[0];
       when = last == null ? null : /평소|보통/.test(last) ? "baseline" : "current";
     }
@@ -277,9 +295,10 @@ export function baselinePairs(text, { compare = false } = {}) {
     const pair = { name, when, number: { value: Number(match[2]), decimals, unit: match[3] ?? null } };
     if (compare) {
       const after = source.slice(match.index + match[0].length);
-      pair.diff = DIFF_AFTER.test(after);
+      pair.value = VALUE_AFTER.test(after);
       pair.other = match[3] == null && OTHER_UNIT_AFTER.test(after);
     }
+    end = match.index + match[0].length;
     pairs.push(pair);
   }
   return pairs;
@@ -289,8 +308,9 @@ export function baselinePairs(text, { compare = false } = {}) {
 // 바꿔 쓴 말이 통과했다. 인용한 칸을 이름표와 때로 나눈 칸 자리(slot)로 두고, 문장 속 이름표 짝은 같은 이름표의 칸 자리 값과 맞아야 한다.
 // 평소나 지금을 잘라 말한 짝은 그 쪽 칸 자리와 맞아야 한다. 이름표가 없는 숫자, "평소에는 각 300ms, 600ms"처럼 짝으로 읽을 수 없는
 // 꼴은 전처럼 숫자 맞추기만 한다.
-// 약점 2: 지금 값 칸을 인용하면 평소 값도 함께 묶음에 들어가 "p50은 1800ms입니다"가 두 값의 차이로 맞았다. 이름표 짝은 바로 뒤에
-// 차이를 말하는 말이 올 때만 같은 이름표 칸 자리 사이의 차이로 맞추고, 그 밖에는 칸 자리 값 하나와 맞아야 한다.
+// 때를 정하지 않은 짝은 같은 이름표의 어느 칸 자리와 맞아도 된다.
+// 약점 2: 지금 값 칸을 인용하면 평소 값도 함께 묶음에 들어가 "p50은 1800ms입니다"가 두 값의 차이로 맞았다. 칸의 값이라고 잘라
+// 말한 짝(VALUE_AFTER)은 칸 자리 값 하나와 맞아야 하고 차이로 맞추지 않는다. 그 밖의 짝과 이름표 없는 숫자는 전과 같이 차이로도 맞춘다.
 const SLOT_LEAVES = { p50_ms: ["p50_ms", "current"], p50: ["p50_ms", "current"], worst_p50: ["p50_ms", "current"],
   p95_ms: ["p95_ms", "current"], p95: ["p95_ms", "current"], baseline_p50_ms: ["p50_ms", "baseline"],
   baseline_p50: ["p50_ms", "baseline"], baseline_p95_ms: ["p95_ms", "baseline"], baseline_p95: ["p95_ms", "baseline"] };
@@ -315,14 +335,9 @@ export function labelSlotsOk(text, slots) {
   for (const pair of baselinePairs(text, { compare: true })) {
     if (pair.other) continue;
     const own = slots.filter(slot => slot.name === pair.name);
-    if (pair.diff) {
-      // 차이를 말한 짝은 같은 이름표 칸 자리 두 값의 차이와만 맞춘다.
-      const gaps = own.flatMap(a => own.filter(b => b !== a).map(b => ({ v: Math.abs(a.v - b.v), unit: "ms" })));
-      if (!numberMatches(pair.number, gaps, { difference: false })) return false;
-      continue;
-    }
     const side = own.filter(slot => pair.when == null || slot.when === pair.when);
-    if (!numberMatches(pair.number, side.map(ms), { difference: false })) return false;
+    const ok = pair.value ? numberMatches(pair.number, side.map(ms), { difference: false }) : numberMatches(pair.number, own.map(ms));
+    if (!ok) return false;
   }
   return true;
 }
@@ -353,9 +368,6 @@ export function statusClaimOk(text, statuses) {
   const said = statusSide(text);
   return said == null || sides.has(said);
 }
-
-// V2-T7 약점 2: 이름표 없는 숫자도 두 ms 값의 차이는 문장이 차이를 말할 때만 받는다. 건·%처럼 다른 단위 값의 차이("222건 성공")는 전과 같다.
-const DIFF_WORD = /(?<!오)늘|줄|차이|더\s*(?:걸|느|빠|길|오래|늦)|빨라|느려|증가|감소|길어|짧아|단축|높아|낮아|올라|떨어/;
 
 /**
  * 버전별 조회 평소 값 인용(baselines)마다 같은 이름표의 평소 짝이 칸 값과 맞고, 다른 값을 말하는 평소 짝이 없는가.
@@ -524,9 +536,9 @@ const near = (a, b, tolerance) => Math.abs(a - b) <= Math.max(0.05 * Math.abs(b)
 
 /**
  * 숫자 하나가 인용 값(또는 두 값의 비율·차이)과 맞는가(3.2). 반올림 차이는 5% 또는 표시 자릿수 절반까지.
- * V2-T7: difference가 거짓이면 두 값의 차이로 맞추지 않는다. msDifference가 거짓이면 두 ms 값의 차이만 맞추지 않는다.
+ * V2-T7: difference가 거짓이면 두 값의 차이로 맞추지 않는다.
  */
-export function numberMatches(number, values, { difference = true, msDifference = true } = {}) {
+export function numberMatches(number, values, { difference = true } = {}) {
   const step = 0.5 * 10 ** -number.decimals;
   if (number.unit === "배") {
     for (const a of values) for (const b of values) {
@@ -542,7 +554,6 @@ export function numberMatches(number, values, { difference = true, msDifference 
   // 두 인용 값의 차이("1.2초 늘었어요").
   if (!difference) return false;
   for (const a of comparable) for (const b of comparable) {
-    if (!msDifference && a.unit === "ms" && b.unit === "ms") continue;
     if (a !== b && (unit == null || a.unit === b.unit) && near(amount, Math.abs(a.v - b.v), tolerance)) return true;
   }
   return false;
@@ -846,10 +857,9 @@ export function checkAnswer(raw, { entries, appId, now = Date.now(), names = new
     let verified = false;
     if (kind === "fact") {
       const values = good.flatMap(hit => hit.values);
-      const msDifference = DIFF_WORD.test(text);
       const cited = resolved.map((hit, at) => [hit, cites[at]]).filter(([hit]) => hit);
       verified = cites.length > 0 && good.length === cites.length
-        && numbers.every(number => numberMatches(number, values, { msDifference }))
+        && numbers.every(number => numberMatches(number, values))
         && labelSlotsOk(text, cited.flatMap(([hit, cite]) => slotsOf(cite.field, hit)))
         && statusClaimOk(text, cited.filter(([hit, cite]) => hit.evidence?.kind === "incident" && cite.field === "status")
           .map(([hit]) => hit.evidence.value))
