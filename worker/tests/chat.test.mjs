@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 import { beforeEach, test } from "node:test";
 import { allowedChatApp, chatModelName, serveChat } from "../src/chat/index.js";
 import { UNKNOWN_TEXT, OFF_TOPIC_TEXT, INJECTION_NOTICE, absenceName, absenceOnly, checkAnswer, extractNumbers, extractTimes, featureListMatches,
-  nameInQuestion, numberMatches } from "../src/chat/answer.js";
+  labelSlotsOk, nameInQuestion, numberMatches, statusClaimOk, statusSide } from "../src/chat/answer.js";
 import { checkLookup, baseLookups, retryLookups } from "../src/chat/tools.js";
 import { CHAT_PROMPT_VERSION, LIMITS, buildChatPayload, chatSystem, retryFields, retryGuideFits } from "../src/chat/prompt.js";
 import { redact } from "../src/investigate/redact.js";
@@ -1766,4 +1766,37 @@ test("V2-T6: the prompt allows citing resolved and asks for the asked problem ki
     assert.match(system, /opened·opened_at이나 버전의 first_seen 칸을 인용해 답한다/);
     assert.match(system, /값이 달라진 버전과 그 앞뒤 값을 함께 인용해 쓴다/);
   }
+});
+
+// V2-T7: 이름표 짝은 같은 이름표의 칸 자리와, 차이를 말한 짝은 칸 자리 사이의 차이와만 맞춘다. status만 단 문장은 반대쪽을 잘라 말하면 떨어진다.
+test("V2-T7: label pairs match their own slot, a difference needs a difference word, and status sides are compared", () => {
+  const slots = [{ name: "p50_ms", when: "current", v: 2100 }, { name: "p50_ms", when: "baseline", v: 300 },
+    { name: "p95_ms", when: "current", v: 2600 }, { name: "p95_ms", when: "baseline", v: 600 }];
+  for (const [text, ok] of [
+    ["p50은 2100ms, p95는 2600ms입니다.", true],
+    ["p50은 2600ms, p95는 2100ms입니다.", false],
+    ["지금 p50은 2100ms이고 평소 p50은 300ms입니다.", true],
+    ["지금 p50은 300ms이고 평소 p50은 2100ms입니다.", false],
+    ["p50은 1800ms입니다.", false],
+    ["p50이 1800ms 늘었습니다.", true],
+    ["p50이 300ms 늘었습니다.", false],
+    ["p50은 1800ms로 늘었습니다.", false],
+    ["평소보다 느려져 p50은 2100ms입니다.", true],
+    ["p50은 평소의 7배입니다.", true],
+    ["평소에는 각 300ms, 600ms입니다.", true],
+  ]) assert.equal(labelSlotsOk(text, slots), ok, text);
+  assert.equal(labelSlotsOk("p50은 1800ms입니다.", []), true, "p50·p95 칸을 인용하지 않으면 전과 같다");
+  // 두 ms 값의 차이는 문장이 차이를 말할 때만 받는다. 다른 단위의 차이는 전과 같다.
+  const values = [{ v: 2100, unit: "ms" }, { v: 300, unit: "ms" }];
+  assert.equal(numberMatches({ value: 1800, decimals: 0, unit: "ms" }, values, { msDifference: false }), false);
+  assert.equal(numberMatches({ value: 1800, decimals: 0, unit: "ms" }, values), true);
+  assert.equal(numberMatches({ value: 222, decimals: 0, unit: "건" }, [{ v: 240, unit: "건" }, { v: 18, unit: "건" }], { msDifference: false }), true);
+  for (const [text, side] of [
+    ["해결됐어요.", "resolved"], ["아직 해결되지 않았습니다.", "open"], ["아직 열려 있어요.", "open"], ["resolved는 false입니다.", "open"],
+    ["새 버전에서 해결됐어요.", "resolved"], ["해결된 것 같지 않습니다.", null], ["현재 열린 문제는 없습니다.", null],
+    ["저장 오류는 해결됐지만 목록 보기는 열려 있습니다.", null], ["문제 상태를 확인했습니다.", null],
+  ]) assert.equal(statusSide(text), side, text);
+  assert.equal(statusClaimOk("해결됐어요.", ["open"]), false);
+  assert.equal(statusClaimOk("해결됐어요.", ["resolved"]), true);
+  assert.equal(statusClaimOk("해결됐어요.", ["open", "resolved"]), true, "두 쪽 status를 함께 인용하면 전과 같다");
 });

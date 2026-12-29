@@ -243,27 +243,119 @@ export function resolveCite(cite, { entries, appId, now, names }) {
 // 뒤에 조사·쉼표 없이 공백, 은·는·이·가, :, = 만 두고 온 숫자를 짝으로 읽는다. 짝마다 평소 짝인지 지금 짝인지 정한다. baseline_ 이름표는
 // 평소 짝이고, 그 밖은 짝 앞에서 가장 가까운 때 말(평소·보통 / 지금·현재)로 정하며 때 말이 없으면 정하지 않는다. 인용한 평소 칸마다
 // 같은 이름표의 평소 짝이 있고 그 값이 칸 값과 맞아야 하며, 같은 이름표의 평소 짝이 다른 값을 말하면 안 된다. 인용하지 않은 평소 칸의
-// 짝이 있어도 확인 안 됨이다. 추세 조회의 평소 값은 전과 같다.
+// 짝이 있어도 확인 안 됨이다. 추세 조회의 평소 값은 V2-T7부터 아래 칸 자리 검사(labelSlotsOk)로 본다.
 const BASELINE_PAIR = /(baseline_p50_ms|p50_ms|p50|성공\s*시간\s*중간값|baseline_p95_ms|p95_ms|p95|느린\s*쪽\s*5\s*(?:%|퍼센트)\s*성공\s*시간)(?![A-Za-z0-9_])\s*(?:은|는|이|가|:|=)?\s*(\d+(?:\.\d+)?)\s*(ms|초)?(?![\d.])/gi;
 const WHEN_WORD = /평소|보통|지금|현재/g;
+// V2-T7: "평소보다 p50은 2100ms", "평소와 달리 p50은 2100ms"처럼 견주는 말 속 평소는 뒤 짝이 평소 값이라는 뜻이 아니다.
+// 칸 짝 검사(labelSlotsOk)에서만 이런 평소는 때 말로 세지 않는다. 버전별 평소 값 검사(baselineClaimOk)는 T6 그대로다.
+const COMPARE_AFTER = /^\s*(?:값|수준|범위)?\s*(?:보다|대비|와|과|에\s*비|처럼|같이|만큼)/;
+// V2-T7: 이름표 짝의 숫자 바로 뒤에 다른 단위(배·%·건)가 오면 칸 값을 말한 짝이 아니다("p50은 7배").
+const OTHER_UNIT_AFTER = /^\s*(?:배|%|퍼센트|건|회|번|개|명|MB|분|시)/;
+// V2-T7: 이름표 짝의 숫자 바로 뒤에 차이를 말하는 말이 오면("p50이 1800ms 늘었습니다") 칸 값이 아니라 두 값의 차이를 말한 짝이다.
+// "1800ms로 늘었습니다"의 로·으로는 늘어난 뒤 값을 말하므로 받지 않는다.
+const DIFF_AFTER = /^\s*(?:이|가|나|이나|만큼|정도|가량|쯤|씩)?\s*(?:더|늘|줄|차이|증가|감소|느려|빨라|길어|짧아|단축|높아|낮아|올라|떨어)/;
 
-/** 문장 속 이름표와 값의 짝. { name: "p50_ms"|"p95_ms", number, when: "baseline"|"current"|null } */
-export function baselinePairs(text) {
+/**
+ * 문장 속 이름표와 값의 짝. { name: "p50_ms"|"p95_ms", number, when: "baseline"|"current"|null }
+ * compare가 참이면 견주는 말 속 평소는 때 말로 세지 않고, 짝마다 diff(차이를 말함)와 other(다른 단위)를 붙인다.
+ */
+export function baselinePairs(text, { compare = false } = {}) {
   const pairs = [];
-  for (const match of String(text).matchAll(BASELINE_PAIR)) {
+  const source = String(text);
+  for (const match of source.matchAll(BASELINE_PAIR)) {
     const label = match[1].toLowerCase();
     const name = /p50|중간값/.test(label) ? "p50_ms" : "p95_ms";
     let when = label.startsWith("baseline_") ? "baseline" : null;
     if (!when) {
-      const words = [...String(text).slice(0, match.index).matchAll(WHEN_WORD)];
+      const before = source.slice(0, match.index);
+      const words = [...before.matchAll(WHEN_WORD)]
+        .filter(word => !compare || !/평소|보통/.test(word[0]) || !COMPARE_AFTER.test(before.slice(word.index + word[0].length)));
       const last = words.at(-1)?.[0];
       when = last == null ? null : /평소|보통/.test(last) ? "baseline" : "current";
     }
     const decimals = (match[2].split(".")[1] ?? "").length;
-    pairs.push({ name, when, number: { value: Number(match[2]), decimals, unit: match[3] ?? null } });
+    const pair = { name, when, number: { value: Number(match[2]), decimals, unit: match[3] ?? null } };
+    if (compare) {
+      const after = source.slice(match.index + match[0].length);
+      pair.diff = DIFF_AFTER.test(after);
+      pair.other = match[3] == null && OTHER_UNIT_AFTER.test(after);
+    }
+    pairs.push(pair);
   }
   return pairs;
 }
+
+// V2-T7 약점 1: 숫자 맞추기는 인용 값을 한 묶음으로 봐서 추세 조회와 버전별 조회의 줄에서 p50과 p95를 바꿔 쓴 말, 지금 값과 평소 값을
+// 바꿔 쓴 말이 통과했다. 인용한 칸을 이름표와 때로 나눈 칸 자리(slot)로 두고, 문장 속 이름표 짝은 같은 이름표의 칸 자리 값과 맞아야 한다.
+// 평소나 지금을 잘라 말한 짝은 그 쪽 칸 자리와 맞아야 한다. 이름표가 없는 숫자, "평소에는 각 300ms, 600ms"처럼 짝으로 읽을 수 없는
+// 꼴은 전처럼 숫자 맞추기만 한다.
+// 약점 2: 지금 값 칸을 인용하면 평소 값도 함께 묶음에 들어가 "p50은 1800ms입니다"가 두 값의 차이로 맞았다. 이름표 짝은 바로 뒤에
+// 차이를 말하는 말이 올 때만 같은 이름표 칸 자리 사이의 차이로 맞추고, 그 밖에는 칸 자리 값 하나와 맞아야 한다.
+const SLOT_LEAVES = { p50_ms: ["p50_ms", "current"], p50: ["p50_ms", "current"], worst_p50: ["p50_ms", "current"],
+  p95_ms: ["p95_ms", "current"], p95: ["p95_ms", "current"], baseline_p50_ms: ["p50_ms", "baseline"],
+  baseline_p50: ["p50_ms", "baseline"], baseline_p95_ms: ["p95_ms", "baseline"], baseline_p95: ["p95_ms", "baseline"] };
+
+/** 인용 하나의 칸 자리들. 지금 값 칸에 함께 붙는 평소 값(evidence.baseline)도 평소 칸 자리다. */
+function slotsOf(field, hit) {
+  const slots = [];
+  const own = SLOT_LEAVES[String(field).split(".").pop()];
+  const number = hit.values[0];
+  if (own && number && number.unit === "ms") slots.push({ name: own[0], when: own[1], v: number.v });
+  const evidence = hit.evidence;
+  if (evidence?.kind === "metric" && ["p50_ms", "p95_ms"].includes(evidence.metric) && typeof evidence.baseline === "number") {
+    slots.push({ name: evidence.metric, when: "baseline", v: evidence.baseline });
+  }
+  return slots;
+}
+
+/** 문장 속 이름표 짝이 인용한 칸 자리와 맞는가. 칸 자리가 없으면(p50·p95 칸을 인용하지 않으면) 전과 같다. */
+export function labelSlotsOk(text, slots) {
+  if (!slots.length) return true;
+  const ms = slot => ({ v: slot.v, unit: "ms" });
+  for (const pair of baselinePairs(text, { compare: true })) {
+    if (pair.other) continue;
+    const own = slots.filter(slot => slot.name === pair.name);
+    if (pair.diff) {
+      // 차이를 말한 짝은 같은 이름표 칸 자리 두 값의 차이와만 맞춘다.
+      const gaps = own.flatMap(a => own.filter(b => b !== a).map(b => ({ v: Math.abs(a.v - b.v), unit: "ms" })));
+      if (!numberMatches(pair.number, gaps, { difference: false })) return false;
+      continue;
+    }
+    const side = own.filter(slot => pair.when == null || slot.when === pair.when);
+    if (!numberMatches(pair.number, side.map(ms), { difference: false })) return false;
+  }
+  return true;
+}
+
+// V2-T7 약점 3: status 칸 하나만 달면 값이 open이어도 "해결됐어요"가, resolved여도 "아직 열려 있어요"가 통과했다. 인용한 status 값이
+// 모두 한쪽이고 문장이 그 반대쪽을 잘라 말하면 확인 안 됨이다. 두 쪽 말이 함께 있거나, 부정·추측·조건·과거 말이 남으면 잘라 말한
+// 것으로 보지 않고 전과 같이 둔다. 열린 쪽 말을 먼저 지운 뒤 해결 쪽 말을 찾아 "resolved는 false"의 resolved를 해결 쪽으로 읽지 않는다.
+const OPEN_SAY = /resolved\s*(?:는|가|=|:)?\s*false|해결\s*여부\s*(?:는|가)?\s*거짓|해결(?:이)?\s*(?:되지\s*않(?:았|은|아|습|음|고)?|안\s*(?:됐|되|된|됨))|미해결|열려\s*있|열린|열림|(?<![A-Za-z])open(?![A-Za-z])|진행\s*중/gi;
+const RESOLVED_SAY = /resolved\s*(?:는|가|=|:)?\s*true|해결\s*여부\s*(?:는|가)?\s*참|해결(?:이)?\s*(?:됐|되었|되어|된|됨|완료|했)|복구\s*(?:됐|되었|되어|된|됨)|닫혔|닫힌|닫혀|닫힘|(?<![A-Za-z])(?:resolved|closed)(?![A-Za-z])/gi;
+const STATUS_HEDGE = /않|아니|아닌|아닙|없|못|모르|모릅|같|듯|수\s*(?:도\s*)?있|가능|아마|만약|혹시|라면|이면|되면|인지|는지|여부|\?|까요|예정|과거|이전|(?:^|\s)전에|었던|였던|다시|재발/;
+
+/** 문장이 잘라 말하는 쪽. "open" | "resolved" | null(어느 쪽도 아니거나 두 쪽이거나 부정·추측이 남음). */
+export function statusSide(text) {
+  let rest = clean(text);
+  const open = rest.search(OPEN_SAY) >= 0;
+  rest = rest.replace(OPEN_SAY, " ");
+  const resolved = rest.search(RESOLVED_SAY) >= 0;
+  rest = rest.replace(RESOLVED_SAY, " ");
+  if (open === resolved || STATUS_HEDGE.test(rest)) return null;
+  return open ? "open" : "resolved";
+}
+
+/** 인용한 status 값이 모두 한쪽일 때 문장이 그 반대쪽을 잘라 말하지 않는가. */
+export function statusClaimOk(text, statuses) {
+  // open·resolved 밖의 값이 섞이거나 두 쪽이 함께 있으면 전과 같다.
+  const sides = new Set(statuses);
+  if (sides.size !== 1 || !(sides.has("open") || sides.has("resolved"))) return true;
+  const said = statusSide(text);
+  return said == null || sides.has(said);
+}
+
+// V2-T7 약점 2: 이름표 없는 숫자도 두 ms 값의 차이는 문장이 차이를 말할 때만 받는다. 건·%처럼 다른 단위 값의 차이("222건 성공")는 전과 같다.
+const DIFF_WORD = /(?<!오)늘|줄|차이|더\s*(?:걸|느|빠|길|오래|늦)|빨라|느려|증가|감소|길어|짧아|단축|높아|낮아|올라|떨어/;
 
 /**
  * 버전별 조회 평소 값 인용(baselines)마다 같은 이름표의 평소 짝이 칸 값과 맞고, 다른 값을 말하는 평소 짝이 없는가.
@@ -430,8 +522,11 @@ const TEXT_UNITS = { ms: ["ms", 1], 초: ["ms", 1000], 분: ["ms", 60_000], "%":
 
 const near = (a, b, tolerance) => Math.abs(a - b) <= Math.max(0.05 * Math.abs(b), tolerance);
 
-/** 숫자 하나가 인용 값(또는 두 값의 비율·차이)과 맞는가(3.2). 반올림 차이는 5% 또는 표시 자릿수 절반까지. */
-export function numberMatches(number, values) {
+/**
+ * 숫자 하나가 인용 값(또는 두 값의 비율·차이)과 맞는가(3.2). 반올림 차이는 5% 또는 표시 자릿수 절반까지.
+ * V2-T7: difference가 거짓이면 두 값의 차이로 맞추지 않는다. msDifference가 거짓이면 두 ms 값의 차이만 맞추지 않는다.
+ */
+export function numberMatches(number, values, { difference = true, msDifference = true } = {}) {
   const step = 0.5 * 10 ** -number.decimals;
   if (number.unit === "배") {
     for (const a of values) for (const b of values) {
@@ -445,7 +540,9 @@ export function numberMatches(number, values) {
   const comparable = values.filter(item => unit == null || item.unit === unit || (unit === "건" && item.unit == null));
   if (comparable.some(item => near(amount, item.v, tolerance))) return true;
   // 두 인용 값의 차이("1.2초 늘었어요").
+  if (!difference) return false;
   for (const a of comparable) for (const b of comparable) {
+    if (!msDifference && a.unit === "ms" && b.unit === "ms") continue;
     if (a !== b && (unit == null || a.unit === b.unit) && near(amount, Math.abs(a.v - b.v), tolerance)) return true;
   }
   return false;
@@ -749,8 +846,13 @@ export function checkAnswer(raw, { entries, appId, now = Date.now(), names = new
     let verified = false;
     if (kind === "fact") {
       const values = good.flatMap(hit => hit.values);
+      const msDifference = DIFF_WORD.test(text);
+      const cited = resolved.map((hit, at) => [hit, cites[at]]).filter(([hit]) => hit);
       verified = cites.length > 0 && good.length === cites.length
-        && numbers.every(number => numberMatches(number, values))
+        && numbers.every(number => numberMatches(number, values, { msDifference }))
+        && labelSlotsOk(text, cited.flatMap(([hit, cite]) => slotsOf(cite.field, hit)))
+        && statusClaimOk(text, cited.filter(([hit, cite]) => hit.evidence?.kind === "incident" && cite.field === "status")
+          .map(([hit]) => hit.evidence.value))
         && good.every(hit => hit.flags.every(flag => resolvedMatches(text, flag.value)))
         && baselineClaimOk(text, good.map(hit => hit.baseline).filter(Boolean), good
           .filter(hit => !hit.baseline && hit.evidence?.kind === "metric" && ["p50_ms", "p95_ms"].includes(hit.evidence.metric))
