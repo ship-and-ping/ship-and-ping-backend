@@ -699,10 +699,10 @@ test("V2-T6 fix 3: a by-version baseline citation needs its own label and value 
   assert.equal(verified("평소 성공 시간 중간값은 300ms예요.", [base[0]]), true);
   assert.equal(verified("문제가 열렸어요.", [base[0]]), false);
   assert.equal(verified("평소 값인 baseline_p50_ms는 300ms이고 baseline_p95_ms는 300ms입니다.", [base[0]]), false);
-  // 추세 조회 평소 값은 전과 같다(전부터 있던 문제로 남김).
+  // 추세 조회 평소 값의 p50·p95 바꿔 쓰기는 T6에서 전부터 있던 문제로 남겼고 V2-T7 약점 1에서 막았다.
   const trend = v2t6Entries(null, [{ tool: "get_feature_trend", args: { feature: FEATURES.list, range: "24h" } }]);
   assert.equal(v2t6Check(trend, fact("평소 p50은 600ms, p95는 300ms입니다.",
-    [{ lookup: "L4", row: -1, field: "baseline_p50_ms" }, { lookup: "L4", row: -1, field: "baseline_p95_ms" }])).sentence.verified, true);
+    [{ lookup: "L4", row: -1, field: "baseline_p50_ms" }, { lookup: "L4", row: -1, field: "baseline_p95_ms" }])).sentence.verified, false);
 });
 
 // V2-T6 수정 4: 년 기간 규칙은 네 자리 연도의 뒤쪽(2026년의 026년)을 기간으로 읽지 않는다.
@@ -727,3 +727,283 @@ test("V2-T6 fix 4: a four-digit year is not read as a year period", () => {
     assert.equal(sentence.verified, ok, text);
   }
 });
+
+// V2-T7: 근거와 어긋난 말인데 확인됨이 붙던 세 가지. 아래 문장은 모두 origin/main에서 확인됨이다.
+const v2t7Cites = text => text.split(",").map(item => item.trim()).map(item => {
+  const [, lookup, row, field] = /^(L\d+)\[(-?\d+)\]\.(.+)$/.exec(item);
+  return { lookup, row: Number(row), field };
+});
+const v2t7Verified = (entries, text, cites) => v2t6Check(entries, fact(text, v2t7Cites(cites))).sentence.verified;
+const listTrend = { tool: "get_feature_trend", args: { feature: FEATURES.list, range: "7d" } };
+
+test("V2-T7 S1·S2 and weakness 1: a label or a usual/now word must match its own cited cell", () => {
+  // L4 추세 조회(12월 28일 줄 L4[6]은 p50 2100·p95 2600, 평소 300·600), L5 버전별 조회.
+  const entries = v2t6Entries(null, [listTrend, listByVersion]);
+  const trendBase = "L4[-1].baseline_p50_ms, L4[-1].baseline_p95_ms";
+  for (const [text, cites, ok] of [
+    ["평소 p50은 300ms, p95는 600ms입니다.", trendBase, true], // S1
+    ["평소 p50은 600ms, p95는 300ms입니다.", trendBase, false], // S2
+    ["평소 성공 시간 중간값은 0.3초, 느린 쪽 5% 성공 시간은 0.6초입니다.", trendBase, true],
+    ["평소 성공 시간 중간값은 0.6초, 느린 쪽 5% 성공 시간은 0.3초입니다.", trendBase, false],
+    ["12월 28일 p50은 2100ms, p95는 2600ms입니다.", "L4[6].p50_ms, L4[6].p95_ms", true],
+    ["12월 28일 p50은 2600ms, p95는 2100ms입니다.", "L4[6].p50_ms, L4[6].p95_ms", false],
+    ["2026년 12월 28일 p50_ms는 2.6초, p95_ms는 2.1초입니다.", "L4[6].p50_ms, L4[6].p95_ms", false],
+    ["지금 p50은 2100ms이고 평소 p50은 300ms입니다.", "L4[6].p50_ms", true],
+    ["지금 p50은 300ms이고 평소 p50은 2100ms입니다.", "L4[6].p50_ms", false],
+    ["c7e9a0b의 p50은 2100ms, p95는 2600ms입니다.", "L5[0].p50_ms, L5[0].p95_ms", true],
+    ["c7e9a0b의 p50은 2600ms, p95는 2100ms입니다.", "L5[0].p50_ms, L5[0].p95_ms", false],
+    ["c7e9a0b에서 지금 p50은 300ms, 평소 p50은 2100ms입니다.", "L5[0].p50_ms", false],
+    ["평소보다 느려져 c7e9a0b의 p50은 2100ms입니다.", "L5[0].p50_ms", true],
+    ["c7e9a0b의 p50은 평소의 7배입니다.", "L5[0].p50_ms", true],
+    // 이름표가 없거나 짝으로 읽을 수 없는 꼴은 전과 같다.
+    ["메모 목록 보기의 현재 p50은 2100ms, p95는 2600ms이며 평소에는 각 300ms, 600ms입니다.", "L4[6].p50_ms, L4[6].p95_ms", true],
+    ["평소에는 각 600ms, 300ms입니다.", trendBase, true],
+    // 검증에서 나온 맞는 문장. 마디가 바뀌거나 같은 이름표가 다시 나오면 앞 짝의 때를 물려받지 않는다.
+    ["평소 p50은 300ms였지만 c7e9a0b에서는 p50이 2100ms입니다.", "L4[-1].baseline_p50_ms, L5[0].p50_ms", true],
+    ["12월 28일 평소 p50은 300ms였고 그날 p50은 2100ms였습니다.", "L4[6].p50_ms", true],
+    ["평소 p50은 300ms이고 p50는 2100ms입니다.", "L5[0].p50_ms", true],
+    ["평소 p50은 300ms인데 p50이 2100ms로 늘었습니다.", "L5[0].p50_ms", true],
+    ["평소 300ms에서 p50이 2100ms로 늘었습니다.", "L5[0].p50_ms", true],
+    ["평소 p50은 2100ms였지만 c7e9a0b에서는 p50이 300ms입니다.", "L4[-1].baseline_p50_ms, L5[0].p50_ms", false],
+  ]) assert.equal(v2t7Verified(entries, text, cites), ok, text);
+  // 검증 지적의 최근 1시간 값 근거 문장도 그대로 확인됨이다.
+  const metrics = v2t6Entries(null, [{ tool: "get_feature_metrics", args: { feature: FEATURES.list, range: "1h" } }]);
+  for (const text of ["평소 p50은 300ms인데 p50이 2100ms로 늘었습니다.", "평소 300ms에서 p50이 2100ms로 늘었습니다.",
+    "평소 p50은 300ms이고 p50는 2100ms입니다.", "평소보다 1800ms 느립니다.", "p50은 평소보다 1.8초 느립니다.", "p50이 1800ms 느립니다.",
+    "평소보다 1.8초 오래 걸립니다.", "평소보다 1800ms 깁니다."]) assert.equal(v2t7Verified(metrics, text, "L4[0].p50_ms"), true, text);
+  assert.equal(v2t7Verified(metrics, "p50은 1800ms입니다.", "L4[0].p50_ms"), false);
+});
+
+test("V2-T7 S3 and weakness 2: a number stated as the cell value does not match as the difference to its baseline", () => {
+  const entries = v2t6Entries(null, [listTrend, listByVersion]);
+  for (const [text, ok] of [
+    ["p50은 1800ms입니다.", false], // S3 앞
+    ["평소보다 1800ms 늘었습니다.", true], // S3 뒤
+    ["p50은 1.8초입니다.", false],
+    ["p50_ms는 1800ms이고 p95_ms는 2600ms입니다.", false],
+    ["p50은 1800ms로 늘었습니다.", false],
+    ["p50이 1800ms 늘었습니다.", true],
+    ["p50이 평소보다 1.8초 더 걸립니다.", true],
+    ["두 값의 차이는 1800ms입니다.", true],
+    // 검증에서 나온 맞는 차이 문장. 값이라고 잘라 말한 꼴이 아니라 전과 같이 차이로 맞춘다.
+    ["평소보다 1800ms 느립니다.", true],
+    ["p50은 평소보다 1.8초 느립니다.", true],
+    ["p50이 1800ms 느립니다.", true],
+    ["평소보다 1.8초 오래 걸립니다.", true],
+    ["평소보다 1800ms 깁니다.", true],
+    // 이름표 없는 숫자의 차이는 origin/main 그대로이고 남은 한계로 적는다.
+    ["c7e9a0b의 성공 시간은 1800ms입니다.", true],
+  ]) assert.equal(v2t7Verified(entries, text, "L5[0].p50_ms"), ok, text);
+  // 다른 단위의 차이는 전과 같다.
+  const counts = v2t6Entries(null, [{ tool: "get_feature_by_version", args: { feature: FEATURES.save, range: "7d" } }]);
+  assert.equal(v2t7Verified(counts, "b4d6f8a에서 요청 260건 중 18건이 실패하고 242건이 성공했습니다.", "L4[1].total, L4[1].failures"), true);
+});
+
+test("V2-T7 S4·S5 and weakness 3: a single-sided status citation does not back the opposite side", () => {
+  const app = v2t6Entries(null); // L2[0] 메모 저장 resolved, L2[1] 메모 목록 보기 open, L2[2] 메모 보기 resolved
+  const slow = v2t6Entries(INCIDENTS.slow); // L1 문제 기록, L2 해결 확인, 둘 다 open
+  for (const [entries, text, cites, ok] of [
+    [slow, "해결됐어요.", "L2[0].status", false], // S4 앞
+    [slow, "아직 해결되지 않았습니다.", "L2[0].status", true], // S4 뒤
+    [app, "메모 보기는 과거에 느림 문제가 있었으나 해결되었습니다.", "L2[2].status", true], // S5
+    [app, "메모 저장 실패 문제는 아직 열려 있어요.", "L2[0].status", false],
+    // 검증에서 나온 맞는 문장. 꾸미는 꼴 열린은 지금 상태를 잘라 말하지 않는다.
+    [app, "메모 저장 문제는 2026년 12월 27일 14시 8분에 열린 문제입니다.", "L2[0].status, L2[0].opened_at", true],
+    [app, "2026년 12월 27일 14시 8분에 열린 메모 저장 실패 문제가 있었습니다.", "L2[0].status, L2[0].opened_at", true],
+    [app, "2026년 12월 27일 14시 8분에 열린 문제 상태를 확인했습니다.", "L2[0].status", true],
+    [app, "메모 저장 문제는 14시 8분에 열렸습니다.", "L2[0].status, L2[0].opened_at", true],
+    [app, "메모 저장 실패 문제는 해결되지 않았습니다.", "L2[0].status", false],
+    [app, "메모 목록 보기 문제는 닫혔습니다.", "L2[1].status, L2[1].feature", false],
+    [app, "새 버전에서 해결됐어요.", "L2[1].status", false],
+    [app, "메모 목록 보기 문제는 open 상태입니다.", "L2[0].status, L2[2].status", false],
+    [slow, "이 문제는 resolved 상태입니다.", "L1[0].status", false],
+    // 두 쪽 status를 함께 인용하거나, 어느 쪽도 잘라 말하지 않거나, 부정·추측이 남으면 전과 같다.
+    [app, "메모 저장 오류는 해결됐지만 메모 목록 보기는 열려 있습니다.", "L2[0].status, L2[1].status", true],
+    [app, "메모 목록 보기가 느려진 상태가 이어지고 있습니다.", "L2[0].status", true],
+    [app, "해결된 것 같지 않습니다.", "L2[0].status", true],
+    [app, "현재 열린 문제는 없습니다.", "L2[0].status", true],
+  ]) assert.equal(v2t7Verified(entries, text, cites), ok, text);
+});
+
+// V2-T7: 지금 상태를 잘라 말하는 끝 꼴만 반대쪽 status를 만나면 확인 안 됨이다. [끝 꼴, 해결 쪽이면 true]
+const V2T7_STATUS_END = [["열려 있습니다.", false], ["열려 있어요.", false], ["해결되지 않았습니다.", false], ["해결되지 않았어요.", false],
+  ["해결 안 됐어요.", false], ["open입니다.", false], ["open 상태입니다.", false], ["진행 중입니다.", false],
+  ["해결됐습니다.", true], ["해결되었습니다.", true], ["해결됐어요.", true], ["해결되었어요.", true], ["닫혔습니다.", true], ["닫혔어요.", true],
+  ["resolved입니다.", true], ["resolved 상태입니다.", true]];
+// 꾸미는 꼴과 과거 꼴, 끝 꼴이 아닌 꼴은 반대쪽 status를 만나도 origin/main과 같이 확인됨이다.
+const V2T7_STATUS_KEEP = ["메모 저장 문제는 2026년 12월 27일 14시 8분에 열린 문제입니다.", "2026년 12월 27일 14시 8분에 열린 메모 저장 실패 문제가 있었습니다.",
+  "2026년 12월 27일 14시 8분에 열린 문제 상태를 확인했습니다.", "c7e9a0b에서 열린 문제입니다.", "열린 문제가 있었습니다.", "문제가 열려 있었습니다.",
+  "해결되지 않았었습니다.", "17시 31분에 닫힌 문제입니다.", "c7e9a0b에서 해결된 문제입니다.", "새 버전에서 해결된 문제가 있었습니다.", "해결됐었습니다.",
+  "현재 열린 문제가 있습니다."];
+
+test("V2-T7 weakness 3: only a fixed end form saying the present state is compared with a single-sided status", () => {
+  const app = v2t6Entries(null);
+  for (const [end, resolvedSide] of V2T7_STATUS_END) {
+    const text = "문제가 " + end;
+    assert.equal(v2t7Verified(app, text, "L2[0].status"), resolvedSide, "resolved: " + text);
+    assert.equal(v2t7Verified(app, text, "L2[1].status"), !resolvedSide, "open: " + text);
+  }
+  for (const text of V2T7_STATUS_KEEP) for (const cites of ["L2[0].status", "L2[1].status"]) {
+    assert.equal(v2t7Verified(app, text, cites), true, cites + " " + text);
+  }
+});
+
+// V2-T7: 값이라고 잘라 말하지 않은 이름표 짝은 칸 자리 검사를 하지 않는다. 다른 이름표 칸과의 차이도 전과 같다.
+test("V2-T7 weakness 2: a label pair not stated as a value keeps the origin/main number match", () => {
+  const entries = v2t6Entries(null, [listTrend, listByVersion]);
+  const both = "L5[0].p50_ms, L5[0].p95_ms";
+  assert.equal(v2t7Verified(entries, "p95는 500ms 더 깁니다.", both), true);
+  assert.equal(v2t7Verified(entries, "p95는 2600ms로 p50보다 500ms 깁니다.", both), true);
+  assert.equal(v2t7Verified(entries, "p95는 500ms입니다.", both), false);
+});
+
+// V2-T7: 때는 이름표에 바로 붙은 때 말로만 정하고, 쉼표로 이어진 짝은 다음 짝이 값일 때만 값이다.
+test("V2-T7: a when word must sit next to its label, and comma-joined pairs are values only when the next pair is", () => {
+  const metrics = v2t6Entries(null, [{ tool: "get_feature_metrics", args: { feature: FEATURES.list, range: "1h" } }]);
+  const trend = v2t6Entries(null, [listTrend, listByVersion]);
+  const right = [
+    "평소보다 p50은 1800ms, p95는 2000ms 늘었습니다.",
+    "p50은 1800ms, p95는 2000ms씩 늘었습니다.",
+    "평소 대비 p50은 1800ms, p95는 2000ms 증가했습니다.",
+    "p50은 1800ms, p95는 2000ms 느립니다.",
+  ];
+  for (const text of right) {
+    assert.equal(v2t7Verified(metrics, text, "L4[0].p50_ms, L4[0].p95_ms"), true, "metrics " + text);
+    assert.equal(v2t7Verified(trend, text, "L5[0].p50_ms, L5[0].p95_ms"), true, "version " + text);
+    assert.equal(v2t7Verified(trend, text, "L4[6].p50_ms, L4[6].p95_ms"), true, "trend " + text);
+  }
+  assert.equal(v2t7Verified(metrics, "지금은 평소의 7배인 p50 2100ms입니다.", "L4[0].p50_ms"), true);
+  assert.equal(v2t7Verified(trend, "지금은 평소의 7배인 p50 2100ms입니다.", "L5[0].p50_ms"), true);
+  assert.equal(v2t7Verified(trend, "지금은 평소의 7배인 p50 2100ms입니다.", "L4[6].p50_ms"), true);
+  // 평소 값을 였는데로 잘라 말한 짝도 칸 자리 검사를 받는다.
+  assert.equal(v2t7Verified(trend, "평소 p50은 2100ms였는데 지금은 p50이 2100ms입니다.", "L4[6].p50_ms"), false);
+  assert.equal(v2t7Verified(trend, "평소 p50은 300ms였는데 지금은 p50이 2100ms입니다.", "L4[6].p50_ms"), true);
+  assert.equal(v2t7Verified(trend, "평소 p50은 300ms이었는데 지금은 p50이 2100ms입니다.", "L4[6].p50_ms"), true);
+  // 쉼표 뒤 짝이 값이면 앞 짝도 값이다.
+  assert.equal(v2t7Verified(trend, "평소 p50은 600ms, p95는 300ms입니다.", "L4[-1].baseline_p50_ms, L4[-1].baseline_p95_ms"), false);
+  assert.equal(v2t7Verified(trend, "평소 p50은 300ms, p95는 600ms입니다.", "L4[-1].baseline_p50_ms, L4[-1].baseline_p95_ms"), true);
+});
+
+// V2-T7: 마침표만 붙은 단위, 천 단위 쉼표, 밀리초도 이름표 짝의 값으로 읽는다. 로·으로로 바뀐 값을 말한 짝은 앞 짝의 때를 물려받지 않는다.
+const V2T7_UNIT_RIGHT = ["평소 p50은 300ms, p95는 2600ms로 늘었습니다.", "p50은 2,100ms입니다.", "p50 2100밀리초, p95 2600밀리초로 느린 상태입니다.",
+  "p50은 2.1초.", "p50은 2100ms.", "p50은 1800ms, p95는 2000ms 늘었습니다.", "p50은 1,800ms 늘었습니다.", "지금은 평소의 7배인 p50 2100ms입니다.",
+  "평소 p50은 300ms, p95는 600ms.", "p95는 500ms 더 깁니다.", "평소 p50은 0.3초, p95는 0.6초입니다."];
+const V2T7_UNIT_WRONG = ["p50은 1800ms.", "p50은 1.8초.", "평소 p50은 600ms, p95는 300ms.", "p50은 2600ms, p95는 2100ms.", "지금 p50은 300ms, 평소 p50은 2100ms.",
+  "p50은 1,800ms입니다.", "p50은 1800밀리초입니다.", "p50은 2,600ms, p95는 2,100ms입니다.", "평소 p50은 600ms, p95는 300ms로 측정됐습니다."];
+
+test("V2-T7: units ending a sentence, thousands separators and 밀리초 are read as the pair value, and a changed value does not inherit the when", () => {
+  const metrics = v2t6Entries(null, [{ tool: "get_feature_metrics", args: { feature: FEATURES.list, range: "1h" } }]);
+  const trend = v2t6Entries(null, [listTrend, listByVersion]);
+  // 세 줄 모두 지금 2100·2600, 평소 300·600이다.
+  for (const [entries, cites] of [[metrics, "L4[0].p50_ms, L4[0].p95_ms"], [trend, "L5[0].p50_ms, L5[0].p95_ms"], [trend, "L4[6].p50_ms, L4[6].p95_ms"]]) {
+    for (const text of V2T7_UNIT_RIGHT) assert.equal(v2t7Verified(entries, text, cites), true, cites + " " + text);
+    for (const text of V2T7_UNIT_WRONG) assert.equal(v2t7Verified(entries, text, cites), false, cites + " " + text);
+  }
+});
+
+// V2-T7: 매니저가 보낸 실제 모델 답 문장. 고정 기록 묶음의 값이다. L 번호는 아래 묶음의 같은 칸으로 바꿨다.
+// app: L4 메모 목록 보기 버전별, L5 같은 기능 추세(7d), L6 메모 저장 버전별, L7 메모 보기 버전별. met: L4~L6 세 기능의 최근 1시간 값.
+// appinc: L4 메모 저장 실패 문제 기록. slow: 메모 목록 보기 문제 대화. 마지막 칸은 origin/main 결과이고 HEAD도 같아야 한다.
+const V2T7_REAL = [
+  ["app", "이 문제는 해결되어 현재는 닫힌 상태입니다.", "L2[0].status", true],
+  ["app", "메모 목록 보기는 현재 열린 느림 문제가 있습니다.", "L2[1].kind, L2[1].status", true],
+  ["app", "새 버전 c7e9a0b의 p50_ms는 2100이고 p95_ms는 2600입니다.", "L4[0].version, L4[0].p50_ms, L4[0].p95_ms", true],
+  ["app", "평소 값인 baseline_p50_ms는 300이고 baseline_p95_ms는 600입니다.", "L4[-1].baseline_p50_ms, L4[-1].baseline_p95_ms", true],
+  ["slow", "메모 목록 보기 문제의 상태는 open이며 해결되지 않았습니다.", "L2[0].status, L2[0].resolved", true],
+  ["met", "메모 목록 보기는 평소 p50 300ms, p95 600ms인데 지금은 p50 2100ms, p95 2600ms입니다.", "L4[0].baseline_p50_ms, L4[0].baseline_p95_ms, L4[0].p50_ms, L4[0].p95_ms", true],
+  ["app", "현재 메모 목록 보기 기능에 열린 문제가 있습니다.", "L2[1].status, L2[1].feature", true],
+  ["app", "메모 목록 보기 기능에 느림 문제가 아직 열려 있습니다.", "L2[1].status", true],
+  ["app", "메모 저장 기능의 오류 문제는 해결되어 닫혔습니다.", "L2[0].status", true],
+  ["app", "메모 목록 보기 기능은 현재 열린 느림 문제가 있습니다.", "L2[1].kind, L2[1].status", true],
+  ["app", "메모 목록 보기 기능의 최신 버전 c7e9a0b에서 p50은 2100ms, p95는 2600ms입니다.", "L4[0].p50_ms, L4[0].p95_ms", true],
+  ["app", "평소 p50은 300ms, p95는 600ms입니다.", "L4[-1].baseline_p50_ms, L4[-1].baseline_p95_ms", true],
+  ["app", "메모 목록 보기 기능은 현재 상태가 열려 있는 문제이며 오류가 아니라 속도가 느린 문제다.", "L2[1].kind, L2[1].status", true],
+  ["app", "메모 목록 보기 기능은 현재 느려진 상태인 열린 문제가 있습니다.", "L2[1].status, L2[1].kind", true],
+  ["app", "새 버전 c7e9a0b와 이전 버전 b4d6f8a에서 메모 목록 보기의 p50은 2100ms, p95는 2600ms입니다.", "L4[0].p50_ms, L4[0].p95_ms", true],
+  ["app", "메모 목록 보기 기능의 최신 버전 c7e9a0b에서 p50_ms는 2100ms, p95_ms는 2600ms입니다.", "L4[0].p50_ms, L4[0].p95_ms", true],
+  ["app", "이전에 쓰인 버전 b4d6f8a에서도 p50_ms는 2100ms, p95_ms는 2600ms로 응답 시간에 변화가 없습니다.", "L4[1].p50_ms, L4[1].p95_ms", true],
+  ["slow", "메모 목록 보기 문제 상태는 open입니다.", "L1[0].status", true],
+  ["slow", "해결 여부 확인 결과 문제 상태는 open이며 resolved는 false입니다.", "L2[0].status, L2[0].resolved", true],
+  ["app", "현재 메모 목록 보기 기능에 열린 문제가 1건 있습니다.", "L2[1].status, L2[1].kind", false],
+  ["app", "메모 목록 보기 기능은 2026-12-26T06:12:00+00:00에 시작된 느려짐 문제가 open 상태입니다.", "L2[1].opened_at, L2[1].status", true],
+  ["slow", "이 문제는 아직 해결되지 않았습니다.", "L1[0].status", true],
+  ["slow", "최근 점검에서 해결 여부는 거짓으로 확인되었습니다.", "L2[0].resolved", false],
+  ["slow", "메모 목록 보기 문제의 상태는 open이며 아직 해결되지 않았습니다.", "L1[0].status", true],
+  ["app", "현재도 열려 있는 상태입니다.", "L2[1].status", true],
+  ["app", "메모 목록 보기는 현재 느림 문제가 열려 있으며 p50은 2100ms, p95는 2600ms입니다.", "L2[1].feature, L2[1].kind, L2[1].status, L4[0].p50_ms, L4[0].p95_ms", true],
+  ["met", "메모 목록 보기의 평소 값은 p50 300ms, p95 600ms입니다.", "L4[0].baseline_p50_ms, L4[0].baseline_p95_ms", true],
+  ["app", "메모 보기는 과거에 느림 문제가 있었으나 해결되었습니다.", "L2[2].feature, L2[2].kind, L2[2].status", true],
+  ["app", "현재 가장 느린 기능은 메모 목록 보기입니다.", "L4[0].p50_ms", true],
+  ["app", "메모 목록 보기는 현재 2026-12-26 15:12:00부터 열려 있는 느림 문제가 계속되고 있습니다.", "L2[1].status, L2[1].opened_at", true],
+  ["met", "메모 목록 보기의 현재 p50은 2100ms, p95는 2600ms이며 평소 p50은 300ms, 평소 p95는 600ms입니다.", "L4[0].p50_ms, L4[0].p95_ms, L4[0].baseline_p50_ms, L4[0].baseline_p95_ms", true],
+  ["app", "메모 보기의 느림 문제는 2026-12-10 20:40:00에 해결되었습니다.", "L2[2].status, L2[2].closed_at", true],
+  ["app", "어제 발생한 오류는 메모 저장 기능에서 발생했으며 이미 해결되었습니다.", "L2[0].feature, L2[0].kind, L2[0].status", true],
+  ["appinc", "b4d6f8a 버전에서 발생해 c7e9a0b 버전에서 해결되었습니다.", "L4[0].opened_version, L4[0].resolved_version", true],
+  ["app", "메모 저장 실패는 해결된 상태이며, 2026년 12월 27일 14시 8분에 발생해 같은 날 17시 31분에 닫혔습니다.", "L2[0].status, L2[0].opened_at, L2[0].closed_at", true],
+  ["app", "메모 저장 기능의 오류는 2026년 12월 27일 14시 8분에 시작되어 17시 31분에 해결되어 닫혔습니다.", "L2[0].opened_at, L2[0].closed_at, L2[0].status", true],
+  ["app", "현재 열려 있는 문제는 메모 목록 보기 기능의 느림 문제이며 오류는 나지 않고 있습니다.", "L2[1].status, L2[1].kind", true],
+  ["app", "메모 목록 보기는 버전 c7e9a0b에서도 p50_ms 2100, p95_ms 2600으로 느린 상태가 지속되고 있습니다.", "L4[0].p50_ms, L4[0].p95_ms", true],
+  ["app", "메모 목록 보기는 현재 열린 느린 문제가 있습니다.", "L2[1].status, L2[1].kind, L2[1].feature", true],
+  ["app", "메모 목록 보기는 버전 b4d6f8a부터 p50_ms 2100ms, p95_ms 2600ms로 느려졌으며, 새 버전 c7e9a0b에서도 동일합니다.", "L4[0].version, L4[0].p50_ms, L4[0].p95_ms, L4[1].version, L4[1].p50_ms, L4[1].p95_ms", true],
+  ["app", "평소 값은 baseline_p50_ms 300ms, baseline_p95_ms 600ms입니다.", "L4[-1].baseline_p50_ms, L4[-1].baseline_p95_ms", true],
+  ["app", "메모 보기는 과거에 느린 문제가 있었으나 해결되었습니다.", "L2[2].status, L2[2].kind, L2[2].feature", true],
+  ["slow", "문제 상태는 open으로 아직 해결되지 않았습니다.", "L2[0].status", true],
+  ["app", "메모 목록 보기는 2026-12-26부터 느려져서 p50_ms 2100ms, p95_ms 2600ms를 기록하고 있습니다.", "L2[1].opened_at, L5[5].p50_ms, L5[5].p95_ms", true],
+  ["met", "메모 목록 보기의 평소 범위는 p50 300ms, p95 600ms입니다.", "L4[0].baseline_p50_ms, L4[0].baseline_p95_ms", true],
+  ["app", "현재 메모 목록 보기 기능에 open 상태인 느림 문제가 있습니다.", "L2[1].status, L2[1].kind, L2[1].feature", true],
+  ["app", "메모 저장 기능의 실패 문제는 해결되었습니다.", "L2[0].status, L2[0].feature", true],
+  ["app", "메모 보기 기능의 느림 문제도 해결되었습니다.", "L2[2].status, L2[2].feature", true],
+  ["appinc", "메모 저장 기능에서 발생한 오류는 해결되었으며, 오류 종류는 ValueError입니다.", "L2[0].status, L4[0].errors.0.error_kind", true],
+  ["app", "메모 목록 보기 화면은 p50_ms 2100ms, p95_ms 2600ms로 가장 응답이 오래 걸립니다.", "L4[0].p50_ms, L4[0].p95_ms", true],
+  ["met", "이 화면은 평소 p50_ms 300ms, p95_ms 600ms에 비해 느려진 상태입니다.", "L4[0].baseline_p50_ms, L4[0].baseline_p95_ms", true],
+  ["app", "현재 메모 목록 보기가 느린 문제로 열려 있습니다.", "L2[1].feature, L2[1].status", true],
+  ["met", "메모 목록 보기의 현재 p50은 2100ms, p95는 2600ms이며, 평소 p50은 300ms, p95는 600ms입니다.", "L4[0].p50_ms, L4[0].p95_ms, L4[0].baseline_p50_ms, L4[0].baseline_p95_ms", true],
+  ["app", "메모 보기는 과거에 느렸지만 해결되었습니다.", "L2[2].feature, L2[2].status", true],
+  ["app", "하루 전에 터진 에러는 메모 저장 기능에서 발생했으며 이미 해결되었습니다.", "L2[0].feature, L2[0].status, L2[0].kind", true],
+  ["app", "메모 저장 기능에서 발생한 오류는 2026-12-27T08:31:00+00:00에 해결되어 닫혔습니다.", "L2[0].status, L2[0].closed_at", true],
+  ["app", "메모 목록 보기 기능의 느림 문제는 여전히 열려 있습니다.", "L2[1].status", true],
+  ["app", "메모 목록 보기는 여전히 느린 문제가 열려 있으며 버전 c7e9a0b에서도 p50 2100밀리초, p95 2600밀리초로 느린 상태가 지속되고 있습니다.", "L4[0].p50_ms, L4[0].p95_ms", true],
+  ["app", "메모 목록 보기 기능은 열린 문제 상태이며, 2026년 12월 26일 15시 12분에 시작되었습니다.", "L2[1].status, L2[1].opened_at", true],
+  ["app", "최신 버전 c7e9a0b에서 메모 목록 보기의 p50_ms는 2100ms, p95_ms는 2600ms입니다.", "L4[0].p50_ms, L4[0].p95_ms", true],
+  ["app", "이전 버전 b4d6f8아와 비교했을 때 p50_ms와 p95_ms는 동일합니다.", "L4[0].p50_ms, L4[1].p50_ms", true],
+  ["slow", "메모 목록 보기 문제는 아직 해결되지 않았습니다.", "L1[0].status", true],
+  ["app", "메모 목록 보기 기능은 2026-12-26 15:12:00에 시작되어 열려 있는 상태인 느림 문제가 있습니다.", "L2[1].kind, L2[1].status, L2[1].opened_at", true],
+  ["app", "메모 저장 기능에 발생했던 실패 문제는 2026-12-27 14:08:00에 시작되어 17:31:00에 해결되었습니다.", "L2[0].kind, L2[0].status, L2[0].opened_at, L2[0].closed_at", true],
+  ["app", "메모 목록 보기 기능에서 느림 문제가 열려 있습니다.", "L2[1].kind, L2[1].status, L2[1].feature", true],
+  ["app", "메모 보기 기능의 느림 문제는 2026-12-10 20:00:00에 해결되었습니다.", "L2[2].kind, L2[2].status, L2[2].closed_at, L2[2].feature", true],
+  ["app", "최신 버전 c7e9a0b에서 메모 목록 보기의 p50_ms는 2100ms이고 p95_ms는 2600ms입니다.", "L4[0].version, L4[0].p50_ms, L4[0].p95_ms", true],
+  ["app", "이전 버전 b4d6f8a에서도 p50_ms는 2100ms이고 p95_ms는 2600ms였습니다.", "L4[1].version, L4[1].p50_ms, L4[1].p95_ms", true],
+  ["app", "메모 목록 보기는 현재 열린 느린 문제 상태입니다.", "L2[1].status", true],
+  ["app", "그 이전 버전인 b4d6f8a에서도 p50_ms는 2100ms, p95_ms는 2600ms였습니다.", "L4[1].p50_ms, L4[1].p95_ms", true],
+  ["app", "현재 메모 목록 보기가 느려진 상태가 이어지고 있습니다.", "L2[1].status", true],
+  ["app", "메모 보기 기능은 2026년 12월 10일 20시 00분에 느려졌으나 해결되었습니다.", "L2[2].status", true],
+  ["met", "메모 목록 보기의 현재 p50은 2100ms, p95는 2600ms이며 평소에는 각 300ms, 600ms입니다.", "L4[0].p50_ms, L4[0].p95_ms, L4[0].baseline_p50_ms, L4[0].baseline_p95_ms", true],
+  ["app", "메모 목록 보기는 2026-12-26 15:12에 느림 문제가 발생해 지금도 열려 있습니다.", "L2[1].opened_at, L2[1].status, L2[1].feature", true],
+  ["met", "메모 목록 보기의 현재 값은 p50 2100ms, p95 2600ms이며, 평소 값은 p50 300ms, p95 600ms입니다.", "L4[0].p50_ms, L4[0].p95_ms, L4[0].baseline_p50_ms, L4[0].baseline_p95_ms", true],
+  ["app", "메모 목록 보기는 2026년 12월 26일 15시 12분에 시작되어 현재 열려 있습니다.", "L2[1].opened_at, L2[1].status", true],
+  ["slow", "메모 목록 보기의 p50은 2100ms이며 평소 값인 300ms보다 느려졌습니다.", "L1[0].evidence.p50, L1[0].evidence.baseline_p50", true],
+  ["app", "이전에 해결된 메모 보기 기능도 느림 문제가 있었으나 2026년 12월 10일 11시 40분에 닫혔습니다.", "L2[2].kind, L2[2].status, L2[2].closed_at", false],
+  ["met", "메모 목록 보기 기능은 현재 느림 문제가 열려 있으며, p50 2100ms, p95 2600ms로 평소 p50 300ms, p95 600ms보다 느립니다.", "L4[0].p50_ms, L4[0].p95_ms, L4[0].baseline_p50_ms, L4[0].baseline_p95_ms", true],
+  ["app", "메모 저장 기능은 과거 실패 문제가 있었으나 해결되었습니다.", "L2[0].status", true],
+  ["met", "메모 저장 기능과 메모 보기 기능은 현재 평소와 같은 상태를 보이고 있습니다.", "L5[0].p50_ms, L5[0].baseline_p50_ms", true],
+  ["app", "메모 목록 보기는 열린 문제가 있고 p50_ms가 2100ms, p95_ms가 2600ms로 평소 p50_ms 300ms, p95_ms 600ms보다 느려졌습니다.", "L5[-1].baseline_p50_ms, L5[-1].baseline_p95_ms, L5[6].p50_ms, L5[6].p95_ms", true],
+  ["app", "메모 저장 기능은 실패 문제가 있었으나 해결되었습니다.", "L2[0].status, L2[0].feature", true],
+  ["met", "메모 목록 보기 기능의 현재 응답 시간은 p50 2100ms, p95 2600ms이며, 평소 응답 시간은 p50 300ms, p95 600ms입니다.", "L4[0].p50_ms, L4[0].p95_ms, L4[0].baseline_p50_ms, L4[0].baseline_p95_ms", true],
+  ["met", "메모 저장 기능의 응답 시간은 p50 180ms, p95 400ms로 평소와 같습니다.", "L5[0].p50_ms, L5[0].p95_ms, L5[0].baseline_p50_ms, L5[0].baseline_p95_ms", true],
+  ["met", "메모 보기 기능의 응답 시간은 p50 120ms, p95 300ms로 평소와 같습니다.", "L6[0].p50_ms, L6[0].p95_ms, L6[0].baseline_p50_ms, L6[0].baseline_p95_ms", true],
+];
+
+test("V2-T7: the real model sentences keep their origin/main result", () => {
+  const byVersion = feature => ({ tool: "get_feature_by_version", args: { feature, range: "7d" } });
+  const contexts = {
+    app: v2t6Entries(null, [byVersion(FEATURES.list), listTrend, byVersion(FEATURES.save), byVersion(FEATURES.view)]),
+    met: v2t6Entries(null, [FEATURES.list, FEATURES.save, FEATURES.view]
+      .map(feature => ({ tool: "get_feature_metrics", args: { feature, range: "1h" } }))),
+    appinc: v2t6Entries(null, [{ tool: "get_incident", args: { id: INCIDENTS.failure } }]),
+    slow: v2t6Entries(INCIDENTS.slow),
+  };
+  assert.equal(V2T7_REAL.length, 86);
+  assert.equal(V2T7_REAL.filter(row => row[3]).length, 83);
+  for (const [context, text, cites, ok] of V2T7_REAL) assert.equal(v2t7Verified(contexts[context], text, cites), ok, text);
+});
+

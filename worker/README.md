@@ -167,7 +167,7 @@ where created_at > now() - interval '1 day' order by created_at, e->>'at';
 | `src/chat/index.js` | CORS·세션·끄기 스위치·허용 목록 확인, `start_chat`, 기본 묶음 조회, AI 호출 최대 2번, `finish_chat_answer`·`fail_chat_answer`, SSE |
 | `src/chat/tools.js` | AI가 고를 수 있는 조회 9개와 인자 검사, 화면 이름표 |
 | `src/chat/prompt.js` | 고정 지시문(판 번호 `CHAT_PROMPT_VERSION`), 응답 형식, 경계 칸 조립, 40KB 자르기, `redact` |
-| `src/chat/answer.js` | 인용으로 근거 칸 채우기, 숫자·시각 맞추기, 확인 안 된 말, "모른다" |
+| `src/chat/answer.js` | 인용으로 근거 칸 채우기, 숫자·시각 맞추기, 이름표 짝과 status 쪽 맞추기, 확인 안 된 말, "모른다" |
 | `src/read-tools.js` | MCP와 대화가 같이 쓰는 조회 결과 후처리(요청문·버전 표시·AI 보고서) |
 
 ### 켜기와 끄기

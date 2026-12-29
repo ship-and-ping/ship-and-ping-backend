@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 import { beforeEach, test } from "node:test";
 import { allowedChatApp, chatModelName, serveChat } from "../src/chat/index.js";
 import { UNKNOWN_TEXT, OFF_TOPIC_TEXT, INJECTION_NOTICE, absenceName, absenceOnly, checkAnswer, extractNumbers, extractTimes, featureListMatches,
-  nameInQuestion, numberMatches } from "../src/chat/answer.js";
+  labelSlotsOk, nameInQuestion, numberMatches, statusClaimOk, statusSide } from "../src/chat/answer.js";
 import { checkLookup, baseLookups, retryLookups } from "../src/chat/tools.js";
 import { CHAT_PROMPT_VERSION, LIMITS, buildChatPayload, chatSystem, retryFields, retryGuideFits } from "../src/chat/prompt.js";
 import { redact } from "../src/investigate/redact.js";
@@ -1766,4 +1766,53 @@ test("V2-T6: the prompt allows citing resolved and asks for the asked problem ki
     assert.match(system, /opened·opened_at이나 버전의 first_seen 칸을 인용해 답한다/);
     assert.match(system, /값이 달라진 버전과 그 앞뒤 값을 함께 인용해 쓴다/);
   }
+});
+
+// V2-T7: 이름표 짝은 같은 이름표의 칸 자리와 맞춘다. 때는 같은 마디에서만 정하고, 칸 값이라고 잘라 말한 짝만 차이로 맞추지 않는다.
+// status만 단 문장은 반대쪽을 잘라 말하면 떨어진다.
+test("V2-T7: label pairs match their own slot, only a stated value skips the difference, and status sides are compared", () => {
+  const slots = [{ name: "p50_ms", when: "current", v: 2100 }, { name: "p50_ms", when: "baseline", v: 300 },
+    { name: "p95_ms", when: "current", v: 2600 }, { name: "p95_ms", when: "baseline", v: 600 }];
+  for (const [text, ok] of [
+    ["p50은 2100ms, p95는 2600ms입니다.", true],
+    ["p50은 2600ms, p95는 2100ms입니다.", false],
+    ["지금 p50은 2100ms이고 평소 p50은 300ms입니다.", true],
+    ["지금 p50은 300ms이고 평소 p50은 2100ms입니다.", false],
+    ["p50은 1800ms입니다.", false],
+    ["p50이 1800ms 늘었습니다.", true],
+    ["p50이 1800ms 느립니다.", true],
+    ["p50이 1.8초 오래 걸립니다.", true],
+    ["p50은 1800ms로 늘었습니다.", false],
+    ["p50은 1800ms, p95는 2600ms입니다.", false],
+    // 마디가 바뀌면 앞 짝의 때를 물려받지 않는다. 같은 이름표가 다시 나와도 물려받지 않는다.
+    ["평소 p50은 300ms인데 p50이 2100ms로 늘었습니다.", true],
+    ["평소 p50은 300ms였지만 c7e9a0b에서는 p50이 2100ms입니다.", true],
+    ["평소 p50은 300ms이고 p50는 2100ms입니다.", true],
+    ["평소 300ms에서 p50이 2100ms로 늘었습니다.", true],
+    ["평소 p50은 300ms, p95는 2600ms입니다.", false],
+    ["평소보다 느려져 p50은 2100ms입니다.", true],
+    ["p50은 평소의 7배입니다.", true],
+    ["평소에는 각 300ms, 600ms입니다.", true],
+    // 때 말은 이름표에 바로 붙어야 한다. 쉼표로 이어진 짝은 다음 짝이 값일 때만 값이다.
+    ["지금은 평소의 7배인 p50 2100ms입니다.", true],
+    ["평소에는 p50 2100ms입니다.", false],
+    ["평소 응답 시간의 p50은 2100ms입니다.", false],
+    ["평소보다 p50은 1800ms, p95는 2000ms 늘었습니다.", true],
+    ["p50은 1800ms, p95는 2000ms씩 늘었습니다.", true],
+    ["평소 p50은 2100ms였는데 지금은 p50이 2100ms입니다.", false],
+  ]) assert.equal(labelSlotsOk(text, slots), ok, text);
+  assert.equal(labelSlotsOk("p50은 1800ms입니다.", []), true, "p50·p95 칸을 인용하지 않으면 전과 같다");
+  // difference가 거짓이면 두 값의 차이로 맞추지 않는다.
+  const values = [{ v: 2100, unit: "ms" }, { v: 300, unit: "ms" }];
+  assert.equal(numberMatches({ value: 1800, decimals: 0, unit: "ms" }, values, { difference: false }), false);
+  assert.equal(numberMatches({ value: 1800, decimals: 0, unit: "ms" }, values), true);
+  for (const [text, side] of [
+    ["해결됐어요.", "resolved"], ["아직 해결되지 않았습니다.", "open"], ["아직 열려 있어요.", "open"], ["resolved는 false입니다.", null],
+    ["14시 8분에 열린 문제입니다.", null], ["문제가 열려 있었습니다.", null], ["현재 열린 문제가 있습니다.", null], ["resolved 상태입니다.", "resolved"],
+    ["새 버전에서 해결됐어요.", "resolved"], ["해결된 것 같지 않습니다.", null], ["현재 열린 문제는 없습니다.", null],
+    ["저장 오류는 해결됐지만 목록 보기는 열려 있습니다.", null], ["문제 상태를 확인했습니다.", null],
+  ]) assert.equal(statusSide(text), side, text);
+  assert.equal(statusClaimOk("해결됐어요.", ["open"]), false);
+  assert.equal(statusClaimOk("해결됐어요.", ["resolved"]), true);
+  assert.equal(statusClaimOk("해결됐어요.", ["open", "resolved"]), true, "두 쪽 status를 함께 인용하면 전과 같다");
 });
