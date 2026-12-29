@@ -115,7 +115,7 @@ it.each(["/account","/apps/"+id+"/notifications","//example.org"+path])("ignores
 });
 
 // V2-T8: 인터넷 없이 켤 때. 화면 이동 요청만 네트워크 먼저, 네트워크가 실패한 때만 저장한 오프라인 화면.
-const offlineFiles = ["/offline.html","/offline.css","/offline.js","/offline-sheep.svg"];
+const offlineFiles = ["/offline.html","/offline.css","/offline.js"];
 async function sha(files: string[]) {
   const data = files.map(file => readFileSync("public"+file,"utf8").replaceAll("\r\n","\n")).join("");
   const digest = await crypto.subtle.digest("SHA-256",new TextEncoder().encode(data));

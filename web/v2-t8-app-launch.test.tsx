@@ -1,6 +1,6 @@
 // V2-T8 앱을 켤 때, 느릴 때, 인터넷이 없을 때, 화면 오류, 설정 탭 정보 묶음.
 // 파일을 글자로 읽는 검사가 있어 src 밖(web/)에 둔다(app-first-paint.test.ts와 같음). 시작 화면의 실제 움직임과 캡처는 qa/t8-app-launch.mjs.
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { runInNewContext } from "node:vm";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { MemoryRouter, useLocation } from "react-router-dom";
@@ -71,17 +71,29 @@ describe("켤 때의 정적 첫 그림(index.html, first-paint.css)", () => {
     const doc = new DOMParser().parseFromString(html, "text/html");
     const character = icon.match(/<g id="character" transform="([^"]+)">([\s\S]*?)<\/g>\s*<\/svg>/)!;
     const layers = [...doc.querySelectorAll("#launch svg.lc-l")];
-    expect(layers.map(svg => svg.getAttribute("class"))).toEqual(
-      ["lc-l lc-shadow", "lc-l lc-body", "lc-l lc-hi", "lc-l lc-dots", "lc-l lc-eyes"]);
+    expect(layers.map(svg => svg.getAttribute("class"))).toEqual([
+      "lc-l lc-shadow", ...[0, 1, 2, 3, 4, 5].map(i => "lc-l lc-k" + i), "lc-l lc-body", "lc-l lc-hi", "lc-l lc-dots", "lc-l lc-eye"]);
     for (const svg of layers) {
       expect(svg.getAttribute("viewBox")).toBe("0 0 512 512");
-      expect(svg.querySelector(":scope > g")!.getAttribute("transform")).toBe(character[1]);
+      expect(svg.querySelector(":scope > g")!.getAttribute("transform")!.startsWith(character[1])).toBe(true);
     }
-    // 겹을 모두 합치면 원본 캐릭터 겹과 같은 모양(그라데이션·흐림 ID만 다름)
-    const shapes = (markup: string) => [...markup.matchAll(/<(ellipse|path|circle)\b[^>]*>/g)]
-      .map(m => m[0].replace(/url\(#[\w-]+\)/g, "url()").replace(/\s*\/?>$/, ""));
-    const merged = layers.map(svg => svg.querySelector(":scope > g")!.outerHTML).join("");
-    expect(shapes(merged)).toEqual(shapes(character[2]));
+    // 몸 윤곽은 원본 그대로 한 번만 두고(#lc-p) 몸과 옆면 겹이 함께 쓴다
+    const bodyPath = (markup: string) => markup.match(/<path\b[^>]*\sd="(M68 67[^"]+)"/)![1];
+    expect(doc.getElementById("lc-p")!.getAttribute("d")).toBe(bodyPath(character[2]));
+    expect(doc.querySelector(".lc-body use")!.getAttribute("href")).toBe("#lc-p");
+    // 옆면 여섯 장은 몸보다 조금 작아(.982) 정면에서는 몸 뒤에 숨는다
+    for (const svg of layers.filter(svg => /lc-k\d/.test(svg.getAttribute("class")!))) {
+      expect(svg.querySelector(":scope > g")!.getAttribute("transform")).toBe(character[1] + " translate(100 113) scale(.982) translate(-100 -113)");
+      expect(svg.querySelector("use")!.getAttribute("href")).toBe("#lc-p");
+    }
+    // 그림자, 하이라이트, 털 점, 눈의 자리와 크기는 원본과 같다(눈은 기준 그림대로 조금 크고 작은 빛이 있다)
+    const at = (markup: string, tag: string) => [...markup.matchAll(new RegExp("<" + tag + "\\b[^>]*>", "g"))]
+      .map(m => ["cx", "cy", "r", "rx", "ry"].map(k => m[0].match(new RegExp("\\s" + k + '="([\\d.]+)"'))?.[1] ?? "").join(","));
+    const merged = layers.map(svg => svg.outerHTML).join("");
+    expect(at(merged, "ellipse").filter(e => !e.startsWith("88,110") && !e.startsWith("112,110")))
+      .toEqual(at(character[2], "ellipse").filter(e => !e.startsWith("88,110") && !e.startsWith("112,110")));
+    expect(at(merged, "ellipse").filter(e => /^(88|112),110,/.test(e)).map(e => e.split(",").slice(0, 2).join())).toEqual(["88,110", "112,110"]);
+    expect(at(merged, "circle").slice(0, 3)).toEqual(at(character[2], "circle"));
     expect(firstPaint).toContain("--lc-size: calc(512px / 3);");
     expect(firstPaint).toContain("grid-template-rows: 1fr auto 1fr;");
     // 바탕색은 안드로이드 시작 화면 바탕(values·values-night colors.xml backgroundColor)과 같다
@@ -95,31 +107,69 @@ describe("켤 때의 정적 첫 그림(index.html, first-paint.css)", () => {
   it("깊이와 크기 보정이 짝이라 정면(첫 그림)에서는 원근 확대가 없다", () => {
     expect(firstPaint).toContain(".lc-float { perspective: 600px; }");
     const depths = [...firstPaint.matchAll(/translateZ\((-?\d+)px\) scale\(([\d.]+)\)/g)];
-    expect(depths).toHaveLength(3);
+    expect(depths).toHaveLength(9);
     for (const [, z, s] of depths) expect(Number(s)).toBeCloseTo((600 - Number(z)) / 600, 4);
   });
 
-  it("움직임은 transform·opacity뿐이고 흐림에는 움직임이 없다. 반복은 정지 자세에서 시작하고 넘어가기는 300ms 안이다", () => {
-    const keyframes = [...firstPaint.matchAll(/@keyframes ([\w-]+) \{([^@]*?)\}\s*(?=@|\}|\.|$)/g)];
-    expect(keyframes.map(k => k[1]).sort()).toEqual(["lc-float", "lc-ground", "lc-late", "lc-leave", "lc-near", "lc-turn"]);
-    for (const [, name, body] of keyframes) {
+  const keyframes = (css: string) => Object.fromEntries([...css.matchAll(/@keyframes ([\w-]+) \{(.*?\})\s*\}/g)].map(m => [m[1], m[2].trim()]));
+  it("움직임은 transform·opacity뿐이고 빛은 그러데이션만, 흐림에는 움직임이 없다. 첫 프레임은 시작 그림이고 넘어가기는 300ms 안이다", () => {
+    const frames = keyframes(firstPaint);
+    expect(Object.keys(frames).sort()).toEqual(["lc-appear", "lc-blink", "lc-bob", "lc-dot", "lc-float", "lc-glow", "lc-glow-in", "lc-ground", "lc-grow",
+      "lc-late", "lc-leave", "lc-look", "lc-name-in", "lc-near", "lc-out", "lc-pop", "lc-turn", "lc-turn-late", "lc-turn-up"]);
+    for (const [name, body] of Object.entries(frames)) {
       const props = [...body.matchAll(/([a-z-]+)\s*:/g)].map(m => m[1]);
-      expect(props.filter(p => !["transform", "opacity", "visibility"].includes(p)), name).toEqual([]);
-      // 0%를 따로 두지 않아 첫 프레임은 정지 자세(시작 그림)다
-      expect(body, name).not.toMatch(/(^|[\s{])(0%|from)\s*\{/);
+      expect(props.filter(p => !["transform", "translate", "scale", "opacity", "visibility"].includes(p)), name).toEqual([]);
     }
-    expect(firstPaint).not.toMatch(/animation[^;]*filter|transition[^;]*filter/);
+    // 켜자마자 도는 반복은 0%를 두지 않아 정지 자세에서 시작하고, 처음 한 번 도는 것은 시작 그림과 같은 상태에서 출발한다
+    for (const name of ["lc-float", "lc-ground", "lc-turn", "lc-glow", "lc-bob"]) expect(frames[name], name).not.toMatch(/(^|[\s{])(0%|from)\s*\{/);
+    expect(frames["lc-grow"]).toBe("from { transform: none; }");
+    expect(frames["lc-glow-in"]).toMatch(/^from \{ opacity: 0;/);
+    expect(frames["lc-name-in"]).toMatch(/^from \{ opacity: 0;/);
+    expect(frames["lc-blink"]).toMatch(/^0%, 45%, 49%, 100% \{ scale: 1 1; \}/);
+    // 빛은 그러데이션으로만: 흐림·필터를 CSS에 쓰지 않고, 오래된 브라우저에서 안 되는 rgb(from ...)도 쓰지 않는다
+    expect(firstPaint).not.toMatch(/filter|blur\(|backdrop/);
+    expect(firstPaint).not.toMatch(/rgb\(from/);
+    expect(firstPaint).toMatch(/\.lc-glow::before \{[^}]*radial-gradient/);
     const durations = [...firstPaint.matchAll(/data-state="leaving"\][^{]*\{[^}]*?(\d+)ms/g)].map(m => Number(m[1]));
     expect(durations.length).toBeGreaterThan(0);
     for (const ms of durations) expect(ms).toBeLessThanOrEqual(300);
     expect(leaveMs).toBeLessThanOrEqual(300);
     expect(leaveReducedMs).toBeLessThanOrEqual(leaveMs);
-    // 반복 움직임은 동작 줄이기가 아닐 때만, 동작 줄이기에서는 투명도 전환 시간만 줄인다
-    const motion = firstPaint.slice(firstPaint.indexOf("@media (prefers-reduced-motion: no-preference)"));
-    expect(motion).toContain("animation: lc-float");
-    expect(firstPaint.slice(0, firstPaint.indexOf("@media (prefers-reduced-motion: no-preference)"))).not.toMatch(/animation: lc-(float|turn|ground)/);
+    // 커지기와 반복 움직임은 동작 줄이기가 아닐 때만. 동작 줄이기에서는 투명도 전환만 되살린다
+    const before = firstPaint.slice(0, firstPaint.indexOf("@media (prefers-reduced-motion: no-preference)"));
+    expect(before).not.toMatch(/animation: lc-(float|turn|ground|grow|glow|blink|bob|dot|pop|look)/);
+    expect(before).not.toMatch(/scale\(1\.55\)/);
     const reduce = firstPaint.slice(firstPaint.indexOf("@media (prefers-reduced-motion: reduce)"));
     expect(reduce).not.toMatch(/transform/);
+    expect([...reduce.matchAll(/animation: (lc-[\w-]+)/g)].map(m => m[1]).sort()).toEqual(["lc-appear", "lc-late", "lc-leave", "lc-out"]);
+  });
+
+  it("느릴 때 말풍선 쪽을 올려다보는 돌아보기는 6초의 각도에서 이어져 튀지 않는다", () => {
+    // lc-turn(6.4초, 25% -14도, 75% 14도, 사인 꼴 곡선)이 6초에 있는 각도를 계산해 lc-turn-up의 출발 각도와 비교한다
+    const bez = (x: number) => {
+      let lo = 0, hi = 1;
+      for (let i = 0; i < 60; i++) { const t = (lo + hi) / 2; const bx = 3 * (1 - t) ** 2 * t * .37 + 3 * (1 - t) * t * t * .63 + t ** 3; if (bx < x) lo = t; else hi = t; }
+      const t = (lo + hi) / 2;
+      return 3 * (1 - t) * t * t + t ** 3;
+    };
+    const frames = keyframes(firstPaint);
+    expect(frames["lc-turn"]).toBe("25% { transform: rotateY(-14deg); } 75% { transform: rotateY(14deg); }");
+    expect(firstPaint).toMatch(/lc-turn 6\.4s cubic-bezier\(\.37, 0, \.63, 1\) infinite,\s*lc-turn-up 600ms .+? 6s forwards,\s*lc-turn-late 6\.4s [^;]+ 6\.6s infinite;/);
+    const at6 = 14 * (1 - bez((6 / 6.4 - .75) / .25));
+    const from = Number(frames["lc-turn-up"].match(/^from \{ transform: rotateY\(([\d.]+)deg\); \} to \{ transform: rotateY\(12deg\); \}$/)![1]);
+    expect(Math.abs(from - at6)).toBeLessThan(.5);
+    expect(frames["lc-turn-late"]).toMatch(/^0%, 100% \{ transform: rotateY\(12deg\); \}/);
+  });
+
+  it("양 그림과 공유 CSS는 시작 화면과 오프라인 화면이 같은 글자다", () => {
+    const part = (text: string, from: string, to: string) => text.slice(text.indexOf(from), text.indexOf(to) + to.length).replace(/^[ \t]+/gm, "");
+    const offlineHtml = read("public/offline.html");
+    const markup = part(html, "<!-- 양 공유 시작", "<!-- 양 공유 끝 -->");
+    expect(markup.length).toBeGreaterThan(1000);
+    expect(part(offlineHtml, "<!-- 양 공유 시작", "<!-- 양 공유 끝 -->")).toBe(markup);
+    const css = part(firstPaint, "/* 양 공유 시작", "/* 양 공유 끝 */");
+    expect(css.length).toBeGreaterThan(1000);
+    expect(part(read("public/offline.css"), "/* 양 공유 시작", "/* 양 공유 끝 */")).toBe(css);
   });
 
   it("느릴 때 안내는 CSS만으로 6초 뒤에 나오고 그 전에는 숨어 눌리지 않는다", () => {
@@ -210,7 +260,7 @@ describe("시작 화면 이어받기(launch.tsx)", () => {
     view.rerender(<LaunchGate active><Hold /></LaunchGate>);
     const again = document.getElementById("launch")!;
     expect(again).not.toBe(first);
-    expect(again.querySelectorAll("svg.lc-l")).toHaveLength(5);
+    expect(again.querySelectorAll("svg.lc-l")).toHaveLength(11);
     expect(again.querySelector(".lc-say")!.textContent).toBe(launchSay.open);
   });
 
@@ -307,7 +357,7 @@ describe("오프라인 화면(public/offline.*)", () => {
     expect(offline.querySelectorAll("style, [style], script:not([src])")).toHaveLength(0);
     const used = [...offline.querySelectorAll("link[rel=stylesheet], script[src], img")]
       .map(node => node.getAttribute("href") ?? node.getAttribute("src"));
-    expect(used.sort()).toEqual(["/offline-sheep.svg", "/offline.css", "/offline.js"]);
+    expect(used.sort()).toEqual(["/offline.css", "/offline.js"]);
     const sw = read("public/sw.js");
     for (const path of used) expect(sw).toContain('"' + path + '"');
     expect(offline.querySelector("a.offline-btn")!.getAttribute("href")).toBe("");
@@ -341,3 +391,30 @@ describe("오프라인 화면(public/offline.*)", () => {
     expect(view.status.textContent).toContain("다시 시도를 눌러");
   });
 });
+
+describe("오픈소스 고지(public/third-party-notices.txt)", () => {
+  // 앱 묶음에 실제로 들어가는 패키지의 이름·판, 저작권 줄이 든 라이선스 전문이 node_modules의 파일 그대로 있어야 한다.
+  // 대상은 package-lock의 운영 의존성 전부. 번들에 들어가지 않는 것만 이유와 함께 뺀다(실제 번들 목록은 qa/t8-app-launch.mjs가 빌드로 확인).
+  const notBundled: Record<string, string> = {
+    cookie: "react-router의 서버 쪽 쿠키 도구. 브라우저 묶음에서는 트리 셰이킹으로 빠진다",
+    "set-cookie-parser": "react-router의 서버 쪽 쿠키 도구. 브라우저 묶음에서는 트리 셰이킹으로 빠진다",
+  };
+  const notices = read("public/third-party-notices.txt");
+  const lock = JSON.parse(read("package-lock.json")) as { packages: Record<string, { version: string; dev?: boolean; devOptional?: boolean; optional?: boolean }> };
+  const runtime = Object.entries(lock.packages).filter(([path, p]) => path && !p.dev && !p.devOptional && !p.optional)
+    .map(([path, p]) => ({ name: path.replace(/^.*node_modules\//, ""), version: p.version }));
+  it("운영 의존성 목록에 React, react-dom, react-router, supabase-js와 그 하위 묶음이 있다", () => {
+    expect(runtime.map(p => p.name)).toEqual(expect.arrayContaining(["react", "react-dom", "scheduler", "react-router", "@supabase/supabase-js",
+      "@supabase/auth-js", "@supabase/realtime-js", "@supabase/postgrest-js", "@supabase/storage-js", "@supabase/functions-js", "@supabase/phoenix", "tslib"]));
+  });
+  it.each(runtime.filter(p => !(p.name in notBundled)).map(p => [p.name, p.version]))("%s %s의 이름·판과 라이선스 전문이 있다", (name, version) => {
+    expect("\n" + notices).toContain("\n" + name + " " + version + "\n");
+    if (name === "qrcode.react") return; // 기존 고지(ISC 전문과 함께 든 qrcodegen MIT)를 그대로 둔다
+    const dir = "node_modules/" + name;
+    const file = readdirSync(dir).find(f => /^licen[cs]e(\.(md|txt))?$/i.test(f))!;
+    const text = read(dir + "/" + file).trim();
+    expect(text).toMatch(/copyright/i);
+    expect(notices).toContain(text);
+  });
+});
+

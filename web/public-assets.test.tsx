@@ -44,6 +44,6 @@ it("서비스 워커가 저장하는 오프라인 화면 파일이 모두 있다
   const sw = readFileSync("public/sw.js", "utf8");
   const page = sw.match(/const offlinePage = "([^"]+)";/)![1];
   const files = [page, ...[...sw.match(/const offlineFiles = \[offlinePage, ([^\]]+)\];/)![1].matchAll(/"([^"]+)"/g)].map(m => m[1])];
-  expect(files).toEqual(["/offline.html", "/offline.css", "/offline.js", "/offline-sheep.svg"]);
+  expect(files).toEqual(["/offline.html", "/offline.css", "/offline.js"]);
   expect(files.filter(path => !existsSync("public" + path))).toEqual([]);
 });
