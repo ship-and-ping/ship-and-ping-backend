@@ -577,8 +577,42 @@ test("V2-T1: Korean secret names mask the same range as English names", () => {
     }
   }
   // 한글 단어가 덩어리 끝에 없으면(조사·다른 말이 붙으면) 비밀 이름이 아니다. 띄어 쓴 이름도 보지 않는다.
-  for (const text of ["비밀번호를: 바꿨어요", "토큰이: 만료", "암호화: 켜짐", "인증키값=abc", "API 키: 화면", "비밀 키=설명",
+  for (const text of ["비밀번호를: 바꿨어요", "토큰이: 만료", "암호화: 켜짐", "인증키값을=abc", "API 키: 화면", "비밀 키=설명",
     "비밀번호 재설정 기능이 느려요", "토큰 발급 실패: 다시 시도"]) {
+    assert.equal(redact(text).text, text, text);
+  }
+});
+
+// V2-T3: 한글 비밀 단어 뒤에 값·문 한 글자가 붙은 이름(토큰값, 비밀번호값, 암호문)은 영문 tokenValue처럼 비밀 이름이다.
+// 꼬리는 영문 Value·Text에 해당하는 값·문만 받는다. 조사(을·이·은), 다른 낱말(암호화, 토큰화)과 구분자 없는 문장은 그대로 둔다.
+test("V2-T3: a Korean secret word followed by 값 or 문 masks the same range as tokenValue", () => {
+  const names = [["토큰값", "tokenValue"], ["비밀번호값", "passwordValue"], ["암호문", "passwordText"], ["API키값", "API_KEYValue"],
+    ["비밀키값_2", "secret_keyValue_2"], ["DB비밀번호값", "dbPasswordValue"], ["시크릿문", "secretText"]];
+  const forms = [
+    name => `${name}="doubleValue"`,
+    name => `${name}='singleValue'`,
+    name => `${name}:singleColon`,
+    name => `${name}: colonValue`,
+    name => `${name}=plainValue rest`,
+    name => `${name}="openHead\nopenTail\n끝`,
+    name => `${name}='openHead\nopenTail\n끝`,
+    name => `${name}:\n  indentValue\n다음: 값`,
+    name => `${name}=\n  indentValue\n다음: 값`,
+    name => `로그 ${name}=midValue`,
+    name => `run --${name} flagValue`,
+    name => `env: {${name}: flowValue}`,
+    name => `- ${name}: listValue`,
+  ];
+  for (const [korean, english] of names) {
+    for (const form of forms) {
+      const out = redact(form(korean));
+      assert.equal(out.text.replaceAll(korean, english), redact(form(english)).text, form(korean));
+      assert.equal(out.count, redact(form(english)).count, "count: " + form(korean));
+      assert.ok(out.count >= 1, "masked: " + form(korean));
+    }
+  }
+  for (const text of ["토큰값이 이상해요", "비밀번호값을 바꿨어요", "암호문 길이가 길어요", "토큰값이: 만료", "비밀번호값을: 바꿈",
+    "토큰은=abc", "암호화: 켜짐", "토큰화=abc", "암호화값=abc", "토큰값값=abc", "토큰정보=abc", "값=abc", "문: 열림", "token값=abc"]) {
     assert.equal(redact(text).text, text, text);
   }
 });
@@ -625,6 +659,12 @@ test("worst-case long lines redact in linear time", t => {
     "Korean unclosed quotes": fill("암호=\"x\\"),
     "Korean flow pairs, no secret value": fill(",토큰==x"),
     "Korean short words around one secret word": fill("토큰" + " 가".repeat(999)),
+    // V2-T3: 한글 비밀 단어 뒤 값·문 꼬리.
+    "Korean name with tail repeated": fill("토큰값"),
+    "Korean name with tail + separator": fill("토큰값="),
+    "Korean names with tail split by spaces": fill("토큰값 "),
+    "Korean name with tail + particle + separator": fill("토큰값이:"),
+    "Korean cipher text, unclosed quotes": fill("암호문=\"x\\"),
   };
   for (const [name, input] of Object.entries(inputs)) {
     redact(input);

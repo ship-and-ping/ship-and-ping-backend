@@ -18,17 +18,25 @@ export const MAX_LINE = 2000;
 // V2-T1: 한글 이름도 같은 범위로 본다. 키 덩어리에 한글 음절(가-힣)을 넣고 한글 단어를 더했다. 꼬리 글자는 그대로
 // [A-Za-z0-9_]라 한글 단어는 덩어리 끝에 있어야 한다(DB비밀번호, 비밀번호_2는 비밀 이름이고 비밀번호를, 토큰이, 암호화는 아니다).
 // 띄어 쓴 이름(API 키, 비밀 키)은 영문 api key처럼 덩어리가 둘로 나뉘어 보지 않는다.
+// V2-T3: 한글 단어 바로 뒤의 값·문 한 글자는 꼬리로 받는다(토큰값, 비밀번호값, 암호문은 tokenValue처럼 비밀 이름이다).
+// 영문 Value·Text에 해당하는 두 글자만 받는다. 아무 한글이나 받으면 조사(토큰값이)와 다른 낱말(암호화)도 이름이 된다.
 const KOREAN_WORDS = "비밀번호|패스워드|암호|토큰|시크릿|비밀키|개인키|인증키|api[_-]?키";
 const SECRET_WORDS = new RegExp(`password|passwd|secret|token|api[_-]?key|private[_-]?key|client[_-]?secret|${KOREAN_WORDS}`, "g");
 const LONGEST_WORD = "client_secret".length;
 const TAIL_CHAR = /[A-Za-z0-9_]/;
+const KOREAN_TAIL = /[값문]/;
+const HANGUL = /[가-힣]/;
 export function isSecretName(key) {
   const lower = key.toLowerCase();
   let tail = lower.length; // 끝의 [A-Za-z0-9_] 꼬리가 시작하는 곳
   while (tail > 0 && TAIL_CHAR.test(lower[tail - 1])) tail--;
-  const from = Math.max(0, tail - LONGEST_WORD);
+  // 꼬리 앞의 값·문 한 글자. 한글 단어가 바로 그 앞에서 끝날 때만 꼬리로 본다.
+  const koreanTail = tail > 0 && KOREAN_TAIL.test(lower[tail - 1]) ? tail - 1 : -1;
+  const from = Math.max(0, (koreanTail < 0 ? tail : koreanTail) - LONGEST_WORD);
   for (const match of lower.slice(from).matchAll(SECRET_WORDS)) {
-    if (from + match.index + match[0].length >= tail) return true; // 단어 뒤가 꼬리 글자뿐
+    const end = from + match.index + match[0].length;
+    if (end >= tail) return true; // 단어 뒤가 꼬리 글자뿐
+    if (end === koreanTail && HANGUL.test(match[0][match[0].length - 1])) return true; // 한글 단어 + 값·문 + 꼬리 글자
   }
   return false;
 }
