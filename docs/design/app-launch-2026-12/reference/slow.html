@@ -1,0 +1,213 @@
+<!doctype html>
+<html lang="ko" data-app-mode>
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>쉽앤핑 · 내 앱 모니터링</title>
+    
+    
+    
+    
+    <meta name="theme-color" content="#EFEEEB" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#121417" media="(prefers-color-scheme: dark)" />
+    <style>
+/* 앱(TWA·설치형 PWA)으로 열 때 JS·CSS를 읽기 전 첫 그림의 바탕을 앱 바탕색으로(T127 M2 → T171 B4).
+   브라우저 탭은 display-mode가 standalone이 아니라 걸리지 않는다. CSP(style-src 'self') 때문에 인라인 대신 이 파일을 쓴다.
+   값은 tokens.css --sp-bg(밝은 #EFEEEB, 어두운 #121417)와 같다. */
+@media (display-mode: standalone) { html { background: #efeeeb; } }
+@media (display-mode: standalone) and (prefers-color-scheme: dark) { html { background: #121417; } }
+
+/* =====================================================================
+   V2-T8 앱을 켤 때의 시작 화면(index.html #launch). 이 파일은 index.html이 media="(display-mode: standalone)"로 읽어
+   브라우저 탭에서는 받아도 쓰지 않는다. #launch는 hidden이라 이 파일이 없으면 보이지 않는다.
+   JS가 앱 모드를 TWA referrer로만 알아낸 때(display-mode가 아닐 때)는 main.tsx가 link의 media를 all로 바꾸고
+   markAppMode가 붙인 html[data-app-mode]로 보인다.
+
+   자리: 안드로이드 시작 그림과 이어진다. androidbrowserhelper 2.8.0은 drawable-xxhdpi/splash.png(512)를
+   Drawable.getIntrinsicWidth로 기기 밀도에 맞춘 비트맵으로 만들고 ImageView ScaleType.CENTER로 화면 가운데에 원래 크기로 둔다.
+   xxhdpi는 밀도 3이라 CSS px로 512 / 3 = 170.67px 칸이 화면 가운데에 온다. 그래서 여기서도 같은 칸을 가운데에 둔다.
+   그림은 m3b-clay-icon.svg의 캐릭터 겹(translate(36 -3.6) scale(2.2))을 그대로 겹마다 나눈 것이다.
+
+   값: B4 토큰(tokens.css)과 같은 글자로 적는다. JS·번들 CSS 없이도 그려져야 해서 var(--sp-*)를 쓰지 않는다.
+   밝은 바탕 #EFEEEB, 글자 #26252B, 설명 #4F4C57(7.4:1), 주 단추 #2E5E8C + 흰 글자(6.8:1).
+   어두운 바탕 #121417, 글자 #E8EAE6, 설명 #B4B9B2(9.4:1), 주 단추 #8FB8E3 + #0E1620(8.8:1).
+   ===================================================================== */
+@media (display-mode: standalone) { .launch { display: grid; } }
+html[data-app-mode] .launch { display: grid; }
+
+.launch {
+  --lc-size: calc(512px / 3);
+  --lc-ink: #26252b;
+  --lc-ink-2: #4f4c57;
+  --lc-btn: #2e5e8c;
+  --lc-on-btn: #ffffff;
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  /* 위아래 칸이 같아 양은 화면 가운데에 온다. 글자 200%처럼 아래 안내가 반보다 길면 아래 칸이 늘고 양이 위로 비킨다 */
+  grid-template-rows: 1fr auto 1fr;
+  justify-items: center;
+  overflow-y: auto;
+  background: #efeeeb;
+  color: var(--lc-ink);
+  font-family: "Noto Sans KR", system-ui, sans-serif;
+  -webkit-tap-highlight-color: transparent;
+}
+@media (prefers-color-scheme: dark) {
+  .launch { --lc-ink: #e8eae6; --lc-ink-2: #b4b9b2; --lc-btn: #8fb8e3; --lc-on-btn: #0e1620; background: #121417; }
+}
+
+.lc-stage { grid-row: 2; position: relative; width: var(--lc-size); height: var(--lc-size); }
+.lc-near, .lc-float, .lc-turn, .lc-l { position: absolute; inset: 0; }
+.lc-l { display: block; width: 100%; height: 100%; overflow: visible; }
+
+/* 입체감: 빛은 왼쪽 위 하나(몸 그라데이션 중심 .38 .3, 하이라이트 왼쪽 위, 그림자는 떠오를수록 오른쪽 아래로 비켜 작아진다).
+   몸 겹을 한 3D 판(.lc-turn, preserve-3d)에 두고 겹마다 깊이를 준다. 깊이 z와 scale((600 - z) / 600)을 함께 주면
+   정면에서는 원근 확대가 정확히 지워져 첫 그림이 안드로이드 시작 그림과 같고, 좌우로 돌 때만 겹이 서로 다르게 움직인다.
+   눈은 앞(+24), 털 점은 조금 앞(+10), 하이라이트는 뒤(-10, 빛 쪽에 남는 반사). 원근 기준은 캐릭터 중심(512 판 256, 256)이다 */
+.lc-float { perspective: 600px; }
+.lc-turn { transform-style: preserve-3d; }
+.lc-eyes { transform: translateZ(24px) scale(.96); }
+.lc-dots { transform: translateZ(10px) scale(.98333); }
+.lc-hi { transform: translateZ(-10px) scale(1.01667); }
+/* 그림자 기준점은 타원 중심(512 판 y 383.6 = 칸의 74.9%) */
+.lc-shadow { transform-origin: 50% 74.9%; }
+
+.lc-say { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; margin: 0; }
+
+.lc-note {
+  grid-row: 3;
+  align-self: start;
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 24rem;
+  padding: 28px max(16px, env(safe-area-inset-right)) max(24px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left));
+  text-align: center;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+.lc-title { margin: 0; font-size: 1.1875rem; line-height: 1.37; font-weight: 600; letter-spacing: -0.02em; }
+.lc-text { margin: 8px 0 0; font-size: 1rem; line-height: 1.6; color: var(--lc-ink-2); letter-spacing: -0.01em; }
+.lc-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  min-width: 48px;
+  min-height: 48px;
+  margin-top: 20px;
+  padding: 12px 24px;
+  border-radius: 14px;
+  background: var(--lc-btn);
+  color: var(--lc-on-btn);
+  font-size: 1rem;
+  line-height: 1.5;
+  font-weight: 600;
+  text-decoration: none;
+  touch-action: manipulation;
+}
+.lc-btn:focus-visible { outline: 3px solid var(--lc-btn); outline-offset: 3px; }
+
+/* 느릴 때: 6초가 지나면 안내와 다시 시도가 나온다. JS 없이 CSS만으로(늦춘 애니메이션). 그 전에는 보이지도 눌리지도 않는다 */
+.lc-late { visibility: hidden; opacity: 0; animation: lc-late 200ms cubic-bezier(.23, 1, .32, 1) 6s forwards; }
+.lc-fail { display: none; }
+.launch[data-state="failed"] .lc-late { display: none; }
+.launch[data-state="failed"] .lc-fail { display: block; }
+@keyframes lc-late { to { visibility: visible; opacity: 1; } }
+
+/* 홈으로 넘어갈 때: 양이 앞으로 살짝 다가오며 화면째 사라진다. 240ms, 사라지는 동안 아래 홈을 누를 수 있다 */
+.launch[data-state="leaving"] { pointer-events: none; animation: lc-leave 240ms cubic-bezier(.23, 1, .32, 1) forwards; }
+@keyframes lc-leave { to { opacity: 0; } }
+
+@media (prefers-reduced-motion: no-preference) {
+  /* 떠오르기 3.6초(6px)와 돌아보기 7.2초(좌우 6도)는 0%가 정지 자세라 시작 그림에서 그대로 이어진다.
+     곡선은 반복 움직임에 쓰는 사인 꼴(sheep-motion.css와 같음). 움직임은 transform·opacity뿐이고 흐림 필터는 움직이지 않는다 */
+  .lc-near, .lc-float, .lc-turn, .lc-shadow { will-change: transform; }
+  .lc-float { animation: lc-float 3.6s cubic-bezier(.37, 0, .63, 1) infinite; }
+  .lc-shadow { animation: lc-ground 3.6s cubic-bezier(.37, 0, .63, 1) infinite; }
+  .lc-turn { animation: lc-turn 7.2s cubic-bezier(.37, 0, .63, 1) infinite; }
+  .launch[data-state="leaving"] .lc-near { animation: lc-near 240ms cubic-bezier(.23, 1, .32, 1) forwards; }
+  @keyframes lc-float { 50% { transform: translateY(-6px); } }
+  @keyframes lc-ground { 50% { transform: translateX(2px) scale(.86); opacity: .7; } }
+  @keyframes lc-turn { 25% { transform: rotateY(-6deg); } 75% { transform: rotateY(6deg); } }
+  @keyframes lc-near { to { transform: scale(1.06); } }
+}
+/* 동작 줄이기: 정지 그림. 느릴 때 안내와 넘어갈 때는 짧은 투명도 전환만.
+   번들 CSS(app.css)의 동작 줄이기 규칙이 모든 요소의 animation을 !important로 끈다. 그러면 느릴 때 안내가 끝내 나오지 않으므로
+   이 두 투명도 전환만 더 구체적인 선택자의 !important로 되살린다. 움직임(transform)은 되살리지 않는다 */
+@media (prefers-reduced-motion: reduce) {
+  .launch .lc-late { animation: lc-late 150ms linear 6s forwards !important; }
+  .launch[data-state="leaving"] { animation: lc-leave 150ms linear forwards !important; }
+}
+
+</style>
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+    <meta name="apple-mobile-web-app-title" content="쉽앤핑" />
+    
+    
+    
+  <style>html{background:#efeeeb}@media(prefers-color-scheme:dark){html{background:#121417}}.lc-late{display:none}</style><style>.lc-k0{transform:translateZ(-24px) scale(1.04000)}.lc-k1{transform:translateZ(-20px) scale(1.03333)}.lc-k2{transform:translateZ(-16px) scale(1.02667)}.lc-k3{transform:translateZ(-12px) scale(1.02000)}.lc-k4{transform:translateZ(-8px) scale(1.01333)}.lc-k5{transform:translateZ(-4px) scale(1.00667)}.lc-eyes{transform:translateZ(36px) scale(.94)}.lc-dots{transform:translateZ(16px) scale(.97333)}.lc-hi{transform:translateZ(12px) scale(.98)}
+@media (prefers-reduced-motion:no-preference){.lc-float{animation-duration:3.2s}.lc-shadow{animation-duration:3.2s}.lc-turn{animation-duration:6.4s}
+@keyframes lc-float{50%{transform:translateY(-10px)}}@keyframes lc-ground{50%{transform:translateX(4px) scale(.78);opacity:.55}}@keyframes lc-turn{25%{transform:rotateY(-14deg)}75%{transform:rotateY(14deg)}}}</style><style>
+.launch{--name:#4B3B78;--k1:#C8B6EA;--k2:#8E79C4;--pop:#FFFFFF;--pop2:#CDBDEB;--dot:#7A64B8}
+@media(prefers-color-scheme:dark){.launch{--name:#DCD0F5;--pop:#2B2A38;--pop2:#4D4568;--dot:#C8B6EA}}
+.lc-late{display:block!important;visibility:visible!important;opacity:1!important;animation:none!important}
+.nm{position:absolute;left:50%;translate:-50% 0;white-space:nowrap;font:700 21px/1 "Noto Sans KR",sans-serif;letter-spacing:-.02em;color:var(--name);animation:in .4s cubic-bezier(.23,1,.32,1) .15s backwards}
+.nm i{font-style:normal;color:var(--dot);padding:0 .22em}
+.n1{top:150px}.n2{position:fixed;bottom:44px;font-size:19px}
+.ex{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
+@keyframes in{from{opacity:0;transform:translateY(6px)}}
+@keyframes pop{0%{opacity:0;transform:scale(.6)}100%{opacity:1;transform:none}}
+@keyframes bob{50%{transform:translateY(-4px)}}
+@keyframes dot{0%,60%,100%{transform:none;opacity:.45}30%{transform:translateY(-6px);opacity:1}}
+@keyframes spin{to{transform:rotate(360deg)}}
+@keyframes wave{0%,100%{opacity:.4}35%,60%{opacity:1}}
+@keyframes slash{0%,100%{transform:none}50%{transform:scale(1.06)}}
+.bub{animation:pop .3s cubic-bezier(.23,1,.32,1) backwards;transform-box:fill-box;transform-origin:0 100%}
+.bob{animation:bob 3.2s cubic-bezier(.37,0,.63,1) infinite}
+.d{animation:dot 1.3s cubic-bezier(.37,0,.63,1) infinite;transform-box:fill-box;transform-origin:center}
+.d2{animation-delay:.16s}.d3{animation-delay:.32s}
+.ring{animation:spin 1.1s linear infinite;transform-origin:142px 2px}
+.w{animation:wave 2.4s cubic-bezier(.37,0,.63,1) infinite}.w2{animation-delay:.22s}.w3{animation-delay:.44s}
+.sl{animation:slash 2.4s cubic-bezier(.37,0,.63,1) infinite;transform-box:fill-box;transform-origin:center}
+@media(prefers-reduced-motion:reduce){.nm,.ex *{animation:none!important}}
+.lc-eyes svg,.lc-eyes{translate:5px -5px}@keyframes lc-turn{0%,100%{transform:rotateY(8deg)}50%{transform:rotateY(16deg)}}</style><style>:root{color-scheme:light dark}
+.launch{isolation:isolate;overflow:hidden;--g1:#8E6BF2;--g2:#7FDCC4;--g3:#F3B8DC;--go:.72;--l1:#5A3FB0;--l2:#22B58B}
+@media(prefers-color-scheme:dark){.launch{--g1:#7A55E8;--g2:#2F9C86;--g3:#8A3F86;--go:.62;--l1:#CDB4FF;--l2:#76E4C1}}
+.gl{position:absolute;z-index:-1;left:50%;top:50%;width:640px;height:640px;margin:-354px 0 0 -320px;opacity:var(--go);animation:gin .7s cubic-bezier(.23,1,.32,1) backwards}
+.gl::before{content:"";position:absolute;inset:0;background:radial-gradient(circle at 48% 45%,rgb(from var(--g1) r g b / 0.86) 0%,rgb(from var(--g1) r g b / 0.74) 10%,rgb(from var(--g1) r g b / 0.482) 20%,rgb(from var(--g1) r g b / 0.232) 30%,rgb(from var(--g1) r g b / 0.069) 40%,rgb(from var(--g1) r g b / 0.0) 50%),radial-gradient(circle at 59% 61%,rgb(from var(--g2) r g b / 0.72) 0%,rgb(from var(--g2) r g b / 0.619) 8%,rgb(from var(--g2) r g b / 0.403) 16%,rgb(from var(--g2) r g b / 0.194) 24%,rgb(from var(--g2) r g b / 0.058) 32%,rgb(from var(--g2) r g b / 0.0) 40%),radial-gradient(circle at 33% 58%,rgb(from var(--g3) r g b / 0.62) 0%,rgb(from var(--g3) r g b / 0.533) 7%,rgb(from var(--g3) r g b / 0.347) 14%,rgb(from var(--g3) r g b / 0.167) 21%,rgb(from var(--g3) r g b / 0.05) 28%,rgb(from var(--g3) r g b / 0.0) 36%);animation:gg 9s ease-in-out infinite}
+@keyframes gin{from{opacity:0;transform:scale(.6)}}@keyframes gg{50%{transform:rotate(-22deg) scale(1.08)}}
+.lc-stage{transform:translateY(-17px) scale(1.55);animation:grow .6s cubic-bezier(.77,0,.175,1) backwards}@keyframes grow{from{transform:none}}
+.wm{position:absolute;left:0;right:0;top:50%;margin-top:80px;animation:wm .4s cubic-bezier(.23,1,.32,1) .35s backwards}@keyframes wm{from{opacity:0;transform:translateY(8px)}}.wm svg{display:block;margin:0 auto;width:172px}
+.ey{animation:blink 5s ease-in-out infinite;transform-box:fill-box;transform-origin:center}@keyframes blink{0%,45%,49%,100%{transform:scaleY(1)}47%{transform:scaleY(.08)}}
+@media(prefers-reduced-motion:reduce){.gl,.gl::before,.lc-stage,.wm,.ey{animation:none!important}}
+</style></head>
+  <body>
+    <div id="root">
+      <!-- V2-T8 앱을 켤 때 첫 그림. 안드로이드 시작 그림(drawable-xxhdpi/splash.png = m3b-clay-icon.svg에서 바탕 판만 뺀 512 그림)과
+           같은 겹, 같은 자리(화면 가운데 512/3 = 170.67px 칸)로 그린다. 브라우저 탭에서는 hidden 그대로라 보이지 않고
+           설치한 앱에서만 public 폴더의 첫 그림 CSS가 보이게 한다. JS가 뜨면 src/launch.tsx가 이 요소를 다시 그리지 않고 이어받는다. -->
+      <div id="launch" class="launch">
+        <div class="gl"></div><div class="lc-stage" aria-hidden="true">
+          <div class="lc-near">
+            <svg class="lc-l lc-shadow" viewBox="0 0 512 512" focusable="false"><defs><filter id="lc-b" x="-50%" y="-80%" width="200%" height="260%"><feGaussianBlur stdDeviation="4"/></filter><radialGradient id="lc-g" cx="0.38" cy="0.3" r="0.82"><stop offset="0" stop-color="#FFFFFF"/><stop offset="0.42" stop-color="#F1EAFB"/><stop offset="0.8" stop-color="#C8B6EA"/><stop offset="1" stop-color="#A28DD3"/></radialGradient></defs><g transform="translate(36 -3.6) scale(2.2)"><ellipse cx="100" cy="176" rx="44" ry="7" fill="#1D0F4A" opacity="0.4" filter="url(#lc-b)"/></g></svg>
+            <div class="lc-float">
+              <div class="lc-turn">
+                <svg class="lc-l lc-k0" viewBox="0 0 512 512" focusable="false"><g transform="translate(36 -3.6) scale(2.2) translate(100 113) scale(.982) translate(-100 -113)"><path d="M68 67 A9.5 9.5 0 0 1 84 63 A9.5 9.5 0 0 1 100 62 A9.5 9.5 0 0 1 116 63 A9.5 9.5 0 0 1 132 67 A9.5 9.5 0 0 1 139 80 A9.5 9.5 0 0 1 140 96 A9.5 9.5 0 0 1 140 112 A9.5 9.5 0 0 1 140 128 A9.5 9.5 0 0 1 139 144 A9.5 9.5 0 0 1 132 157 C122 165 78 165 68 157 A9.5 9.5 0 0 1 61 144 A9.5 9.5 0 0 1 60 128 A9.5 9.5 0 0 1 60 112 A9.5 9.5 0 0 1 60 96 A9.5 9.5 0 0 1 61 80 A9.5 9.5 0 0 1 68 67 Z" fill="#8E79C4"/></g></svg><svg class="lc-l lc-k1" viewBox="0 0 512 512" focusable="false"><g transform="translate(36 -3.6) scale(2.2) translate(100 113) scale(.982) translate(-100 -113)"><path d="M68 67 A9.5 9.5 0 0 1 84 63 A9.5 9.5 0 0 1 100 62 A9.5 9.5 0 0 1 116 63 A9.5 9.5 0 0 1 132 67 A9.5 9.5 0 0 1 139 80 A9.5 9.5 0 0 1 140 96 A9.5 9.5 0 0 1 140 112 A9.5 9.5 0 0 1 140 128 A9.5 9.5 0 0 1 139 144 A9.5 9.5 0 0 1 132 157 C122 165 78 165 68 157 A9.5 9.5 0 0 1 61 144 A9.5 9.5 0 0 1 60 128 A9.5 9.5 0 0 1 60 112 A9.5 9.5 0 0 1 60 96 A9.5 9.5 0 0 1 61 80 A9.5 9.5 0 0 1 68 67 Z" fill="#957FCA"/></g></svg><svg class="lc-l lc-k2" viewBox="0 0 512 512" focusable="false"><g transform="translate(36 -3.6) scale(2.2) translate(100 113) scale(.982) translate(-100 -113)"><path d="M68 67 A9.5 9.5 0 0 1 84 63 A9.5 9.5 0 0 1 100 62 A9.5 9.5 0 0 1 116 63 A9.5 9.5 0 0 1 132 67 A9.5 9.5 0 0 1 139 80 A9.5 9.5 0 0 1 140 96 A9.5 9.5 0 0 1 140 112 A9.5 9.5 0 0 1 140 128 A9.5 9.5 0 0 1 139 144 A9.5 9.5 0 0 1 132 157 C122 165 78 165 68 157 A9.5 9.5 0 0 1 61 144 A9.5 9.5 0 0 1 60 128 A9.5 9.5 0 0 1 60 112 A9.5 9.5 0 0 1 60 96 A9.5 9.5 0 0 1 61 80 A9.5 9.5 0 0 1 68 67 Z" fill="#9C87CF"/></g></svg><svg class="lc-l lc-k3" viewBox="0 0 512 512" focusable="false"><g transform="translate(36 -3.6) scale(2.2) translate(100 113) scale(.982) translate(-100 -113)"><path d="M68 67 A9.5 9.5 0 0 1 84 63 A9.5 9.5 0 0 1 100 62 A9.5 9.5 0 0 1 116 63 A9.5 9.5 0 0 1 132 67 A9.5 9.5 0 0 1 139 80 A9.5 9.5 0 0 1 140 96 A9.5 9.5 0 0 1 140 112 A9.5 9.5 0 0 1 140 128 A9.5 9.5 0 0 1 139 144 A9.5 9.5 0 0 1 132 157 C122 165 78 165 68 157 A9.5 9.5 0 0 1 61 144 A9.5 9.5 0 0 1 60 128 A9.5 9.5 0 0 1 60 112 A9.5 9.5 0 0 1 60 96 A9.5 9.5 0 0 1 61 80 A9.5 9.5 0 0 1 68 67 Z" fill="#A28DD3"/></g></svg><svg class="lc-l lc-k4" viewBox="0 0 512 512" focusable="false"><g transform="translate(36 -3.6) scale(2.2) translate(100 113) scale(.982) translate(-100 -113)"><path d="M68 67 A9.5 9.5 0 0 1 84 63 A9.5 9.5 0 0 1 100 62 A9.5 9.5 0 0 1 116 63 A9.5 9.5 0 0 1 132 67 A9.5 9.5 0 0 1 139 80 A9.5 9.5 0 0 1 140 96 A9.5 9.5 0 0 1 140 112 A9.5 9.5 0 0 1 140 128 A9.5 9.5 0 0 1 139 144 A9.5 9.5 0 0 1 132 157 C122 165 78 165 68 157 A9.5 9.5 0 0 1 61 144 A9.5 9.5 0 0 1 60 128 A9.5 9.5 0 0 1 60 112 A9.5 9.5 0 0 1 60 96 A9.5 9.5 0 0 1 61 80 A9.5 9.5 0 0 1 68 67 Z" fill="#AD9AD9"/></g></svg><svg class="lc-l lc-k5" viewBox="0 0 512 512" focusable="false"><g transform="translate(36 -3.6) scale(2.2) translate(100 113) scale(.982) translate(-100 -113)"><path d="M68 67 A9.5 9.5 0 0 1 84 63 A9.5 9.5 0 0 1 100 62 A9.5 9.5 0 0 1 116 63 A9.5 9.5 0 0 1 132 67 A9.5 9.5 0 0 1 139 80 A9.5 9.5 0 0 1 140 96 A9.5 9.5 0 0 1 140 112 A9.5 9.5 0 0 1 140 128 A9.5 9.5 0 0 1 139 144 A9.5 9.5 0 0 1 132 157 C122 165 78 165 68 157 A9.5 9.5 0 0 1 61 144 A9.5 9.5 0 0 1 60 128 A9.5 9.5 0 0 1 60 112 A9.5 9.5 0 0 1 60 96 A9.5 9.5 0 0 1 61 80 A9.5 9.5 0 0 1 68 67 Z" fill="#B8A6DF"/></g></svg><svg class="lc-l lc-body" viewBox="0 0 512 512" focusable="false"><g transform="translate(36 -3.6) scale(2.2)"><path d="M68 67 A9.5 9.5 0 0 1 84 63 A9.5 9.5 0 0 1 100 62 A9.5 9.5 0 0 1 116 63 A9.5 9.5 0 0 1 132 67 A9.5 9.5 0 0 1 139 80 A9.5 9.5 0 0 1 140 96 A9.5 9.5 0 0 1 140 112 A9.5 9.5 0 0 1 140 128 A9.5 9.5 0 0 1 139 144 A9.5 9.5 0 0 1 132 157 C122 165 78 165 68 157 A9.5 9.5 0 0 1 61 144 A9.5 9.5 0 0 1 60 128 A9.5 9.5 0 0 1 60 112 A9.5 9.5 0 0 1 60 96 A9.5 9.5 0 0 1 61 80 A9.5 9.5 0 0 1 68 67 Z" fill="url(#lc-g)"/></g></svg>
+                <svg class="lc-l lc-hi" viewBox="0 0 512 512" focusable="false"><g transform="translate(36 -3.6) scale(2.2)"><ellipse cx="78" cy="84" rx="10" ry="16" fill="#FFFFFF" opacity="0.85" filter="url(#lc-b)"/></g></svg>
+                <svg class="lc-l lc-dots" viewBox="0 0 512 512" focusable="false"><g transform="translate(36 -3.6) scale(2.2)"><g fill="#FFFFFF" opacity="0.15"><circle cx="120" cy="88" r="9"/><circle cx="124" cy="138" r="10"/><circle cx="78" cy="144" r="9"/></g></g></svg>
+                <svg class="lc-l lc-eyes" viewBox="0 0 512 512" focusable="false"><g transform="translate(36 -3.6) scale(2.2)"><g fill="#2E2347"><g class="ey"><ellipse cx="88" cy="110" rx="5.6" ry="8.8"/><circle cx="89.7" cy="106.3" r="1.7" fill="#fff"/></g><g class="ey"><ellipse cx="112" cy="110" rx="5.6" ry="8.8"/><circle cx="113.7" cy="106.3" r="1.7" fill="#fff"/></g></g></g></svg>
+              </div>
+            </div>
+          </div>
+        <svg class="ex" viewBox="0 0 170.67 170.67"><g class="bob"><g class="bub">
+<g fill="var(--pop2)"><circle cx="117" cy="37.5" r="3.6"/><circle cx="124" cy="27.5" r="5.4"/><rect x="110" y="-15.5" width="64" height="38" rx="19"/></g>
+<g fill="var(--pop)"><circle cx="117" cy="36" r="3.6"/><circle cx="124" cy="25.5" r="5.4"/><rect x="110" y="-18.5" width="64" height="38" rx="19"/></g><g fill="var(--dot)"><circle class="d" cx="127" cy="2" r="4.6"/><circle class="d d2" cx="142" cy="2" r="4.6"/><circle class="d d3" cx="157" cy="2" r="4.6"/></g></g></g></svg></div>
+        <p class="lc-say" role="status">쉽앤핑을 여는 중이에요</p>
+        <div class="lc-note lc-late"><p class="lc-title">조금 걸리고 있어요</p><p class="lc-text">인터넷 연결이 느릴 수 있어요.<br>다시 시도해 주세요.</p><a class="lc-btn" href="#">다시 시도</a></div>
+      </div>
+    </div>
+    
+  </body>
+</html>
