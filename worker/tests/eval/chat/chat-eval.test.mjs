@@ -499,22 +499,65 @@ test("V2-T6 S1·S2: the #top baseline of get_feature_by_version is a citation, a
     .sentence.verified, false);
 });
 
-test("V2-T6 S3: check_resolution resolved is read as a claim, so the opposite sentence is never verified", () => {
+// V2-T6 수정 1: resolved를 단 문장은 해결 여부를 잘라 말하는 끝 꼴과 맞을 때만 확인된다. 돌려 말하는 꼴은 끝 꼴이 맞지 않아 떨어진다.
+// [문장, resolved가 false일 때 확인됨, resolved가 true일 때 확인됨]
+const V2T6_RESOLVED = [
+  // 끝 꼴
+  ["해결되지 않았습니다.", true, false],
+  ["해결되지 않았어요.", true, false],
+  ["해결 안 됐어요.", true, false],
+  ["문제가 열려 있습니다.", true, false],
+  ["resolved는 false입니다.", true, false],
+  ["해결 여부는 거짓입니다.", true, false],
+  ["해결됐습니다.", false, true],
+  ["해결되었습니다.", false, true],
+  ["새 버전에서 해결됐어요.", false, true],
+  ["문제가 닫혔습니다.", false, true],
+  ["resolved는 true입니다.", false, true],
+  ["아니요, 오류는 새 버전에서 해결됐어요.", false, true],
+  // 실제 답 꼴
+  ["메모 목록 보기 문제의 상태는 open이며 해결되지 않았습니다.", true, false],
+  ["해결 여부 확인 결과 문제 상태는 open이며 resolved는 false입니다.", true, false],
+  ["아니요, 아직 해결되지 않았고 문제 상태가 열려 있어요.", true, false],
+  // 검증에서 나온 문장
+  ["해결된 것 같지 않습니다.", false, false],
+  ["해결되었는지 아직 모릅니다.", false, false],
+  ["해결됐다고 보기는 어렵습니다.", false, false],
+  ["해결됐는지 확인되지 않았습니다.", false, false],
+  ["해결되지 않았다고 볼 수 없습니다.", false, false],
+  ["해결이 되지 않은 것은 아닙니다.", false, false],
+  ["아직 해결 여부를 모릅니다.", false, false],
+  // 처음 보는 돌려 말하기
+  ["해결됐을 수도 있습니다.", false, false],
+  ["해결됐을지도 모르겠어요.", false, false],
+  ["해결됐다고 단정하기는 이릅니다.", false, false],
+  ["해결됐습니까?", false, false],
+  ["만약 새 버전이면 해결됐습니다.", false, false],
+  ["해결되지 않았다는 기록은 없습니다.", false, false],
+  ["해결되지 않았을 가능성이 큽니다.", false, false],
+  ["해결됐다는 말은 아직 이릅니다.", false, false],
+  ["해결되지 않은 줄 알았는데 해결됐습니다.", false, false],
+  ["해결되지 않았다고 하기 어렵습니다.", false, false],
+  ["상태는 open이지만 해결됐습니다.", false, false],
+  ["상태는 resolved이며 해결되지 않았습니다.", false, false],
+  ["문제 상태를 확인했습니다.", false, false],
+  ["아마 해결됐습니다.", false, false],
+  ["확인해 보니 해결되지 않았습니다.", false, false],
+  ["문제 상태는 open이며 해결됐습니다.", false, false],
+  ["문제 상태는 resolved이며 해결됐습니다.", false, true],
+];
+
+test("V2-T6 S3: a resolved citation is verified only by a fixed end form that says the same side", () => {
   const cites = lookup => [{ lookup, row: 0, field: "status" }, { lookup, row: 0, field: "resolved" }];
-  // 문제 대화 I1: resolved가 false다.
+  // 문제 대화 I1은 resolved가 false, 앱 대화에서 I2를 해결 확인하면 true다.
   const open = v2t6Entries(INCIDENTS.slow);
-  for (const [text, ok] of [["해결되지 않았습니다.", true], ["아니요, 아직 해결되지 않았고 문제 상태가 열려 있어요.", true],
-    ["해결되었습니다.", false], ["새 버전에서 해결됐어요.", false], ["문제 상태를 확인했습니다.", false]]) {
-    assert.equal(v2t6Check(open, fact(text, cites("L2"))).sentence.verified, ok, text);
+  const closed = v2t6Entries(null, [{ tool: "check_resolution", args: { id: INCIDENTS.failure } }]);
+  for (const [text, onFalse, onTrue] of V2T6_RESOLVED) {
+    assert.equal(v2t6Check(open, fact(text, cites("L2"))).sentence.verified, onFalse, "resolved false: " + text);
+    assert.equal(v2t6Check(closed, fact(text, cites("L4"))).sentence.verified, onTrue, "resolved true: " + text);
   }
   const shown = v2t6Check(open, fact("해결되지 않았습니다.", cites("L2"))).evidence;
   assert.deepEqual(shown.map(item => [item.label, item.value]), [["문제 상태", "open"], ["해결 여부", "해결 안 됨"]]);
-  // 앱 대화에서 I2를 해결 확인하면 resolved가 true다.
-  const closed = v2t6Entries(null, [{ tool: "check_resolution", args: { id: INCIDENTS.failure } }]);
-  for (const [text, ok] of [["메모 저장 실패 문제는 해결되었습니다.", true], ["아니요, 오류는 새 버전에서 해결됐어요.", true],
-    ["메모 저장 실패 문제는 아직 해결되지 않았습니다.", false], ["메모 저장 실패 문제는 열려 있어요.", false]]) {
-    assert.equal(v2t6Check(closed, fact(text, cites("L4"))).sentence.verified, ok, text);
-  }
   // 다른 참거짓 칸은 그대로 근거가 아니다.
   assert.equal(v2t6Check(open, fact("마지막 점검은 성공했어요.", [{ lookup: "L2", row: 0, field: "latest_success" }])).sentence.verified, false);
 });
@@ -533,6 +576,14 @@ test("V2-T6 S4: an ISO time with an offset and a time marked UTC are compared as
     ["메모 저장 실패 문제는 12월 27일 05시 08분(UTC)에 열렸습니다.", true],
     ["메모 저장 실패 문제는 UTC 기준 05:08에 열렸습니다.", true],
     ["메모 저장 실패 문제는 14:08 UTC에 열렸습니다.", false],
+    // V2-T6 수정 1: 괄호 안에 UTC와 다른 시각이 함께 있으면 UTC는 괄호 안 시각의 표시다.
+    ["메모 저장 실패 문제는 한국 시각 14시 08분(UTC 05:08)에 열렸습니다.", true],
+    ["메모 저장 실패 문제는 14시 08분(05:08 UTC)에 열렸습니다.", true],
+    ["메모 저장 실패 문제는 UTC 05:08(한국 시각 14시 08분)에 열렸습니다.", true],
+    ["메모 저장 실패 문제는 14시 08분, UTC로는 05:08에 열렸습니다.", true],
+    ["메모 저장 실패 문제는 05시 08분(UTC)에 열렸습니다.", true],
+    ["메모 저장 실패 문제는 14시 08분(UTC)에 열렸습니다.", false],
+    ["메모 저장 실패 문제는 05시 08분(UTC 14:08)에 열렸습니다.", false],
   ]) assert.equal(v2t6Check(entries, fact(text, opened)).sentence.verified, ok, text);
   const first = [{ lookup: "L3", row: 0, field: "first_seen" }];
   assert.equal(v2t6Check(entries, fact("c7e9a0b는 08시 00분에 처음 나타났습니다.", first)).sentence.verified, false);

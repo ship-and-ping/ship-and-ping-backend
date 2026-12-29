@@ -67,15 +67,45 @@ function rangeStart(range, now) {
 // V2-T6: 해결 확인(check_resolution)의 resolved는 참거짓이라 글과 숫자만 받던 resolveCite가 거절했다. 11·111번이 status와 함께
 // 인용해 맞는 문장 전체가 확인 안 됨이 됐다. 이 칸 하나만 받고, 숫자 맞추기처럼 문장이 같은 쪽을 말하는지 본다(resolvedMatches).
 const FLAG_FIELDS = { check_resolution: new Set(["resolved"]) };
-// 해결을 부정하는 말과 해결됐다는 말. 둘 다 해결이라는 일 자체에 붙은 꼴만 본다. "아니요, 해결됐어요"의 아니요는 질문에 대한 답이다.
-const UNRESOLVED = /해결\s*(?:이\s*)?(?:되지|안\s*(?:됐|되|돼)|못|전|중)|미해결|(?:안|못)\s*(?:해결|고쳐|고치|닫)|(?:고쳐|고치|닫히)지|열려\s*있|열린\s*(?:상태|채)|아직\s*(?:열려|해결|안|못|진행)/;
-const RESOLVED = /해결\s*(?:이\s*)?(?:됐|되었|된|돼|됨|되어|했|하였|완료)|닫혔|닫힌|닫혀|고쳐졌|고쳐짐/;
+// V2-T6 수정 1: 막을 말을 모으는 방식은 "해결된 것 같지 않습니다", "해결됐는지 확인되지 않았습니다"처럼 돌려 말하는 꼴이 빠져나갔다.
+// 방향을 뒤집어 해결 여부를 잘라 말하는 끝 꼴(RESOLVED_END)과 정확히 맞을 때만 그 쪽을 말한 것으로 본다. 그 밖은 모두 확인 안 됨이다.
+// 문장을 마디(쉼표, 이며·며·이고·고, 면·지만·는데로 나눈 것)로 나누고, 마지막 마디는 끝 꼴로, 그 앞 마디는 모두 같은 쪽의 마디 끝 꼴
+// (RESOLVED_CLAUSE)로 끝나야 한다. 어느 마디든 끝 꼴 앞에 다른 해결 말이 있으면 안 된다. 그래서 "만약 새 버전이면 해결됐습니다"처럼
+// 조건이나 다른 말이 앞에 붙은 문장도 떨어진다. 문장 앞의 답 말(아니요·네)과 "해결 여부 확인 결과"는 주장이 아니라 뗀다.
+const RESOLVED_END = {
+  false: /(?:해결(?:이)?\s*(?:되지\s*않았|안\s*됐|안\s*되었)(?:습니다|어요|다)|열려\s*있(?:습니다|어요|다)|resolved(?:는|가)\s*false(?:입니다|예요|이다)|해결\s*여부(?:는|가)\s*거짓(?:입니다|이에요|이다))$/i,
+  true: /(?:해결(?:이)?\s*(?:됐|되었)(?:습니다|어요|다)|닫혔(?:습니다|어요|다)|resolved(?:는|가)\s*true(?:입니다|예요|이다)|해결\s*여부(?:는|가)\s*참(?:입니다|이에요|이다))$/i,
+};
+const RESOLVED_CLAUSE = {
+  false: /(?:(?:문제\s*)?상태(?:는|가)\s*open|해결(?:이)?\s*(?:되지\s*않았|안\s*됐)|열려\s*있|resolved(?:는|가)\s*false)$/i,
+  true: /(?:(?:문제\s*)?상태(?:는|가)\s*resolved|해결(?:이)?\s*(?:됐|되었)|닫혔|resolved(?:는|가)\s*true)$/i,
+};
+const RESOLUTION_WORD = /해결|닫|열려|열린|열림|resolved|open|close/i;
+const RESOLVED_LEAD = /^(?:(?:아니요|아뇨|네|예)\s*[,.]?\s*)?(?:해결\s*(?:여부\s*)?확인\s*결과\s*,?\s*)?/;
+const CLAUSE_BREAK = /\s*,\s*|(?:이며|며|이고|고|면|지만|는데)\s+/;
 
-/** 문장이 resolved 값과 같은 쪽을 말하는가. 해결 여부를 말하지 않거나 두 쪽을 함께 말하면 거짓이다. */
+// 끝 꼴 바로 앞 낱말도 정해 둔다. 없거나, 조사(은·는·이·가·의·에서·에·로·으로·부터)로 끝나는 말("문제는", "새 버전에서")이거나,
+// 해결 안 됨 쪽의 "아직"뿐이다. 그래서 "아마 해결됐습니다", "확인해 보니 해결됐습니다"처럼 꾸미는 말이 바로 앞에 붙으면 떨어진다.
+const BEFORE_END = /(?:^|\s)[^\s]+(?:은|는|이|가|의|에서|에|로|으로|부터)$/;
+const BEFORE_END_STILL = /(?:^|\s)아직$/;
+
+/** 마디가 pattern의 끝 꼴로 끝나고 그 앞에 다른 해결 말이 없으며, 바로 앞 낱말이 허용한 꼴인가. */
+const sideOk = (clause, pattern, side) => {
+  const match = pattern.exec(clause);
+  if (!match) return false;
+  const before = clause.slice(0, match.index).trim();
+  return !RESOLUTION_WORD.test(before)
+    && (before === "" || BEFORE_END.test(before) || (side === "false" && BEFORE_END_STILL.test(before)));
+};
+
+/** 문장이 resolved 값과 같은 쪽을 정해진 끝 꼴로 잘라 말하는가. */
 export function resolvedMatches(text, resolved) {
-  const no = UNRESOLVED.test(text);
-  const yes = RESOLVED.test(text);
-  return resolved ? yes && !no : no && !yes;
+  const side = resolved ? "true" : "false";
+  const body = clean(text).replace(/[.!。\s]+$/, "").replace(RESOLVED_LEAD, "");
+  const clauses = body.split(CLAUSE_BREAK);
+  const last = clauses.pop();
+  if (!sideOk(last, RESOLVED_END[side], side)) return false;
+  return clauses.every(clause => sideOk(clause, RESOLVED_CLAUSE[side], side));
 }
 
 /**
@@ -233,8 +263,11 @@ const CLOCK = new RegExp("(오전|오후|새벽|아침|낮|저녁|밤)?\\s*(\\d{
 // 적은 시각("05시 08분(UTC)", "UTC 기준 05:08")도 UTC로 읽는다. 그래서 "14:08 UTC"처럼 한국 시각에 UTC를 붙인 틀린 문장은
 // 이제 확인 안 됨이다. 표시가 없는 시각은 전처럼 한국 시각이라 "05시 08분에 열렸습니다"는 확인 안 됨으로 남는다.
 const INSTANT = /(?<![\d-])(\d{4})-(\d{1,2})-(\d{1,2})[T ](\d{1,2}):(\d{2})(?::(\d{2})(?:\.\d+)?)?\s*(Z|[+-]\d{2}:?\d{2}|\(?\s*UTC\s*\)?)(?![\dA-Za-z:])/gi;
-const UTC_AFTER = /^\s*\(?\s*(?:UTC|GMT)(?![A-Za-z])/i;
-const UTC_BEFORE = /(?<![A-Za-z])(?:UTC|GMT)\s*(?:기준|시각|시간)?\s*(?:으로|로)?\s*(?:는)?[\s,]*$/i;
+// V2-T6 수정 1: 시각 바로 뒤 괄호에 UTC만 있으면("05시 08분(UTC)") 앞 시각의 표시다. 괄호 안에 다른 시각이 함께 있으면
+// ("14시 08분(UTC 05:08)", "14시 08분(05:08 UTC)") UTC는 괄호 안 시각의 표시라 두 시각을 따로 맞춘다. 괄호 없이 뒤에 붙은 UTC도
+// 바로 뒤에 다른 시각이 오면 그 시각의 표시로 본다. 앞에 붙은 UTC는 쉼표를 넘어 보지 않는다.
+const UTC_AFTER = /^\s*(?:\(\s*(?:UTC|GMT)\s*\)|(?:UTC|GMT)(?![A-Za-z])(?!\s*(?:기준\s*)?\d))/i;
+const UTC_BEFORE = /(?<![A-Za-z])(?:UTC|GMT)\s*(?:기준|시각|시간)?\s*(?:으로|로)?\s*(?:는)?\s*$/i;
 const pad = text => String(text).padStart(2, "0");
 
 /** ISO 시각 하나를 ms로. 시간대 표기가 틀리거나 있을 수 없는 시각이면 NaN. */
