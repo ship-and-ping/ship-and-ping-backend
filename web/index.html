@@ -22,7 +22,37 @@
     />
   </head>
   <body>
-    <div id="root"></div>
+    <div id="root">
+      <!-- V2-T8 앱을 켤 때 첫 그림. 안드로이드 시작 그림(drawable-xxhdpi/splash.png = m3b-clay-icon.svg에서 바탕 판만 뺀 512 그림)과
+           같은 겹, 같은 자리(화면 가운데 512/3 = 170.67px 칸)로 그린다. 브라우저 탭에서는 hidden 그대로라 보이지 않고
+           설치한 앱에서만 public 폴더의 첫 그림 CSS가 보이게 한다. JS가 뜨면 src/launch.tsx가 이 요소를 다시 그리지 않고 이어받는다. -->
+      <div id="launch" class="launch" hidden>
+        <div class="lc-stage" aria-hidden="true">
+          <div class="lc-near">
+            <svg class="lc-l lc-shadow" viewBox="0 0 512 512" focusable="false"><defs><filter id="lc-b" x="-50%" y="-80%" width="200%" height="260%"><feGaussianBlur stdDeviation="4"/></filter><radialGradient id="lc-g" cx="0.38" cy="0.3" r="0.82"><stop offset="0" stop-color="#FFFFFF"/><stop offset="0.42" stop-color="#F1EAFB"/><stop offset="0.8" stop-color="#C8B6EA"/><stop offset="1" stop-color="#A28DD3"/></radialGradient></defs><g transform="translate(36 -3.6) scale(2.2)"><ellipse cx="100" cy="176" rx="44" ry="7" fill="#261B40" opacity="0.26" filter="url(#lc-b)"/></g></svg>
+            <div class="lc-float">
+              <div class="lc-turn">
+                <svg class="lc-l lc-body" viewBox="0 0 512 512" focusable="false"><g transform="translate(36 -3.6) scale(2.2)"><path d="M68 67 A9.5 9.5 0 0 1 84 63 A9.5 9.5 0 0 1 100 62 A9.5 9.5 0 0 1 116 63 A9.5 9.5 0 0 1 132 67 A9.5 9.5 0 0 1 139 80 A9.5 9.5 0 0 1 140 96 A9.5 9.5 0 0 1 140 112 A9.5 9.5 0 0 1 140 128 A9.5 9.5 0 0 1 139 144 A9.5 9.5 0 0 1 132 157 C122 165 78 165 68 157 A9.5 9.5 0 0 1 61 144 A9.5 9.5 0 0 1 60 128 A9.5 9.5 0 0 1 60 112 A9.5 9.5 0 0 1 60 96 A9.5 9.5 0 0 1 61 80 A9.5 9.5 0 0 1 68 67 Z" fill="url(#lc-g)"/></g></svg>
+                <svg class="lc-l lc-hi" viewBox="0 0 512 512" focusable="false"><g transform="translate(36 -3.6) scale(2.2)"><ellipse cx="78" cy="84" rx="10" ry="16" fill="#FFFFFF" opacity="0.85" filter="url(#lc-b)"/></g></svg>
+                <svg class="lc-l lc-dots" viewBox="0 0 512 512" focusable="false"><g transform="translate(36 -3.6) scale(2.2)"><g fill="#FFFFFF" opacity="0.3"><circle cx="120" cy="88" r="9"/><circle cx="124" cy="138" r="10"/><circle cx="78" cy="144" r="9"/></g></g></svg>
+                <svg class="lc-l lc-eyes" viewBox="0 0 512 512" focusable="false"><g transform="translate(36 -3.6) scale(2.2)"><g fill="#2E2347"><ellipse cx="88" cy="110" rx="5.5" ry="8.5"/><ellipse cx="112" cy="110" rx="5.5" ry="8.5"/></g></g></svg>
+              </div>
+            </div>
+          </div>
+        </div>
+        <p class="lc-say" role="status">쉽앤핑을 여는 중이에요</p>
+        <div class="lc-note lc-late">
+          <p class="lc-title">조금 걸리고 있어요</p>
+          <p class="lc-text">인터넷 연결이 느릴 수 있어요. 다시 시도해 주세요.</p>
+          <a class="lc-btn" href="">다시 시도</a>
+        </div>
+        <div class="lc-note lc-fail">
+          <p class="lc-title">로그인 상태를 확인하지 못했어요</p>
+          <p class="lc-text">인터넷 연결을 확인하고 다시 시도해 주세요.</p>
+          <a class="lc-btn" href="">다시 시도</a>
+        </div>
+      </div>
+    </div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

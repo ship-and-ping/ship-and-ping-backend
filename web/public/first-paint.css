@@ -3,3 +3,126 @@
    값은 tokens.css --sp-bg(밝은 #EFEEEB, 어두운 #121417)와 같다. */
 @media (display-mode: standalone) { html { background: #efeeeb; } }
 @media (display-mode: standalone) and (prefers-color-scheme: dark) { html { background: #121417; } }
+
+/* =====================================================================
+   V2-T8 앱을 켤 때의 시작 화면(index.html #launch). 이 파일은 index.html이 media="(display-mode: standalone)"로 읽어
+   브라우저 탭에서는 받아도 쓰지 않는다. #launch는 hidden이라 이 파일이 없으면 보이지 않는다.
+   JS가 앱 모드를 TWA referrer로만 알아낸 때(display-mode가 아닐 때)는 main.tsx가 link의 media를 all로 바꾸고
+   markAppMode가 붙인 html[data-app-mode]로 보인다.
+
+   자리: 안드로이드 시작 그림과 이어진다. androidbrowserhelper 2.8.0은 drawable-xxhdpi/splash.png(512)를
+   Drawable.getIntrinsicWidth로 기기 밀도에 맞춘 비트맵으로 만들고 ImageView ScaleType.CENTER로 화면 가운데에 원래 크기로 둔다.
+   xxhdpi는 밀도 3이라 CSS px로 512 / 3 = 170.67px 칸이 화면 가운데에 온다. 그래서 여기서도 같은 칸을 가운데에 둔다.
+   그림은 m3b-clay-icon.svg의 캐릭터 겹(translate(36 -3.6) scale(2.2))을 그대로 겹마다 나눈 것이다.
+
+   값: B4 토큰(tokens.css)과 같은 글자로 적는다. JS·번들 CSS 없이도 그려져야 해서 var(--sp-*)를 쓰지 않는다.
+   밝은 바탕 #EFEEEB, 글자 #26252B, 설명 #4F4C57(7.4:1), 주 단추 #2E5E8C + 흰 글자(6.8:1).
+   어두운 바탕 #121417, 글자 #E8EAE6, 설명 #B4B9B2(9.4:1), 주 단추 #8FB8E3 + #0E1620(8.8:1).
+   ===================================================================== */
+@media (display-mode: standalone) { .launch { display: grid; } }
+html[data-app-mode] .launch { display: grid; }
+
+.launch {
+  --lc-size: calc(512px / 3);
+  --lc-ink: #26252b;
+  --lc-ink-2: #4f4c57;
+  --lc-btn: #2e5e8c;
+  --lc-on-btn: #ffffff;
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  /* 위아래 칸이 같아 양은 화면 가운데에 온다. 글자 200%처럼 아래 안내가 반보다 길면 아래 칸이 늘고 양이 위로 비킨다 */
+  grid-template-rows: 1fr auto 1fr;
+  justify-items: center;
+  overflow-y: auto;
+  background: #efeeeb;
+  color: var(--lc-ink);
+  font-family: "Noto Sans KR", system-ui, sans-serif;
+  -webkit-tap-highlight-color: transparent;
+}
+@media (prefers-color-scheme: dark) {
+  .launch { --lc-ink: #e8eae6; --lc-ink-2: #b4b9b2; --lc-btn: #8fb8e3; --lc-on-btn: #0e1620; background: #121417; }
+}
+
+.lc-stage { grid-row: 2; position: relative; width: var(--lc-size); height: var(--lc-size); }
+.lc-near, .lc-float, .lc-turn, .lc-l { position: absolute; inset: 0; }
+.lc-l { display: block; width: 100%; height: 100%; overflow: visible; }
+
+/* 입체감: 빛은 왼쪽 위 하나(몸 그라데이션 중심 .38 .3, 하이라이트 왼쪽 위, 그림자는 떠오를수록 오른쪽 아래로 비켜 작아진다).
+   몸 겹을 한 3D 판(.lc-turn, preserve-3d)에 두고 겹마다 깊이를 준다. 깊이 z와 scale((600 - z) / 600)을 함께 주면
+   정면에서는 원근 확대가 정확히 지워져 첫 그림이 안드로이드 시작 그림과 같고, 좌우로 돌 때만 겹이 서로 다르게 움직인다.
+   눈은 앞(+24), 털 점은 조금 앞(+10), 하이라이트는 뒤(-10, 빛 쪽에 남는 반사). 원근 기준은 캐릭터 중심(512 판 256, 256)이다 */
+.lc-float { perspective: 600px; }
+.lc-turn { transform-style: preserve-3d; }
+.lc-eyes { transform: translateZ(24px) scale(.96); }
+.lc-dots { transform: translateZ(10px) scale(.98333); }
+.lc-hi { transform: translateZ(-10px) scale(1.01667); }
+/* 그림자 기준점은 타원 중심(512 판 y 383.6 = 칸의 74.9%) */
+.lc-shadow { transform-origin: 50% 74.9%; }
+
+.lc-say { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; margin: 0; }
+
+.lc-note {
+  grid-row: 3;
+  align-self: start;
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 24rem;
+  padding: 28px max(16px, env(safe-area-inset-right)) max(24px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left));
+  text-align: center;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+.lc-title { margin: 0; font-size: 1.1875rem; line-height: 1.37; font-weight: 600; letter-spacing: -0.02em; }
+.lc-text { margin: 8px 0 0; font-size: 1rem; line-height: 1.6; color: var(--lc-ink-2); letter-spacing: -0.01em; }
+.lc-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  min-width: 48px;
+  min-height: 48px;
+  margin-top: 20px;
+  padding: 12px 24px;
+  border-radius: 14px;
+  background: var(--lc-btn);
+  color: var(--lc-on-btn);
+  font-size: 1rem;
+  line-height: 1.5;
+  font-weight: 600;
+  text-decoration: none;
+  touch-action: manipulation;
+}
+.lc-btn:focus-visible { outline: 3px solid var(--lc-btn); outline-offset: 3px; }
+
+/* 느릴 때: 6초가 지나면 안내와 다시 시도가 나온다. JS 없이 CSS만으로(늦춘 애니메이션). 그 전에는 보이지도 눌리지도 않는다 */
+.lc-late { visibility: hidden; opacity: 0; animation: lc-late 200ms cubic-bezier(.23, 1, .32, 1) 6s forwards; }
+.lc-fail { display: none; }
+.launch[data-state="failed"] .lc-late { display: none; }
+.launch[data-state="failed"] .lc-fail { display: block; }
+@keyframes lc-late { to { visibility: visible; opacity: 1; } }
+
+/* 홈으로 넘어갈 때: 양이 앞으로 살짝 다가오며 화면째 사라진다. 240ms, 사라지는 동안 아래 홈을 누를 수 있다 */
+.launch[data-state="leaving"] { pointer-events: none; animation: lc-leave 240ms cubic-bezier(.23, 1, .32, 1) forwards; }
+@keyframes lc-leave { to { opacity: 0; } }
+
+@media (prefers-reduced-motion: no-preference) {
+  /* 떠오르기 3.6초(6px)와 돌아보기 7.2초(좌우 6도)는 0%가 정지 자세라 시작 그림에서 그대로 이어진다.
+     곡선은 반복 움직임에 쓰는 사인 꼴(sheep-motion.css와 같음). 움직임은 transform·opacity뿐이고 흐림 필터는 움직이지 않는다 */
+  .lc-near, .lc-float, .lc-turn, .lc-shadow { will-change: transform; }
+  .lc-float { animation: lc-float 3.6s cubic-bezier(.37, 0, .63, 1) infinite; }
+  .lc-shadow { animation: lc-ground 3.6s cubic-bezier(.37, 0, .63, 1) infinite; }
+  .lc-turn { animation: lc-turn 7.2s cubic-bezier(.37, 0, .63, 1) infinite; }
+  .launch[data-state="leaving"] .lc-near { animation: lc-near 240ms cubic-bezier(.23, 1, .32, 1) forwards; }
+  @keyframes lc-float { 50% { transform: translateY(-6px); } }
+  @keyframes lc-ground { 50% { transform: translateX(2px) scale(.86); opacity: .7; } }
+  @keyframes lc-turn { 25% { transform: rotateY(-6deg); } 75% { transform: rotateY(6deg); } }
+  @keyframes lc-near { to { transform: scale(1.06); } }
+}
+/* 동작 줄이기: 정지 그림. 느릴 때 안내와 넘어갈 때는 짧은 투명도 전환만.
+   번들 CSS(app.css)의 동작 줄이기 규칙이 모든 요소의 animation을 !important로 끈다. 그러면 느릴 때 안내가 끝내 나오지 않으므로
+   이 두 투명도 전환만 더 구체적인 선택자의 !important로 되살린다. 움직임(transform)은 되살리지 않는다 */
+@media (prefers-reduced-motion: reduce) {
+  .launch .lc-late { animation: lc-late 150ms linear 6s forwards !important; }
+  .launch[data-state="leaving"] { animation: lc-leave 150ms linear forwards !important; }
+}

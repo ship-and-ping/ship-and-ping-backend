@@ -36,7 +36,8 @@ import { finishedSetup, PushSetup } from "./PushSetup";
 import { standalone } from "./push";
 import { ToastProvider, useToast } from "./Toast";
 import { appMode as detectedAppMode } from "./app-mode";
-import { AppBadgeProvider, AppHome, AppIssue, AppMine, AppOverview, AppPage, AppSettingsTab } from "./AppMode";
+import { useLaunchHold } from "./launch";
+import { AppBadgeProvider, AppDocument, AppHome, AppIssue, AppMine, AppOverview, AppPage, AppSettingsTab } from "./AppMode";
 
 const loginIssueKey = "ship-ping-login-issue";
 function readLoginIssue() {
@@ -124,7 +125,23 @@ function AfterLogin({ api, enter }: { api: Gateway; enter: (id: string, key?: st
       <p role="status">곧 연결하기 화면으로 가요.</p>
     </section></main>
   </>;
-  return <p role="status">내 앱을 확인하는 중</p>;
+  return <AppsPending/>;
+}
+// 로그인 확인 중, 내 앱 확인 중, 로그인 확인 실패: 앱 모드에서는 시작 화면(launch.tsx)이 그 자리를 맡고 여기서는 아무것도 그리지 않는다.
+// 브라우저 탭은 시작 화면이 없어 예전 글을 그대로 그린다(V2-T8).
+function AppsPending() {
+  return useLaunchHold() ? null : <p role="status">내 앱을 확인하는 중</p>;
+}
+function AuthPending() {
+  return useLaunchHold() ? null : <main role="status">로그인 상태를 확인하는 중</main>;
+}
+function AuthFailed() {
+  return useLaunchHold("failed") ? null : (
+    <main>
+      <h1>로그인 상태를 확인하지 못했어요</h1>
+      <button onClick={() => location.reload()}>다시 불러오기</button>
+    </main>
+  );
 }
 function relative(date: string) {
   const minutes = Math.max(
@@ -455,15 +472,8 @@ function AppRoutes({ api, ingest, appMode }: { api: Gateway; ingest: string; app
     }
   }, [pathname]);
   if (pathname === "/install") return <InstallGuide/>;
-  if (error)
-    return (
-      <main>
-        <h1>로그인 상태를 확인하지 못했어요</h1>
-        <button onClick={() => location.reload()}>다시 불러오기</button>
-      </main>
-    );
-  if (user === undefined)
-    return <main role="status">로그인 상태를 확인하는 중</main>;
+  if (error) return <AuthFailed/>;
+  if (user === undefined) return <AuthPending/>;
   // 로그아웃 상태로 GitHub 설치에서 돌아왔다면 로그인 뒤 그 연결을 이어 간다(GithubSetupLogin).
   const githubResume = githubCallbackPath();
   // 앱 모드에서 이 휴대폰 알림 설정을 마치지 않은 회원은 다시 로그인으로 돌아올 주소가 있어도 /phone-setup을 먼저 거친다.
@@ -567,6 +577,8 @@ function AppRoutes({ api, ingest, appMode }: { api: Gateway; ingest: string; app
               <Route index element={<AppHome api={api}/>}/>
               <Route path="mine" element={<AppMine api={api}/>}/>
               <Route path="settings" element={<AppSettingsTab onLogout={logout}/>}/>
+              <Route path="settings/privacy" element={<AppDocument kind="privacy"/>}/>
+              <Route path="settings/notices" element={<AppDocument kind="notices"/>}/>
               {/* 이미 휴대폰 앱 안이라 휴대폰 설치 안내(QR)는 맞지 않다. 이 휴대폰 알림을 켜는 알림 설정으로 보낸다(T128 N2). */}
               <Route path="phone" element={<Navigate to="/apps/notifications" replace/>}/>
               {fixedPages.filter(([path]) => path !== "phone").map(([path, element]) => <Route key={path} path={path} element={<AppPage>{element}</AppPage>}/>)}
