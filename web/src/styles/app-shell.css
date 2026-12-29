@@ -390,3 +390,17 @@ html[data-app-mode] .toast { background: var(--app-raise); }
 [data-app-mode] .ax-sec h2 { font-size: 1.1875rem; line-height: calc(26 / 19); font-weight: 600; letter-spacing: -.018em; color: var(--app-ink); }
 [data-app-mode] .ax-sec { padding-top: 28px; }
 [data-app-mode] .ax-block.ax-logout { margin: 24px var(--app-edge) 0; padding: 20px 0 0; border-top: 1px solid var(--app-line); }
+
+/* V2-T8 설정 > 개인정보처리방침 · 오픈소스 고지. 웹과 같은 정적 문서를 앱 틀 안에 읽기 좋게. 표는 가로로 넘치면 표만 옆으로 민다 */
+[data-app-mode] .ax-doc { padding: 4px var(--app-edge) 32px; color: var(--app-ink); font-size: var(--sp-type-body); line-height: 1.6; word-break: keep-all; overflow-wrap: anywhere; }
+[data-app-mode] .ax-doc h2 { margin: 28px 0 8px; font-size: 1.1875rem; line-height: calc(26 / 19); font-weight: 600; letter-spacing: -.018em; }
+[data-app-mode] .ax-doc h3 { margin: 20px 0 6px; font-size: 1rem; font-weight: 600; }
+[data-app-mode] .ax-doc p, [data-app-mode] .ax-doc li { color: var(--app-ink-2); }
+[data-app-mode] .ax-doc p { margin: 8px 0; }
+[data-app-mode] .ax-doc ul, [data-app-mode] .ax-doc ol { margin: 8px 0; padding-left: 1.25rem; }
+[data-app-mode] .ax-doc a { color: var(--app-accent); text-underline-offset: 2px; }
+[data-app-mode] .ax-doc table { display: block; max-width: 100%; overflow-x: auto; border-collapse: collapse; margin: 12px 0; font-size: .9375rem; }
+[data-app-mode] .ax-doc th, [data-app-mode] .ax-doc td { padding: 8px 10px; border-bottom: 1px solid var(--app-line); text-align: left; vertical-align: top; min-width: 6rem; }
+[data-app-mode] .ax-doc th { font-weight: 600; color: var(--app-ink); }
+[data-app-mode] .ax-doc-pre { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; word-break: normal; font-family: var(--sp-mono); font-size: .8125rem; line-height: 1.6; color: var(--app-ink-2); }
+[data-app-mode] .ax-version { font-variant-numeric: tabular-nums; }
