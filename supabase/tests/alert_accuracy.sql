@@ -114,9 +114,9 @@ create temp table runs as
   cross join lateral (select string_agg(at||version,' ' order by at) schedule from deploys where sid=s.id) d
  ) x;
 create unique index on runs(n);
--- 짝수 씨앗값은 대기 시간을 재는 연결 코드다.
+-- 앱 절반쯤은 대기 시간을 재는 연결 코드다.
 create temp table sim_apps as
- select app,encode(sha256(convert_to('accuracy '||app,'UTF8')),'hex') key_hash,seed%2=0 queue,bool_and(s.beat) beat,min(s.days) days,
+ select app,encode(sha256(convert_to('accuracy '||app,'UTF8')),'hex') key_hash,hashtext(app::text)%2=0 queue,bool_and(s.beat) beat,min(s.days) days,
   max(r.end_min+r.shift) last_m,min(r.shift) shift,row_number() over(order by app)::int i
  from runs r join scenarios s on s.id=r.sid group by app,seed;
 
@@ -138,7 +138,7 @@ create temp table minutes as
   coalesce(g.rpm,s.rpm)*r.rate*case when coalesce(g.down,false) or s.day_only and t0+m*interval '1 minute'>=date_trunc('day',t0)+interval '13 hours' then 0 else 1 end rpm,
   coalesce(g.ms+case when g.ms_to is null then 0 else (g.ms_to-g.ms)*(m-r.shift-g.f)/(g.t-g.f) end,s.ms)*r.speed ms,
   coalesce(g.fail,s.fail) fail,coalesce(g.c4,s.c4) c4,coalesce(g.c4x,0) c4x,g.first_fail,g.first_slow,g.f seg,
-  coalesce(g.err,'TimeoutError') err,coalesce(g.down,false) down,s.tail,s.tail_x,s.ms*r.speed usual_ms,s.fail usual_fail,g.spare,g.spare_kind,
+  coalesce(g.err,'TimeoutError') err,coalesce(g.down,false) down,s.tail,s.tail_x,s.ms*r.speed usual_ms,coalesce(g.spare_fail,s.fail) usual_fail,g.spare,g.spare_kind,
   coalesce((select d.version from deploys d where d.sid=r.sid and d.at<=m-r.shift order by d.at desc limit 1),'v1') version
  from runs r join scenarios s on s.id=r.sid cross join anchor
  cross join lateral generate_series(case when s.days=0 then r.shift else -60 end,s.end_min+r.shift) m
@@ -255,6 +255,10 @@ insert into server_minutes(app_id,bucket,last_received,version,resources)
  where not s.beat and s.days>0 and exists(select from runs r join scenarios c on c.id=r.sid where r.app=s.app and c.rpm>=1
   and (not c.day_only or extract(hour from b) between 3 and 12) and (not c.weekday_only or extract(isodow from b)<6))
  on conflict(app_id,bucket) do nothing;
+-- 주말에 한 번씩 들른 기록
+insert into server_minutes(app_id,bucket,last_received,version)
+ select r.app,b,b,'v1' from runs r cross join (values(timestamptz '2026-11-07 10:00+00'),(timestamptz '2026-11-08 10:00+00')) v(b) where r.sid='weekday_browser_stray'
+ on conflict(app_id,bucket) do nothing;
 -- 어제의 장애는 사건으로 열렸다가 새 기록이 오기 전에 닫혔다.
 insert into incidents(app_id,feature_id,kind,status,opened_at,closed_at,opened_version,metric_at_open,metric_worst,last_notified_at)
  select r.app,r.feature,'failure','resolved',t0-interval '37 hours',t0-interval '24 hours','v1','{"source":"client","total":60,"failures":60,"severity":1}',
@@ -349,16 +353,20 @@ create temp table opened as
  where i.opened_at between t0-interval '10 minutes' and t0+(s.end_min+r.shift+1)*interval '1 minute'+interval '5 seconds';
 create temp table graded as
  select r.n,r.sid,r.seed,s.grp,s.verdict,s.label,s.open_by,
-  (select min(o) from opened x where x.n=r.n and o>=0) first_open,
+  (select min(o) from opened x where x.n=r.n and o>=1) first_open,
   -- 놓침: 정한 시각까지 열리지 않았거나 다시 나빠졌을 때 열려 있지 않다.
-  s.verdict='open' and (not exists(select from opened x where x.n=r.n and o between 0 and s.open_by)
+  s.verdict='open' and (not exists(select from opened x where x.n=r.n and o between 1 and s.open_by)
    or s.reopen_by is not null and not exists(select from opened x where x.n=r.n and o<=s.reopen_by and (c is null or c>s.reopen_by))) missed,
-  -- 헛알림: 열리면 안 되는데 열렸거나 시작 전에 열렸다.
+  -- 헛알림: 열리면 안 되는데 열렸다. 진짜 문제에서는 시작 전 기록만 보고 열렸거나, 끝난 뒤에 새로 열렸거나, 없는 종류의 문제로 열렸다.
+  -- 0분 기록은 1분 판정이 처음 본다. 그래서 시작 전은 0까지다.
   s.verdict='none' and exists(select from opened x where x.n=r.n)
-   or s.verdict='open' and exists(select from opened x where x.n=r.n and o<0) false_alarm,
+   or s.verdict='open' and exists(select from opened x where x.n=r.n and (o<=0 or s.reopen_by is null and o>s.close_by
+    or x.kind='slow' and not exists(select from segments g where g.sid=r.sid and (g.ms is not null or g.first_slow is not null))
+    or x.kind='failure' and not exists(select from segments g where g.sid=r.sid and (g.fail is not null or g.c4 is not null or g.first_fail is not null))
+    or x.kind='silent' and not exists(select from segments g where g.sid=r.sid and g.down))) false_alarm,
   s.verdict='open' and exists(select from opened x where x.n=r.n group by kind having count(*)>s.max_opens) storm,
   s.verdict='open' and s.close_from is not null and exists(select from opened x where x.n=r.n)
-   and not exists(select from opened x where x.n=r.n and o<s.close_from and (c is null or c>=s.close_from)) closed_early,
+   and not exists(select from opened x where x.n=r.n and o<s.close_from and (c is null or c>s.close_from)) closed_early,
   s.verdict='open' and s.close_by is not null and exists(select from opened x where x.n=r.n and o<=s.close_by and (c is null or c>s.close_by)) closed_late,
   (select string_agg(format('%s/%s %s~%s%s',kind,rule,o,coalesce(c::text,''),case when status='quiet' then ' 잠잠' else '' end),', ' order by o,kind)
    from opened x where x.n=r.n) history
@@ -392,8 +400,9 @@ select ok((select count(*)>=10 from scenarios where grp='check' and verdict<>'va
 select is((select count(*) from graded where missed and grp='tune'),0::bigint,'조정용에서 놓침이 없다');
 select is((select count(*) from graded where missed and grp='check'),0::bigint,'확인용에서 놓침이 없다');
 select ok((select count(*) filter(where false_alarm)*10<=count(*) from graded where verdict='none'),'열리면 안 되는 재생의 헛알림이 10% 이하다');
-select is((select count(*) from graded where false_alarm and verdict='open'),0::bigint,'진짜 문제도 시작하기 전에는 열리지 않는다');
+select is((select count(*) from graded where false_alarm and verdict='open'),0::bigint,'진짜 문제도 시작하기 전이나 끝난 뒤, 없는 종류로는 열리지 않는다');
 select is((select count(*) from graded where missed and grp='gap'),0::bigint,'리뷰에서 나온 결함의 상황에서 놓침이 없다');
+select is((select count(*) from graded where missed and grp='final'),0::bigint,'마지막 확인용에서 놓침이 없다') where :'final'::boolean;
 -- 10%는 여러 씨앗값을 합친 목표다. 하나만 돌릴 때는 헛알림이 하나라도 나오면 알아챈다.
 select is((select count(*) from graded where false_alarm),0::bigint,'씨앗값 하나에서는 헛알림이 없다') where :seed_from=:seed_to;
 select is((select count(*) from graded where storm),0::bigint,'되풀이되는 문제로 알림이 줄줄이 나가지 않는다');
@@ -403,3 +412,5 @@ select skip('시간 안에 못 끝나 채점하지 않는다',1);
 \endif
 select * from finish();
 rollback;
+-- 위의 analyze가 남긴 표 크기를 되돌려 뒤에 도는 시험의 실행 계획이 바뀌지 않게 한다.
+analyze app_versions,features,stats_5m,server_minutes,ingest_batches,private.evaluation_buckets,private.latest_results,private.queue_success_5m;

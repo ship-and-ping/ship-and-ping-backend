@@ -41,6 +41,7 @@ create temp table scenarios(
 create temp table segments(
  sid text not null, f int not null, t int not null, rpm numeric, ms numeric, ms_to numeric,
  fail numeric, c4 numeric, c4x numeric, first_fail int, first_slow int, err text, down boolean not null default false,
+ spare_fail numeric,                   -- 그 나머지 요청의 실패 비율. 비우면 평소 비율이다
  spare numeric,                        -- 이 비율의 요청은 덮어쓴 값을 쓰지 않고 평소대로 끝난다
  spare_kind text check(spare_kind in ('instance','version')) -- 정상인 다른 서버가 처리했는지, 함께 도는 옛 버전이 처리했는지
 );
@@ -63,13 +64,13 @@ insert into scenarios(id,grp,verdict,label,reason,rpm,ms,end_min,open_by,close_f
 ('slow_1200','check','open','0.2초가 1.2초로','평소의 6배가 이어진다',12,200,40,10,null,null,null,1),
 ('slow_sparse','check','open','드물게 쓰는 기능이 계속 느림','30분에 12건쯤 쓰는 기능이 8배 느려졌다',0.4,500,60,40,null,null,null,1),
 ('slow_sparse_one','check','none','드물게 쓰는 기능의 느린 요청 1건','다음 요청은 평소 속도다',0.4,500,60,null,null,null,null,1),
-('slow_first_call','tune','none','새벽 첫 요청 2건만 느림','쉬다가 깨어난 뒤 돌아왔다',0.3,300,90,null,null,null,null,1),
+('slow_first_call','tune','none','한 시간 쉬다 깨어난 첫 요청 2건만 느림','쉬다가 깨어난 뒤 돌아왔다',0.3,300,90,null,null,null,null,1),
 ('busy_ok','tune','none','사용량이 5배로 늘었지만 빠름','많이 쓰는 것은 문제가 아니다',10,200,60,null,null,null,null,1),
 ('overload','tune','open','사용량이 5배로 늘고 느려지고 실패함','과부하로 모두 느리다',10,200,45,10,null,null,null,1),
 -- 실패
 ('dawn_one','tune','none','새벽에 1건 실패하고 다음은 성공','한 번 실패 뒤 계속 성공한다',0.2,200,120,null,null,null,null,1),
 ('day_30','tune','open','낮에 열에 셋이 계속 실패','열 명 중 셋이 계속 실패하고 새 버전으로 고친다',10,200,85,15,60,75,null,1),
-('deploy_blip','tune','none','배포 순간 20초 오류','서버가 바뀌는 동안만 실패했다',60,200,45,null,null,null,null,1),
+('deploy_blip','tune','none','배포 순간 1분 동안 셋에 하나 오류','서버가 바뀌는 동안만 실패했다',60,200,45,null,null,null,null,1),
 ('deploy_bad','tune','open','배포 뒤 넷에 하나 실패','새 버전이 계속 실패하고 다음 버전으로 고친다',10,200,75,15,50,65,null,1),
 ('deploy_blip_low','check','none','요청이 적은 앱의 배포 순간 1분 오류','1분 뒤 돌아왔다',3,200,45,null,null,null,null,1),
 ('all_fail','check','open','모든 요청이 실패','40분 동안 모두 실패하고 저절로 돌아온다',5,200,105,10,40,100,null,1),
@@ -126,13 +127,19 @@ insert into scenarios(id,grp,verdict,label,reason,rpm,ms,end_min,open_by,close_f
 ('weekday_browser_night','gap','none','평일 낮에만 쓰는 브라우저 앱의 저녁','지난 평일도 이 시각에 끝났다',5,200,70,null,null,null,null,1),
 ('low_6_redeploy','gap','open','100건 중 6건 실패를 고치지 않은 배포','새 버전도 똑같이 실패하므로 닫히면 안 된다',30,200,100,60,100,null,null,1),
 ('low_6_fixed','gap','open','100건 중 6건 실패를 고친 배포','새 버전에서 실패가 사라졌다',30,200,80,60,60,75,null,1),
-('fail_drop_12','gap','open','절반 실패가 열에 하나 남짓으로 줄어 계속됨','줄었을 뿐 세 시간 내내 실패한다. 닫히거나 다시 알리면 안 된다',3,200,190,15,190,null,null,1),
+('fail_drop_12','gap','open','절반 실패가 열에 하나 남짓으로 줄어 계속됨','줄었을 뿐 세 시간 내내 실패한다. 닫히거나 다시 알리면 안 된다',12,200,190,15,190,null,null,1),
+('canary_part_fail','gap','open','새 버전이 열에 둘 반 실패하고 바쁜 옛 버전이 함께 돎','새 버전을 받은 사람의 실패가 이어진다. 옛 버전의 성공으로 닫히면 안 된다',60,200,80,20,60,75,null,1),
+('old_tab_fail','gap','open','새 버전은 정상이고 남은 옛 버전만 실패','옛 버전을 쓰는 사람은 실패한다. 옛 버전이 사라지면 끝난 일이다',20,200,80,15,null,70,null,10),
+('low_usual_fixed','gap','open','평소 100건 중 2건이던 실패가 8건이 됐다가 배포로 평소로 돌아옴','평소 비율로 돌아왔으면 고친 것이다',60,200,100,60,60,80,null,1),
+('fail_drop_small','gap','open','요청이 적은 기능의 실패가 절반에서 열에 하나 반으로 줄어 계속됨','줄었을 뿐 세 시간 내내 실패한다',2,200,190,15,190,null,null,1),
+('burst_then_ok','gap','none','요청이 적은 앱에 20건이 몰려 첫 8건만 실패','같은 1분 안에 나머지가 모두 성공했다',0.7,200,45,null,null,null,null,1),
+('weekday_browser_stray','gap','open','평일에만 쓰는 브라우저 앱이 멈춤. 지난 주말에는 한 번씩 들렀다','주말에 한 번 들른 것은 평일에 쓰는 앱이라는 사실을 바꾸지 않는다',5,200,45,20,null,null,null,1),
 ('low_after_outage','gap','open','어제 긴 장애를 겪은 기능이 100건 중 6건씩 실패','장애는 평소 모습이 아니다. 평소에는 실패가 없었다',30,200,70,60,null,null,null,1);
 
 update scenarios set tail=0.33,tail_x=9 where id='usual_mixed';
 update scenarios set fail=0.03 where id='usual_fail_3';
 update scenarios set fail=0.05 where id='usual_fail_5';
-update scenarios set fail=0.02 where id='fail_2_to_3';
+update scenarios set fail=0.02 where id in ('fail_2_to_3','low_usual_fixed');
 update scenarios set c4=0.4 where id='usual_404';
 update scenarios set c4=0.02 where id in ('bad_input_422','bot_real_404','deploy_404');
 update scenarios set days=0 where id in ('new_app_one','new_app_bad');
@@ -208,9 +215,17 @@ insert into segments(sid,f,t,rpm,fail,down,spare,spare_kind) values
 ('weekday_browser_stop',0,999,null,null,true,null,null),
 ('low_6_redeploy',0,999,null,0.06,false,null,null),
 ('low_6_fixed',0,60,null,0.06,false,null,null),
-('fail_drop_12',0,10,60,0.5,false,null,null),
-('fail_drop_12',10,999,12,0.12,false,null,null),
-('low_after_outage',0,999,null,0.06,false,null,null);
+('fail_drop_12',0,10,null,0.5,false,null,null),
+('fail_drop_12',10,999,null,0.12,false,null,null),
+('low_after_outage',0,999,null,0.06,false,null,null),
+('weekday_browser_stray',0,999,null,null,true,null,null),
+('canary_part_fail',0,60,null,0.25,false,0.5,'version'),
+('old_tab_fail',0,50,null,0,false,0.5,'version'),
+('low_usual_fixed',0,60,null,0.08,false,null,null),
+('fail_drop_small',0,20,null,0.5,false,null,null),
+('fail_drop_small',20,999,null,0.15,false,null,null);
+insert into segments(sid,f,t,rpm,first_fail) values ('burst_then_ok',0,1,20,8),('slow_first_call',-60,0,0,null);
+update segments set spare_fail=0.5 where sid='old_tab_fail';
 insert into segments(sid,f,t,ms) select 'flap_slow',n*20,n*20+10,3000 from generate_series(0,5) n;
 insert into segments(sid,f,t,fail) select 'flap_fail',n*25,n*25+10,0.5 from generate_series(0,5) n;
 insert into segments(sid,f,t,ms) select 'flap_slow_long',n*55,n*55+20,3000 from generate_series(0,3) n;
@@ -221,4 +236,5 @@ insert into deploys(sid,at,version) values
 ('deploy_blip',0,'v2'),('deploy_bad',0,'v2'),('deploy_bad',50,'v3'),('deploy_blip_low',0,'v2'),
 ('day_30',60,'v2'),('fixed_then_blip',30,'v2'),('deploy_404',0,'v2'),('deploy_404',45,'v3'),
 ('deploy_slow_fail',0,'v2'),('deploy_slow_fail',50,'v1'),
+('canary_part_fail',0,'v2'),('canary_part_fail',60,'v3'),('old_tab_fail',0,'v2'),('low_usual_fixed',60,'v2'),
 ('canary_bad',0,'v2'),('canary_bad',60,'v3'),('canary_ok',0,'v2'),('low_6_redeploy',60,'v2'),('low_6_fixed',60,'v2');
