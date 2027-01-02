@@ -1022,12 +1022,12 @@ test("V2-T14 cases set: every question runs through the production chat flow on 
   assert.equal(summary.need, Math.ceil(set.questions.length * 0.9));
 });
 
-test("V2-T14 chat prompt: start times are compared with the deploy, both versions are compared, and field names stay out of the text", () => {
-  assert.equal(CHAT_PROMPT_VERSION, "b1-2026-12-29.3", "the prompt changed, so its version moved");
+test("V2-T14 chat prompt: start times are compared with the deploy, both versions are compared, and times are Korean", () => {
+  assert.equal(CHAT_PROMPT_VERSION, "b1-2026-12-29.4", "the prompt changed, so its version moved");
   for (const system of [chatSystem({ lookup: true }), chatSystem({ lookup: false })]) {
     assert.match(system, /문제의 시작 시각을 그 버전의 first_seen과 견준다/);
     assert.match(system, /opened_version과 resolved_version을 함께 인용해 견준다/);
-    assert.match(system, /답 글에는 칸 이름/);
+    assert.doesNotMatch(system, /칸 이름\(status/, "it made the model reword p50 and fail the evidence check");
     assert.match(system, /9시간을 더한 한국 시간으로만 쓰고/);
   }
 });
