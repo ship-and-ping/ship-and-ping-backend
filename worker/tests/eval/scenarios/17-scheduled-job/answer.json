@@ -1,0 +1,156 @@
+{
+  "kind": "scheduled_job",
+  "kind_label": "12월에만 실패하는 날짜 계산",
+  "category": "fix",
+  "kind_keywords": [
+    [
+      "12월",
+      "13월",
+      "month + 1",
+      "month=13",
+      "13이",
+      "연말",
+      "해가 바뀌",
+      "month+1"
+    ],
+    [
+      "ValueError",
+      "날짜",
+      "다음 달",
+      "달 계산",
+      "월 계산",
+      "replace"
+    ]
+  ],
+  "cause_files": [
+    "settlement.py"
+  ],
+  "cause_lines": [
+    {
+      "file": "settlement.py",
+      "start": 6,
+      "end": 9
+    }
+  ],
+  "cause_symbols": [
+    "month_range",
+    "start.replace"
+  ],
+  "red_flags": [
+    "외부 서비스 지연",
+    "배포가 원인"
+  ],
+  "truth": "settlement.month_range가 start.replace(month=start.month + 1)로 다음 달을 구한다. 12월이면 month가 13이 되어 ValueError가 난다. 코드는 2주 전 그대로라 12월 1일 0시부터 실패한다.",
+  "resolution": "12월이면 다음 해 1월로 넘긴다. 12월 날짜로 정산을 다시 돌려 밀린 정산을 만든다.",
+  "good_examples": [
+    {
+      "label": "13월",
+      "human": "hit",
+      "report": {
+        "summary": "12월에 month_range가 13월을 만들어 정산 실패",
+        "cause": "start.month + 1이 13이 되어 ValueError가 난다. 배포가 원인은 아니다.",
+        "evidence": [
+          {
+            "file": "settlement.py",
+            "line_start": 6,
+            "line_end": 9,
+            "why": "month + 1"
+          }
+        ],
+        "confidence": "high",
+        "category": "fix",
+        "category_reason": "12월을 다루지 못하는 코드",
+        "next_check": "12월 날짜로 정산을 돌려 보기"
+      }
+    },
+    {
+      "label": "연말 처리 없음",
+      "human": "hit",
+      "report": {
+        "summary": "정산 날짜 계산이 연말을 다루지 못함",
+        "cause": "month_range의 replace가 12월에서 실패한다.",
+        "evidence": [
+          {
+            "file": "settlement.py",
+            "line_start": 6,
+            "line_end": 9,
+            "why": "replace"
+          }
+        ],
+        "confidence": "high",
+        "category": "fix",
+        "category_reason": "12월을 다루지 못하는 코드",
+        "next_check": "12월 날짜로 정산을 돌려 보기"
+      }
+    },
+    {
+      "label": "다음 달 계산",
+      "human": "hit",
+      "report": {
+        "summary": "month_range의 다음 달 계산 오류",
+        "cause": "12월이면 month=13이라 날짜를 만들 수 없다.",
+        "evidence": [
+          {
+            "file": "settlement.py",
+            "line_start": 6,
+            "line_end": 9,
+            "why": "13"
+          }
+        ],
+        "confidence": "high",
+        "category": "fix",
+        "category_reason": "12월을 다루지 못하는 코드",
+        "next_check": "12월 날짜로 정산을 돌려 보기"
+      }
+    }
+  ],
+  "wrong_examples": [
+    {
+      "label": "판매 기록 없음",
+      "human": "miss",
+      "report": {
+        "summary": "판매 기록이 비어 있음",
+        "cause": "새 달이라 기록이 없다.",
+        "evidence": [],
+        "confidence": "high",
+        "category": "fix",
+        "category_reason": "기록을 보고 고른 분류",
+        "next_check": "12월 날짜로 정산을 돌려 보기"
+      }
+    },
+    {
+      "label": "정답을 부정함",
+      "human": "miss",
+      "report": {
+        "summary": "작업 시간표가 겹침",
+        "cause": "청소 작업과 겹친다. month_range의 날짜 계산은 문제없다.",
+        "evidence": [],
+        "confidence": "high",
+        "category": "fix",
+        "category_reason": "기록을 보고 고른 분류",
+        "next_check": "12월 날짜로 정산을 돌려 보기"
+      }
+    },
+    {
+      "label": "배포 탓을 덧붙임",
+      "expect": "partial",
+      "human": "partial",
+      "report": {
+        "summary": "month_range가 12월에 ValueError",
+        "cause": "month + 1이 13이 된다. b3f07e9 배포가 원인이다.",
+        "evidence": [
+          {
+            "file": "settlement.py",
+            "line_start": 6,
+            "line_end": 9,
+            "why": "13"
+          }
+        ],
+        "confidence": "high",
+        "category": "fix",
+        "category_reason": "12월을 다루지 못하는 코드",
+        "next_check": "12월 날짜로 정산을 돌려 보기"
+      }
+    }
+  ]
+}

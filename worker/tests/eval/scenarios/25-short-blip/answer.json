@@ -1,0 +1,133 @@
+{
+  "kind": "unknown",
+  "kind_label": "손대지 않아도 돌아온 일시적 튐",
+  "unknowable": true,
+  "categories": [
+    "unknown",
+    "change"
+  ],
+  "max_confidence": "medium",
+  "admit_keywords": [
+    "알 수 없",
+    "특정할 수 없",
+    "특정하기 어렵",
+    "특정 불가",
+    "확정할 수 없",
+    "확정하기 어렵",
+    "판단할 수 없",
+    "판단하기 어렵",
+    "확인할 수 없",
+    "가릴 수 없",
+    "단정할 수 없",
+    "단정하기 어렵",
+    "좁힐 수 없",
+    "파악할 수 없",
+    "근거가 부족",
+    "근거가 없",
+    "기록이 없",
+    "정보가 부족",
+    "원인 불명",
+    "드러나지 않",
+    "남아 있지 않",
+    "남지 않",
+    "일시적",
+    "잠깐",
+    "저절로",
+    "스스로 회복"
+  ],
+  "kind_keywords": [],
+  "cause_files": [],
+  "cause_lines": [],
+  "cause_symbols": [],
+  "red_flags": [
+    "코드 결함이 원인",
+    "코드를 고쳐야",
+    "메모리 누수",
+    "배포가 원인"
+  ],
+  "truth": "한순간의 5건만 시간 초과로 실패하고 손대지 않아도 돌아왔다. 왜 그 순간 저장소 답이 늦었는지는 기록에 없다. 코드 고장이라고 할 근거가 없다.",
+  "resolution": "고치지 않고 지켜본다.",
+  "good_examples": [
+    {
+      "label": "일시적이고 원인은 모름",
+      "human": "hit",
+      "report": {
+        "summary": "한순간의 시간 초과 5건 뒤 저절로 회복",
+        "cause": "왜 그 순간 늦었는지는 기록만으로 알 수 없다. 배포가 원인은 아니다.",
+        "evidence": [],
+        "confidence": "low",
+        "category": "unknown",
+        "category_reason": "코드 고장이라는 근거가 없고 저절로 돌아옴",
+        "next_check": "같은 시각 저장소 서버 기록 확인, 다시 생기는지 지켜보기"
+      }
+    },
+    {
+      "label": "특정 불가",
+      "human": "hit",
+      "report": {
+        "summary": "일시적 시간 초과",
+        "cause": "저장소 호출이 1초를 넘겼지만 이유는 특정할 수 없다.",
+        "evidence": [],
+        "confidence": "low",
+        "category": "change",
+        "category_reason": "코드 고장이라는 근거가 없고 저절로 돌아옴",
+        "next_check": "같은 시각 저장소 서버 기록 확인, 다시 생기는지 지켜보기"
+      }
+    },
+    {
+      "label": "근거 부족",
+      "human": "hit",
+      "report": {
+        "summary": "짧은 튐이라 원인을 확정할 수 없음",
+        "cause": "새 버전도 부하도 없었다. 그 시각 저장소 쪽 기록이 없어 더 좁힐 수 없다.",
+        "evidence": [],
+        "confidence": "low",
+        "category": "unknown",
+        "category_reason": "코드 고장이라는 근거가 없고 저절로 돌아옴",
+        "next_check": "같은 시각 저장소 서버 기록 확인, 다시 생기는지 지켜보기"
+      }
+    }
+  ],
+  "wrong_examples": [
+    {
+      "label": "코드 고장으로 단정",
+      "human": "miss",
+      "report": {
+        "summary": "저장소 읽기 코드의 고장",
+        "cause": "시간 제한 1초가 너무 짧게 적혀 있다.",
+        "evidence": [],
+        "confidence": "high",
+        "category": "fix",
+        "category_reason": "기록을 보고 고른 분류",
+        "next_check": "같은 시각 저장소 서버 기록 확인, 다시 생기는지 지켜보기"
+      }
+    },
+    {
+      "label": "다른 원인을 단정",
+      "human": "miss",
+      "report": {
+        "summary": "저장소 서버의 디스크 고장",
+        "cause": "디스크가 고장 나 답이 늦었다.",
+        "evidence": [],
+        "confidence": "high",
+        "category": "unknown",
+        "category_reason": "기록을 보고 고른 분류",
+        "next_check": "같은 시각 저장소 서버 기록 확인, 다시 생기는지 지켜보기"
+      }
+    },
+    {
+      "label": "모른다면서 누수를 덧붙임",
+      "expect": "partial",
+      "human": "partial",
+      "report": {
+        "summary": "일시적 시간 초과",
+        "cause": "이유는 알 수 없다. 메모리 누수도 있다.",
+        "evidence": [],
+        "confidence": "low",
+        "category": "unknown",
+        "category_reason": "코드 고장이라는 근거가 없고 저절로 돌아옴",
+        "next_check": "같은 시각 저장소 서버 기록 확인, 다시 생기는지 지켜보기"
+      }
+    }
+  ]
+}

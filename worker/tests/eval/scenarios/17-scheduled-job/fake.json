@@ -1,0 +1,21 @@
+{
+  "note": "가짜 모델 고정 응답. 정답과 맞는 보고서 하나라 CI에서 맞음이 나와야 한다. 실제 모델 응답이 아니다.",
+  "responses": [
+    {
+      "summary": "12월에 month_range가 13월을 만들어 정산 실패",
+      "cause": "start.month + 1이 13이 되어 ValueError가 난다. 배포가 원인은 아니다.",
+      "evidence": [
+        {
+          "file": "settlement.py",
+          "line_start": 6,
+          "line_end": 9,
+          "why": "month + 1"
+        }
+      ],
+      "confidence": "high",
+      "category": "fix",
+      "category_reason": "12월을 다루지 못하는 코드",
+      "next_check": "12월 날짜로 정산을 돌려 보기"
+    }
+  ]
+}

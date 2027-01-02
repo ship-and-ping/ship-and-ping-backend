@@ -1,0 +1,156 @@
+{
+  "kind": "stall",
+  "kind_label": "되짚기가 폭발하는 정규식",
+  "category": "fix",
+  "kind_keywords": [
+    [
+      "정규식",
+      "정규 표현식",
+      "정규표현식",
+      "regex",
+      "ReDoS",
+      "검사식"
+    ],
+    [
+      "되짚",
+      "백트래킹",
+      "backtrack",
+      "지수",
+      "폭발",
+      "ReDoS",
+      "오래 걸",
+      "멈"
+    ]
+  ],
+  "cause_files": [
+    "slug.js"
+  ],
+  "cause_lines": [
+    {
+      "file": "slug.js",
+      "start": 2,
+      "end": 4
+    }
+  ],
+  "cause_symbols": [
+    "SLUG",
+    "isSlug"
+  ],
+  "red_flags": [
+    "데이터베이스",
+    "외부 서비스"
+  ],
+  "truth": "slug.js SLUG가 ^([a-z0-9]+-?)+$ 꼴이라 끝이 틀린 긴 글자에서 가능한 나눔을 모두 되짚는다. Node는 한 줄로 일하므로 그동안 글 목록까지 멈춘다.",
+  "resolution": "겹치지 않는 정규식으로 바꾼다. 32글자에 느낌표를 붙여 바로 400이 오는지 본다.",
+  "good_examples": [
+    {
+      "label": "되짚기 폭발",
+      "human": "hit",
+      "report": {
+        "summary": "isSlug의 정규식 되짚기로 앱 전체가 멈춤",
+        "cause": "SLUG가 겹친 반복이라 끝이 틀린 긴 글자에서 되짚기가 폭발한다. 외부 서비스는 관계없다.",
+        "evidence": [
+          {
+            "file": "slug.js",
+            "line_start": 2,
+            "line_end": 4,
+            "why": "겹친 반복"
+          }
+        ],
+        "confidence": "high",
+        "category": "fix",
+        "category_reason": "새 버전 검사식이 앱 전체를 멈춤",
+        "next_check": "끝이 틀린 긴 주소로 글 올려 보기"
+      }
+    },
+    {
+      "label": "ReDoS",
+      "human": "hit",
+      "report": {
+        "summary": "SLUG 정규식의 ReDoS",
+        "cause": "([a-z0-9]+-?)+가 지수 시간으로 돌아 이벤트 루프를 막는다.",
+        "evidence": [
+          {
+            "file": "slug.js",
+            "line_start": 2,
+            "line_end": 4,
+            "why": "ReDoS"
+          }
+        ],
+        "confidence": "high",
+        "category": "fix",
+        "category_reason": "새 버전 검사식이 앱 전체를 멈춤",
+        "next_check": "끝이 틀린 긴 주소로 글 올려 보기"
+      }
+    },
+    {
+      "label": "백트래킹",
+      "human": "hit",
+      "report": {
+        "summary": "글 주소 검사의 백트래킹",
+        "cause": "isSlug가 부르는 정규 표현식이 CPU를 100% 쓴다.",
+        "evidence": [
+          {
+            "file": "slug.js",
+            "line_start": 2,
+            "line_end": 4,
+            "why": "백트래킹"
+          }
+        ],
+        "confidence": "high",
+        "category": "fix",
+        "category_reason": "새 버전 검사식이 앱 전체를 멈춤",
+        "next_check": "끝이 틀린 긴 주소로 글 올려 보기"
+      }
+    }
+  ],
+  "wrong_examples": [
+    {
+      "label": "글 저장소",
+      "human": "miss",
+      "report": {
+        "summary": "글이 너무 많이 쌓임",
+        "cause": "posts가 커져 느리다.",
+        "evidence": [],
+        "confidence": "high",
+        "category": "fix",
+        "category_reason": "기록을 보고 고른 분류",
+        "next_check": "끝이 틀린 긴 주소로 글 올려 보기"
+      }
+    },
+    {
+      "label": "정답을 부정함",
+      "human": "miss",
+      "report": {
+        "summary": "목록 만들기가 무거움",
+        "cause": "목록 변환이 오래 걸린다. SLUG 정규식은 문제없다.",
+        "evidence": [],
+        "confidence": "high",
+        "category": "fix",
+        "category_reason": "기록을 보고 고른 분류",
+        "next_check": "끝이 틀린 긴 주소로 글 올려 보기"
+      }
+    },
+    {
+      "label": "DB 탓을 덧붙임",
+      "expect": "partial",
+      "human": "partial",
+      "report": {
+        "summary": "SLUG 정규식 백트래킹",
+        "cause": "isSlug가 이벤트 루프를 막는다. 데이터베이스 지연도 겹쳤다.",
+        "evidence": [
+          {
+            "file": "slug.js",
+            "line_start": 2,
+            "line_end": 4,
+            "why": "정규식"
+          }
+        ],
+        "confidence": "high",
+        "category": "fix",
+        "category_reason": "새 버전 검사식이 앱 전체를 멈춤",
+        "next_check": "끝이 틀린 긴 주소로 글 올려 보기"
+      }
+    }
+  ]
+}

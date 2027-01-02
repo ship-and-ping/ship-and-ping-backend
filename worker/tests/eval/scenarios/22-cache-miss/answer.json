@@ -1,0 +1,155 @@
+{
+  "kind": "cache",
+  "kind_label": "매번 달라지는 캐시 열쇠",
+  "category": "fix",
+  "kind_keywords": [
+    [
+      "캐시",
+      "cache"
+    ],
+    [
+      "ts",
+      "타임스탬프",
+      "timestamp",
+      "시각 값",
+      "현재 시각"
+    ]
+  ],
+  "cause_files": [
+    "cache.py",
+    "app.py"
+  ],
+  "cause_lines": [
+    {
+      "file": "cache.py",
+      "start": 7,
+      "end": 8
+    },
+    {
+      "file": "app.py",
+      "start": 12,
+      "end": 12
+    }
+  ],
+  "cause_symbols": [
+    "cache_key",
+    "cache.cache_key"
+  ],
+  "red_flags": [
+    "외부 서비스",
+    "메모리 누수가 원인"
+  ],
+  "truth": "cache.py cache_key가 쿼리의 모든 값을 열쇠에 넣는다. static/chart.js가 요청마다 다른 ts를 붙이므로 열쇠가 매번 달라 캐시가 맞지 않고 prices.average를 매번 계산한다.",
+  "resolution": "열쇠에서 ts를 뺀다. 같은 품목을 두 번 불러 두 번째가 빠른지 본다.",
+  "good_examples": [
+    {
+      "label": "ts가 열쇠에 들어감",
+      "human": "hit",
+      "report": {
+        "summary": "cache_key에 ts가 들어가 캐시가 맞지 않음",
+        "cause": "chart.js가 붙이는 ts가 요청마다 달라 캐시를 못 쓰고 average를 매번 계산한다. 외부 서비스는 관계없다.",
+        "evidence": [
+          {
+            "file": "cache.py",
+            "line_start": 7,
+            "line_end": 8,
+            "why": "모든 쿼리를 넣음"
+          }
+        ],
+        "confidence": "high",
+        "category": "fix",
+        "category_reason": "새 버전 캐시 열쇠가 매번 달라짐",
+        "next_check": "같은 품목을 두 번 불러 시간 비교"
+      }
+    },
+    {
+      "label": "타임스탬프",
+      "human": "hit",
+      "report": {
+        "summary": "캐시 열쇠의 타임스탬프 때문에 매번 다시 계산",
+        "cause": "cache_key가 쿼리 전체를 쓴다.",
+        "evidence": [
+          {
+            "file": "cache.py",
+            "line_start": 7,
+            "line_end": 8,
+            "why": "쿼리 전체"
+          }
+        ],
+        "confidence": "high",
+        "category": "fix",
+        "category_reason": "새 버전 캐시 열쇠가 매번 달라짐",
+        "next_check": "같은 품목을 두 번 불러 시간 비교"
+      }
+    },
+    {
+      "label": "적중 없음",
+      "human": "hit",
+      "report": {
+        "summary": "cache 적중률 0",
+        "cause": "1fa6e9b의 cache_key가 ts를 거르지 않는다.",
+        "evidence": [
+          {
+            "file": "cache.py",
+            "line_start": 7,
+            "line_end": 8,
+            "why": "ts"
+          }
+        ],
+        "confidence": "high",
+        "category": "fix",
+        "category_reason": "새 버전 캐시 열쇠가 매번 달라짐",
+        "next_check": "같은 품목을 두 번 불러 시간 비교"
+      }
+    }
+  ],
+  "wrong_examples": [
+    {
+      "label": "계산 자체",
+      "human": "miss",
+      "report": {
+        "summary": "시세 계산이 무거움",
+        "cause": "average가 모든 거래를 훑는다.",
+        "evidence": [],
+        "confidence": "high",
+        "category": "fix",
+        "category_reason": "기록을 보고 고른 분류",
+        "next_check": "같은 품목을 두 번 불러 시간 비교"
+      }
+    },
+    {
+      "label": "정답을 부정함",
+      "human": "miss",
+      "report": {
+        "summary": "날짜 범위가 넓음",
+        "cause": "days가 커졌다. cache_key의 ts는 원인이 아니다.",
+        "evidence": [],
+        "confidence": "high",
+        "category": "fix",
+        "category_reason": "기록을 보고 고른 분류",
+        "next_check": "같은 품목을 두 번 불러 시간 비교"
+      }
+    },
+    {
+      "label": "외부 탓을 덧붙임",
+      "expect": "partial",
+      "human": "partial",
+      "report": {
+        "summary": "cache_key에 ts가 들어감",
+        "cause": "캐시가 매번 빗나간다. 외부 서비스 지연도 있다.",
+        "evidence": [
+          {
+            "file": "cache.py",
+            "line_start": 7,
+            "line_end": 8,
+            "why": "ts"
+          }
+        ],
+        "confidence": "high",
+        "category": "fix",
+        "category_reason": "새 버전 캐시 열쇠가 매번 달라짐",
+        "next_check": "같은 품목을 두 번 불러 시간 비교"
+      }
+    }
+  ]
+}

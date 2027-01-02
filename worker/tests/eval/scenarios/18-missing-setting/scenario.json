@@ -1,0 +1,180 @@
+{
+  "title": "⑱ 설정 값 누락",
+  "description": "새 버전이 PAYMENT_SERVICE_URL을 읽는데 배포 환경에는 PAYMENT_API_URL만 있어 new URL이 TypeError를 던진다.",
+  "split": "tune",
+  "shared": "_shared_node",
+  "sources": [
+    {
+      "what": "앱 코드와 결함",
+      "from": "V2-T14에서 만든 작은 예제 앱(files/). 이 기기에서 repro/ 시험으로 재현했다",
+      "measured": true
+    },
+    {
+      "what": "결제 시작 12건 중 12건 실패, 오류 이름 TypeError(코드 ERR_INVALID_URL), 물건 목록은 정상",
+      "from": "2027-01-02 repro/ 시험 출력",
+      "measured": true
+    }
+  ],
+  "reconstructed": [
+    "만든 상황이다. 운영에서 일어난 일이 아니고 운영 기록을 쓰지 않았다(실측 아님).",
+    "시각, 버전 이름, 분당 요청 수: 재현한 요청을 실제 앱의 속도로 늘어놓은 값(실측 아님)."
+  ],
+  "noise": [
+    "_shared_node의 http-kit.js·format.js·scripts/load.js: 결함과 관계없는 파일",
+    "물건 목록은 결제 주소를 쓰지 않아 정상"
+  ],
+  "repro": {
+    "mode": "code",
+    "run": "repro.mjs"
+  },
+  "detection": {
+    "caught": true,
+    "rule": "실패 경보",
+    "why": "12건 중 12건 실패"
+  },
+  "context": {
+    "previous_version": "60eb9d2",
+    "opened_version": "a7f3c18",
+    "incident": {
+      "kind": "failure",
+      "feature": "결제 시작",
+      "route": "/api/checkout",
+      "versions": [
+        "a7f3c18",
+        "60eb9d2"
+      ],
+      "errors": [
+        {
+          "error_kind": "server",
+          "message": "TypeError"
+        },
+        {
+          "error_kind": "server",
+          "message": "TypeError"
+        },
+        {
+          "error_kind": "server",
+          "message": "TypeError"
+        },
+        {
+          "error_kind": "server",
+          "message": "TypeError"
+        },
+        {
+          "error_kind": "server",
+          "message": "TypeError"
+        }
+      ]
+    },
+    "profile": {
+      "language": "JavaScript",
+      "framework": "Next.js",
+      "database": "none"
+    }
+  },
+  "github": {
+    "compare": [
+      "lib/payment.js"
+    ],
+    "search": [
+      "README.md",
+      "app/api/checkout/route.js",
+      "app/api/items/route.js",
+      "format.js",
+      "http-kit.js",
+      "lib/payment.js",
+      "ops/env-names.txt",
+      "scripts/load.js"
+    ]
+  },
+  "record": {
+    "now": "2026-12-29T18:20:00",
+    "kind": "failure",
+    "feature": "결제 시작",
+    "method": "POST",
+    "route": "/api/checkout",
+    "opened_at": "2026-12-29T18:08:02",
+    "opened_version": "a7f3c18",
+    "versions": [
+      [
+        "a7f3c18",
+        "2026-12-29T18:01:20"
+      ],
+      [
+        "60eb9d2",
+        "2026-12-27T09:00:00"
+      ]
+    ],
+    "metric": {
+      "total": 12,
+      "failures": 12,
+      "window": 30
+    },
+    "rpm": [
+      2,
+      2
+    ],
+    "samples": [
+      {
+        "at": "2026-12-29T18:07:40",
+        "error_kind": "server",
+        "message": "TypeError",
+        "http_status": 500
+      },
+      {
+        "at": "2026-12-29T18:06:52",
+        "error_kind": "server",
+        "message": "TypeError",
+        "http_status": 500
+      },
+      {
+        "at": "2026-12-29T18:05:13",
+        "error_kind": "server",
+        "message": "TypeError",
+        "http_status": 500
+      },
+      {
+        "at": "2026-12-29T18:03:44",
+        "error_kind": "server",
+        "message": "TypeError",
+        "http_status": 500
+      },
+      {
+        "at": "2026-12-29T18:02:30",
+        "error_kind": "server",
+        "message": "TypeError",
+        "http_status": 500
+      }
+    ],
+    "context": {
+      "incident_start": "2026-12-29T18:02:30",
+      "usual_rpm": 16,
+      "incident_rpm": 15,
+      "server_errors": 12,
+      "repeated_server_error": true
+    },
+    "flow": [
+      [
+        "18:00",
+        15,
+        1,
+        0,
+        92
+      ],
+      [
+        "18:03",
+        15,
+        1,
+        0,
+        92
+      ],
+      [
+        "18:06",
+        15,
+        1,
+        0,
+        92
+      ]
+    ]
+  }
+}

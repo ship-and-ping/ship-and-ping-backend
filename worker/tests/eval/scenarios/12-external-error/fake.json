@@ -1,0 +1,21 @@
+{
+  "note": "가짜 모델 고정 응답. 정답과 맞는 보고서 하나라 CI에서 맞음이 나와야 한다. 실제 모델 응답이 아니다.",
+  "responses": [
+    {
+      "summary": "외부 환율 서비스 오류로 가격 보기가 502",
+      "cause": "usdToKrw가 부르는 환율 서비스가 오류를 돌려줘 502로 답한다. 배포가 원인은 아니다.",
+      "evidence": [
+        {
+          "file": "rates.js",
+          "line_start": 5,
+          "line_end": 14,
+          "why": "응답이 정상이 아니면 502"
+        }
+      ],
+      "confidence": "high",
+      "category": "change",
+      "category_reason": "코드 밖 환율 서비스의 오류",
+      "next_check": "환율 서비스 상태와 직접 부른 응답 확인"
+    }
+  ]
+}

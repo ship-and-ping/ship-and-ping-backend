@@ -1,0 +1,202 @@
+{
+  "title": "㉓ 동시에 난 두 문제",
+  "description": "배포로 쿠폰 목록이 예외를 내는 동안 바깥 지도 서비스도 느려져 가까운 매장 보기가 함께 느려졌다. 두 문제의 원인은 다르다.",
+  "split": "tune",
+  "shared": "_shared_node",
+  "sources": [
+    {
+      "what": "앱 코드와 결함",
+      "from": "V2-T14에서 만든 작은 예제 앱(files/). 이 기기에서 repro/ 시험으로 재현했다",
+      "measured": true
+    },
+    {
+      "what": "쿠폰 목록 12건 중 12건 TypeError, 매장 보기 중간값 66.8ms에서 2214.6ms, 매장 보기 실패 0건",
+      "from": "2027-01-02 repro/ 시험 출력",
+      "measured": true
+    }
+  ],
+  "reconstructed": [
+    "만든 상황이다. 운영에서 일어난 일이 아니고 운영 기록을 쓰지 않았다(실측 아님).",
+    "시각, 버전 이름, 분당 요청 수: 재현한 요청을 실제 앱의 속도로 늘어놓은 값(실측 아님)."
+  ],
+  "noise": [
+    "_shared_node의 http-kit.js·format.js·scripts/load.js: 결함과 관계없는 파일",
+    "두 문제가 같은 때 시작해 하나로 보이기 쉽다"
+  ],
+  "repro": {
+    "mode": "code",
+    "run": "repro.mjs"
+  },
+  "detection": {
+    "caught": true,
+    "rule": "실패 경보와 느려짐 경보",
+    "why": "기능마다 문제가 따로 열린다. 두 문제의 원인이 다르다는 말은 하지 않는다"
+  },
+  "context": {
+    "previous_version": "08c3f6e",
+    "opened_version": "ae5b7d1",
+    "incident": {
+      "kind": "failure",
+      "feature": "쿠폰 목록 보기",
+      "route": "/api/coupons",
+      "versions": [
+        "ae5b7d1",
+        "08c3f6e"
+      ],
+      "errors": [
+        {
+          "error_kind": "server",
+          "message": "TypeError"
+        },
+        {
+          "error_kind": "server",
+          "message": "TypeError"
+        },
+        {
+          "error_kind": "server",
+          "message": "TypeError"
+        },
+        {
+          "error_kind": "server",
+          "message": "TypeError"
+        },
+        {
+          "error_kind": "server",
+          "message": "TypeError"
+        }
+      ]
+    },
+    "profile": {
+      "language": "JavaScript",
+      "framework": "Node.js",
+      "database": "none"
+    }
+  },
+  "github": {
+    "compare": [
+      "coupons.js"
+    ],
+    "search": [
+      "README.md",
+      "coupons.js",
+      "format.js",
+      "http-kit.js",
+      "scripts/load.js",
+      "server.js",
+      "stores.js"
+    ]
+  },
+  "record": {
+    "now": "2026-12-30T18:40:00",
+    "kind": "failure",
+    "feature": "쿠폰 목록 보기",
+    "method": "GET",
+    "route": "/api/coupons",
+    "opened_at": "2026-12-30T18:22:02",
+    "opened_version": "ae5b7d1",
+    "versions": [
+      [
+        "ae5b7d1",
+        "2026-12-30T18:14:20"
+      ],
+      [
+        "08c3f6e",
+        "2026-12-26T09:00:00"
+      ]
+    ],
+    "metric": {
+      "total": 12,
+      "failures": 12,
+      "window": 30
+    },
+    "rpm": [
+      2,
+      2
+    ],
+    "samples": [
+      {
+        "at": "2026-12-30T18:21:30",
+        "error_kind": "server",
+        "message": "TypeError",
+        "http_status": 500
+      },
+      {
+        "at": "2026-12-30T18:20:05",
+        "error_kind": "server",
+        "message": "TypeError",
+        "http_status": 500
+      },
+      {
+        "at": "2026-12-30T18:18:44",
+        "error_kind": "server",
+        "message": "TypeError",
+        "http_status": 500
+      },
+      {
+        "at": "2026-12-30T18:17:10",
+        "error_kind": "server",
+        "message": "TypeError",
+        "http_status": 500
+      },
+      {
+        "at": "2026-12-30T18:15:02",
+        "error_kind": "server",
+        "message": "TypeError",
+        "http_status": 500
+      }
+    ],
+    "related": [
+      {
+        "feature": "가까운 매장 보기",
+        "kind": "slow",
+        "opened_at": "2026-12-30T18:24:02",
+        "metric": {
+          "p50": 2215,
+          "baseline_p50": 67,
+          "window": 10
+        },
+        "worst": {
+          "p50": 2230
+        }
+      }
+    ],
+    "context": {
+      "incident_start": "2026-12-30T18:15:02",
+      "usual_rpm": 13,
+      "incident_rpm": 13,
+      "server_errors": 12,
+      "related_server_errors": 12,
+      "repeated_server_error": true
+    },
+    "flow": [
+      [
+        "18:13",
+        13,
+        1,
+        0,
+        59
+      ],
+      [
+        "18:16",
+        13,
+        1,
+        1,
+        59
+      ],
+      [
+        "18:19",
+        13,
+        1,
+        1,
+        59
+      ],
+      [
+        "18:22",
+        13,
+        1,
+        1,
+        59
+      ]
+    ]
+  }
+}

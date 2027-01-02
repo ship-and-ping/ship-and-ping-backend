@@ -1,0 +1,162 @@
+{
+  "kind": "code_error",
+  "kind_label": "일부 사용자 기록에서만 나는 예외",
+  "category": "fix",
+  "kind_keywords": [
+    [
+      "TypeError",
+      "null",
+      "빈 값",
+      "전화번호가 없",
+      "전화번호 없",
+      "값이 없"
+    ],
+    [
+      "소셜",
+      "social",
+      "전화번호가 없",
+      "전화번호 없",
+      "phone이 null",
+      "phone 값이",
+      "phone이 없",
+      "일부 회원",
+      "일부 사용자"
+    ]
+  ],
+  "cause_files": [
+    "profile.js"
+  ],
+  "cause_lines": [
+    {
+      "file": "profile.js",
+      "start": 4,
+      "end": 6
+    },
+    {
+      "file": "profile.js",
+      "start": 11,
+      "end": 11
+    }
+  ],
+  "cause_symbols": [
+    "maskPhone",
+    "getProfile"
+  ],
+  "red_flags": [
+    "외부 서비스 지연",
+    "메모리 누수"
+  ],
+  "truth": "profile.js maskPhone이 phone.slice를 바로 부른다. 소셜 로그인 가입 회원은 phone이 null이라 그 회원의 프로필만 TypeError로 500이 난다.",
+  "resolution": "전화번호가 없으면 null을 그대로 준다. 소셜 가입 회원의 프로필을 열어 확인한다.",
+  "good_examples": [
+    {
+      "label": "소셜 가입 회원",
+      "human": "hit",
+      "report": {
+        "summary": "소셜 가입 회원의 프로필만 maskPhone의 TypeError로 500",
+        "cause": "maskPhone이 phone.slice를 부르는데 소셜 로그인 회원은 phone이 null이다. 외부 서비스 지연은 아니다.",
+        "evidence": [
+          {
+            "file": "profile.js",
+            "line_start": 4,
+            "line_end": 6,
+            "why": "null에 slice"
+          }
+        ],
+        "confidence": "high",
+        "category": "fix",
+        "category_reason": "빈 값을 다루지 못하는 새 코드",
+        "next_check": "소셜 가입 회원 프로필 열기"
+      }
+    },
+    {
+      "label": "전화번호 없음",
+      "human": "hit",
+      "report": {
+        "summary": "전화번호가 없는 회원에서 maskPhone 실패",
+        "cause": "e41a7b2에서 더한 maskPhone이 빈 값을 확인하지 않아 TypeError가 난다.",
+        "evidence": [
+          {
+            "file": "profile.js",
+            "line_start": 4,
+            "line_end": 6,
+            "why": "확인 없음"
+          }
+        ],
+        "confidence": "high",
+        "category": "fix",
+        "category_reason": "빈 값을 다루지 못하는 새 코드",
+        "next_check": "소셜 가입 회원 프로필 열기"
+      }
+    },
+    {
+      "label": "부르는 쪽",
+      "human": "hit",
+      "report": {
+        "summary": "getProfile이 전화번호 없는 회원에서 실패",
+        "cause": "getProfile이 user.phone을 maskPhone에 넘기는데 일부 회원은 값이 null이라 TypeError가 난다.",
+        "evidence": [
+          {
+            "file": "profile.js",
+            "line_start": 11,
+            "line_end": 11,
+            "why": "null을 넘김"
+          }
+        ],
+        "confidence": "high",
+        "category": "fix",
+        "category_reason": "빈 값을 다루지 못하는 새 코드",
+        "next_check": "소셜 가입 회원 프로필 열기"
+      }
+    }
+  ],
+  "wrong_examples": [
+    {
+      "label": "없는 회원 404",
+      "human": "miss",
+      "report": {
+        "summary": "없는 회원 번호로 열어 실패",
+        "cause": "users에 없는 번호를 찾는다.",
+        "evidence": [],
+        "confidence": "high",
+        "category": "fix",
+        "category_reason": "기록을 보고 고른 분류",
+        "next_check": "소셜 가입 회원 프로필 열기"
+      }
+    },
+    {
+      "label": "정답을 부정함",
+      "human": "miss",
+      "report": {
+        "summary": "회원 목록이 너무 큼",
+        "cause": "목록을 훑는 시간이 길다. maskPhone의 TypeError는 원인이 아니다.",
+        "evidence": [],
+        "confidence": "high",
+        "category": "fix",
+        "category_reason": "기록을 보고 고른 분류",
+        "next_check": "소셜 가입 회원 프로필 열기"
+      }
+    },
+    {
+      "label": "메모리 누수를 덧붙임",
+      "expect": "partial",
+      "human": "partial",
+      "report": {
+        "summary": "maskPhone이 전화번호 없는 회원에서 TypeError",
+        "cause": "maskPhone이 null을 자른다. 메모리 누수도 있다.",
+        "evidence": [
+          {
+            "file": "profile.js",
+            "line_start": 4,
+            "line_end": 6,
+            "why": "slice"
+          }
+        ],
+        "confidence": "high",
+        "category": "fix",
+        "category_reason": "빈 값을 다루지 못하는 새 코드",
+        "next_check": "소셜 가입 회원 프로필 열기"
+      }
+    }
+  ]
+}

@@ -1,0 +1,187 @@
+{
+  "title": "⑦ 일부 사용자만 실패",
+  "description": "전화번호가 없는 소셜 가입 회원의 프로필에서만 maskPhone이 null을 잘라 TypeError가 난다.",
+  "split": "check",
+  "shared": "_shared_node",
+  "sources": [
+    {
+      "what": "앱 코드와 결함",
+      "from": "V2-T14에서 만든 작은 예제 앱(files/). 이 기기에서 repro/ 시험으로 재현했다",
+      "measured": true
+    },
+    {
+      "what": "회원 48명의 프로필 요청 48건 중 6건 실패, 오류 이름 TypeError, 보통 1.4ms",
+      "from": "2027-01-02 repro/ 시험 출력",
+      "measured": true
+    }
+  ],
+  "reconstructed": [
+    "만든 상황이다. 운영에서 일어난 일이 아니고 운영 기록을 쓰지 않았다(실측 아님).",
+    "시각, 버전 이름, 분당 요청 수: 재현한 요청을 실제 앱의 속도로 늘어놓은 값(실측 아님)."
+  ],
+  "noise": [
+    "_shared_node의 http-kit.js·format.js·scripts/load.js: 결함과 관계없는 파일",
+    "회원 목록 보기는 정상"
+  ],
+  "repro": {
+    "mode": "code",
+    "run": "repro.mjs"
+  },
+  "detection": {
+    "caught": true,
+    "rule": "배포 뒤 새 오류",
+    "why": "48건 중 6건(12.5%)이라 실패 경보 20%에는 못 미치고, 새 버전에만 있는 TypeError가 서로 다른 분에 3번 이상 나와 열린다"
+  },
+  "context": {
+    "previous_version": "90fc3d8",
+    "opened_version": "e41a7b2",
+    "incident": {
+      "kind": "failure",
+      "feature": "회원 프로필 보기",
+      "route": "/api/members/:id/profile",
+      "versions": [
+        "e41a7b2",
+        "90fc3d8"
+      ],
+      "errors": [
+        {
+          "error_kind": "server",
+          "message": "TypeError"
+        },
+        {
+          "error_kind": "server",
+          "message": "TypeError"
+        },
+        {
+          "error_kind": "server",
+          "message": "TypeError"
+        },
+        {
+          "error_kind": "server",
+          "message": "TypeError"
+        },
+        {
+          "error_kind": "server",
+          "message": "TypeError"
+        }
+      ]
+    },
+    "profile": {
+      "language": "JavaScript",
+      "framework": "Node.js",
+      "database": "none"
+    }
+  },
+  "github": {
+    "compare": [
+      "profile.js"
+    ],
+    "search": [
+      "README.md",
+      "format.js",
+      "http-kit.js",
+      "profile.js",
+      "scripts/load.js",
+      "server.js",
+      "users.js"
+    ]
+  },
+  "record": {
+    "now": "2026-12-29T11:10:00",
+    "kind": "failure",
+    "feature": "회원 프로필 보기",
+    "method": "GET",
+    "route": "/api/members/:id/profile",
+    "opened_at": "2026-12-29T10:52:04",
+    "opened_version": "e41a7b2",
+    "versions": [
+      [
+        "e41a7b2",
+        "2026-12-29T10:45:20"
+      ],
+      [
+        "90fc3d8",
+        "2026-12-24T09:00:00"
+      ]
+    ],
+    "metric": {
+      "total": 48,
+      "failures": 6,
+      "window": 30,
+      "failure_rule": "new_error",
+      "p50": 1
+    },
+    "rpm": [
+      7,
+      7
+    ],
+    "samples": [
+      {
+        "at": "2026-12-29T10:51:40",
+        "error_kind": "server",
+        "message": "TypeError",
+        "http_status": 500
+      },
+      {
+        "at": "2026-12-29T10:50:22",
+        "error_kind": "server",
+        "message": "TypeError",
+        "http_status": 500
+      },
+      {
+        "at": "2026-12-29T10:49:31",
+        "error_kind": "server",
+        "message": "TypeError",
+        "http_status": 500
+      },
+      {
+        "at": "2026-12-29T10:48:03",
+        "error_kind": "server",
+        "message": "TypeError",
+        "http_status": 500
+      },
+      {
+        "at": "2026-12-29T10:46:45",
+        "error_kind": "server",
+        "message": "TypeError",
+        "http_status": 500
+      }
+    ],
+    "context": {
+      "incident_start": "2026-12-29T10:46:45",
+      "usual_rpm": 15,
+      "incident_rpm": 15,
+      "server_errors": 6
+    },
+    "flow": [
+      [
+        "10:44",
+        15,
+        1,
+        0,
+        58
+      ],
+      [
+        "10:46",
+        15,
+        1,
+        0,
+        58
+      ],
+      [
+        "10:48",
+        15,
+        1,
+        0,
+        58
+      ],
+      [
+        "10:50",
+        15,
+        1,
+        0,
+        58
+      ]
+    ]
+  }
+}

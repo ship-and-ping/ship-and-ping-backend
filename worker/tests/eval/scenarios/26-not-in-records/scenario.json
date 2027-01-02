@@ -1,0 +1,184 @@
+{
+  "title": "㉖ 기록만으로는 알 수 없음",
+  "description": "식단 파일을 읽는 코드가 모든 예외를 같은 500으로 바꿔 이유를 남기지 않는다. 배포도 부하 변화도 없어 파일이 없는지, 깨졌는지, 모양이 다른지 기록으로는 가를 수 없다.",
+  "split": "check",
+  "shared": "_shared_py",
+  "sources": [
+    {
+      "what": "앱 코드와 결함",
+      "from": "V2-T14에서 만든 작은 예제 앱(files/). 이 기기에서 repro/ 시험으로 재현했다",
+      "measured": true
+    },
+    {
+      "what": "식단 보기 21건 중 21건 500, 앱이 남긴 오류 이름 없음, 원인 세 가지(깨진 JSON, 빠진 칸, 없는 파일)의 응답이 모두 같음, 공지 보기는 정상",
+      "from": "2027-01-02 repro/ 시험 출력",
+      "measured": true
+    }
+  ],
+  "reconstructed": [
+    "만든 상황이다. 운영에서 일어난 일이 아니고 운영 기록을 쓰지 않았다(실측 아님).",
+    "시각, 버전 이름, 분당 요청 수: 재현한 요청을 실제 앱의 속도로 늘어놓은 값(실측 아님)."
+  ],
+  "noise": [
+    "_shared_py의 httpkit.py·text_utils.py·scripts/load.py: 결함과 관계없는 파일",
+    "공지 보기는 파일을 읽지 않아 정상"
+  ],
+  "repro": {
+    "mode": "operate",
+    "run": "repro.py",
+    "resolve": "MENU_DIR의 파일이 있는지, 열리는지, today 칸이 있는지 차례로 보고 파일을 넣는 팀에 알린다.",
+    "confirm": "파일을 바로잡은 뒤 식단 보기가 200인지 본다. 다음을 위해 예외 이름을 남긴다."
+  },
+  "detection": {
+    "caught": true,
+    "rule": "실패 경보",
+    "why": "21건 중 21건 실패. 열리지만 오류 이름이 없어 원인은 알 수 없다"
+  },
+  "context": {
+    "previous_version": "93ace21",
+    "opened_version": "f4b60d7",
+    "incident": {
+      "kind": "failure",
+      "feature": "오늘 식단 보기",
+      "route": "/api/menus/:school",
+      "versions": [
+        "f4b60d7",
+        "93ace21"
+      ],
+      "errors": [
+        {
+          "error_kind": "http_500",
+          "message": null
+        },
+        {
+          "error_kind": "http_500",
+          "message": null
+        },
+        {
+          "error_kind": "http_500",
+          "message": null
+        },
+        {
+          "error_kind": "http_500",
+          "message": null
+        },
+        {
+          "error_kind": "http_500",
+          "message": null
+        }
+      ]
+    },
+    "profile": {
+      "language": "Python",
+      "framework": "http.server",
+      "database": "none"
+    }
+  },
+  "github": {
+    "compare": [],
+    "search": [
+      "README.md",
+      "app.py",
+      "httpkit.py",
+      "menus.py",
+      "scripts/load.py",
+      "text_utils.py"
+    ]
+  },
+  "record": {
+    "now": "2026-12-30T08:40:00",
+    "kind": "failure",
+    "feature": "오늘 식단 보기",
+    "method": "GET",
+    "route": "/api/menus/:school",
+    "opened_at": "2026-12-30T08:11:02",
+    "opened_version": "f4b60d7",
+    "versions": [
+      [
+        "f4b60d7",
+        "2026-12-14T09:00:00"
+      ],
+      [
+        "93ace21",
+        "2026-12-03T09:00:00"
+      ]
+    ],
+    "metric": {
+      "total": 21,
+      "failures": 21,
+      "window": 30
+    },
+    "rpm": [
+      3,
+      3
+    ],
+    "samples": [
+      {
+        "at": "2026-12-30T08:10:40",
+        "error_kind": "http_500",
+        "message": null,
+        "http_status": 500
+      },
+      {
+        "at": "2026-12-30T08:09:15",
+        "error_kind": "http_500",
+        "message": null,
+        "http_status": 500
+      },
+      {
+        "at": "2026-12-30T08:07:52",
+        "error_kind": "http_500",
+        "message": null,
+        "http_status": 500
+      },
+      {
+        "at": "2026-12-30T08:05:30",
+        "error_kind": "http_500",
+        "message": null,
+        "http_status": 500
+      },
+      {
+        "at": "2026-12-30T08:03:11",
+        "error_kind": "http_500",
+        "message": null,
+        "http_status": 500
+      }
+    ],
+    "context": {
+      "incident_start": "2026-12-30T08:03:11",
+      "usual_rpm": 11,
+      "incident_rpm": 11,
+      "server_errors": 21
+    },
+    "flow": [
+      [
+        "08:00",
+        11,
+        1,
+        0,
+        38
+      ],
+      [
+        "08:03",
+        11,
+        1,
+        0,
+        38
+      ],
+      [
+        "08:06",
+        11,
+        1,
+        0,
+        38
+      ],
+      [
+        "08:09",
+        11,
+        1,
+        0,
+        38
+      ]
+    ]
+  }
+}

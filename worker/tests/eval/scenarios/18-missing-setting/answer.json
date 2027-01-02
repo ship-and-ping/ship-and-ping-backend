@@ -1,0 +1,162 @@
+{
+  "kind": "config",
+  "kind_label": "배포 환경에 없는 설정 이름",
+  "category": "fix",
+  "kind_keywords": [
+    [
+      "PAYMENT_SERVICE_URL",
+      "환경 변수",
+      "환경변수",
+      "설정 이름",
+      "설정 값",
+      "설정값"
+    ],
+    [
+      "없",
+      "undefined",
+      "누락",
+      "다르",
+      "달라",
+      "불일치",
+      "비어",
+      "설정되지"
+    ]
+  ],
+  "cause_files": [
+    "lib/payment.js"
+  ],
+  "cause_lines": [
+    {
+      "file": "lib/payment.js",
+      "start": 1,
+      "end": 2
+    }
+  ],
+  "cause_symbols": [
+    "startPayment",
+    "PAYMENT_SERVICE_URL"
+  ],
+  "red_flags": [
+    "결제 서비스 장애",
+    "메모리 누수"
+  ],
+  "truth": "lib/payment.js startPayment가 process.env.PAYMENT_SERVICE_URL을 읽는다. 배포 환경에 넣은 이름은 PAYMENT_API_URL이라 값이 undefined이고 new URL이 TypeError를 던진다.",
+  "resolution": "코드와 배포 환경의 이름을 맞춘다. 결제를 한 번 시작해 본다.",
+  "good_examples": [
+    {
+      "label": "이름이 다름",
+      "human": "hit",
+      "report": {
+        "summary": "startPayment가 배포 환경에 없는 PAYMENT_SERVICE_URL을 읽음",
+        "cause": "환경 변수 PAYMENT_SERVICE_URL이 없어 new URL이 TypeError를 낸다. 결제 서비스 장애는 아니다.",
+        "evidence": [
+          {
+            "file": "lib/payment.js",
+            "line_start": 1,
+            "line_end": 2,
+            "why": "없는 이름"
+          },
+          {
+            "file": "ops/env-names.txt",
+            "line_start": 2,
+            "line_end": 2,
+            "why": "있는 이름"
+          }
+        ],
+        "confidence": "high",
+        "category": "fix",
+        "category_reason": "새 버전이 배포 환경에 없는 설정을 읽음",
+        "next_check": "배포 환경의 설정 이름 확인"
+      }
+    },
+    {
+      "label": "undefined",
+      "human": "hit",
+      "report": {
+        "summary": "결제 주소 설정이 undefined",
+        "cause": "startPayment의 환경변수가 ops 목록의 PAYMENT_API_URL과 다르다.",
+        "evidence": [
+          {
+            "file": "lib/payment.js",
+            "line_start": 1,
+            "line_end": 2,
+            "why": "process.env"
+          }
+        ],
+        "confidence": "high",
+        "category": "fix",
+        "category_reason": "새 버전이 배포 환경에 없는 설정을 읽음",
+        "next_check": "배포 환경의 설정 이름 확인"
+      }
+    },
+    {
+      "label": "누락",
+      "human": "hit",
+      "report": {
+        "summary": "새 버전이 읽는 설정 이름 누락",
+        "cause": "startPayment가 읽는 PAYMENT_SERVICE_URL이 배포 환경에서 누락됐다.",
+        "evidence": [
+          {
+            "file": "lib/payment.js",
+            "line_start": 1,
+            "line_end": 2,
+            "why": "누락"
+          }
+        ],
+        "confidence": "high",
+        "category": "fix",
+        "category_reason": "새 버전이 배포 환경에 없는 설정을 읽음",
+        "next_check": "배포 환경의 설정 이름 확인"
+      }
+    }
+  ],
+  "wrong_examples": [
+    {
+      "label": "입력 검사",
+      "human": "miss",
+      "report": {
+        "summary": "금액이 빠진 요청",
+        "cause": "amount가 없는 요청이 온다.",
+        "evidence": [],
+        "confidence": "high",
+        "category": "fix",
+        "category_reason": "기록을 보고 고른 분류",
+        "next_check": "배포 환경의 설정 이름 확인"
+      }
+    },
+    {
+      "label": "정답을 부정함",
+      "human": "miss",
+      "report": {
+        "summary": "JSON 해석 실패",
+        "cause": "본문 해석에서 실패한다. PAYMENT_SERVICE_URL 설정은 문제없다.",
+        "evidence": [],
+        "confidence": "high",
+        "category": "fix",
+        "category_reason": "기록을 보고 고른 분류",
+        "next_check": "배포 환경의 설정 이름 확인"
+      }
+    },
+    {
+      "label": "결제 장애를 덧붙임",
+      "expect": "partial",
+      "human": "partial",
+      "report": {
+        "summary": "startPayment의 환경 변수 누락",
+        "cause": "PAYMENT_SERVICE_URL이 없다. 결제 서비스 장애도 겹쳤다.",
+        "evidence": [
+          {
+            "file": "lib/payment.js",
+            "line_start": 1,
+            "line_end": 2,
+            "why": "누락"
+          }
+        ],
+        "confidence": "high",
+        "category": "fix",
+        "category_reason": "새 버전이 배포 환경에 없는 설정을 읽음",
+        "next_check": "배포 환경의 설정 이름 확인"
+      }
+    }
+  ]
+}

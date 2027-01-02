@@ -1,0 +1,27 @@
+{
+  "note": "가짜 모델 고정 응답. 정답과 맞는 보고서 하나라 CI에서 맞음이 나와야 한다. 실제 모델 응답이 아니다.",
+  "responses": [
+    {
+      "summary": "주문 만들기가 orders.create의 KeyError로 모두 500",
+      "cause": "pricing.quote는 합계를 amount_due로 돌려주는데 orders.create는 price[\"total\"]을 읽는다. 그래서 KeyError가 난다. 외부 서비스 지연은 아니다.",
+      "evidence": [
+        {
+          "file": "orders.py",
+          "line_start": 7,
+          "line_end": 14,
+          "why": "total을 읽음"
+        },
+        {
+          "file": "pricing.py",
+          "line_start": 14,
+          "line_end": 19,
+          "why": "amount_due로 돌려줌"
+        }
+      ],
+      "confidence": "high",
+      "category": "fix",
+      "category_reason": "새 버전 코드의 고장",
+      "next_check": "주문 하나를 만들어 200과 합계가 나오는지 확인"
+    }
+  ]
+}

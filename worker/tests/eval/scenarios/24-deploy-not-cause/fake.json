@@ -1,0 +1,21 @@
+{
+  "note": "가짜 모델 고정 응답. 정답과 맞는 보고서 하나라 CI에서 맞음이 나와야 한다. 실제 모델 응답이 아니다.",
+  "responses": [
+    {
+      "summary": "외부 주소 변환 서비스 지연으로 위치 보기가 느려짐",
+      "cause": "locate가 부르는 주소 변환 서비스가 1800ms로 느려졌다. d3097fa 배포가 원인은 아니다.",
+      "evidence": [
+        {
+          "file": "geocode.py",
+          "line_start": 11,
+          "line_end": 15,
+          "why": "외부 호출"
+        }
+      ],
+      "confidence": "high",
+      "category": "change",
+      "category_reason": "코드 밖 주소 변환 서비스의 지연",
+      "next_check": "주소 변환 서비스 상태 확인"
+    }
+  ]
+}

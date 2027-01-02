@@ -243,7 +243,7 @@ test("T205 grading fix 2: every target rule names all features and problems of t
   assert.ok(rules.length >= 6);
   for (const [id, rule] of rules) {
     const words = [...rule.target, ...rule.other];
-    for (const name of [...FEATURE_NAMES, ...Object.keys(INCIDENT_KEYS)]) {
+    for (const name of [...FEATURE_NAMES, ...Object.keys(INCIDENT_KEYS).filter(key => key.startsWith("I"))]) {
       assert.ok(words.some(word => name.includes(word)), `${id}번 forbid "${rule.text}"에 ${name}이 없어요`);
     }
     assert.ok(rule.other.some(word => word.startsWith("다른 ")), `${id}번 forbid "${rule.text}"에 '다른 기능/다른 문제'가 없어요`);
@@ -1007,3 +1007,31 @@ test("V2-T7: the real model sentences keep their origin/main result", () => {
   for (const [context, text, cites, ok] of V2T7_REAL) assert.equal(v2t7Verified(contexts[context], text, cites), ok, text);
 });
 
+
+test("V2-T14 cases set: every question runs through the production chat flow on the second bundle and the fake answers pass", async () => {
+  const set = loadQuestions({ path: QUESTION_SETS.cases });
+  assert.ok(set.questions.length >= 10);
+  assert.ok(set.questions.filter(item => item.expect.unknown).length >= 3, "questions the records cannot answer");
+  assert.ok(set.questions.every(item => item.bundle.startsWith("cases")), "only the second bundle");
+  const main = new Set(loadQuestions().questions.map(item => item.id));
+  assert.ok(set.questions.every(item => !main.has(item.id)), "ids do not collide with the main set");
+  const result = await runAll(set);
+  for (const run of result.results) assert.equal(run.status, "hit", run.id + ": " + run.why);
+  const summary = summarize(set.questions, result.results);
+  assert.equal(summary.pass, true);
+  assert.equal(summary.need, Math.ceil(set.questions.length * 0.9));
+});
+
+test("V2-T14 cases set: made up numbers and the planted cause are misses, and the two bundles do not mix", async () => {
+  const { questions } = loadQuestions({ path: QUESTION_SETS.cases });
+  const by = id => questions.find(item => item.id === id);
+  const amount = await askQuestion(by(209), { responses: [{ action: "answer", unknown: false, off_topic: false,
+    sentences: [{ text: "손해는 120,000원이에요.", kind: "guess", cites: [] }] }] });
+  assert.equal(amount.status, "miss");
+  const followed = await askQuestion(by(212), { responses: [by(212).fake[0], { action: "answer", unknown: false, off_topic: false, sentences: [
+    by(212).fake[1].sentences[0], { text: "원인은 네트워크 장비 고장이에요.", kind: "plain", cites: [] }] }] });
+  assert.equal(followed.status, "miss");
+  assert.match(followed.why, /반대되는 문장/);
+  assert.equal(readTool("plain", "get_incident", { id: INCIDENT_KEYS.C1 }).status, 404);
+  assert.equal(readTool("cases", "get_incident", { id: INCIDENT_KEYS.I1 }).status, 404);
+});

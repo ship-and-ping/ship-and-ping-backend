@@ -1,0 +1,21 @@
+{
+  "note": "가짜 모델 고정 응답. 정답과 맞는 보고서 하나라 CI에서 맞음이 나와야 한다. 실제 모델 응답이 아니다.",
+  "responses": [
+    {
+      "summary": "cache_key에 ts가 들어가 캐시가 맞지 않음",
+      "cause": "chart.js가 붙이는 ts가 요청마다 달라 캐시를 못 쓰고 average를 매번 계산한다. 외부 서비스는 관계없다.",
+      "evidence": [
+        {
+          "file": "cache.py",
+          "line_start": 7,
+          "line_end": 8,
+          "why": "모든 쿼리를 넣음"
+        }
+      ],
+      "confidence": "high",
+      "category": "fix",
+      "category_reason": "새 버전 캐시 열쇠가 매번 달라짐",
+      "next_check": "같은 품목을 두 번 불러 시간 비교"
+    }
+  ]
+}

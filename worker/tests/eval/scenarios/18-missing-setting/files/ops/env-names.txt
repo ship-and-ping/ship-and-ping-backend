@@ -1,0 +1,3 @@
+# 배포 환경에 들어 있는 설정 이름(값은 적지 않는다)
+PAYMENT_API_URL
+IMAGE_BASE_URL

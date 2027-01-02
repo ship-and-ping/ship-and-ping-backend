@@ -1,0 +1,27 @@
+{
+  "note": "가짜 모델 고정 응답. 정답과 맞는 보고서 하나라 CI에서 맞음이 나와야 한다. 실제 모델 응답이 아니다.",
+  "responses": [
+    {
+      "summary": "검색이 글자마다 나가고 앞 요청을 취소함",
+      "cause": "input이 글자마다 search를 불러 앞 요청을 abort한다. 검색 서버 장애는 아니다.",
+      "evidence": [
+        {
+          "file": "src/search-box.js",
+          "line_start": 16,
+          "line_end": 17,
+          "why": "기다림 없음"
+        },
+        {
+          "file": "src/search-box.js",
+          "line_start": 4,
+          "line_end": 6,
+          "why": "앞 요청 취소"
+        }
+      ],
+      "confidence": "high",
+      "category": "fix",
+      "category_reason": "새 버전이 기다림 없이 글자마다 요청함",
+      "next_check": "네트워크 탭에서 글자마다 요청이 나가는지 확인"
+    }
+  ]
+}

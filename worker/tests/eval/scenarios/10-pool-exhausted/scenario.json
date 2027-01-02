@@ -1,0 +1,208 @@
+{
+  "title": "⑩ DB 연결 고갈",
+  "description": "닫힌 방을 예약하면 bookings.create가 연결을 돌려주지 않고 끝난다. 네 번이면 풀이 비어 모든 기능이 2초 기다린 뒤 500이 난다.",
+  "split": "tune",
+  "shared": "_shared_py",
+  "sources": [
+    {
+      "what": "앱 코드와 결함",
+      "from": "V2-T14에서 만든 작은 예제 앱(files/). 이 기기에서 repro/ 시험으로 재현했다",
+      "measured": true
+    },
+    {
+      "what": "닫힌 방 예약 4건(409) 뒤 요청 4건 모두 PoolTimeoutError, 중간값 2005ms, 그 전 0.2ms",
+      "from": "2027-01-02 repro/ 시험 출력",
+      "measured": true
+    }
+  ],
+  "reconstructed": [
+    "만든 상황이다. 운영에서 일어난 일이 아니고 운영 기록을 쓰지 않았다(실측 아님).",
+    "시각, 버전 이름, 분당 요청 수: 재현한 요청을 실제 앱의 속도로 늘어놓은 값(실측 아님)."
+  ],
+  "noise": [
+    "_shared_py의 httpkit.py·text_utils.py·scripts/load.py: 결함과 관계없는 파일",
+    "rooms.py는 연결을 바르게 돌려준다"
+  ],
+  "repro": {
+    "mode": "code",
+    "run": "repro.py"
+  },
+  "detection": {
+    "caught": true,
+    "rule": "실패 경보",
+    "why": "풀이 빈 뒤 모든 요청이 500이라 5건·20%를 넘는다. 새기 시작한 때는 409만 보여 잡지 못한다"
+  },
+  "context": {
+    "previous_version": "18ae4b6",
+    "opened_version": "c52f8d9",
+    "incident": {
+      "kind": "failure",
+      "feature": "회의실 목록 보기",
+      "route": "/api/rooms",
+      "versions": [
+        "c52f8d9",
+        "18ae4b6"
+      ],
+      "errors": [
+        {
+          "error_kind": "server",
+          "message": "PoolTimeoutError"
+        },
+        {
+          "error_kind": "server",
+          "message": "PoolTimeoutError"
+        },
+        {
+          "error_kind": "server",
+          "message": "PoolTimeoutError"
+        },
+        {
+          "error_kind": "server",
+          "message": "PoolTimeoutError"
+        },
+        {
+          "error_kind": "server",
+          "message": "PoolTimeoutError"
+        }
+      ]
+    },
+    "profile": {
+      "language": "Python",
+      "framework": "http.server",
+      "database": "SQLite"
+    }
+  },
+  "github": {
+    "compare": [
+      "bookings.py"
+    ],
+    "search": [
+      "README.md",
+      "app.py",
+      "bookings.py",
+      "httpkit.py",
+      "pool.py",
+      "rooms.py",
+      "scripts/load.py",
+      "store.py",
+      "text_utils.py"
+    ]
+  },
+  "record": {
+    "now": "2026-12-29T19:20:00",
+    "kind": "failure",
+    "feature": "회의실 목록 보기",
+    "method": "GET",
+    "route": "/api/rooms",
+    "opened_at": "2026-12-29T19:04:02",
+    "opened_version": "c52f8d9",
+    "versions": [
+      [
+        "c52f8d9",
+        "2026-12-29T17:30:00"
+      ],
+      [
+        "18ae4b6",
+        "2026-12-18T09:00:00"
+      ]
+    ],
+    "metric": {
+      "total": 30,
+      "failures": 21,
+      "window": 30,
+      "p50": 2005
+    },
+    "rpm": [
+      3,
+      3
+    ],
+    "samples": [
+      {
+        "at": "2026-12-29T19:03:50",
+        "error_kind": "server",
+        "message": "PoolTimeoutError",
+        "http_status": 500
+      },
+      {
+        "at": "2026-12-29T19:03:31",
+        "error_kind": "server",
+        "message": "PoolTimeoutError",
+        "http_status": 500
+      },
+      {
+        "at": "2026-12-29T19:03:08",
+        "error_kind": "server",
+        "message": "PoolTimeoutError",
+        "http_status": 500
+      },
+      {
+        "at": "2026-12-29T19:02:44",
+        "error_kind": "server",
+        "message": "PoolTimeoutError",
+        "http_status": 500
+      },
+      {
+        "at": "2026-12-29T19:02:20",
+        "error_kind": "server",
+        "message": "PoolTimeoutError",
+        "http_status": 500
+      }
+    ],
+    "related": [
+      {
+        "feature": "예약 만들기",
+        "kind": "failure",
+        "opened_at": "2026-12-29T19:05:02",
+        "metric": {
+          "failures": 6
+        }
+      }
+    ],
+    "context": {
+      "incident_start": "2026-12-29T18:59:10",
+      "usual_rpm": 9,
+      "incident_rpm": 8,
+      "server_errors": 21,
+      "related_server_errors": 27,
+      "client_errors": 0,
+      "repeated_server_error": true
+    },
+    "flow": [
+      [
+        "18:55",
+        8,
+        1,
+        0,
+        39
+      ],
+      [
+        "18:58",
+        8,
+        1,
+        0,
+        39
+      ],
+      [
+        "19:00",
+        8,
+        1,
+        1,
+        39
+      ],
+      [
+        "19:02",
+        8,
+        1,
+        2,
+        39
+      ],
+      [
+        "19:04",
+        8,
+        1,
+        2,
+        39
+      ]
+    ]
+  }
+}

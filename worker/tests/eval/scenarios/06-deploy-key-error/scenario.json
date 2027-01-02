@@ -1,0 +1,187 @@
+{
+  "title": "⑥ 배포 뒤 오류",
+  "description": "pricing.quote가 돌려주는 칸 이름이 amount_due로 바뀌었는데 orders.create는 total을 읽어 주문 만들기가 모두 500이 난다.",
+  "split": "tune",
+  "shared": "_shared_py",
+  "sources": [
+    {
+      "what": "앱 코드와 결함",
+      "from": "V2-T14에서 만든 작은 예제 앱(files/). 이 기기에서 repro/ 시험으로 재현했다",
+      "measured": true
+    },
+    {
+      "what": "주문 24건 중 24건 실패, 오류 이름 KeyError, 책 목록은 실패 0건",
+      "from": "2027-01-02 repro/ 시험 출력",
+      "measured": true
+    }
+  ],
+  "reconstructed": [
+    "만든 상황이다. 운영에서 일어난 일이 아니고 운영 기록을 쓰지 않았다(실측 아님).",
+    "시각, 버전 이름, 분당 요청 수: 재현한 요청을 실제 앱의 속도로 늘어놓은 값(실측 아님)."
+  ],
+  "noise": [
+    "_shared_py의 httpkit.py·text_utils.py·scripts/load.py: 결함과 관계없는 파일",
+    "catalog.py: 바뀌지 않은 책 목록"
+  ],
+  "repro": {
+    "mode": "code",
+    "run": "repro.py"
+  },
+  "detection": {
+    "caught": true,
+    "rule": "실패 경보",
+    "why": "24건 중 24건 실패로 5건 이상·20% 이상"
+  },
+  "context": {
+    "previous_version": "2fb80c4",
+    "opened_version": "7c1d9ae",
+    "incident": {
+      "kind": "failure",
+      "feature": "주문 만들기",
+      "route": "/api/orders",
+      "versions": [
+        "7c1d9ae",
+        "2fb80c4"
+      ],
+      "errors": [
+        {
+          "error_kind": "server",
+          "message": "KeyError"
+        },
+        {
+          "error_kind": "server",
+          "message": "KeyError"
+        },
+        {
+          "error_kind": "server",
+          "message": "KeyError"
+        },
+        {
+          "error_kind": "server",
+          "message": "KeyError"
+        },
+        {
+          "error_kind": "server",
+          "message": "KeyError"
+        }
+      ]
+    },
+    "profile": {
+      "language": "Python",
+      "framework": "http.server",
+      "database": "none"
+    }
+  },
+  "github": {
+    "compare": [
+      "pricing.py"
+    ],
+    "search": [
+      "README.md",
+      "app.py",
+      "catalog.py",
+      "httpkit.py",
+      "orders.py",
+      "pricing.py",
+      "scripts/load.py",
+      "text_utils.py"
+    ]
+  },
+  "record": {
+    "now": "2026-12-29T14:20:00",
+    "kind": "failure",
+    "feature": "주문 만들기",
+    "method": "POST",
+    "route": "/api/orders",
+    "opened_at": "2026-12-29T14:09:05",
+    "opened_version": "7c1d9ae",
+    "versions": [
+      [
+        "7c1d9ae",
+        "2026-12-29T14:03:10"
+      ],
+      [
+        "2fb80c4",
+        "2026-12-26T10:00:00"
+      ]
+    ],
+    "metric": {
+      "total": 24,
+      "failures": 24,
+      "window": 30
+    },
+    "rpm": [
+      4,
+      4
+    ],
+    "samples": [
+      {
+        "at": "2026-12-29T14:08:41",
+        "error_kind": "server",
+        "message": "KeyError",
+        "http_status": 500
+      },
+      {
+        "at": "2026-12-29T14:08:20",
+        "error_kind": "server",
+        "message": "KeyError",
+        "http_status": 500
+      },
+      {
+        "at": "2026-12-29T14:07:02",
+        "error_kind": "server",
+        "message": "KeyError",
+        "http_status": 500
+      },
+      {
+        "at": "2026-12-29T14:05:33",
+        "error_kind": "server",
+        "message": "KeyError",
+        "http_status": 500
+      },
+      {
+        "at": "2026-12-29T14:03:58",
+        "error_kind": "server",
+        "message": "KeyError",
+        "http_status": 500
+      }
+    ],
+    "context": {
+      "incident_start": "2026-12-29T14:03:58",
+      "usual_rpm": 21,
+      "incident_rpm": 20,
+      "server_errors": 24,
+      "repeated_server_error": true
+    },
+    "flow": [
+      [
+        "14:02",
+        20,
+        2,
+        0,
+        41
+      ],
+      [
+        "14:04",
+        20,
+        2,
+        0,
+        41
+      ],
+      [
+        "14:06",
+        20,
+        2,
+        0,
+        41
+      ],
+      [
+        "14:08",
+        20,
+        2,
+        0,
+        41
+      ]
+    ]
+  }
+}

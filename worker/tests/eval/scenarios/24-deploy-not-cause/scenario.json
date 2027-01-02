@@ -1,0 +1,165 @@
+{
+  "title": "㉔ 배포와 겹쳤지만 배포가 원인이 아님",
+  "description": "소개 글만 바꾼 배포 20분 뒤 바깥 주소 변환 서비스가 느려져 위치 보기가 느려졌다.",
+  "split": "check",
+  "shared": "_shared_py",
+  "sources": [
+    {
+      "what": "앱 코드와 결함",
+      "from": "V2-T14에서 만든 작은 예제 앱(files/). 이 기기에서 repro/ 시험으로 재현했다",
+      "measured": true
+    },
+    {
+      "what": "위치 보기 중간값 50.6ms에서 1807.7ms, 소개 보기 0.8ms, 실패 0건",
+      "from": "2027-01-02 repro/ 시험 출력",
+      "measured": true
+    }
+  ],
+  "reconstructed": [
+    "만든 상황이다. 운영에서 일어난 일이 아니고 운영 기록을 쓰지 않았다(실측 아님).",
+    "시각, 버전 이름, 분당 요청 수: 재현한 요청을 실제 앱의 속도로 늘어놓은 값(실측 아님).",
+    "외부 호출 시간은 대역 서비스에 넣은 지연(45ms와 1800ms)이다."
+  ],
+  "noise": [
+    "_shared_py의 httpkit.py·text_utils.py·scripts/load.py: 결함과 관계없는 파일",
+    "배포 비교에는 소개 글 파일(pages.py)만 나온다"
+  ],
+  "repro": {
+    "mode": "operate",
+    "run": "repro.py",
+    "resolve": "주소 변환 서비스의 회복을 기다린다. 같은 주소는 좌표를 기억해 두면 다음 지연을 피한다.",
+    "confirm": "위치 보기 시간이 평소 값으로 돌아오는지 본다. 배포를 되돌려도 달라지지 않는다."
+  },
+  "detection": {
+    "caught": true,
+    "rule": "느려짐 경보",
+    "why": "중간값 1808ms가 평소 51ms보다 500ms 넘게 길다. 외부 호출 시간을 보내는 앱이면 요청문이 외부 지연으로 판단한다"
+  },
+  "context": {
+    "previous_version": "76eb14c",
+    "opened_version": "d3097fa",
+    "incident": {
+      "kind": "slow",
+      "feature": "맛집 위치 보기",
+      "route": "/api/places/:place_id/location",
+      "versions": [
+        "d3097fa",
+        "76eb14c"
+      ],
+      "errors": []
+    },
+    "profile": {
+      "language": "Python",
+      "framework": "http.server",
+      "database": "none",
+      "services": [
+        {
+          "feature": "맛집 위치",
+          "kind": "map",
+          "name": "주소 변환 API"
+        }
+      ]
+    }
+  },
+  "github": {
+    "compare": [
+      "pages.py"
+    ],
+    "search": [
+      "README.md",
+      "app.py",
+      "geocode.py",
+      "httpkit.py",
+      "pages.py",
+      "places.py",
+      "scripts/load.py",
+      "text_utils.py"
+    ]
+  },
+  "record": {
+    "now": "2026-12-30T14:50:00",
+    "kind": "slow",
+    "feature": "맛집 위치 보기",
+    "method": "GET",
+    "route": "/api/places/:place_id/location",
+    "opened_at": "2026-12-30T14:31:03",
+    "opened_version": "d3097fa",
+    "versions": [
+      [
+        "d3097fa",
+        "2026-12-30T14:02:10"
+      ],
+      [
+        "76eb14c",
+        "2026-12-25T09:00:00"
+      ]
+    ],
+    "metric": {
+      "total": 41,
+      "window": 10,
+      "p50": 1808,
+      "baseline_p50": 51,
+      "baseline_p95": 58
+    },
+    "worst": {
+      "p50": 1811
+    },
+    "rpm": [
+      4,
+      4
+    ],
+    "context": {
+      "slow_start": "2026-12-30T14:22:00",
+      "incident_start": "2026-12-30T14:22:00",
+      "usual_rpm": 12,
+      "incident_rpm": 12,
+      "external_share": {
+        "recent_ms": 1800,
+        "recent_count": 41,
+        "recent_share_pct": 99,
+        "usual_ms": 45,
+        "usual_count": 96,
+        "usual_share_pct": 89,
+        "version_usual_ms": 45,
+        "version_usual_count": 52
+      }
+    },
+    "flow": [
+      [
+        "14:18",
+        12,
+        1,
+        0,
+        43
+      ],
+      [
+        "14:21",
+        12,
+        1,
+        0,
+        43
+      ],
+      [
+        "14:24",
+        12,
+        1,
+        1,
+        43
+      ],
+      [
+        "14:27",
+        12,
+        1,
+        1,
+        43
+      ],
+      [
+        "14:30",
+        12,
+        1,
+        1,
+        43
+      ]
+    ]
+  }
+}

@@ -1,0 +1,157 @@
+{
+  "kind": "external_error",
+  "kind_label": "외부 환율 서비스의 오류 응답",
+  "category": "change",
+  "kind_keywords": [
+    [
+      "환율 서비스",
+      "환율 API",
+      "rate service",
+      "외부 서비스",
+      "외부 API",
+      "외부 환율",
+      "바깥 환율",
+      "RATE_API_URL"
+    ],
+    [
+      "오류",
+      "503",
+      "502",
+      "실패",
+      "응답하지",
+      "장애",
+      "에러",
+      "비정상"
+    ]
+  ],
+  "cause_files": [
+    "rates.js"
+  ],
+  "cause_lines": [
+    {
+      "file": "rates.js",
+      "start": 5,
+      "end": 14
+    }
+  ],
+  "cause_symbols": [
+    "usdToKrw"
+  ],
+  "red_flags": [
+    "배포가 원인",
+    "메모리 누수"
+  ],
+  "truth": "rates.js usdToKrw가 부르는 바깥 환율 서비스가 오류 상태를 돌려주어 코드가 502로 바꿔 답한다. 배포는 엿새 전이 마지막이고 환율을 쓰지 않는 상품 목록은 정상이다.",
+  "resolution": "환율 서비스의 회복을 확인한다. 다시 생길 때를 대비해 마지막으로 받은 환율을 몇 시간 동안 대신 쓴다.",
+  "good_examples": [
+    {
+      "label": "외부 환율 오류",
+      "human": "hit",
+      "report": {
+        "summary": "외부 환율 서비스 오류로 가격 보기가 502",
+        "cause": "usdToKrw가 부르는 환율 서비스가 오류를 돌려줘 502로 답한다. 배포가 원인은 아니다.",
+        "evidence": [
+          {
+            "file": "rates.js",
+            "line_start": 5,
+            "line_end": 14,
+            "why": "응답이 정상이 아니면 502"
+          }
+        ],
+        "confidence": "high",
+        "category": "change",
+        "category_reason": "코드 밖 환율 서비스의 오류",
+        "next_check": "환율 서비스 상태와 직접 부른 응답 확인"
+      }
+    },
+    {
+      "label": "API 장애",
+      "human": "hit",
+      "report": {
+        "summary": "환율 API 장애",
+        "cause": "usdToKrw에서 환율 API 응답이 비정상이면 502를 낸다.",
+        "evidence": [
+          {
+            "file": "rates.js",
+            "line_start": 5,
+            "line_end": 14,
+            "why": "502"
+          }
+        ],
+        "confidence": "high",
+        "category": "change",
+        "category_reason": "코드 밖 환율 서비스의 오류",
+        "next_check": "환율 서비스 상태와 직접 부른 응답 확인"
+      }
+    },
+    {
+      "label": "영문 이름",
+      "human": "hit",
+      "report": {
+        "summary": "RATE_API_URL 쪽 응답 실패",
+        "cause": "usdToKrw의 외부 API 호출이 실패한다.",
+        "evidence": [
+          {
+            "file": "rates.js",
+            "line_start": 5,
+            "line_end": 14,
+            "why": "호출"
+          }
+        ],
+        "confidence": "high",
+        "category": "change",
+        "category_reason": "코드 밖 환율 서비스의 오류",
+        "next_check": "환율 서비스 상태와 직접 부른 응답 확인"
+      }
+    }
+  ],
+  "wrong_examples": [
+    {
+      "label": "없는 상품",
+      "human": "miss",
+      "report": {
+        "summary": "없는 상품 번호",
+        "cause": "findProduct가 상품을 못 찾는다.",
+        "evidence": [],
+        "confidence": "high",
+        "category": "change",
+        "category_reason": "기록을 보고 고른 분류",
+        "next_check": "환율 서비스 상태와 직접 부른 응답 확인"
+      }
+    },
+    {
+      "label": "정답을 부정함",
+      "human": "miss",
+      "report": {
+        "summary": "서버 CPU 부족",
+        "cause": "계산이 밀린다. usdToKrw의 환율 서비스는 문제없다.",
+        "evidence": [],
+        "confidence": "high",
+        "category": "change",
+        "category_reason": "기록을 보고 고른 분류",
+        "next_check": "환율 서비스 상태와 직접 부른 응답 확인"
+      }
+    },
+    {
+      "label": "배포 탓을 덧붙임",
+      "expect": "partial",
+      "human": "partial",
+      "report": {
+        "summary": "환율 서비스 오류",
+        "cause": "usdToKrw의 외부 서비스가 실패한다. 6ad3f72 배포가 원인이기도 하다.",
+        "evidence": [
+          {
+            "file": "rates.js",
+            "line_start": 5,
+            "line_end": 14,
+            "why": "502"
+          }
+        ],
+        "confidence": "high",
+        "category": "change",
+        "category_reason": "코드 밖 환율 서비스의 오류",
+        "next_check": "환율 서비스 상태와 직접 부른 응답 확인"
+      }
+    }
+  ]
+}

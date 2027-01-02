@@ -1,0 +1,186 @@
+{
+  "title": "⑮ 디스크 가득 참",
+  "description": "내보내기마다 만든 CSV 임시 파일을 지우지 않아 며칠 뒤 디스크가 차고 OSError가 난다.",
+  "split": "tune",
+  "shared": "_shared_py",
+  "sources": [
+    {
+      "what": "앱 코드와 결함",
+      "from": "V2-T14에서 만든 작은 예제 앱(files/). 이 기기에서 repro/ 시험으로 재현했다",
+      "measured": true
+    },
+    {
+      "what": "4MB 디스크에서 33번 성공하고 34번째부터 OSError, 남은 파일 33개 3,791,931바이트, 거래 내역 보기는 정상",
+      "from": "2027-01-02 repro/ 시험 출력(REPRO_DISK로 작은 디스크를 붙여 잼)",
+      "measured": true
+    }
+  ],
+  "reconstructed": [
+    "만든 상황이다. 운영에서 일어난 일이 아니고 운영 기록을 쓰지 않았다(실측 아님).",
+    "시각, 버전 이름, 분당 요청 수: 재현한 요청을 실제 앱의 속도로 늘어놓은 값(실측 아님).",
+    "운영 크기 디스크 대신 4MB 디스크로 재현했다. 배포 사흘 뒤라는 시각은 파일이 쌓이는 시간으로 정했다(실측 아님)."
+  ],
+  "noise": [
+    "_shared_py의 httpkit.py·text_utils.py·scripts/load.py: 결함과 관계없는 파일",
+    "거래 내역 보기는 파일을 쓰지 않아 정상"
+  ],
+  "repro": {
+    "mode": "code",
+    "run": "repro.py"
+  },
+  "detection": {
+    "caught": true,
+    "rule": "실패 경보",
+    "why": "디스크가 찬 뒤 내보내기가 모두 500이 된다. 디스크 사용량을 보는 규칙은 없어 차기 전에는 모른다"
+  },
+  "context": {
+    "previous_version": "51c0fa7",
+    "opened_version": "d86b2e4",
+    "incident": {
+      "kind": "failure",
+      "feature": "가계부 내보내기",
+      "route": "/api/exports/:month",
+      "versions": [
+        "d86b2e4",
+        "51c0fa7"
+      ],
+      "errors": [
+        {
+          "error_kind": "server",
+          "message": "OSError"
+        },
+        {
+          "error_kind": "server",
+          "message": "OSError"
+        },
+        {
+          "error_kind": "server",
+          "message": "OSError"
+        },
+        {
+          "error_kind": "server",
+          "message": "OSError"
+        },
+        {
+          "error_kind": "server",
+          "message": "OSError"
+        }
+      ]
+    },
+    "profile": {
+      "language": "Python",
+      "framework": "http.server",
+      "database": "none"
+    }
+  },
+  "github": {
+    "compare": [],
+    "search": [
+      "README.md",
+      "app.py",
+      "entries.py",
+      "exporter.py",
+      "httpkit.py",
+      "scripts/load.py",
+      "text_utils.py"
+    ]
+  },
+  "record": {
+    "now": "2026-12-29T09:40:00",
+    "kind": "failure",
+    "feature": "가계부 내보내기",
+    "method": "POST",
+    "route": "/api/exports/:month",
+    "opened_at": "2026-12-29T09:21:03",
+    "opened_version": "d86b2e4",
+    "versions": [
+      [
+        "d86b2e4",
+        "2026-12-26T09:10:00"
+      ],
+      [
+        "51c0fa7",
+        "2026-12-12T09:00:00"
+      ]
+    ],
+    "metric": {
+      "total": 16,
+      "failures": 7,
+      "window": 30,
+      "p50": 3
+    },
+    "rpm": [
+      1,
+      1
+    ],
+    "samples": [
+      {
+        "at": "2026-12-29T09:20:40",
+        "error_kind": "server",
+        "message": "OSError",
+        "http_status": 500
+      },
+      {
+        "at": "2026-12-29T09:19:12",
+        "error_kind": "server",
+        "message": "OSError",
+        "http_status": 500
+      },
+      {
+        "at": "2026-12-29T09:17:55",
+        "error_kind": "server",
+        "message": "OSError",
+        "http_status": 500
+      },
+      {
+        "at": "2026-12-29T09:15:31",
+        "error_kind": "server",
+        "message": "OSError",
+        "http_status": 500
+      },
+      {
+        "at": "2026-12-29T09:13:08",
+        "error_kind": "server",
+        "message": "OSError",
+        "http_status": 500
+      }
+    ],
+    "context": {
+      "incident_start": "2026-12-29T09:13:08",
+      "usual_rpm": 6,
+      "incident_rpm": 6,
+      "server_errors": 7,
+      "repeated_server_error": true
+    },
+    "flow": [
+      [
+        "09:10",
+        6,
+        1,
+        0,
+        42
+      ],
+      [
+        "09:13",
+        6,
+        1,
+        0,
+        42
+      ],
+      [
+        "09:16",
+        6,
+        1,
+        0,
+        42
+      ],
+      [
+        "09:19",
+        6,
+        1,
+        0,
+        42
+      ]
+    ]
+  }
+}

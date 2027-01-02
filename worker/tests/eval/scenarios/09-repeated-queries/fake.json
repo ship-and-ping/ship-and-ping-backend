@@ -1,0 +1,21 @@
+{
+  "note": "가짜 모델 고정 응답. 정답과 맞는 보고서 하나라 CI에서 맞음이 나와야 한다. 실제 모델 응답이 아니다.",
+  "responses": [
+    {
+      "summary": "listOrders가 주문마다 반찬을 따로 조회해 느려짐",
+      "cause": "for 문에서 db.itemsByOrder를 주문마다 기다려 조회가 61번 나간다. 메모리 누수는 아니다.",
+      "evidence": [
+        {
+          "file": "orders.js",
+          "line_start": 8,
+          "line_end": 10,
+          "why": "주문마다 조회"
+        }
+      ],
+      "confidence": "high",
+      "category": "fix",
+      "category_reason": "새 버전이 조회를 줄마다 되풀이함",
+      "next_check": "요청 하나의 조회 수 세기"
+    }
+  ]
+}

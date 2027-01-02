@@ -1,0 +1,169 @@
+{
+  "kind": "browser",
+  "kind_label": "글자마다 검색을 보내고 앞 요청을 취소",
+  "category": "fix",
+  "kind_keywords": [
+    [
+      "글자",
+      "입력할 때마다",
+      "입력마다",
+      "타이핑",
+      "키 입력",
+      "디바운스",
+      "debounce",
+      "칠 때마다",
+      "입력 이벤트"
+    ],
+    [
+      "취소",
+      "abort",
+      "중단"
+    ]
+  ],
+  "cause_files": [
+    "src/search-box.js"
+  ],
+  "cause_lines": [
+    {
+      "file": "src/search-box.js",
+      "start": 16,
+      "end": 17
+    },
+    {
+      "file": "src/search-box.js",
+      "start": 4,
+      "end": 6
+    }
+  ],
+  "cause_symbols": [
+    "createSearchBox",
+    "search",
+    "input",
+    "current.abort",
+    "abort",
+    "AbortController"
+  ],
+  "red_flags": [
+    "검색 서버 장애",
+    "메모리 누수"
+  ],
+  "truth": "src/search-box.js의 input이 기다림 없이 글자마다 search를 부르고 search는 앞 요청을 abort한다. 답이 150ms 걸려 글자를 치는 동안의 요청이 모두 취소되고 실패로 세어진다.",
+  "resolution": "글자를 멈춘 뒤 250ms 기다렸다 한 번만 찾는다. 네트워크 탭에서 요청 수와 취소 수를 본다.",
+  "good_examples": [
+    {
+      "label": "글자마다 취소",
+      "human": "hit",
+      "report": {
+        "summary": "검색이 글자마다 나가고 앞 요청을 취소함",
+        "cause": "input이 글자마다 search를 불러 앞 요청을 abort한다. 검색 서버 장애는 아니다.",
+        "evidence": [
+          {
+            "file": "src/search-box.js",
+            "line_start": 16,
+            "line_end": 17,
+            "why": "기다림 없음"
+          },
+          {
+            "file": "src/search-box.js",
+            "line_start": 4,
+            "line_end": 6,
+            "why": "앞 요청 취소"
+          }
+        ],
+        "confidence": "high",
+        "category": "fix",
+        "category_reason": "새 버전이 기다림 없이 글자마다 요청함",
+        "next_check": "네트워크 탭에서 글자마다 요청이 나가는지 확인"
+      }
+    },
+    {
+      "label": "디바운스 없음",
+      "human": "hit",
+      "report": {
+        "summary": "createSearchBox에 디바운스가 없음",
+        "cause": "타이핑마다 요청이 나가 이전 요청이 중단된다.",
+        "evidence": [
+          {
+            "file": "src/search-box.js",
+            "line_start": 16,
+            "line_end": 17,
+            "why": "바로 호출"
+          }
+        ],
+        "confidence": "high",
+        "category": "fix",
+        "category_reason": "새 버전이 기다림 없이 글자마다 요청함",
+        "next_check": "네트워크 탭에서 글자마다 요청이 나가는지 확인"
+      }
+    },
+    {
+      "label": "AbortController",
+      "human": "hit",
+      "report": {
+        "summary": "AbortController가 입력마다 앞 검색을 취소",
+        "cause": "search가 current를 취소하고 새로 보낸다.",
+        "evidence": [
+          {
+            "file": "src/search-box.js",
+            "line_start": 4,
+            "line_end": 6,
+            "why": "취소"
+          }
+        ],
+        "confidence": "high",
+        "category": "fix",
+        "category_reason": "새 버전이 기다림 없이 글자마다 요청함",
+        "next_check": "네트워크 탭에서 글자마다 요청이 나가는지 확인"
+      }
+    }
+  ],
+  "wrong_examples": [
+    {
+      "label": "그리기 탓",
+      "human": "miss",
+      "report": {
+        "summary": "결과 그리기가 느림",
+        "cause": "render가 오래 걸린다.",
+        "evidence": [],
+        "confidence": "high",
+        "category": "fix",
+        "category_reason": "기록을 보고 고른 분류",
+        "next_check": "네트워크 탭에서 글자마다 요청이 나가는지 확인"
+      }
+    },
+    {
+      "label": "정답을 부정함",
+      "human": "miss",
+      "report": {
+        "summary": "주소 인코딩 오류",
+        "cause": "한글 검색어가 깨진다. search의 취소는 원인이 아니다.",
+        "evidence": [],
+        "confidence": "high",
+        "category": "fix",
+        "category_reason": "기록을 보고 고른 분류",
+        "next_check": "네트워크 탭에서 글자마다 요청이 나가는지 확인"
+      }
+    },
+    {
+      "label": "서버 탓을 덧붙임",
+      "expect": "partial",
+      "human": "partial",
+      "report": {
+        "summary": "글자마다 앞 요청을 취소함",
+        "cause": "search가 입력마다 abort한다. 검색 서버 장애도 겹쳤다.",
+        "evidence": [
+          {
+            "file": "src/search-box.js",
+            "line_start": 4,
+            "line_end": 6,
+            "why": "취소"
+          }
+        ],
+        "confidence": "high",
+        "category": "fix",
+        "category_reason": "새 버전이 기다림 없이 글자마다 요청함",
+        "next_check": "네트워크 탭에서 글자마다 요청이 나가는지 확인"
+      }
+    }
+  ]
+}

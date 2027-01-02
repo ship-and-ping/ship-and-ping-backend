@@ -1,0 +1,155 @@
+{
+  "title": "⑰ 예약 작업 실패",
+  "description": "정산 작업이 다음 달을 month + 1로 구해 12월에는 13월이 되어 매번 ValueError로 끝난다. 배포는 2주 전이 마지막이다.",
+  "split": "tune",
+  "shared": "_shared_py",
+  "sources": [
+    {
+      "what": "앱 코드와 결함",
+      "from": "V2-T14에서 만든 작은 예제 앱(files/). 이 기기에서 repro/ 시험으로 재현했다",
+      "measured": true
+    },
+    {
+      "what": "11월 날짜 6번은 모두 성공, 12월 날짜 3번은 모두 ValueError, 보통 0.3ms",
+      "from": "2027-01-02 repro/ 시험 출력",
+      "measured": true
+    }
+  ],
+  "reconstructed": [
+    "만든 상황이다. 운영에서 일어난 일이 아니고 운영 기록을 쓰지 않았다(실측 아님).",
+    "시각, 버전 이름, 분당 요청 수: 재현한 요청을 실제 앱의 속도로 늘어놓은 값(실측 아님).",
+    "깊게 보기로 등록한 작업이라고 정했다(실측 아님)."
+  ],
+  "noise": [
+    "_shared_py의 httpkit.py·text_utils.py·scripts/load.py: 결함과 관계없는 파일",
+    "청소 작업은 정상"
+  ],
+  "repro": {
+    "mode": "code",
+    "run": "repro.py"
+  },
+  "detection": {
+    "caught": "partial",
+    "rule": "연속 실패 3건",
+    "why": "깊게 보기로 등록한 작업만 잡는다. 자동 기능으로만 보면 한 시간에 한 번이라 30분에 5건이 모이지 않아 열리지 않는다"
+  },
+  "context": {
+    "previous_version": "e62d8a0",
+    "opened_version": "b3f07e9",
+    "incident": {
+      "kind": "failure",
+      "feature": "판매자 정산 작업",
+      "route": "/jobs/settlement",
+      "versions": [
+        "b3f07e9",
+        "e62d8a0"
+      ],
+      "errors": [
+        {
+          "error_kind": "server",
+          "message": "ValueError"
+        },
+        {
+          "error_kind": "server",
+          "message": "ValueError"
+        },
+        {
+          "error_kind": "server",
+          "message": "ValueError"
+        }
+      ]
+    },
+    "profile": {
+      "language": "Python",
+      "framework": "http.server",
+      "database": "none"
+    }
+  },
+  "github": {
+    "compare": [],
+    "search": [
+      "README.md",
+      "app.py",
+      "httpkit.py",
+      "ops/crontab.txt",
+      "sales.py",
+      "scripts/load.py",
+      "settlement.py",
+      "text_utils.py"
+    ]
+  },
+  "record": {
+    "now": "2026-12-01T03:00:00",
+    "kind": "failure",
+    "feature": "판매자 정산 작업",
+    "method": "POST",
+    "route": "/jobs/settlement",
+    "opened_at": "2026-12-01T02:10:30",
+    "opened_version": "b3f07e9",
+    "versions": [
+      [
+        "b3f07e9",
+        "2026-11-17T10:00:00"
+      ],
+      [
+        "e62d8a0",
+        "2026-11-02T09:00:00"
+      ]
+    ],
+    "metric": {
+      "total": 3,
+      "failures": 3,
+      "consecutive": true,
+      "window": 30
+    },
+    "samples": [
+      {
+        "at": "2026-12-01T02:10:02",
+        "error_kind": "server",
+        "message": "ValueError",
+        "http_status": 500
+      },
+      {
+        "at": "2026-12-01T01:10:02",
+        "error_kind": "server",
+        "message": "ValueError",
+        "http_status": 500
+      },
+      {
+        "at": "2026-12-01T00:10:02",
+        "error_kind": "server",
+        "message": "ValueError",
+        "http_status": 500
+      }
+    ],
+    "context": {
+      "incident_start": "2026-12-01T00:10:02",
+      "usual_rpm": 3,
+      "incident_rpm": 3,
+      "server_errors": 3
+    },
+    "flow": [
+      [
+        "02:04",
+        3,
+        1,
+        0,
+        40
+      ],
+      [
+        "02:07",
+        3,
+        1,
+        0,
+        40
+      ],
+      [
+        "02:10",
+        3,
+        1,
+        0,
+        40
+      ]
+    ]
+  }
+}

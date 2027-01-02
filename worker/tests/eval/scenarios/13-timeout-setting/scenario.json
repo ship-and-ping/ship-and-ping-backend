@@ -1,0 +1,190 @@
+{
+  "title": "⑬ 시간 초과 설정",
+  "description": "시간 제한을 5(초로 생각한 값)로 적었는데 AbortSignal.timeout은 밀리초라 40ms 걸리는 결제가 모두 5ms에 끊긴다.",
+  "split": "tune",
+  "shared": "_shared_node",
+  "sources": [
+    {
+      "what": "앱 코드와 결함",
+      "from": "V2-T14에서 만든 작은 예제 앱(files/). 이 기기에서 repro/ 시험으로 재현했다",
+      "measured": true
+    },
+    {
+      "what": "결제 20건 중 20건 TimeoutError, 중간값 6.9ms, 결제 서비스는 요청 20건을 모두 받음, 고친 뒤 46.5ms",
+      "from": "2027-01-02 repro/ 시험 출력",
+      "measured": true
+    }
+  ],
+  "reconstructed": [
+    "만든 상황이다. 운영에서 일어난 일이 아니고 운영 기록을 쓰지 않았다(실측 아님).",
+    "시각, 버전 이름, 분당 요청 수: 재현한 요청을 실제 앱의 속도로 늘어놓은 값(실측 아님).",
+    "평소 46ms는 고친 뒤에 잰 값을 이전 버전 값으로 썼다(실측 아님)."
+  ],
+  "noise": [
+    "_shared_node의 http-kit.js·format.js·scripts/load.js: 결함과 관계없는 파일",
+    "꽃 목록 보기는 정상"
+  ],
+  "repro": {
+    "mode": "code",
+    "run": "repro.mjs"
+  },
+  "detection": {
+    "caught": true,
+    "rule": "실패 경보",
+    "why": "20건 중 20건 실패"
+  },
+  "context": {
+    "previous_version": "c83a1d6",
+    "opened_version": "0be94fd",
+    "incident": {
+      "kind": "failure",
+      "feature": "결제하기",
+      "route": "/api/payments",
+      "versions": [
+        "0be94fd",
+        "c83a1d6"
+      ],
+      "errors": [
+        {
+          "error_kind": "server",
+          "message": "TimeoutError"
+        },
+        {
+          "error_kind": "server",
+          "message": "TimeoutError"
+        },
+        {
+          "error_kind": "server",
+          "message": "TimeoutError"
+        },
+        {
+          "error_kind": "server",
+          "message": "TimeoutError"
+        },
+        {
+          "error_kind": "server",
+          "message": "TimeoutError"
+        }
+      ]
+    },
+    "profile": {
+      "language": "JavaScript",
+      "framework": "Node.js",
+      "database": "none"
+    }
+  },
+  "github": {
+    "compare": [
+      "config.js"
+    ],
+    "search": [
+      "README.md",
+      "config.js",
+      "format.js",
+      "http-kit.js",
+      "payment.js",
+      "scripts/load.js",
+      "server.js"
+    ]
+  },
+  "record": {
+    "now": "2026-12-29T12:30:00",
+    "kind": "failure",
+    "feature": "결제하기",
+    "method": "POST",
+    "route": "/api/payments",
+    "opened_at": "2026-12-29T12:11:02",
+    "opened_version": "0be94fd",
+    "versions": [
+      [
+        "0be94fd",
+        "2026-12-29T12:05:30"
+      ],
+      [
+        "c83a1d6",
+        "2026-12-25T09:00:00"
+      ]
+    ],
+    "metric": {
+      "total": 20,
+      "failures": 20,
+      "window": 30,
+      "p50": 7,
+      "baseline_p50": 46,
+      "baseline_p95": 52
+    },
+    "rpm": [
+      3,
+      3
+    ],
+    "samples": [
+      {
+        "at": "2026-12-29T12:10:45",
+        "error_kind": "server",
+        "message": "TimeoutError",
+        "http_status": 500
+      },
+      {
+        "at": "2026-12-29T12:10:02",
+        "error_kind": "server",
+        "message": "TimeoutError",
+        "http_status": 500
+      },
+      {
+        "at": "2026-12-29T12:08:51",
+        "error_kind": "server",
+        "message": "TimeoutError",
+        "http_status": 500
+      },
+      {
+        "at": "2026-12-29T12:07:30",
+        "error_kind": "server",
+        "message": "TimeoutError",
+        "http_status": 500
+      },
+      {
+        "at": "2026-12-29T12:06:14",
+        "error_kind": "server",
+        "message": "TimeoutError",
+        "http_status": 500
+      }
+    ],
+    "context": {
+      "incident_start": "2026-12-29T12:06:14",
+      "usual_rpm": 11,
+      "incident_rpm": 11,
+      "server_errors": 20,
+      "repeated_server_error": true
+    },
+    "flow": [
+      [
+        "12:04",
+        11,
+        1,
+        0,
+        57
+      ],
+      [
+        "12:06",
+        11,
+        1,
+        0,
+        57
+      ],
+      [
+        "12:08",
+        11,
+        1,
+        0,
+        57
+      ],
+      [
+        "12:10",
+        11,
+        1,
+        0,
+        57
+      ]
+    ]
+  }
+}

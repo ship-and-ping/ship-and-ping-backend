@@ -1,0 +1,27 @@
+{
+  "note": "가짜 모델 고정 응답. 정답과 맞는 보고서 하나라 CI에서 맞음이 나와야 한다. 실제 모델 응답이 아니다.",
+  "responses": [
+    {
+      "summary": "detailPath가 없는 itemId로 주소를 만들어 404",
+      "cause": "allItems는 id를 주는데 detailPath는 item.itemId를 읽어 주소가 /api/items/undefined가 된다. 외부 서비스는 관계없다.",
+      "evidence": [
+        {
+          "file": "lib/items-client.js",
+          "line_start": 7,
+          "line_end": 7,
+          "why": "itemId"
+        },
+        {
+          "file": "lib/catalog.js",
+          "line_start": 7,
+          "line_end": 7,
+          "why": "id"
+        }
+      ],
+      "confidence": "high",
+      "category": "fix",
+      "category_reason": "목록 칸 이름이 바뀌었는데 브라우저 코드는 그대로",
+      "next_check": "브라우저 네트워크 탭에서 부른 주소 확인"
+    }
+  ]
+}
