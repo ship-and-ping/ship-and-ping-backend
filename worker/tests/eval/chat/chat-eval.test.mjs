@@ -844,8 +844,27 @@ test("V2-T7 weakness 3: only a fixed end form saying the present state is compar
     assert.equal(v2t7Verified(app, text, "L2[1].status"), !resolvedSide, "open: " + text);
   }
   for (const text of V2T7_STATUS_KEEP) for (const cites of ["L2[0].status", "L2[1].status"]) {
-    assert.equal(v2t7Verified(app, text, cites), true, cites + " " + text);
+    // V2-T14: 시각을 말한 문장은 그 시각이 적힌 문제(L2[0])를 인용했을 때만 확인됨이다. 전에는 오래 열린 다른 문제의 구간에 들어 통과했다.
+    const ok = cites === "L2[0].status" || !/\d시/.test(text);
+    assert.equal(v2t7Verified(app, text, cites), ok, cites + " " + text);
   }
+});
+
+test("V2-T14 time check: a stated time must match a moment written in the cited row, not just fall inside a long open incident", () => {
+  const app = v2t6Entries(null); // L2[1] 메모 목록 보기: 12월 26일 15시 12분에 열려 지금까지 열림. L2[0] 메모 저장: 27일 14:08~17:31
+  for (const [text, cites, ok] of [
+    ["메모 목록 보기는 12월 26일 오후 3시 12분에 느려지기 시작했습니다.", "L2[1].opened_at", true],
+    ["메모 목록 보기는 12월 26일 오후 3시께 느려지기 시작했습니다.", "L2[1].opened_at", true],
+    ["메모 목록 보기는 12월 26일 오후 3시 10분에 느려지기 시작했습니다.", "L2[1].opened_at", true],
+    ["메모 목록 보기는 12월 26일 06시 12분에 느려지기 시작했습니다.", "L2[1].opened_at", false], // UTC를 한국 시각처럼 씀
+    ["메모 목록 보기는 오전 6시 12분에 느려지기 시작했습니다.", "L2[1].status", false],
+    ["메모 목록 보기는 12월 26일 오후 3시 40분에 느려지기 시작했습니다.", "L2[1].opened_at", false],
+    ["메모 목록 보기는 12월 27일 오후 3시 12분에 느려지기 시작했습니다.", "L2[1].opened_at", false], // 시각은 맞고 날짜가 틀림
+    ["메모 목록 보기는 2026-12-26T06:12:00+00:00에 느려지기 시작했습니다.", "L2[1].opened_at", true],
+    ["메모 목록 보기는 2026-12-26T09:12:00+00:00에 느려지기 시작했습니다.", "L2[1].opened_at", false],
+    ["메모 저장은 12월 27일 오후 2시 8분에 실패하기 시작해 오후 5시 31분에 해결됐습니다.", "L2[0].opened_at", true],
+    ["메모 저장은 12월 27일 오후 2시 8분에 실패하기 시작해 오후 4시 31분에 해결됐습니다.", "L2[0].opened_at, L2[0].closed_at", false],
+  ]) assert.equal(v2t7Verified(app, text, cites), ok, cites + " " + text);
 });
 
 // V2-T7: 값이라고 잘라 말하지 않은 이름표 짝은 칸 자리 검사를 하지 않는다. 다른 이름표 칸과의 차이도 전과 같다.

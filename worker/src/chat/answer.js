@@ -43,6 +43,14 @@ const time = value => {
   const ms = typeof value === "string" ? Date.parse(value) : NaN;
   return Number.isFinite(ms) ? ms : null;
 };
+// V2-T14: 인용한 줄에 적힌 시각을 모두 꺼낸다. 문장이 말한 시각은 이 순간 가운데 하나와 맞아야 한다(timeMatches의 points).
+const INSTANT_TEXT = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:?\d{2})$/;
+const instantsIn = (value, out = []) => {
+  if (typeof value === "string") {
+    if (INSTANT_TEXT.test(value) && time(value) != null) out.push(time(value));
+  } else if (value && typeof value === "object") for (const item of Object.values(value)) instantsIn(item, out);
+  return out;
+};
 const iso = ms => (ms == null ? null : new Date(ms).toISOString().replace(".000Z", "Z"));
 
 /** 근거 링크 기간(3.1): from이 지금부터 1시간 안이면 1h, 24시간 안이면 24h, 7일 안이면 7d, 더 오래되면 링크 없음. */
@@ -234,7 +242,9 @@ export function resolveCite(cite, { entries, appId, now, names }) {
     default:
       return null; // get_status는 목록 확인용이라 근거로 쓰지 않는다.
   }
-  return { evidence, values, strings, report, flags, baseline };
+  // V2-T14: 문제와 버전 줄의 시각은 구간이 아니라 그 줄에 적힌 순간이다. 지금 시각도 함께 받는다("지금 21시까지 열려 있어요").
+  const points = evidence.kind === "incident" || evidence.kind === "version" ? [...new Set([...instantsIn(row), now])] : null;
+  return { evidence, values, strings, report, flags, baseline, points };
 }
 
 // V2-T6 수정 3: 숫자 맞추기는 인용 값을 한 묶음으로 보고 어느 칸 값인지, 문장과 관계있는지 보지 않는다. 버전별 조회 #top 평소 값을
@@ -572,10 +582,22 @@ export function numberMatches(number, values, { difference = true } = {}) {
  * 시각이 근거 구간(한국 시간) 안인가. 1시간까지 차이를 허용한다(3.2).
  * V2-T6: 시간대가 붙은 ISO 시각(instants)은 그 순간으로, UTC 표시가 붙은 시각은 UTC로 맞춘다. 그 시각에 묶인 날짜(date)가 있으면
  * UTC 날짜와 시각을 한 순간으로 맞춘다. 연도가 없으면 근거 구간의 날로 채우므로 해가 바뀌는 경계도 맞는다.
+ * V2-T14: 근거에 points(인용한 줄에 적힌 순간들)가 있으면 시각은 구간이 아니라 그 순간 하나와 맞춘다. 오래 열린 문제는 구간이
+ * 하루를 넘어 어느 시각이든 통과했고, 16시 12분에 열린 문제를 07시 12분이라고 한 답이 확인됨이 됐다. 분까지 말하면 5분,
+ * "4시께"처럼 시만 말하면 1시간까지 차이를 허용한다. 날짜도 함께 말했으면 시각 하나는 그 날짜의 순간과 맞아야 한다.
  */
+const POINT_MINUTES = 5;
+function pointNear({ hour, minute, second = 0, utc: inUtc = false }, at) {
+  const local = (((at + (inUtc ? 0 : KST)) % DAY) + DAY) % DAY;
+  const gap = Math.abs(hour * HOUR + minute * 60_000 + second * 1000 - local);
+  return Math.min(gap, DAY - gap) <= (minute === 0 && !second ? HOUR : (POINT_MINUTES + 1) * 60_000 - 1);
+}
 export function timeMatches({ dates, clocks, years = [], instants = [] }, evidence) {
-  const spans = evidence.map(item => [time(item.from) ?? time(item.first_seen), time(item.to) ?? time(item.first_seen)])
+  const points = evidence.flatMap(item => item.points ?? []);
+  const spanOf = list => list.map(item => [time(item.from) ?? time(item.first_seen), time(item.to) ?? time(item.first_seen)])
     .filter(([from]) => from != null).map(([from, to]) => [from - HOUR, (to ?? from) + HOUR]);
+  const spans = spanOf(evidence);
+  const clockSpans = spanOf(evidence.filter(item => !item.points));
   if (!dates.length && !clocks.length && !years.length && !instants.length) return true;
   if (!spans.length) return false;
   const dayStart = (ms, zone = KST) => Math.floor((ms + zone) / DAY) * DAY - zone;
@@ -587,7 +609,7 @@ export function timeMatches({ dates, clocks, years = [], instants = [] }, eviden
   });
   const okYear = year => spans.some(([from, to]) => new Date(from + KST).getUTCFullYear() <= year
     && new Date(to + KST).getUTCFullYear() >= year);
-  const okClock = ({ hour, minute, second = 0, invalid, utc: inUtc = false, date }) => !invalid && spans.some(([from, to]) => {
+  const okClock = ({ hour, minute, second = 0, invalid, utc: inUtc = false, date }) => !invalid && clockSpans.some(([from, to]) => {
     for (let d = dayStart(from, inUtc ? 0 : KST); d <= to; d += DAY) {
       if (date && !sameDay(new Date(d), date)) continue;
       const at = d + hour * HOUR + minute * 60_000 + second * 1000;
@@ -595,8 +617,14 @@ export function timeMatches({ dates, clocks, years = [], instants = [] }, eviden
     }
     return false;
   });
-  const okInstant = at => Number.isFinite(at) && spans.some(([from, to]) => at >= from && at <= to);
-  return dates.every(okDate) && clocks.every(okClock) && years.every(okYear) && instants.every(okInstant);
+  const okInstant = at => Number.isFinite(at) && (clockSpans.some(([from, to]) => at >= from && at <= to)
+    || points.some(point => Math.abs(point - at) < (POINT_MINUTES + 1) * 60_000));
+  const pointsFor = clock => (clock.invalid ? [] : points.filter(at => pointNear(clock, at)
+    && (!clock.date || sameDay(new Date(at + (clock.utc ? 0 : KST)), clock.date))));
+  const free = clocks.filter(clock => !clock.date);
+  const dayOk = !dates.length || !free.length || free.some(clock => okClock(clock)
+    || pointsFor(clock).some(at => dates.some(date => sameDay(new Date(at + (clock.utc ? 0 : KST)), date) || sameDay(new Date(at + KST), date))));
+  return dates.every(okDate) && dayOk && clocks.every(clock => okClock(clock) || pointsFor(clock).length > 0) && years.every(okYear) && instants.every(okInstant);
 }
 
 // T208 수정 1: 조회 결과 속 글 조각을 모두 꺼낸다. 기록 속 지시 문장은 이 글 조각 어딘가에 있다.
@@ -877,7 +905,7 @@ export function checkAnswer(raw, { entries, appId, now = Date.now(), names = new
           .filter(hit => !hit.baseline && hit.evidence?.kind === "metric" && ["p50_ms", "p95_ms"].includes(hit.evidence.metric))
           .map(hit => ({ name: hit.evidence.metric, v: hit.evidence.value })))
         && !YEARS.test(text)
-        && timeMatches(times, good.map(hit => hit.evidence));
+        && timeMatches(times, good.map(hit => (hit.points ? { ...hit.evidence, points: hit.points } : hit.evidence)));
     }
     const sentence = { text, kind, refs, verified };
     // T210: 인용 없는(또는 get_status만 인용한) 기능 나열 문장은 받은 기능 목록으로 확인한다. get_status는 인용 불가라 ref는 붙이지 않는다.
