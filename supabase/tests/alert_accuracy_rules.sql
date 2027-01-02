@@ -49,12 +49,15 @@ update private.latest_results set success=false where position=4 and feature_id=
 select is((select breached from failing where route='/ended'),true,'마지막 다섯 건에 실패가 있으면 연다');
 -- 5) 한 칸에 두 버전이 섞일 때
 insert into app_versions(app_id,version,first_seen_at,last_seen_at) select id,'v2',now()-interval '10 minutes',now() from apps;
+select pg_temp.feature('/mixed-old');
+select pg_temp.stats('/mixed-old',1,1,20,15),pg_temp.stats('/mixed-old',1,1,20,0,'v2');
+select is((select version from failing where route='/mixed-old'),'v1','새 버전이 정상이면 실패하는 옛 버전을 적는다');
 select pg_temp.stats('/mixed',1,1,10,0),pg_temp.stats('/mixed',1,1,20,15,'v2');
 select is((select version from failing where route='/mixed'),'v2','섞인 칸에서는 나중에 나온 버전을 적는다');
 select evaluate_all();
 select is((select count(*) from incidents i join features f on f.id=i.feature_id where i.kind='failure'
- and f.route in ('/fast','/low','/one','/one-plain','/ended','/mixed')),6::bigint,'기준을 넘은 여섯 기능만 연다');
-select is((select count(*) from incidents where kind='failure'),6::bigint,'다른 기능은 열지 않는다');
+ and f.route in ('/fast','/low','/one','/one-plain','/ended','/mixed','/mixed-old')),7::bigint,'기준을 넘은 일곱 기능만 연다');
+select is((select count(*) from incidents where kind='failure'),7::bigint,'다른 기능은 열지 않는다');
 -- 6) 열린 뒤에는 미루지 않는다.
 update private.latest_results set success=true;
 select is((select breached from failing where route='/ended'),true,'열린 문제는 마지막 다섯 건이 정상이어도 창이 비워질 때까지 유지한다');
@@ -75,6 +78,7 @@ select is(private.usual_server_hour('00000000-0000-0000-0000-000000020153'),true
 
 -- 8) 브라우저 기록의 경계. 날마다 여섯 시간 앞에 기록이 있고, full에 든 날만 같은 시각 15분이 채워져 있다.
 insert into auth.users(id) select ('00000000-0000-0000-0000-00000002016'||n)::uuid from generate_series(1,7) n;
+insert into auth.users(id) values ('00000000-0000-0000-0000-000000020168');
 insert into apps(id,owner_id,name) select id,id,'browser' from auth.users where id::text like '%2016_';
 create function pg_temp.browser(n int,days int[],filled int[],before int,today boolean default true) returns boolean language plpgsql as $$
 declare a uuid:=('00000000-0000-0000-0000-00000002016'||n)::uuid; m timestamptz:=date_trunc('minute',now());
@@ -89,6 +93,9 @@ end $$;
 select is(pg_temp.browser(1,'{1,2,3,4,5}','{1,2,4,5}',3),true,'닷새 가운데 나흘이 채워져 있었으면 멈춤이다');
 select is(pg_temp.browser(2,'{1,2,3,4,5}','{1,2,4}',3),false,'닷새 가운데 사흘이면 멈춤으로 보지 않는다');
 select is(pg_temp.browser(3,'{1,4,5}','{1,4,5}',3),true,'기록이 하나도 없던 이틀은 쉬는 날로 보고 세지 않는다');
+-- 오늘 30분 기록이 왔다. 이틀은 세 번만 들렀다.
+insert into server_minutes(app_id,bucket,last_received,version) select '00000000-0000-0000-0000-000000020168',b,b,'v1' from generate_series(date_trunc('minute',now())-interval '50 minutes',date_trunc('minute',now())-interval '16 minutes',interval '1 minute') b;
+select is(pg_temp.browser(8,'{1,2,3,4,5}','{1,4,5}',2),true,'몇 번만 들른 날도 쉬는 날로 보고 세지 않는다');
 select is(pg_temp.browser(4,'{1,2}','{}',5),true,'지난 기록이 사흘이 안 되면 전처럼 본다');
 select is(pg_temp.browser(5,'{1,2,3,4}','{}',3),false,'같은 시각에 하루 한 번만 오던 앱의 조용함은 멈춤이 아니다');
 select is(pg_temp.browser(6,'{1,2,3,4}','{}',0),true,'지난 기록이 10분이 안 되면 전처럼 본다');
@@ -101,13 +108,14 @@ create function pg_temp.incident(r text,opened interval,closed interval,rule tex
  insert into incidents(app_id,feature_id,kind,status,opened_at,closed_at,opened_version,metric_at_open,metric_worst)
  select app_id,id,'failure',case when closed is null then 'open' else 'resolved' end,now()-opened,now()-closed,'v1',m,m
  from features cross join lateral (select jsonb_strip_nulls(jsonb_build_object('source','client','failure_rule',rule,'severity',0.06,'failures',30,'total',500)) m) x where route=r $$;
-select pg_temp.feature(r) from unnest(array['/usual-15','/usual-15-double','/outage','/outage-unknown','/kept','/not-open','/long','/ratio-open','/severity','/edge']) r;
+select pg_temp.feature(r) from unnest(array['/usual-15','/usual-15-double','/outage','/outage-unknown','/kept','/not-open','/long','/ratio-open','/severity','/edge','/open-few','/open-less']) r;
 select pg_temp.stats(r,300,300,1000,150) from unnest(array['/usual-15','/usual-15-double']) r;
 select pg_temp.stats('/usual-15',1,2,100,22),pg_temp.stats('/usual-15-double',1,2,100,31);
 select is(pg_temp.added('/usual-15'),null,'평소 15%이던 기능의 22%는 평소의 두 배가 안 되어 열지 않는다');
 select is(pg_temp.added('/usual-15-double'),'fast_ratio','평소 15%이던 기능의 31%는 두 배가 넘어 연다');
 select pg_temp.stats(r,300,300,1000,0),pg_temp.stats(r,200,230,100,100),pg_temp.stats(r,1,5,100,6) from unnest(array['/outage','/outage-unknown']) r;
-select pg_temp.incident('/outage',interval '1160 minutes',interval '990 minutes',null);
+-- 사건은 실패가 시작되고 30분쯤 뒤에 열렸다.
+select pg_temp.incident('/outage',interval '1125 minutes',interval '990 minutes',null);
 select is(pg_temp.added('/outage'),'sustained_low','지난 장애 구간의 실패는 평소 값에 넣지 않는다');
 select is(pg_temp.added('/outage-unknown'),null,'사건으로 남지 않은 실패는 평소 값에 들어간다');
 select pg_temp.stats(r,300,300,1000,0),pg_temp.stats(r,1,4,100,6) from unnest(array['/kept','/not-open','/ratio-open']) r;
@@ -116,6 +124,10 @@ select is(pg_temp.added('/not-open'),null,'실패한 칸이 네 개면 새로 �
 select is(pg_temp.added('/kept'),'sustained_low','이미 연 낮은 비율 문제는 실패한 칸이 네 개여도 이어진다');
 select is(pg_temp.added('/ratio-open'),'sustained_low','20%로 연 문제는 실패가 그 아래로 줄어도 이어진다');
 select pg_temp.stats('/long',300,300,1000,0),pg_temp.stats('/long',1,40,100,6),pg_temp.incident('/long',interval '195 minutes',null,'sustained_low');
+select pg_temp.stats('/open-few',300,300,1000,0),pg_temp.stats('/open-few',1,5,10,1),pg_temp.stats('/open-less',300,300,1000,0),pg_temp.stats('/open-less',1,4,10,1);
+select pg_temp.incident(r,interval '40 minutes',null,null) from unnest(array['/open-few','/open-less']) r;
+select is(pg_temp.added('/open-few'),'sustained_low','이미 연 문제는 30분에 다섯 건만 실패해도 이어진다');
+select is(pg_temp.added('/open-less'),null,'이미 연 문제도 실패가 다섯 건이 안 되면 잦아든 것으로 본다');
 select is(pg_temp.added('/long'),'sustained_low','문제가 이어지는 동안의 실패는 평소 값에 섞이지 않는다');
 select pg_temp.stats('/severity',1,2,20,18);
 select is((select severity from private.persistent_failures('00000000-0000-0000-0000-000000020150') p join features f on f.id=p.feature_id where f.route='/severity'),0.5,'심각도는 0.5를 넘지 않는다');
@@ -128,11 +140,16 @@ create function pg_temp.sample(r text,n int,age interval) returns void language 
  insert into error_samples(app_id,feature_id,version,at,http_status,message) select app_id,id,'v1',now()-age,500,'E' from features cross join generate_series(1,n) where route=r $$;
 create function pg_temp.held(r text,signal_kind text,metric jsonb) returns boolean language sql as $$
  select private.hold_opening(f.app_id,f.id,signal_kind,metric) from features f where f.route=r $$;
-select pg_temp.feature(r) from unnest(array['/still','/stopped','/two-buckets','/reopen-new','/reopen-old','/reopen-full']) r;
-select pg_temp.latest(r,array[true,true,true,true,true]) from unnest(array['/still','/stopped','/two-buckets']) r;
-select pg_temp.sample('/still',1,interval '119 seconds'),pg_temp.sample('/stopped',1,interval '121 seconds');
+select pg_temp.feature(r) from unnest(array['/still','/burst','/full','/stopped','/two-buckets','/reopen-new','/reopen-old','/reopen-full']) r;
+select pg_temp.latest(r,array[true,true,true,true,true]) from unnest(array['/still','/burst','/full','/stopped','/two-buckets']) r;
+select pg_temp.sample('/still',1,interval '119 seconds'),pg_temp.sample('/still',1,interval '3 minutes'),
+ pg_temp.sample('/burst',19,interval '1 minute'),pg_temp.sample('/burst',1,interval '11 minutes'),pg_temp.sample('/full',20,interval '1 minute'),
+ pg_temp.sample('/stopped',1,interval '5 minutes'),pg_temp.sample('/stopped',1,interval '121 seconds');
 select pg_temp.stats('/two-buckets',0,1,20,4);
-select is(pg_temp.held('/still','failure','{"failures":10}'),false,'마지막 묶음이 정상이어도 2분 안에 오류가 왔으면 미루지 않는다');
+select is(pg_temp.held('/still','failure','{"failures":10}'),false,'마지막 묶음이 정상이어도 오류가 3분째 오고 있으면 미루지 않는다');
+select is(pg_temp.held('/burst','failure','{"failures":10}'),true,'방금 1분 몰렸다가 그친 오류는 미룬다');
+select is(pg_temp.held('/full','failure','{"failures":30}'),false,'표본이 가득 차 언제부터인지 모르면 미루지 않는다');
+select is(pg_temp.held('/stopped','failure','{"failures":10,"failure_rule":"sustained_low"}'),false,'낮은 비율이 오래 이어진 실패는 마지막 다섯 건이 정상이어도 미루지 않는다');
 select is(pg_temp.held('/stopped','failure','{"failures":10}'),true,'2분 동안 오류가 없고 마지막 다섯 건이 정상이면 미룬다');
 select is(pg_temp.held('/two-buckets','failure','{"failures":10}'),false,'두 칸 내리 20%를 넘으면 마지막 묶음이 정상이어도 미루지 않는다');
 select pg_temp.incident(r,interval '50 minutes',interval '30 minutes',null) from unnest(array['/reopen-new','/reopen-old','/reopen-full']) r;
@@ -189,7 +206,7 @@ insert into app_versions(app_id,version,first_seen_at,last_seen_at) values
  ('00000000-0000-0000-0000-000000020172','v2',now()-interval '1 hour',now()),
  ('00000000-0000-0000-0000-000000020172','v3',now()-interval '10 minutes',now()-interval '1 second');
 insert into features(app_id,kind,method,route,name) select '00000000-0000-0000-0000-000000020171','auto','GET',r,r from unnest(array['/first','/again','/long-ago','/released']) r;
-insert into features(app_id,kind,method,route,name) select '00000000-0000-0000-0000-000000020172','auto','GET',r,r from unnest(array['/canary','/rollback','/gone','/next','/low-few','/low-enough','/low-same','/low-better']) r;
+insert into features(app_id,kind,method,route,name) select '00000000-0000-0000-0000-000000020172','auto','GET',r,r from unnest(array['/canary','/rollback','/gone','/next','/canary-slow','/canary-busy','/canary-errors','/low-usual-back','/low-few','/low-enough','/low-same','/low-better']) r;
 select pg_temp.stats(r,1,2,20,0),pg_temp.incident(r,interval '90 minutes',null,null) from unnest(array['/first','/again','/long-ago','/released']) r;
 insert into private.latest_results(app_id,feature_id,version,received_at,position,ms,success)
  select app_id,id,'v1',now()-interval '1 minute',n,100,true from features cross join generate_series(1,20) n where app_id='00000000-0000-0000-0000-000000020171';
@@ -210,10 +227,10 @@ select is(pg_temp.closes('/released',interval '10 minutes'),true,'새 버전으�
 create function pg_temp.results(r text,v text,good boolean,age interval) returns void language sql as $$
  insert into private.latest_results(app_id,feature_id,version,received_at,position,ms,success)
  select app_id,id,v,now()-age,n,100,good from features cross join generate_series(1,5) n where route=r $$;
-create function pg_temp.streak(r text,rule text) returns int language sql as $$
+create function pg_temp.streak(r text,rule text,problem text default 'failure',usual numeric default null) returns int language sql as $$
  select p.consecutive_successes from features f cross join lateral private.verification_progress(jsonb_populate_record(null::incidents,jsonb_build_object(
-  'id',gen_random_uuid(),'app_id',f.app_id,'feature_id',f.id,'kind','failure','status','open','opened_at',now()-interval '30 minutes','opened_version',case when rule is null then 'v2' else 'v1' end,
-  'metric_at_open',jsonb_strip_nulls(jsonb_build_object('source','client','severity',0.06,'failure_rule',rule))))) p where f.route=r $$;
+  'id',gen_random_uuid(),'app_id',f.app_id,'feature_id',f.id,'kind',problem,'status','open','opened_at',now()-interval '30 minutes','opened_version',case when rule is null then 'v2' else 'v1' end,
+  'metric_at_open',jsonb_strip_nulls(jsonb_build_object('source','client','severity',0.06,'failure_rule',rule,'usual_failure_rate',usual,'baseline_p50',100,'baseline_p95',150,'slow_rule',case problem when 'slow' then 'relative' end))))) p where f.route=r $$;
 select pg_temp.results(r,'v1',true,interval '6 minutes') from unnest(array['/canary','/rollback']) r;
 select pg_temp.results('/canary','v1',true,interval '1 minute'),pg_temp.results('/canary','v2',false,interval '4 minutes 59 seconds'),
  pg_temp.results('/rollback','v1',true,interval '1 minute'),pg_temp.results('/rollback','v2',false,interval '5 minutes 1 second'),
@@ -223,6 +240,21 @@ select is(pg_temp.streak('/rollback',null),5,'문제 버전의 실패가 5분 �
 select pg_temp.results('/gone','v2',false,interval '2 minutes'),pg_temp.results('/gone','v1',true,interval '1 minute');
 select is(pg_temp.streak('/gone',null),5,'두 버전의 기록이 겹치지 않으면 옛 버전의 성공 다섯 건으로 바로 닫는다');
 select is(pg_temp.streak('/next',null),5,'더 나중에 나온 버전은 전처럼 성공 다섯 건으로 본다');
+-- 느린 새 버전과 정상인 옛 버전
+select pg_temp.results('/canary-slow','v1',true,interval '6 minutes'),pg_temp.results('/canary-slow','v1',true,interval '1 minute'),pg_temp.results('/canary-slow','v2',true,interval '4 minutes');
+update private.latest_results set ms=5000 where version='v2' and feature_id=(select id from features where route='/canary-slow');
+select is(pg_temp.streak('/canary-slow',null,'slow'),0,'문제 버전의 느린 결과가 5분 안에 왔으면 옛 버전의 성공으로 닫지 않는다');
+-- 옛 버전이 바빠 최근 결과가 마지막 1분뿐이고 그동안 새 버전 결과가 없다.
+select pg_temp.results('/canary-busy','v1',true,interval '1 minute'),pg_temp.results('/canary-busy','v2',false,interval '2 minutes');
+select pg_temp.stats('/canary-busy',4,4,90,0,'v1'),pg_temp.stats('/canary-busy',1,1,10,10,'v2');
+select is(pg_temp.streak('/canary-busy',null),0,'최근 결과가 겹치지 않아도 5분 칸이 겹치면 함께 도는 것으로 본다');
+-- 새 버전이 바빠 최근 결과에는 성공만 남고 오류 표본에만 실패가 있다.
+select pg_temp.results('/canary-errors','v1',true,interval '1 minute'),pg_temp.results('/canary-errors','v2',true,interval '30 seconds');
+insert into error_samples(app_id,feature_id,version,at,http_status,message) select app_id,id,'v2',now()-interval '4 minutes',500,'E' from features where route='/canary-errors';
+select is(pg_temp.streak('/canary-errors',null),0,'최근 결과가 모두 성공이어도 5분 안의 오류 표본이 있으면 닫지 않는다');
+select pg_temp.results('/low-usual-back','v2',true,interval '1 minute'),pg_temp.stats('/low-usual-back',1,1,1000,22,'v2');
+select is(pg_temp.streak('/low-usual-back','sustained_low'),0,'평소 비율을 모르면 연 비율의 4분의 1까지 내려와야 한다');
+select is(pg_temp.streak('/low-usual-back','sustained_low','failure',0.02),5,'평소 실패하던 비율로 돌아왔으면 닫는다');
 select pg_temp.results(r,'v2',true,interval '1 minute') from unnest(array['/low-few','/low-enough','/low-same','/low-better']) r;
 select pg_temp.stats('/low-few',1,1,199,0,'v2'),pg_temp.stats('/low-enough',1,1,200,0,'v2'),pg_temp.stats('/low-same',1,1,200,4,'v2'),pg_temp.stats('/low-better',1,1,200,3,'v2');
 select is(pg_temp.streak('/low-few','sustained_low'),0,'요청이 모자라면 낮은 비율 문제가 고쳐졌다고 보지 않는다');

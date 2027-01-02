@@ -15,7 +15,7 @@
 -- 그 밖에
 --   7) 회복으로 닫혔다가 세 시간 안에 다시 열린 문제는 한 시간 동안 정상이어야 회복으로 닫는다.
 --   8) 자원 기록이 없는 브라우저 앱은, 지난 기록이 충분하면 같은 시각 구간이 평소에 채워져 있었을 때만 멈춤으로 본다.
---   9) 한 칸에 두 버전이 섞이면 더 나중에 나온 버전을 문제의 버전으로 적는다. 이름순으로 고르면 되돌린 뒤 닫히지 않았다.
+--   9) 두 버전이 섞이면 실패하거나 느린 버전 가운데 더 나중에 나온 것을 문제의 버전으로 적는다. 이름순으로 고르면 되돌린 뒤 닫히지 않았다.
 --  10) 낮은 비율로 연 문제는 새 버전의 성공 5건이 아니라 충분한 요청에서 비율이 떨어진 것을 보고 닫는다.
 --  11) 먼저 나온 버전의 성공은 문제 버전의 나쁜 결과가 그쳤을 때만 회복으로 본다.
 
@@ -45,7 +45,8 @@ language sql stable set search_path='' as $$
     and coalesce(i.metric_at_open->>'failure_rule','') not in ('new_error','client_error_surge'))
    and case w.minutes when 10 then w.results>=10 and w.failures>=5 and w.failures*5>=w.results
      and (i.id is not null or w.failing_buckets>=2 or w.first_failing<=now()-interval '3 minutes')
-    else w.failures>=10 and w.failures*20>=w.results and (i.id is not null or w.failing_buckets>=5) end
+    -- 이미 연 문제는 요청이 적어 30분에 다섯 건만 실패해도 이어진 것으로 본다.
+    else w.failures>=case when i.id is null then 10 else 5 end and w.failures*20>=w.results and (i.id is not null or w.failing_buckets>=5) end
  ), judged as (
   select c.*,c.failures::numeric/c.results rate,u.results usual_results,u.failures::numeric/nullif(u.results,0) usual_rate
   from candidates c cross join lateral (
@@ -83,10 +84,12 @@ language sql stable set search_path='' as $$
  select case signal_kind
   when 'failure' then
    metric->>'failure_rule' is null and (metric->>'failures')::bigint<2 and (select count(*)=5 from last_five)
-   -- 서버가 여러 대면 마지막에 온 묶음이 정상인 서버의 것일 수 있다. 오류가 아직 오고 있거나 두 칸 내리 20%를 넘으면 미루지 않는다.
+   -- 서버가 여러 대면 마지막에 온 묶음이 정상인 서버의 것일 수 있다. 오류가 3분 넘게 오고 있거나 두 칸 내리 20%를 넘으면 미루지 않는다.
    or metric->>'failure_rule' is distinct from 'sustained_low' and (select count(*)=5 and bool_and(success) from last_five)
+    -- 표본은 버전마다 20건만 남는다. 가득 찼으면 언제부터인지 알 수 없으니 이어진 것으로 본다.
     and not exists(select from public.error_samples e where e.app_id=target_app and e.feature_id=target_feature
-     and coalesce(e.http_status,500)>=500 and e.at>now()-interval '2 minutes')
+     and coalesce(e.http_status,500)>=500 and e.at>now()-interval '10 minutes'
+     having max(e.at)>now()-interval '2 minutes' and (count(*)>=20 or min(e.at)<=now()-interval '3 minutes'))
     and (select count(*) from (select from public.stats_5m s where s.app_id=target_app and s.feature_id=target_feature
       and s.bucket>=date_bin('5 minutes',now(),timestamptz 'epoch')-interval '5 minutes' and s.bucket<=now()
       group by s.bucket having sum(s.total-s.client_errors)>=5 and sum(s.failures)*5>=sum(s.total-s.client_errors)) b)<2
@@ -148,7 +151,9 @@ language sql stable set search_path='' as $$
   o.severity,o.metric,
   case when o.fresh then coalesce((select s.version from public.stats_5m s
     join public.app_versions v on v.app_id=s.app_id and v.version=s.version
-    where s.app_id=o.app_id and s.feature_id=o.feature_id and s.bucket=o.latest
+    where s.app_id=o.app_id and s.feature_id=o.feature_id and s.bucket between o.latest-interval '5 minutes' and o.latest
+     -- 실제로 실패하거나 느린 버전만 고른다. 정상인 새 버전을 적으면 옛 버전이 사라져도 닫히지 않는다.
+     and case o.kind when 'failure' then s.failures>0 else s.duration_sum_ms>coalesce((o.metric->>'baseline_p95')::numeric,0)*s.total end
     order by v.first_seen_at desc,s.version limit 1),o.version) else o.version end,
   o.latest
  from opening o
@@ -230,24 +235,28 @@ language sql stable set search_path='' as $$
        (issue.metric_at_open->>'client_error_threshold')::numeric,0.5) else 0.5 end)
    then 0
    -- V2-T15: 20%보다 낮은 비율로 연 문제는 성공 5건으로 고쳐졌다고 볼 수 없다. 연 비율 그대로면 실패가 12건은 났을 만큼
-   -- 요청이 오고 실제 비율이 연 비율의 4분의 1 아래여야 한다. 비운 opened_version은 같은 버전 회복이 부른 경우다.
+   -- 요청이 오고 실제 비율이 연 비율의 4분의 1이나 평소 비율 언저리까지 내려와야 한다. 비운 opened_version은 같은 버전 회복이 부른 경우다.
    when issue.metric_at_open->>'failure_rule'='sustained_low' and issue.opened_version<>'' and not exists(
      select from (select sum(s.total-s.client_errors) results,sum(s.failures) failures from public.stats_5m s
       where s.app_id=issue.app_id and s.feature_id=issue.feature_id and s.version=p.version
        and s.bucket>=date_bin('5 minutes',issue.opened_at,timestamptz 'epoch')) t
      where t.results*(issue.metric_at_open->>'severity')::numeric>=12
-      and t.failures*4<=t.results*(issue.metric_at_open->>'severity')::numeric) then 0
+      and t.failures<=t.results*greatest((issue.metric_at_open->>'severity')::numeric/4,
+       coalesce((issue.metric_at_open->>'usual_failure_rate')::numeric,0)*1.25)) then 0
    -- 문제 버전보다 먼저 나온 버전은 되돌렸을 때만 회복의 근거다. 그 버전이 성공하는 동안 문제 버전의 나쁜 결과가 아직
    -- 들어오거나, 두 버전의 기록이 겹쳤고 5분 안에 들어왔으면 함께 도는 중이다.
    when p.consecutive_successes>=5 and exists(
      select from public.app_versions o join public.app_versions c on c.app_id=o.app_id and c.version=p.version
      where o.app_id=issue.app_id and o.version=issue.opened_version and c.first_seen_at<o.first_seen_at)
-    and exists(select from private.latest_results r where r.app_id=issue.app_id and r.feature_id=issue.feature_id
+    -- 최근 결과 20건은 바쁜 기능에서 몇 초뿐이다. 실패만 따로 모은 오류 표본도 함께 본다.
+    and (overlap.found and issue.kind='failure' and exists(select from public.error_samples e where e.app_id=issue.app_id
+      and e.feature_id=issue.feature_id and e.version=issue.opened_version and coalesce(e.http_status,500)>=500 and e.at>=now()-interval '5 minutes')
+     or exists(select from private.latest_results r where r.app_id=issue.app_id and r.feature_id=issue.feature_id
      and r.version=issue.opened_version
      and (not r.success or issue.kind='slow' and r.ms>coalesce((issue.metric_at_open->>'baseline_p95')::numeric,(issue.metric_at_open->>'threshold')::numeric))
      and r.received_at>=least(case when overlap.found then now()-interval '5 minutes' end,(select min(g.received_at) from (select h.received_at from private.latest_results h
       where h.app_id=issue.app_id and h.feature_id=issue.feature_id and h.version=p.version
-      order by h.received_at desc,h.position desc limit 5) g))) then 0
+      order by h.received_at desc,h.position desc limit 5) g)))) then 0
    else p.consecutive_successes end,
   p.latest_duration_ms,p.latest_success
  from private.verification_before_client_errors(issue) p
@@ -265,7 +274,8 @@ $$;
 -- 20261205000300_steady_heartbeat_silence.sql의 같은 시각 조건에 브라우저 앱의 조건을 더한다.
 -- 브라우저 앱은 방문자가 있어야 기록이 온다. 지난 기록이 사흘, 10분 이상이면 마지막 기록부터 지금까지와 같은 시각에
 -- 기록이 온 분이 다섯 개 이상이던 날이 열에 일곱을 넘어야 멈춤으로 본다. 기록이 모자라면 전처럼 본다.
--- 오늘은 기록이 오다가 끊긴 날이므로 그 시각 앞 12시간에 기록이 하나도 없던 날은 세지 않는다. 주말이나 쉬는 날이 빠진다.
+-- 오늘은 기록이 오다가 끊긴 날이므로, 그 시각 앞 12시간의 기록이 오늘의 10분의 1도 안 되는 날은 세지 않는다.
+-- 주말이나 쉬는 날이 빠진다.
 create or replace function private.usual_server_hour(target_app uuid) returns boolean
 language sql stable set search_path='' as $$
  select exists(select from generate_series(1,7) d join public.server_minutes m
@@ -276,11 +286,13 @@ language sql stable set search_path='' as $$
      (select m.last_received from public.server_minutes m where m.app_id=target_app order by m.bucket desc limit 1) at,
      (select m.bucket from public.server_minutes m where m.app_id=target_app and m.bucket>=now()-interval '7 days' order by m.bucket limit 1) first_at,
      (select count(*) from (select from public.server_minutes m where m.app_id=target_app and m.bucket>=now()-interval '7 days' limit 10) x) n
+   ), today as (
+    select count(*) n from public.server_minutes m,last l where m.app_id=target_app and m.bucket>l.at-interval '12 hours'
    ), days as (
-    select d,exists(select from public.server_minutes m where m.app_id=target_app
-     and m.bucket>l.at-d*interval '1 day'-interval '12 hours' and m.bucket<=now()-d*interval '1 day') active,(select count(*) from public.server_minutes m where m.app_id=target_app
+    select d,(select count(*) from public.server_minutes m where m.app_id=target_app
+     and m.bucket>l.at-d*interval '1 day'-interval '12 hours' and m.bucket<=now()-d*interval '1 day')>=greatest(1,t.n*0.1) active,(select count(*) from public.server_minutes m where m.app_id=target_app
      and m.bucket>l.at-d*interval '1 day' and m.bucket<=now()-d*interval '1 day') n
-    from last l cross join generate_series(1,7) d where now()-d*interval '1 day'>=l.first_at
+    from last l cross join today t cross join generate_series(1,7) d where now()-d*interval '1 day'>=l.first_at
    )
    select l.n<10 or l.first_at>now()-interval '3 days' or l.at<=now()-interval '1 day'
     or (select count(*)<2 or count(*) filter(where n>=5)*10>=count(*)*7 from days where active)
