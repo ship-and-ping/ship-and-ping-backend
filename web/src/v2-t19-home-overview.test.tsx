@@ -88,7 +88,7 @@ describe("개요의 첫 문장", () => {
   it.each([
     ["첫 기록 전", { stats: [], versions: [] }, "첫 기록을 기다리고 있어요", "연결 확인하기"],
     ["하루 넘게 끊김", { stats: [], versions: [{ version: "1", first_seen_at: ago(9000), last_seen_at: ago(3000) }] }, "하루 넘게 기록이 없어요", "연결 확인하기"],
-    ["쓴 기록 없음", { stats: [] }, "최근 24시간 동안 쓴 기록이 없어요", "연결 확인하기"],
+    ["쓴 기록 없음", { stats: [] }, "최근 24시간 동안 쓴 기록이 없어요", undefined],
     ["세 번뿐", { stats: [row(1, 3)] }, "최근 24시간 기록이 3번뿐이에요", undefined],
     ["열린 문제 없이 실패 20%", { stats: [row(1, 20, 4)] }, "최근 24시간 20번 중 4번 실패했어요", "기능 보기"],
   ] as [string, Partial<Monitor>, string, string | undefined][])("%s: 괜찮다고 하지 않는다", (_, change, text, button) => {
@@ -182,11 +182,14 @@ describe("리뷰에서 나온 경계", () => {
   });
   it("문제가 열린 채 하루 넘게 끊기면 끊긴 것도 말한다", () => {
     const scene = over(monitor({ incidents: [incident("i")], versions: [{ version: "1", first_seen_at: ago(9000), last_seen_at: ago(3000) }] }));
-    expect([scene.sky, scene.why]).toEqual(["dusk", "12분째예요. 하루 넘게 기록이 없어요. 쓴 사람이 없었거나 연결이 끊겼을 수 있어요."]);
+    expect([scene.sky, scene.why]).toEqual(["dusk", "12분째예요. 마지막 기록은 11월 23일이에요. 그 뒤로 하루 넘게 기록이 없어요. 쓴 사람이 없었거나 연결이 끊겼을 수 있어요."]);
+    // 앱 멈춤은 제목이 이미 그 말이라 되풀이하지 않는다
+    expect(over(monitor({ incidents: [incident("i", { kind: "silent", feature_id: null })], versions: [{ version: "1", first_seen_at: ago(9000), last_seen_at: ago(3000) }] })).why).toBe("12분째예요. 마지막 기록은 11월 23일이에요.");
   });
   it("버전 신호만 오고 쓴 적이 없으면 첫 기록을 기다린다고 말한다", () => {
     expect(say(over(monitor({ stats: [], features: [] })))).toBe("첫 기록을 기다리고 있어요");
-    expect(over(monitor({ stats: [] })).action?.to).toBe("/apps/a/connect");
+    // 자원 표본만 보내던 앱이 끊기면 첫 기록이 아니라 끊김을 말한다
+    expect(say(over(monitor({ stats: [], features: [], versions: [{ version: "1", first_seen_at: ago(9000), last_seen_at: ago(3000) }] })))).toBe("하루 넘게 기록이 없어요");
   });
   it("막 시작한 칸이 비었으면 그리지 않고, 4번 이하의 실패는 주황으로 칠하지 않는다", () => {
     const bars = overviewBars(monitor({ stats: [row(1, 4, 4), row(4, 5, 1), row(7, 20)] }))!;
@@ -222,14 +225,13 @@ describe("오래된 기록으로 괜찮다고 하지 않는다", () => {
     fireEvent(document, new Event("visibilitychange"));
     await waitFor(() => expect(sky()).toContain("is-dusk"));
   });
-  it("웹 개요: 1분 넘게 지난 뒤 돌아오면 새로 읽을 때까지 그때의 말로 바꾼다", async () => {
-    open("/apps/a", false);
+  it.each(four)("%s: 1분 넘게 지난 뒤 돌아왔는데 1초 안에 읽지 못하면 그때의 말로 바꾼다", async (_, path, appMode, kind) => {
+    const api = open(path, appMode);
     await good();
+    (api[kind] as ReturnType<typeof vi.fn>).mockImplementation(() => new Promise(() => {}));
     later(61_000);
     fireEvent(document, new Event("visibilitychange"));
-    await waitFor(() => expect(title()).toMatch(/확인했을 때는 괜찮았어요/));
-    fireEvent.click(screen.getByRole("button", { name: "새로고침" }));
-    await good();
+    await waitFor(() => expect(title()).toMatch(/확인했을 때는 괜찮았어요/), { timeout: 3000 });
   });
   it.each(four)("%s: 끊겼다 다시 연결돼도 새로 읽기 전에는 괜찮다고 하지 않는다", async (_, path, appMode, kind) => {
     const api = open(path, appMode);

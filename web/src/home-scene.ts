@@ -127,24 +127,24 @@ export function overviewScene(data: Monitor, { base, days = 1, at, fresh }: { ba
   const first = open[0];
   const last = data.versions.map(v => v.last_seen_at).sort().at(-1);
   const seen = last && "마지막 기록은 " + ago(last, data.now) + "이에요.";
-  const broken = !!last && !(data.now - Date.parse(last) < day), lost = "쓴 사람이 없었거나 연결이 끊겼을 수 있어요.";
+  const broken = !!last && !(data.now - Date.parse(last) < day), lost = "그 뒤로 하루 넘게 기록이 없어요. 쓴 사람이 없었거나 연결이 끊겼을 수 있어요.";
   if (first) {
     const f = featureOf(data, first), age = lasting(first.opened_at, data.now);
     return { ...bad, head: open.length === 1 ? headline(first, f ?? heartbeat) : { lead: "열린 문제가", strong: num(open.length) + "개 있어요", tail: "" },
-      why: [open.length > 1 && sentence(first, f), age, broken ? "하루 넘게 기록이 없어요. " + lost : seen].filter(Boolean).join(" "),
+      why: [open.length > 1 && sentence(first, f), age, seen, broken && first.kind !== "silent" && lost].filter(Boolean).join(" "),
       action: { to: base + "/issues/" + encodeURIComponent(first.id), label: open.length === 1 ? "문제 보기" : "가장 급한 문제 보기" } };
   }
   const ids = new Set(visibleOf(data).map(f => f.id));
   const sum = summarize(data.stats.filter(r => ids.has(r.feature_id)));
   const connect = { to: base + "/connect", label: "연결 확인하기" };
   const span = "최근 " + periodName(days);
+  if (broken) return { ...unsure, head: { lead: "하루 넘게", strong: "기록이 없어요", tail: "" },
+    why: seen + " 쓴 사람이 없었거나 연결이 끊겼을 수 있어요.", action: connect };
   // 버전 신호만 오고 아직 쓴 적이 없는 앱도 첫 기록을 기다리는 중이다
   if (!data.stats.length && (!last || !data.features.length)) return { ...unsure, label: "첫 기록을 기다려요", head: { lead: "첫 기록을", strong: "기다리고 있어요", tail: "" },
     why: "연결을 마치고 앱을 한 번 써 보면 1분 안에 첫 기록이 와요.", action: connect };
-  if (broken) return { ...unsure, head: { lead: "하루 넘게", strong: "기록이 없어요", tail: "" },
-    why: seen + " " + lost, action: connect };
   const none = "열린 문제는 없어요.";
-  if (!sum.total) return { ...unsure, head: { lead: span + " 동안", strong: "쓴 기록이 없어요", tail: "" }, why: [none, seen].filter(Boolean).join(" "), action: connect };
+  if (!sum.total) return { ...unsure, head: { lead: span + " 동안", strong: "쓴 기록이 없어요", tail: "" }, why: [none, seen].filter(Boolean).join(" ") };
   if (!sum.eligible) return { ...unsure, head: { lead: span + " " + num(sum.total) + "번은", strong: "결과를 알 수 없어요", tail: "" }, why: none };
   if (failing(sum)) return { ...unsure, head: { lead: span + " " + num(sum.eligible) + "번 중", strong: num(sum.failures) + "번 실패", tail: "했어요" },
     why: none + " 어떤 기능인지 확인해 보세요.", action: { to: base + "/features", label: "기능 보기" } };

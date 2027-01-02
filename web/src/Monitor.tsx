@@ -360,7 +360,7 @@ function Home({ app, data, base, days, toolbar, loadPrompt, error, updated: read
   const heading = useRef<HTMLHeadingElement>(null);
   const open = urgentFirst(data.incidents.filter((i) => i.status === "open"), i => i);
   // 숨겼다 돌아온 탭은 다음 자동 새로고침이나 새로고침 단추로 읽을 때까지 지금도 괜찮다고 하지 않는다
-  const fresh = useFresh(readAt, !!error, true);
+  const fresh = useFresh(readAt, !!error);
   const scene = overviewScene(data, { base, days, at: readAt, fresh });
   // 안내 띠의 단추나 진한 단추가 새 기록과 함께 사라지면 초점을 첫 문장으로 옮긴다
   useKeepFocus([error, online, scene.action?.to, open.length].join(), heading);

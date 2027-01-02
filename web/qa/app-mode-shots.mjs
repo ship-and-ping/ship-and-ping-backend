@@ -19,7 +19,7 @@ const scenes = [
   ["issue-failure", "문제 상세 · 실패", "/apps/demo/issues/example", "failure", ".ax-hero.is-bad h2:has-text('실패')"],
   ["issue-slow", "문제 상세 · 느림", "/apps/demo/issues/example", "slow", ".ax-hero.is-bad h2:has-text('느려졌어요')"],
   ["issue-resolved", "문제 상세 · 해결", "/apps/demo/issues/example", "resolved", ".ax-sky.is-clear"],
-  ["overview", "앱 개요", "/apps/demo", "failure", ".ax-list[aria-label='열린 문제']"],
+  ["overview", "앱 개요", "/apps/demo", "failure", ".ax-hero .ax-btn"],
   ["overview-waiting", "앱 개요 · 기록 없음", "/apps/demo", "waiting", "a.ax-btn[href='/apps/demo/connect']"],
   ["mine", "내 앱 탭", "/apps/mine", "normal", ".ax-list[aria-label='등록한 앱']"],
   ["settings", "설정 탭", "/apps/settings", "normal", ".ax-logout"],
