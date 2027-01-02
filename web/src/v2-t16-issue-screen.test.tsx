@@ -43,6 +43,10 @@ const title = () => document.querySelector(".ax-hero h2")?.textContent;
 const why = () => document.querySelector(".ax-why")?.textContent;
 const sky = () => document.querySelector(".ax-sky")?.className;
 const face = () => document.querySelector(".ax-hero .sheep")?.getAttribute("data-face");
+const sheep = () => document.querySelector<HTMLElement>(".ax-hero .sheep")!;
+/** 실제로 그려진 눈. 웃는 눈만 선으로, 문제 눈만 원으로 그린다 */
+const drawn = () => sheep().querySelector(".sh-eyes path") ? "happy" : sheep().querySelector(".sh-eyes circle") ? "alert" : "other";
+const reacting = () => sheep().dataset.react;
 const ready = () => waitFor(() => expect(title()).toBeTruthy());
 const copyButton = () => screen.queryByRole("button", { name: "요청문 복사하기" });
 /** 접히거나 숨은 곳이 아니라 첫 화면에 있다 */
@@ -58,7 +62,7 @@ describe("상태마다 제목과 할 일", () => {
     ["느림", monitor(incident({ kind: "slow", metric_at_open: { p50: 6000, baseline_p50: 1100, baseline_p95: 1400 } } as Partial<Incident>)),
       { title: "모임 신청이 약 6초로 느려졌어요", why: "원인을 아직 가리지 못했어요.", copy: true, bars: true }],
     ["신호 끊김", monitor(incident({ feature_id: null, kind: "silent", metric_at_open: null })),
-      { title: "앱의 살아 있음 신호가 끊겼어요", why: "다음 신호를 기다리고 있어요.", copy: false, bars: false }],
+      { title: "앱에서 소식이 끊겼어요", why: "다음 신호를 기다리고 있어요.", copy: false, bars: false }],
     ["조용해짐", monitor(incident({ status: "quiet", ...closed })),
       { title: "모임 신청 문제가 잠잠해졌어요", why: "2시간 동안 기준을 넘지 않았어요. 고쳐졌는지는 확인하지 못했어요.", copy: false, bars: true }],
     ["해결", monitor(incident({ status: "resolved", resolved_version: "v2", ...closed })),
@@ -184,7 +188,7 @@ describe("숨기면 안 되는 말은 첫 화면에 바로 보인다", () => {
 
 describe("요청문 복사하기", () => {
   const clip = (writeText: () => Promise<void>) => Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText } });
-  it("복사한 글은 요청문 그대로이고, 나아진 것이 아니므로 양은 웃지 않는다", async () => {
+  it("복사한 글은 요청문 그대로이고, 양은 웃으며 한 번 뛰지만 상태는 그대로다", async () => {
     const data = monitor(incident());
     const writeText = vi.fn(async (text: string) => void text);
     clip(writeText as unknown as () => Promise<void>);
@@ -192,7 +196,27 @@ describe("요청문 복사하기", () => {
     fireEvent.click(await screen.findByRole("button", { name: "요청문 복사하기" }));
     expect(await screen.findByRole("button", { name: "코딩 AI에 붙여 넣으세요" })).toBeTruthy();
     expect(writeText).toHaveBeenCalledWith(buildIssuePrompt(issueContext(data, f, data.incidents[0]).input).text);
+    expect(drawn()).toBe("happy");
+    expect(reacting()).toBe("happy");
+    // 상태가 나아진 것이 아니다: 표정 이름, 하늘, 제목, 낭독기 안내는 그대로다
     expect(face()).toBe("alert");
+    expect(screen.getByRole("button", { name: "문제 있어요" })).toBeTruthy();
+    expect([sky(), title()]).toEqual([expect.stringContaining("is-dusk"), "모임 신청이 20번 중 6번 실패했어요"]);
+    expect(screen.queryByText(/해결됐어요/)).toBeNull();
+    expect(screen.queryByRole("img", { name: "해결됐어요" })).toBeNull();
+    // 단추가 돌아올 때 표정도 돌아온다
+    await waitFor(() => expect(copyButton()).toBeTruthy(), { timeout: 3500 });
+    expect(drawn()).toBe("alert");
+  });
+  it("복사한 뒤 다시 눌러 막히면 웃음을 거둔다", async () => {
+    clip(async () => {});
+    open(monitor(incident()));
+    fireEvent.click(await screen.findByRole("button", { name: "요청문 복사하기" }));
+    await waitFor(() => expect(drawn()).toBe("happy"));
+    clip(async () => { throw Error("막힘"); });
+    fireEvent.click(screen.getByRole("button", { name: "코딩 AI에 붙여 넣으세요" }));
+    await screen.findByText(/자동 복사가 막혔어요/);
+    expect(drawn()).toBe("alert");
   });
   it("실패하면 체크 없이 전문 칸을 준다", async () => {
     clip(async () => { throw Error("막힘"); });
@@ -201,8 +225,12 @@ describe("요청문 복사하기", () => {
     expect(await screen.findByText(/자동 복사가 막혔어요/)).toBeTruthy();
     expect(screen.queryByRole("button", { name: "코딩 AI에 붙여 넣으세요" })).toBeNull();
     expect(document.querySelector(".ax-cta .sp-draw-check")).toBeNull();
+    expect([drawn(), reacting()]).toEqual(["alert", undefined]);
     const area = document.querySelector(".ax-cta textarea") as HTMLTextAreaElement;
     expect(area.value).toContain("[쉽앤핑 문제 보고]");
+    // 전문 칸에서 손으로 복사해도 막혔다는 안내가 그대로라 웃지 않는다
+    fireEvent.copy(area);
+    expect([drawn(), reacting()]).toEqual(["alert", undefined]);
     // 다시 눌러 또 막혀도 전문 칸이 다시 초점을 받는다
     const again = screen.getByRole("button", { name: "다시 복사" });
     act(() => again.focus());
@@ -233,11 +261,11 @@ describe("끝난 까닭을 꾸미지 않는다", () => {
     expect(why()).toBe(volumeUnverifiedMessage);
     expect(why()).not.toContain("2시간");
   });
-  it("신호 끊김이 해결되거나 닫히면 기능이 아니라 신호와 기록을 말한다", async () => {
+  it("신호 끊김이 해결되거나 닫히면 기능이 아니라 앱의 소식과 기록을 말한다", async () => {
     const silent = { feature_id: null, kind: "silent", metric_at_open: null, ...closed } as Partial<Incident>;
     open(monitor(incident({ ...silent, status: "resolved" })));
     await ready();
-    expect([title(), why()]).toEqual(["살아 있음 신호가 다시 도착했어요", "기록이 다시 들어오고 있어요."]);
+    expect([title(), why()]).toEqual(["앱에서 소식이 다시 왔어요", "기록이 다시 들어오고 있어요."]);
     cleanup();
     open(monitor(incident({ ...silent, status: "dismissed" })));
     await ready();
@@ -298,6 +326,76 @@ it("다른 문제로 바로 옮겨 가면 앞 문제의 복사 상태와 실패 
   await waitFor(() => expect(title()).toBe("모임 신청이 9번 중 8번 실패했어요"));
   await now();
   expect(step()).toBe("요청문 지금 단계");
+});
+
+it("복사해서 웃는 동안 문제가 잠잠해지면 웃음을 거둔다", async () => {
+  Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText: async () => {} } });
+  const api = open(monitor(incident()));
+  fireEvent.click(await screen.findByRole("button", { name: "요청문 복사하기" }));
+  await waitFor(() => expect(drawn()).toBe("happy"));
+  api.monitor.mockResolvedValue(monitor(incident({ status: "quiet", closed_at: at(1) })));
+  fireEvent(document, new Event("visibilitychange"));
+  await waitFor(() => expect(title()).toBe("모임 신청 문제가 잠잠해졌어요"));
+  expect(drawn()).not.toBe("happy");
+});
+it("신호 끊김은 판의 지금 상태에서도 같은 쉬운 제목을 쓴다", async () => {
+  open(monitor(incident({ feature_id: null, kind: "silent", metric_at_open: null })));
+  await ready();
+  fireEvent.click(screen.getByRole("button", { name: "더 알아보기" }));
+  fireEvent.click(screen.getByRole("button", { name: /^지금 상태/ }));
+  expect(document.querySelector(".ax-was")?.textContent).toBe("앱에서 소식이 끊겼어요");
+});
+
+describe("양 누르기", () => {
+  const vibrate = vi.fn();
+  beforeEach(() => { vibrate.mockClear(); Object.defineProperty(navigator, "vibrate", { configurable: true, value: vibrate }); });
+  afterEach(() => { Reflect.deleteProperty(navigator, "vibrate"); vi.unstubAllGlobals(); });
+  const button = () => screen.findByRole("button", { name: "문제 있어요" });
+  it("누르면 한 번 뛰고 약하게 진동하며 상태 이름은 그대로다", async () => {
+    open(monitor(incident()));
+    fireEvent.click(await button());
+    expect(reacting()).toBe("happy");
+    expect(vibrate).toHaveBeenCalledWith(8);
+    expect([face(), drawn()]).toEqual(["alert", "alert"]);
+    expect(await button()).toBeTruthy();
+  });
+  it("화면을 밀듯 손가락이 움직였거나 막대를 읽는 중이면 뛰지 않는다", async () => {
+    open(monitor(incident()));
+    const sheepButton = await button();
+    // jsdom의 pointerDown에는 좌표가 없어 마우스 사건으로 만든다
+    fireEvent(sheepButton, new MouseEvent("pointerdown", { bubbles: true, clientX: 100, clientY: 100 }));
+    fireEvent.click(sheepButton, { clientX: 100, clientY: 130 });
+    const slider = screen.getByRole("slider");
+    act(() => slider.focus());
+    fireEvent.keyDown(slider, { key: "Home" });
+    fireEvent.click(sheepButton);
+    expect(reacting()).toBeUndefined();
+    expect(vibrate).not.toHaveBeenCalledWith(8);
+  });
+  it("동작 줄이기에서는 눌러도 복사해도 뛰거나 진동하지 않는다", async () => {
+    vi.stubGlobal("matchMedia", (query: string) => ({ matches: query.includes("reduce"), media: query, addEventListener() {}, removeEventListener() {} }));
+    Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText: async () => {} } });
+    open(monitor(incident()));
+    fireEvent.click(await button());
+    fireEvent.click(screen.getByRole("button", { name: "요청문 복사하기" }));
+    await waitFor(() => expect(drawn()).toBe("happy"));
+    expect(reacting()).toBeUndefined();
+    expect(vibrate).not.toHaveBeenCalled();
+  });
+});
+
+it("판의 AI 요약 제목이 명령처럼 보이면 그 곁에 실행 전에 확인하라고 한다", async () => {
+  open(monitor(incident()), done({ summary: "git reset --hard" }));
+  await waitFor(() => expect(why()).toContain(aiCommandNotice));
+  fireEvent.click(screen.getByRole("button", { name: "더 알아보기" }));
+  fireEvent.click(screen.getByRole("button", { name: /^왜 이렇게/ }));
+  expect(screen.getByRole("heading", { level: 3, name: "git reset --hard" }).nextElementSibling?.textContent).toContain(aiCommandNotice);
+  cleanup();
+  open(monitor(incident()), done());
+  await waitFor(() => expect(why()).toContain("정원"));
+  fireEvent.click(screen.getByRole("button", { name: "더 알아보기" }));
+  fireEvent.click(screen.getByRole("button", { name: /^왜 이렇게/ }));
+  expect(screen.queryByText(new RegExp(aiCommandNotice))).toBeNull();
 });
 
 describe("막대 읽기", () => {

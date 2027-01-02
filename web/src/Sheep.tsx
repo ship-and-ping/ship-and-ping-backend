@@ -1,4 +1,4 @@
-import { useEffect, useId, useLayoutEffect, useRef, type AnimationEvent, type CSSProperties } from "react";
+import { useCallback, useEffect, useId, useLayoutEffect, useRef, type AnimationEvent, type CSSProperties } from "react";
 import { workingStatuses, type AiJobStatus } from "./ai-report-api";
 import { sheepFillBox, sheepFootY, sheepScale, sheepShadowY } from "./sheep-size";
 
@@ -185,10 +185,11 @@ function unregister(el: HTMLElement) {
 /**
  * fill: 양 크기 결정 '라'(sheep-size.ts). 몸을 발밑 기준, 그림자를 그 중심 기준으로 1.3배 키우고 넓힌 창으로 그린다.
  * label: 표정이 상태를 전할 때(문제 상세 머리) 읽어 줄 글. 글자를 주면 그 글을 읽는다. 없으면 장식으로 숨긴다.
- * eyes: 눈만 잠깐 바꾼다(막대를 읽는 동안). 상태가 바뀐 것이 아니라 몸 반응과 읽어 줄 글은 face를 따른다.
+ * hop: 수가 바뀔 때마다 표정과 상관없이 한 번 뛴다(양을 누르거나 요청문을 복사했을 때). 동작 줄이기에서는 뛰지 않는다.
+ * eyes: 눈만 잠깐 바꾼다(막대를 읽거나 복사한 동안). 상태가 바뀐 것이 아니라 몸 반응과 읽어 줄 글은 face를 따른다.
  */
-export function Sheep({ face = "normal", eyes: eyesFace = face, fill = false, label }: {
-  face?: MascotFace; eyes?: MascotFace; fill?: boolean; label?: boolean | string;
+export function Sheep({ face = "normal", eyes: eyesFace = face, fill = false, label, hop = 0 }: {
+  face?: MascotFace; eyes?: MascotFace; fill?: boolean; label?: boolean | string; hop?: number;
 }) {
   // 한 화면에 여럿 그려도 그라데이션·흐림 ID가 겹치지 않게 한다.
   const id = "m3b" + useId().replace(/[^A-Za-z0-9_-]/g, "");
@@ -210,11 +211,8 @@ export function Sheep({ face = "normal", eyes: eyesFace = face, fill = false, la
   }, []);
   // 표정이 바뀌면 반응(data-react)을 붙이고, 반응 애니메이션이 끝나면 지운다. 처음 그릴 때는 반응하지 않는다.
   // data-react는 React가 그리지 않고 여기서 직접 붙인다. 그래야 새 반응을 붙이기 전에 하던 반응의 지금 모양을 읽을 수 있다.
-  const seen = useRef(face);
-  useLayoutEffect(() => {
-    if (seen.current === face) return;
-    seen.current = face;
-    const kind = reactionFor(face), el = root.current, g = reactG.current;
+  const react = useCallback((kind: SheepReact | null) => {
+    const el = root.current, g = reactG.current;
     // 반응이 없는 표정(평소·조사 중)이면 하던 반응을 끝까지 둔다. 중간에 지우면 한 프레임에 원래 자리로 튄다
     if (!kind || !el || !g) return;
     // 반응 도중이면 getComputedStyle의 지금 transform에서 이어 시작한다(B5 react). keyframes 0%가 이 값을 쓴다
@@ -224,7 +222,18 @@ export function Sheep({ face = "normal", eyes: eyesFace = face, fill = false, la
     delete el.dataset.react;
     void getComputedStyle(g).animationName;
     el.dataset.react = kind;
-  }, [face]);
+  }, []);
+  const seen = useRef(face), hopped = useRef(hop);
+  useLayoutEffect(() => {
+    if (seen.current === face) return;
+    seen.current = face;
+    react(reactionFor(face));
+  }, [face, react]);
+  useLayoutEffect(() => {
+    if (hopped.current === hop) return;
+    hopped.current = hop;
+    if (!reducedMotion()) react("happy");
+  }, [hop, react]);
   const endReact = (e: AnimationEvent) => { if (e.animationName.startsWith("sheep-react") && root.current) delete root.current.dataset.react; };
   return (
     <span ref={root} aria-hidden={label ? undefined : true} role={label ? "img" : undefined} aria-label={typeof label === "string" ? label : label ? faceLabel[face] : undefined}

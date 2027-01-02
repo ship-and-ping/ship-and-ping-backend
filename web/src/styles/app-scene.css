@@ -89,6 +89,7 @@
 [data-app-mode] .ax-hero { display: flex; flex-direction: column; align-items: center; text-align: center; }
 /* 화면이 낮으면 양이 먼저 작아진다 */
 [data-app-mode] .ax-hero-sheep { width: min(var(--sheep-phone), 19vh); margin: 8px 0 12px; }
+[data-app-mode] .ax button.ax-hero-sheep { display: block; min-height: 0; padding: 0; border: 0; border-radius: 28px; background: none; box-shadow: none; transform: none; touch-action: manipulation; }
 [data-app-mode] .ax-hero-sheep .sheep { display: block; width: 100%; margin: 0; }
 [data-app-mode] .ax-hero-sheep svg { display: block; width: 100%; height: auto; }
 [data-app-mode] .ax-hero h2 { margin: 0; max-width: 100%; font-size: 1.5625rem; line-height: 1.35; font-weight: 700; letter-spacing: -.02em; overflow-wrap: anywhere; text-wrap: balance; font-variant-numeric: tabular-nums; }
@@ -103,7 +104,8 @@
 [data-app-mode] .ax-warn span { min-width: 0; overflow-wrap: anywhere; }
 
 /* ---------- 막대 ---------- */
-[data-app-mode] .ax-chart { position: relative; width: 100%; margin-top: 34px; }
+/* 보통 글자에서는 34px. 글자를 키우면 두 줄이 된 말풍선이 원인 글을 가리지 않게 여백도 늘어난다 */
+[data-app-mode] .ax-chart { position: relative; width: 100%; margin-top: max(34px, 4.3rem - 34.8px); }
 [data-app-mode] .ax-bars { height: 88px; display: flex; align-items: flex-end; gap: 6px; border-radius: 8px; touch-action: pan-y; cursor: ew-resize; user-select: none; -webkit-user-select: none; }
 [data-app-mode] .ax-bars i {
   flex: 1; min-width: 0; height: max(8px, calc(var(--size) * 100%)); border-radius: 7px; background: var(--scene-bar); transform-origin: bottom;
@@ -116,7 +118,7 @@
 [data-app-mode] .ax-bars.is-reading i { opacity: .35; }
 [data-app-mode] .ax-bars.is-reading i.is-at { opacity: 1; transform: scaleY(1.06); }
 [data-app-mode] .ax-tip {
-  position: absolute; z-index: 1; bottom: calc(100% + 10px); left: 0; max-width: 100%; padding: 7px 12px; border-radius: 12px;
+  position: absolute; z-index: 1; bottom: calc(100% + 10px); left: 0; width: max-content; max-width: 100%; padding: 7px 12px; border-radius: 12px;
   background: var(--scene-btn); color: var(--scene-on-btn); font-size: .875rem; line-height: 1.4; font-weight: 600; font-variant-numeric: tabular-nums;
   opacity: 0; transform: scale(.92); transform-origin: bottom; transition: opacity 120ms linear, transform var(--sp-dur-press) var(--sp-ease-out); pointer-events: none;
 }
@@ -190,6 +192,8 @@
 [data-app-mode] .ax-pane .ax-safe { display: flex; align-items: flex-start; gap: 6px; font-size: var(--app-t6); line-height: var(--app-t6-lh); }
 [data-app-mode] .ax-pane .ax-safe svg { margin-top: 3px; }
 [data-app-mode] .ax-pane .chat { padding: 0; background: none; box-shadow: none; border: 0; }
+/* 글자를 키우면 12rem이 판보다 넓어진다. 판보다 넓어지지 않게만 막고 보통 글자에서는 그대로 둔다 */
+[data-app-mode] .ax-pane .chat-head-text { min-width: min(12rem, 100%); }
 
 @media (prefers-reduced-motion: no-preference) {
   [data-app-mode] .ax-bars i { animation: ax-grow 500ms var(--sp-ease-out) backwards; animation-delay: calc(var(--i) * 25ms); }

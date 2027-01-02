@@ -53,6 +53,7 @@ export function Copy({
   variant,
   label,
   startFailed = false,
+  onReset,
   onFail,
   look = false,
   swap,
@@ -62,7 +63,8 @@ export function Copy({
   secret?: boolean;
   previewKey?: string;
   /** 복사가 성공했을 때 부른다. 자동 복사가 막혀 전문 칸에서 손으로 복사했을 때도 부른다. */
-  onCopy?: () => void;
+  /** byHand: 단추가 아니라 전문 칸에서 손으로 복사했다. 이때는 단추가 바뀌지 않아 onReset도 오지 않는다. */
+  onCopy?: (byHand?: boolean) => void;
   compact?: boolean;
   /** 다음 행동 안내가 따로 있을 때만 준다. 주면 복사 뒤 토스트로 알린다. */
   successMessage?: string;
@@ -72,6 +74,8 @@ export function Copy({
   label?: string;
   /** 다른 자리의 같은 단추에서 자동 복사가 막혔을 때, 막힌 상태(전문 칸 열림)로 시작한다. */
   startFailed?: boolean;
+  /** 복사했다는 표시가 원래 단추로 돌아올 때 부른다. */
+  onReset?: () => void;
   /** 자동 복사가 막혀 전문 칸을 열 때 부른다. */
   onFail?: () => void;
   /** 그 화면의 할 일 단추. 포인터가 없을 때 양이 이 단추 쪽을 본다(Sheep.tsx, data-sheep-look). */
@@ -92,6 +96,8 @@ export function Copy({
   const locked = useRef(false);
   const [times, setTimes] = useState(0);
   // 막힌 상태로 시작하면 안내가 처음부터 글을 가진 status라 낭독기가 놓칠 수 있어, 초점을 받는 전문 칸의 설명으로 이어 읽힌다(T172 수정 2).
+  const reset = useRef(onReset);
+  useEffect(() => { reset.current = onReset; }, [onReset]);
   const noticeId = useId();
   const [loadedText, setLoadedText] = useState("");
   const content = typeof text === "string" ? text : loadedText;
@@ -103,6 +109,7 @@ export function Copy({
     const timer = setTimeout(() => {
       locked.current = false;
       setState("ready");
+      reset.current?.();
     }, swap ? 2400 : 1500);
     return () => clearTimeout(timer);
   }, [state, swap, times]);
@@ -203,7 +210,7 @@ export function Copy({
           }}
           onCopy={() => {
             // 자동 복사가 막혀 전문 칸에서 손으로 복사했다(T182 수정 2). 키가 가려진 미리 보기를 복사한 것은 치지 않는다.
-            if (state === "revealed" || (state === "fail" && !previewKey)) onCopy?.();
+            if (state === "revealed" || (state === "fail" && !previewKey)) onCopy?.(true);
           }}
         />
       )}

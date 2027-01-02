@@ -26,6 +26,9 @@ export const hasOtherOpen = (i: Incident, incidents: Incident[]) =>
 /** lead는 본문색, strong은 상태색 굵게, tail은 본문색. 이어 읽으면 한 문장이다. */
 export interface Headline { lead: string; strong: string; tail: string }
 
+/** 신호 끊김의 제목. 공용 제목의 '살아 있음 신호'는 개발자 말이라 이 화면에서는 쉬운 말로 쓴다. */
+export const silentTitle = "앱에서 소식이 끊겼어요";
+
 /** 공용 제목(incident-view title)을 기능 이름이 든 앞부분과 나머지로 나눈다. 이름과 조사는 떼지 않는다. */
 function split(text: string, name: string): Headline {
   const cut = text.indexOf(" ", text.startsWith(name) ? name.length : 0);
@@ -37,11 +40,12 @@ export function headline(i: Incident, f: Feature, otherOpen = false): Headline {
   const subject = josa(name, "이/가");
   if (i.status === "resolved") {
     if (otherOpen) return { lead: "이 문제는 해결됐지만", strong: "다른 문제가 있어요", tail: "" };
-    if (i.kind === "silent") return { lead: "살아 있음 신호가", strong: "다시 도착했어요", tail: "" };
+    if (i.kind === "silent") return { lead: "앱에서 소식이", strong: "다시 왔어요", tail: "" };
     return { lead: subject, strong: i.kind === "slow" && i.metric_at_open?.slow_rule !== "saturation" ? "다시 빨라졌어요" : "다시 잘 돼요", tail: "" };
   }
   if (i.status === "quiet") return { lead: i.kind === "silent" ? "기록 끊김이" : name + " 문제가", strong: "잠잠해졌어요", tail: "" };
   if (i.status === "dismissed") return { lead: i.kind === "silent" ? "기록 끊김을" : name + " 문제를", strong: "문제 아님으로 닫았어요", tail: "" };
+  if (i.kind === "silent") return split(silentTitle, "앱에서");
   const opening = i.metric_at_open, m = i.metric_worst ?? opening;
   const special = opening?.source === "external" || opening?.stall || opening?.interruptions || m?.stall || m?.interruptions ||
     opening?.consecutive || opening?.failure_rule === "client_error_surge";

@@ -4,11 +4,36 @@
  */
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from "react";
 import type { Bars } from "./issue-scene";
-import { holdGaze } from "./Sheep";
+import { holdGaze, Sheep, type MascotFace } from "./Sheep";
+import { sheepSize, sheepVars } from "./sheep-size";
 import { Icon } from "./ui";
 import "./styles/app-scene.css";
 
 const calm = () => window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+
+/* ---------- 양 ---------- */
+
+/**
+ * 누르면 한 번 뛰고 약하게 진동한다. 단추 이름은 안의 그림이 읽어 주는 지금 상태 그대로다.
+ * 화면을 밀거나 막대를 읽는 동안(reading)에는 뛰지 않는다. hops는 복사처럼 밖에서 뛰게 할 때 올리는 수다.
+ */
+export function SceneSheep({ face, eyes, label, hops = 0, reading = false }: { face: MascotFace; eyes: MascotFace; label: string; hops?: number; reading?: boolean }) {
+  const [taps, setTaps] = useState(0);
+  const from = useRef<{ x: number; y: number } | null>(null);
+  return <button type="button" className="ax-hero-sheep" style={sheepVars(sheepSize.issueScene, sheepSize.issueScene)}
+    onPointerDown={e => { from.current = { x: e.clientX, y: e.clientY }; }}
+    // 누르고 있을 때의 되풀이 입력은 한 번으로 친다
+    onKeyDown={e => { from.current = null; if (e.repeat && e.key === "Enter") e.preventDefault(); }}
+    onClick={e => {
+      const start = from.current;
+      from.current = null;
+      if (reading || (start && Math.hypot(e.clientX - start.x, e.clientY - start.y) > 10) || calm()) return;
+      setTaps(n => n + 1);
+      navigator.vibrate?.(8);
+    }}>
+    <Sheep face={face} eyes={eyes} fill label={label} hop={taps + hops} />
+  </button>;
+}
 
 /* ---------- 막대 ---------- */
 
