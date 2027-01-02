@@ -10,6 +10,7 @@ import { PROMPT_VERSION, SYSTEM } from "../../src/investigate/prompt.js";
 import { RETRY_DELAYS_S, TIMING } from "../../src/investigate/index.js";
 import { DEFAULT_GEMINI_MODEL, geminiModel } from "../../src/investigate/model/gemini.js";
 import { clauses, grade, hasKeyword, hasWord, isNegated, overlaps, summarize, STATUS } from "./grade.mjs";
+import { measure, saysUnknown, table } from "./compare.mjs";
 import { issueFor } from "./issues.mjs";
 import { SYMPTOM, runRepros } from "./repro.mjs";
 import { JUDGE_PROMPT_VERSION, JUDGE_SCHEMA, JUDGE_SYSTEM, calibrate, judgePrompt, labeledExamples, modelJudge, parseVerdict, renderCalibration,
@@ -441,6 +442,24 @@ test("V2-T14 totals: two of three runs make a scenario right, unmeasured runs le
   assert.deepEqual(pick(scenarioTotals(result)), [5, 1, 2, 2]);
   assert.deepEqual(pick(scenarioTotals(result, "check")), [3, 0, 1, 2]);
   assert.equal(scenarioTotals(result).invented, 1);
+});
+
+test("V2-T14 compare: unknown answers on clear scenarios are counted apart, unmeasured runs are left out, and no scenario is named", () => {
+  const good = { category: "fix", cause: "quote가 이름을 바꿨다. 왜 바꿨는지는 알 수 없다." };
+  assert.equal(saysUnknown(good), false, "only the first sentence decides");
+  assert.equal(saysUnknown({ category: "fix", cause: "기록만으로는 원인을 알 수 없다. 후보는 둘이다." }), true);
+  assert.equal(saysUnknown({ category: "unknown", cause: "후보가 둘이다." }), true);
+  assert.equal(saysUnknown(null), false);
+  const run = (status, report, extra = {}) => ({ status, report, calls: 1, input_tokens: 10, output_tokens: 5, elapsed_ms: 7, ran_at: "2027-01-02T00:00:00Z", ...extra });
+  const unknown = { category: "unknown", cause: "알 수 없다." };
+  const result = { prompt_version: "p", model: "m", scenarios: [
+    { name: "06-deploy-key-error", split: "tune", summary: { runs: 3, hit: 1, unmeasured: 1 }, runs: [run("hit", good), run("miss", unknown),
+      run("unmeasured", null, { calls: 2, model_error_facts: [{ status: 503 }, { status: 503 }] })] },
+    { name: "26-not-in-records", split: "check", summary: { runs: 1, hit: 1, unmeasured: 0 }, runs: [run("hit", unknown)] }] };
+  const value = measure(result, scenarios());
+  assert.deepEqual([value.clear_unknown, value.clear, value.measured, value.hit, value.http_503, value.calls], [1, 2, 3, 2, 2, 5]);
+  assert.deepEqual([value.scenario_hit, value.scenario_miss, value.scenario_open], [1, 0, 1]);
+  assert.doesNotMatch(table(["전"], [value]), /06-|26-|undefined/);
 });
 
 test("V2-T14 split: a real result hides check verdicts and reasons until --reveal, and --split survives into the next command", async () => {

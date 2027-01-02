@@ -175,6 +175,7 @@ T181에서 더한 칸: 실행마다 `ran_at`(돌린 시각, T181 전 결과에�
 | 다른 수정을 같은 시험으로 채점 | `node tests/eval/repro.mjs --scenario 06-deploy-key-error --patch <고친 파일 폴더>` |
 | `record`를 고친 뒤 요청문 다시 만들기 | `node tests/eval/issues.mjs` |
 | 조정용이나 확인용만 채점 | `node tests/eval/run.mjs --split tune` 또는 `--split check` |
+| 고치기 전과 뒤의 합계를 나란히 | `node tests/eval/compare.mjs 전.json 뒤.json`. 시나리오 이름과 판정은 내지 않는다 |
 
 - 재현 시험은 고치기 전 종료 코드 10, 고친 뒤 0이어야 통과다. 다른 코드는 시험 준비가 깨진 것이다.
 - 확인용은 지시문을 고치는 동안 판정을 보지 않는다. 결과 표가 판정과 이유를 가리고 합계만 낸다. 고치기가 끝나면 `--reveal`로 연다. 결과 JSON에는 모두 들어 있으니 고치는 사람에게 주지 않는다.
