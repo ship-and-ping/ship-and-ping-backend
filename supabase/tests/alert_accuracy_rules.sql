@@ -60,7 +60,8 @@ update private.latest_results set success=true;
 select is((select breached from failing where route='/ended'),true,'열린 문제는 마지막 다섯 건이 정상이어도 창이 비워질 때까지 유지한다');
 
 -- 7) 브라우저 앱의 멈춤. 지난 기록이 충분하면 같은 시각 구간이 대개 채워져 있었어야 한다.
-insert into apps(id,owner_id,name) select ('00000000-0000-0000-0000-00000002015'||n)::uuid,'00000000-0000-0000-0000-000000020150','browser '||n from generate_series(1,3) n;
+insert into auth.users(id) select ('00000000-0000-0000-0000-00000002015'||n)::uuid from generate_series(1,3) n;
+insert into apps(id,owner_id,name) select id,id,'browser' from auth.users where id::text like '%2015_' and id::text not like '%20150';
 -- 1은 늘 매분, 2는 세 시간에 한 번, 3은 2와 같지만 자원 기록이 있는 서버 앱이다.
 insert into server_minutes(app_id,bucket,last_received,version,resources)
  select '00000000-0000-0000-0000-000000020151',b,b,'v1',null from generate_series(date_trunc('minute',now())-interval '5 days',date_trunc('minute',now())-interval '15 minutes',interval '1 minute') b;
