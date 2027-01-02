@@ -15,7 +15,7 @@
 -- grp      tune 조정용, check 확인용. 확인용은 규칙을 고치는 동안 합계만 본다.
 --          gap 리뷰에서 나온 결함의 상황. 규칙을 세 번 고친 뒤에 더했고 정답은 이 상황의 결과를 보기 전에 적었다.
 create temp table scenarios(
- id text primary key, grp text not null check(grp in ('tune','check','gap')),
+ id text primary key, grp text not null check(grp in ('tune','check','gap','final')),
  verdict text not null check(verdict in ('open','none','vague')),
  label text not null, reason text not null,
  rpm numeric not null default 10,      -- 평소 분당 요청
