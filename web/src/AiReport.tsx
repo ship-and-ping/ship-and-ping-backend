@@ -153,8 +153,15 @@ export function AiPending({ api, incident, state, failed, app, prompt }: {
     : <Status api={api} incident={incident} state={state} app={app} prompt={prompt} />;
 }
 /** 보고서 요약 아래의 본문: 주의 문구, 원인 설명, 근거, 분류, 확인할 것, 보낸 내용. */
-export function AiReportDetails({ api, incident, finished }: { api: AiReportApi; incident: string; finished: FinishedReport }) {
+export function AiReportDetails({ api, incident, finished, fold = false }: {
+  api: AiReportApi; incident: string; finished: FinishedReport; /** 웹: 분류 이유와 보낸 내용을 한 번 더 접어 한눈에 볼 양을 줄인다(V2-T18) */ fold?: boolean;
+}) {
   const { report } = finished;
+  const reason = <section aria-label="분류"><h3>분류 이유 · {category[report.category]}</h3>
+    {report.category_reason ? <AiText value={report.category_reason} /> : <p className="ai-muted">이유를 적지 않았어요.</p>}</section>;
+  const used = <p className="ai-muted">{finished.repo && <>레포 <span className="sp-mono">{finished.repo}</span> · </>}
+    {report.model && <>모델 {stripBidi(report.model)} · </>}파일 {finished.files.filter(f => !f.excluded).length}개를 보냈어요</p>;
+  const sent = <AiSentPayload api={api} incident={incident} files={finished.files} kept={!!finished.payload_expires_at} />;
   return <>
     <p className="sp-note">AI가 쓴 글이에요. 틀릴 수 있으니 근거 줄과 보낸 내용을 보고 판단해 주세요. 글 속 주소는 링크로 만들지 않아요.</p>
     <AiGroupNote incident={incident} state={finished} />
@@ -162,14 +169,12 @@ export function AiReportDetails({ api, incident, finished }: { api: AiReportApi;
       {aiInjectionWarning}</p>}
     <section aria-label="원인 설명"><h3>원인 설명</h3><AiText value={report.cause} /></section>
     <section aria-label="근거"><h3>근거</h3><Evidence state={finished} /></section>
-    <section aria-label="분류"><h3>분류 이유 · {category[report.category]}</h3>
-      {report.category_reason ? <AiText value={report.category_reason} /> : <p className="ai-muted">이유를 적지 않았어요.</p>}</section>
+    {!fold && reason}
     {report.next_check && <section aria-label="확인할 것"><h3>사람이 확인할 것</h3><AiText value={report.next_check} /></section>}
-    <p className="ai-muted">{finished.repo && <>레포 <span className="sp-mono">{finished.repo}</span> · </>}
-      {report.model && <>모델 {stripBidi(report.model)} · </>}파일 {finished.files.filter(f => !f.excluded).length}개를 보냈어요</p>
+    {!fold && used}
     {finished.notes.length > 0 && <section aria-label="수집 한계" className="sp-note"><h3>수집 한계</h3>
       <ul>{finished.notes.map(code => <li key={code}>{collectionNote(code)}</li>)}</ul></section>}
-    <AiSentPayload api={api} incident={incident} files={finished.files} kept={!!finished.payload_expires_at} />
+    {fold ? <details className="ai-more"><summary>분류 이유와 AI에게 보낸 내용</summary>{reason}{used}{sent}</details> : sent}
   </>;
 }
 
@@ -197,7 +202,7 @@ export function AiReport({ api, app, incident, verdict, read }: {
         <p className="ai-summary">{stripBidi(report.summary) || "원인 요약 없음"}</p>
         {looksLikeCommand(stripBidi(report.summary)) && <p className="ai-command"><small><span aria-hidden="true">⚠ </span>{aiCommandNotice}</small></p>}
         {verdict && <p className="ai-muted ai-verdict">쉽앤핑 판정: {verdict.title} (확신 {verdict.confidence})</p>}
-        <AiReportDetails api={api} incident={incident} finished={finished} />
+        <AiReportDetails api={api} incident={incident} finished={finished} fold />
       </>
   </Card>;
 }

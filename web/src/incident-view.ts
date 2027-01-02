@@ -1,4 +1,5 @@
 // 문제를 화면 글과 요청문 입력으로 바꾸는 계산. Monitor.tsx에서 옮겨 왔고, T79에서 기능 이름 뒤 조사를 josa()로 받침에 맞추게 바꿨다.
+import { displayVersion } from "./issue-prompt";
 import { displayText, sanitizeRoute } from "./normalize";
 import { josa } from "./josa";
 import { maskedVersion, versionLabel } from "../../worker/src/version.js";
@@ -35,6 +36,8 @@ export const dismissScope = (kind: Incident["kind"]) =>
 export const dismissWarn = (kind: Incident["kind"]) => dismissScope(kind) + " 실제 문제라면 그동안 알림이 오지 않아요.";
 export const kindName = { failure: "실패", slow: "느림", unconfirmed: "결과 미확인", silent: "기록 끊김" };
 /** T153: a records stop is about the collector, not code an AI investigates, and gets no AI investigation. */
+/** 문장 안에 쓰는 버전. 형식이 맞지 않아 가린 값이면 '버전 버전 형식 확인 필요'처럼 겹치지 않게 말한다(V2-T18). */
+export const versionWord = (version: string) => { const label = displayVersion(version); return /^버전/.test(label) ? "이름을 알 수 없는 버전" : "버전 " + label; };
 export const copyPromptLabel = (kind: keyof typeof kindName) => kind === "silent" ? "요청문 복사" : "AI 조사 요청문 복사";
 export const heartbeat: Feature = { id: "", name: "앱", method: null, route: null, slow_threshold_ms: 0, baselines: null };
 export const when = (s: string) => new Date(s).toLocaleString("ko-KR", { year: "numeric", month: "numeric", day: "numeric", hour: "numeric", minute: "2-digit", timeZone: "Asia/Seoul" });
@@ -119,6 +122,10 @@ export const route = (f: Feature) =>
   displayText(
     [f.method, sanitizeRoute(f.route ?? "")].filter(Boolean).join(" "),
   );
+/** 세 자리마다 쉼표. 수가 아니면 온 글을 그대로 보인다 */
+export const commaCount = (value: unknown) => Number.isFinite(Number(value)) ? Number(value).toLocaleString("ko-KR") : displayText(String(value));
+/** 이미 만들어진 글의 '…건' 앞 큰 수에 쉼표를 붙인다. 웹 목록은 쓰지 않는다 */
+export const commaDetails = (text: string) => text.replace(/\d{4,}(?=건)/g, n => Number(n).toLocaleString("ko-KR"));
 export function details(i: Incident, m: Incident["metric_at_open"], f?: Feature) {
   if (i.kind === "silent") return "살아 있음 신호를 기다리고 있어요 · " + when(i.opened_at) + " 감지";
   if (!m) return when(i.opened_at) + "부터";

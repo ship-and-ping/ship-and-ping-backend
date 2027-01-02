@@ -47,9 +47,10 @@ export function Timeline({ events }: { events: { at: string; text: string; date:
 }
 
 /** 깊게 추적한 기능의 결과별 횟수. */
-export function Outcomes({stats}: {stats:ReturnType<typeof summarize>}) {
+export function Outcomes({stats, comma = false}: {stats:ReturnType<typeof summarize>; /** 문제 화면만 큰 수에 쉼표를 붙인다(V2-T18) */ comma?: boolean}) {
+  const n = (value: number) => comma ? value.toLocaleString("ko-KR") : value;
   const rate = failureRate(stats.failures, stats.eligible);
-  return <p>성공 {stats.successes}건 · 실패 {stats.failures}건 · 중단 {stats.abandoned}건 · 결과 미확인 {stats.unconfirmed}건 · 실패율 {rate}</p>;
+  return <p>성공 {n(stats.successes)}건 · 실패 {n(stats.failures)}건 · 중단 {n(stats.abandoned)}건 · 결과 미확인 {n(stats.unconfirmed)}건 · 실패율 {rate}</p>;
 }
 /** 최근 오류 예시 다섯 개까지. */
 export function Samples({ data }: { data: Monitor }) {

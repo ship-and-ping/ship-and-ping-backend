@@ -62,7 +62,7 @@ describe("상태마다 제목과 할 일", () => {
     ["느림", monitor(incident({ kind: "slow", metric_at_open: { p50: 6000, baseline_p50: 1100, baseline_p95: 1400 } } as Partial<Incident>)),
       { title: "모임 신청이 약 6초로 느려졌어요", why: "원인을 아직 가리지 못했어요.", copy: true, bars: true }],
     ["신호 끊김", monitor(incident({ feature_id: null, kind: "silent", metric_at_open: null })),
-      { title: "앱에서 소식이 끊겼어요", why: "다음 신호를 기다리고 있어요.", copy: false, bars: false }],
+      { title: "앱에서 소식이 끊겼어요", why: "앱과 서버가 켜져 있는지 확인해 주세요.", copy: false, bars: false }],
     ["조용해짐", monitor(incident({ status: "quiet", ...closed })),
       { title: "모임 신청 문제가 잠잠해졌어요", why: "2시간 동안 기준을 넘지 않았어요. 고쳐졌는지는 확인하지 못했어요.", copy: false, bars: true }],
     ["해결", monitor(incident({ status: "resolved", resolved_version: "v2", ...closed })),
@@ -83,6 +83,112 @@ describe("상태마다 제목과 할 일", () => {
     expect(face() === "happy").toBe(name === "해결");
     if (name === "기록을 찾지 못함") expect(screen.getByRole("link", { name: "앱 개요 보기" })).toBeTruthy();
     else expect(Boolean(screen.queryByRole("button", { name: "확인했어요" }))).toBe(!want.copy && name !== "신호 끊김");
+  });
+  it.each([false, true])("실제 DB의 'incident access denied'도 찾지 못했다고 말한다. 보고 있던 중 %s", async seen => {
+    const api = open(monitor(incident()));
+    if (seen) await ready(); else cleanup();
+    api.monitor.mockRejectedValue(Object.assign(Error("incident access denied"), { code: "42501" }));
+    if (seen) fireEvent(document, new Event("visibilitychange"));
+    else render(<MemoryRouter initialEntries={["/apps/a/issues/i"]}><App api={api} ingest="https://ingest.example.invalid" appMode /></MemoryRouter>);
+    await waitFor(() => expect(title()).toBe("문제 기록을 찾지 못했어요"));
+    expect(screen.queryByText(/권한이 없어요/)).toBeNull();
+    expect(screen.queryByRole("button", { name: /다시 불러오기/ })).toBeNull();
+    // 그 뒤 연결이 끊겨도 지난 기록이 되살아나지 않고, 다시 읽히면 돌아온다
+    const calls = api.monitor.mock.calls.length;
+    api.monitor.mockRejectedValue(new TypeError("Failed to fetch"));
+    fireEvent(document, new Event("visibilitychange"));
+    await waitFor(() => expect(api.monitor.mock.calls.length).toBeGreaterThan(calls));
+    await act(async () => {});
+    expect(title()).toBe("문제 기록을 찾지 못했어요");
+    api.monitor.mockResolvedValue(monitor(incident()));
+    fireEvent(document, new Event("visibilitychange"));
+    await waitFor(() => expect(title()).toMatch(/실패했어요/));
+  });
+  it("보는 중에 해결되면 사라진 복사 단추의 초점을 제목으로 옮기고, 살아 있는 초점은 그대로 둔다", async () => {
+    for (const name of ["요청문 복사하기", "더 알아보기"]) {
+      const api = open(monitor(incident()));
+      await ready();
+      screen.getByRole("button", { name }).focus();
+      api.monitor.mockResolvedValue(monitor(incident({ status: "resolved", resolved_version: "v2", closed_at: at(1) })));
+      fireEvent(document, new Event("visibilitychange"));
+      await waitFor(() => expect(title()).toBe("모임 신청이 다시 잘 돼요"));
+      expect(document.activeElement?.textContent).toBe(name === "더 알아보기" ? name : "모임 신청이 다시 잘 돼요");
+      cleanup();
+    }
+  });
+  it("닫을지 묻는 동안 해결되면 그 물음을 남기지 않는다", async () => {
+    const api = open(monitor(incident()));
+    await ready();
+    fireEvent.click(screen.getByRole("button", { name: "더 알아보기" }));
+    fireEvent.click(await screen.findByRole("button", { name: /문제 아님으로 닫기/ }));
+    await screen.findByRole("alertdialog");
+    api.monitor.mockResolvedValue(monitor(incident({ status: "resolved", resolved_version: "v2", closed_at: at(1) })));
+    fireEvent(document, new Event("visibilitychange"));
+    await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
+    expect(screen.queryByRole("button", { name: /문제 아님으로 닫기/ })).toBeNull();
+  });
+  it.each(["보낼 요청문", "문제 아님으로 닫기"])("판 첫 칸의 %s 줄에 초점이 있을 때 해결되면 판의 첫 줄로 간다", async row => {
+    const api = open(monitor(incident()));
+    await ready();
+    fireEvent.click(screen.getByRole("button", { name: "더 알아보기" }));
+    (await screen.findByRole("button", { name: new RegExp(row) })).focus();
+    api.monitor.mockResolvedValue(monitor(incident({ status: "resolved", resolved_version: "v2", closed_at: at(1) })));
+    fireEvent(document, new Event("visibilitychange"));
+    await waitFor(() => expect(screen.queryByRole("button", { name: new RegExp(row) })).toBeNull());
+    expect(document.activeElement?.textContent).toContain("왜 이렇게 봤나요?");
+  });
+  it("이미 지워진 문제를 닫으면 다시 시도하라는 대신 새로 읽어 찾지 못했다고 말한다", async () => {
+    const api = open(monitor(incident()));
+    await ready();
+    fireEvent.click(screen.getByRole("button", { name: "더 알아보기" }));
+    fireEvent.click(await screen.findByRole("button", { name: /문제 아님으로 닫기/ }));
+    api.dismiss.mockRejectedValue(Object.assign(Error("incident unavailable"), { code: "42501" }));
+    api.monitor.mockRejectedValue(Object.assign(Error("incident access denied"), { code: "42501" }));
+    fireEvent.click(await screen.findByRole("button", { name: "문제 아님으로 닫기" }));
+    await waitFor(() => expect(title()).toBe("문제 기록을 찾지 못했어요"));
+    expect(screen.queryByText(/다시 시도해 주세요/)).toBeNull();
+  });
+  it("보낼 요청문을 보는 동안 해결되면 첫 칸으로 돌아간다", async () => {
+    const api = open(monitor(incident()));
+    await ready();
+    fireEvent.click(screen.getByRole("button", { name: "더 알아보기" }));
+    fireEvent.click(await screen.findByRole("button", { name: /보낼 요청문/ }));
+    await waitFor(() => expect(document.querySelector(".ax-tray pre")).toBeTruthy());
+    api.monitor.mockResolvedValue(monitor(incident({ status: "resolved", resolved_version: "v2", closed_at: at(1) })));
+    fireEvent(document, new Event("visibilitychange"));
+    await waitFor(() => expect(title()).toMatch(/다시 잘 돼요/));
+    expect(document.querySelector(".ax-tray pre")).toBeNull();
+    expect(screen.getByRole("button", { name: /지금 상태/ })).toBeTruthy();
+  });
+  it("형식이 맞지 않는 새 버전도 '버전 버전'으로 겹치지 않는다", async () => {
+    open(monitor(incident(), undefined, { verification: { version: "2.0", consecutive_successes: 0, latest_success: null, latest_duration_ms: null } } as Partial<Monitor>));
+    await ready();
+    fireEvent.click(screen.getByRole("button", { name: "더 알아보기" }));
+    fireEvent.click(await screen.findByRole("button", { name: /지금 상태/ }));
+    await waitFor(() => expect(document.querySelector(".ax-tray")?.textContent).toContain("이름을 알 수 없는 버전 배포를 봤어요"));
+  });
+  it("같은 자리를 잇달아 누른 것은 닫기로 치지 않고, 잠시 뒤에 누르면 닫는다", async () => {
+    const api = open(monitor(incident()));
+    await ready();
+    fireEvent.click(screen.getByRole("button", { name: "더 알아보기" }));
+    const ask = await screen.findByRole("button", { name: /문제 아님으로 닫기/ });
+    // jsdom의 PointerEvent는 좌표를 받지 않아 마우스 이벤트로 좌표를 준다
+    const down = (el: Element, clientX: number, clientY: number) => fireEvent(el, new MouseEvent("pointerdown", { bubbles: true, clientX, clientY }));
+    down(ask, 100, 700);
+    fireEvent.click(ask, { detail: 1 });
+    const yes = await screen.findByRole("button", { name: "문제 아님으로 닫기" });
+    down(yes, 102, 701);
+    fireEvent.click(yes, { detail: 2 });
+    expect(api.dismiss).not.toHaveBeenCalled();
+    // 쉬지 않고 이어 누르는 동안에는 계속 막고, 숨을 고른 뒤에 누르면 받는다
+    await new Promise(done => setTimeout(done, 400));
+    down(yes, 101, 700);
+    fireEvent.click(yes, { detail: 1 });
+    expect(api.dismiss).not.toHaveBeenCalled();
+    await new Promise(done => setTimeout(done, 750));
+    down(yes, 101, 700);
+    fireEvent.click(yes, { detail: 1 });
+    await waitFor(() => expect(api.dismiss).toHaveBeenCalledTimes(1));
   });
   it("없는 기록(DB의 'incident unavailable')도 다시 불러오기 대신 찾지 못했다고 말한다", async () => {
     const api = open(monitor(null));

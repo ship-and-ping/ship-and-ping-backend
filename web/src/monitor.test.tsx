@@ -227,7 +227,7 @@ it("문제 상세는 제목 → 복사 → 짧은 세 칸 순서이고 복사 �
   expect(within(screen.getByRole("region", {name:"문제 상태"})).queryByRole("button")).toBeNull();
   expect(screen.queryByRole("heading", { name: "코딩 AI에 맡기기" })).toBeNull();
   expect(container.querySelector(".wi-hero")!.contains(copy)).toBe(true);
-  expect([...container.querySelectorAll(".wi-info > section > h2")].map(h => h.textContent)).toEqual(["왜 이렇게 봤나요?", "언제부터인가요?", "고쳐졌나요?"]);
+  expect([...container.querySelectorAll(".wi-info > section > .wi-col > h2")].map(h => h.textContent)).toEqual(["왜 이렇게 봤나요?", "언제부터인가요?", "고쳐졌나요?"]);
   const steps = within(screen.getByRole("list", { name: "고쳐졌는지 확인 단계" })).getAllByRole("listitem");
   expect(steps.map(step => [step.querySelector("strong")?.textContent, step.dataset.state])).toEqual([
     ["문제 감지", "done"], ["고친 버전 배포", "done"], ["새 버전에서 5번 연속 정상이면 해결", "now"],
@@ -705,7 +705,7 @@ it.each([
   if (typeof title === "string") expect(lines[1]).toBe(title);
   else expect(lines[1]).toMatch(title);
   // 처음 감지한 때만 말하던 줄은 칸의 첫 줄('언제부터인가요?')이 늘 대신한다
-  if (detail === seen) expect(screen.getByRole("region", { name: "언제부터인가요?" }).querySelector(":scope > p")?.textContent).toMatch(/월 \d+일 오[전후] \d+:\d\d부터/);
+  if (detail === seen) expect(screen.getByRole("region", { name: "언제부터인가요?" }).querySelector(".wi-col > p")?.textContent).toMatch(/월 \d+일 오[전후] \d+:\d\d부터/);
   else expect(lines[2]).toContain(detail);
   expect(container.querySelectorAll(".wi .status-badge")).toHaveLength(1);
   expect(state.querySelector(".status-badge")?.textContent).toContain(badge);

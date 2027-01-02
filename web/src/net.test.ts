@@ -75,6 +75,8 @@ describe("failureKind", () => {
     [{ code: "42501", message: "app access denied", status: 403 }, "forbidden"],
     // 우리 DB 함수는 '없거나 내 것이 아님'에도 42501을 쓴다(dismiss_incident 등). 권한이 아니라 없음으로 안내한다.
     [{ code: "42501", message: "incident unavailable", status: 403 }, "missing"],
+    [{ code: "42501", message: "incident access denied", status: 403 }, "missing"],
+    [{ code: "42501", message: "app access denied", status: 403 }, "forbidden"],
     [{ code: "42501", message: "app unavailable" }, "missing"],
     [{ code: "PGRST116", status: 406 }, "missing"],
     [{ status: 429 }, "limited"],
