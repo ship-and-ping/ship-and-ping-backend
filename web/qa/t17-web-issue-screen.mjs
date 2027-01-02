@@ -668,7 +668,8 @@ for (const width of [390, 768, 1280, 1920]) job(`메뉴 ${width}`, async id => {
     await next.page.locator(".sp-main h1").waitFor();
     await settle(next.page, 300);
     check(`${id} ${name}로 가도 자리와 폭이 그대로`, place(await menu(next.page)) === place(b));
-    // 다른 화면의 본문 판은 예전 그대로다
+    // 다른 화면의 본문 판은 예전 그대로다. 개요는 V2-T19에서 하늘 바탕으로 바뀌어 qa/t19-home-overview.mjs가 본다
+    if (!path) continue;
     await old.page.goto(before.origin + "/apps/demo" + path);
     await old.page.locator(".sp-main h1").waitFor();
     await settle(old.page, 300);
@@ -951,13 +952,16 @@ try {
     return serve(join(root, "web"), join(temp, "dist-" + name));
   };
   [before, before17, after] = await Promise.all([old(baseCommit, "before"), old(uxCommit, "before17"), past ? old(past, "past") : serve(process.cwd(), join(temp, "dist-after"))]);
-  browser = await chromium.launch({ channel: "chrome" }).catch(() => chromium.launch());
+  // 브라우저 하나는 그림 찍기를 줄 세운다. 셋에 나눠 열어 함께 찍는다(V2-T19)
+  const pool = await Promise.all([1, 2, 3].map(() => chromium.launch({ channel: "chrome" }).catch(() => chromium.launch())));
+  let turn = 0;
+  browser = { newContext: options => pool[turn++ % pool.length].newContext(options), newPage: () => pool[turn++ % pool.length].newPage(), close: () => Promise.all(pool.map(one => one.close())) };
   const run = async ([id, task]) => {
     try { await task(id); } catch (cause) { check(id + " 끝까지 돌기", false, String(cause.message ?? cause).split("\n").slice(0, 3).join(" ")); }
   };
   for (const one of jobs.filter(([id]) => alone.has(id))) await run(one);
   const rest = jobs.filter(([id]) => !alone.has(id));
-  await Promise.all(Array.from({ length: 8 }, async () => { while (rest.length) await run(rest.shift()); }));
+  await Promise.all(Array.from({ length: 12 }, async () => { while (rest.length) await run(rest.shift()); }));
 } finally {
   await browser?.close();
   await Promise.all([before, before17, after].map(s => s?.server.close()));

@@ -9,16 +9,13 @@ import type { CSSProperties } from "react";
  * 같은 양 크기가 되려면 그림 폭 = 표 값 × 창 폭 / 200 이다(sheepWidth).
  */
 export const sheepSize = {
-  /** 내 앱 처음(앱 없음) PC · 휴대폰. 양 아래에 글이 오는 세로 배치 */
+  /** 앱 모드 내 앱 탭의 처음(앱 없음) PC · 휴대폰. 양 아래에 글이 오는 세로 배치 */
   mineFirstPc: 120,
   mineFirstPhone: 100,
-  /** 내 앱 다 괜찮음 PC · 휴대폰 */
-  mineOkPc: 90,
-  mineOkPhone: 80,
-  /** 내 앱 문제 있음 PC. 휴대폰은 B4대로 요약 문장만 */
-  mineBadPc: 80,
   /** 앱 모드 문제 화면 가운데 양(V2-T16). 시안의 양 몸 폭 104px에 맞춘 값 */
   issueScene: 184,
+  /** 앱 개요의 양(V2-T19). 막대와 줄이 함께 보이게 시안의 130 / 170 비율로 줄인 값 */
+  overviewScene: 140,
   /** 웹 문제 화면의 양(V2-T17). PC와 휴대폰 시안 모두 양 몸 폭이 130px이라 한 값 */
   issueWeb: 226,
   /** 연결하기 기다림·도착 PC · 휴대폰. 제목 줄 왼쪽에 양, 오른쪽에 글 두 줄(B4 wait-line). 깊게 추적의 첫 결과 기다림·도착도 같은 값(T173) */

@@ -1,65 +1,7 @@
 /* =====================================================================
-   웹 문제 화면의 배치(V2-T17). 뿌리 .wi 안과, .wi가 있을 때의 본문 판에만 걸린다.
+   웹 문제 화면에만 있는 배치(V2-T17): 막대 아래 세 칸과 펼치는 칸. 바탕, 첫 화면, 단추는 web-scene.css에 있다.
    기준 시안: docs/design/web-issue-screen-2027-01/reference/web-issue-screen.html
-   색, 하늘, 양, 막대, 복사 단추는 앱 모드와 함께 쓰는 scene.css에 있다. 여기서는 웹의 크기와 자리, 펼치는 칸만 정한다.
-   왼쪽 메뉴 판의 자리, 폭, 모습은 건드리지 않는다.
    ===================================================================== */
-
-/* ---------- 바탕: 본문 판의 면을 걷고 하늘을 메뉴 뒤까지 깐다 ---------- */
-.sp-shell .sp-main.workspace:has(.wi) { max-width: 1080px; margin-inline: auto; padding: 26px 32px 60px; background: none; box-shadow: none; }
-/* main.tsx에서 이 파일보다 뒤에 붙는 공용 규칙을 이기려고 뿌리 앞에 늘 .sp-shell을 붙인다 */
-.sp-shell .wi {
-  display: block; padding: 0; color: var(--scene-ink);
-  /* 안에 들어온 웹 부품이 이 화면의 글자색과 선을 물려받는다 */
-  --sp-ink: var(--scene-ink); --sp-ink-2: var(--scene-ink-2); --sp-ink-3: var(--scene-ink-3); --sp-line: var(--scene-line); --sp-focus: var(--scene-ink);
-  /* scene.css가 쓰는 앱 글자 단계와 같은 값 */
-  --app-t5: 1.0625rem; --app-t5-lh: 1.59375rem; --app-t6: .9375rem; --app-t6-lh: 1.40625rem; --app-t7: .8125rem; --app-t7-lh: 1.21875rem;
-}
-/* 본문 판은 자리를 잡지 않으므로(static) 하늘은 틀(.sp-shell) 전체를 채운다. 화면과 함께 스크롤돼 글 뒤 색이 늘 같다 */
-.sp-shell .wi .ax-sky { position: absolute; z-index: -1; inset: 0; overflow: hidden; background: var(--scene-ground); pointer-events: none; }
-.sp-shell .wi .ax-sky::before, .sp-shell .wi .ax-sky::after { height: 620px; }
-/* 폭이 아니라 이 칸에 들어가는 글자 수로 배치를 고른다. 글자를 키우면 넓은 화면에서도 한 줄 배치가 된다 */
-.sp-shell .wi-in { container: wi / inline-size; }
-.sp-shell .wi :focus-visible { outline-color: var(--scene-ink); }
-
-/* ---------- 첫 화면: 좁을 때가 기본, 한 줄로 가운데 ---------- */
-.sp-shell .wi .wi-crumb { display: none; }
-.sp-shell .wi .wi-hero { display: flex; flex-direction: column; align-items: center; text-align: center; }
-.sp-shell .wi .ax-hero-sheep { flex: none; width: var(--sheep-pc); margin: 8px 0 14px; }
-.sp-shell .wi .wi-say { width: 100%; min-width: 0; }
-.sp-shell .wi h1 { font-size: 1.5625rem; line-height: 1.35; letter-spacing: -.02em; text-wrap: balance; font-variant-numeric: tabular-nums; outline-offset: 6px; }
-.sp-shell .wi h1 > span { display: block; }
-.sp-shell .wi h1 b { font-weight: 700; }
-.sp-shell .wi .is-bad h1 b { color: var(--scene-bad); }
-.sp-shell .wi .is-ok h1 b { color: var(--scene-ok); }
-.sp-shell .wi .wi-why { max-width: none; margin: 10px 0 0; font-size: 1.0625rem; line-height: 1.5; color: var(--scene-ink-2); overflow-wrap: anywhere; text-wrap: pretty; }
-.sp-shell .wi .wi-why strong { font-weight: 600; color: var(--scene-ink); }
-.sp-shell .wi .ax-warn { max-width: none; }
-.sp-shell .wi .wi-stale { flex-wrap: wrap; align-items: center; margin: 0 0 16px; }
-.sp-shell .wi .wi-stale > span { flex: 1 1 14rem; }
-.sp-shell .wi .wi-go { display: flex; flex-direction: column; align-items: center; gap: 8px; margin-top: 24px; }
-/* 태블릿 폭에서 단추가 화면 끝까지 늘어나지 않게 한다 */
-.sp-shell .wi .ax-cta { width: 100%; max-width: 26rem; }
-.sp-shell .wi .ax-cta:has(textarea) { max-width: none; }
-.sp-shell .wi .ax-cta .sp-copy { display: grid; gap: 12px; width: 100%; max-width: none; }
-.sp-shell .wi .ax-cta .sp-copy > button, .sp-shell .wi .ax-cta .ax-btn { min-height: 54px; border-radius: 17px; }
-.sp-shell .wi .ax-cta .ax-btn { display: flex; align-items: center; justify-content: center; text-decoration: none; }
-.sp-shell .wi .ax-chart { margin-top: max(52px, 4.3rem - 34.8px); }
-.sp-shell .wi .ax-bars { height: 120px; gap: clamp(5px, 1.2cqi, 10px); }
-.sp-shell .wi .ax-bars i { border-radius: 9px; }
-.sp-shell .wi .ax-bars i.is-none { border-radius: 0; }
-
-/* ---------- 글자 단추 ---------- */
-.sp-shell .wi button.wi-link {
-  display: inline-flex; align-items: center; width: auto; min-height: 44px; padding: 0; border: 0; border-radius: 8px; background: none; box-shadow: none; transform: none;
-  font-size: .9375rem; font-weight: 600; color: var(--scene-ink); text-align: start; text-decoration: underline; text-underline-offset: 4px; text-decoration-thickness: 1px; transition: none;
-}
-.sp-shell .wi button.wi-ask { justify-content: center; min-height: 48px; padding: 0 18px; border-radius: 17px; font-size: 1rem; color: var(--scene-ink-2); text-decoration: none; transition: background-color 150ms linear; }
-@media (hover: hover) and (pointer: fine) {
-  .sp-shell .wi button.wi-link:not(.wi-ask):hover { text-decoration-thickness: 2px; }
-  .sp-shell .wi button.wi-ask:hover { background: var(--scene-line); }
-}
-.sp-shell .wi button.wi-ask:active { background: var(--scene-line); }
 
 /* ---------- 막대 아래 세 칸 ---------- */
 .sp-shell .wi .wi-info { display: grid; align-content: start; gap: 28px; margin-top: 44px; }
@@ -106,18 +48,9 @@
 /* 긴 요청문은 칸 안에서 스크롤한다 */
 .sp-shell .wi .wi-prompt pre { max-height: 24rem; overflow-y: auto; }
 
-/* ---------- 넓을 때: 글은 왼쪽, 양은 오른쪽, 세 칸은 나란히 ---------- */
+/* ---------- 넓을 때: 세 칸은 나란히 ---------- */
 @media (min-width: 901px) {
   @container wi (min-width: 38rem) {
-    .sp-shell .wi .wi-hero { display: grid; grid-template-columns: minmax(0, 1fr) 210px; align-items: center; gap: 24px; margin-top: 8px; text-align: start; }
-    .sp-shell .wi .ax-hero-sheep { grid-area: 1 / 2; justify-self: center; margin: 0; }
-    .sp-shell .wi .wi-say { grid-area: 1 / 1; }
-    .sp-shell .wi h1 { font-size: 2.375rem; line-height: 1.3; }
-    .sp-shell .wi .wi-why { margin-top: 12px; font-size: 1.1875rem; }
-    .sp-shell .wi .wi-go { flex-direction: row; flex-wrap: wrap; gap: 10px; }
-    .sp-shell .wi .ax-cta { width: max(250px, 15.625rem); }
-    .sp-shell .wi .ax-cta:has(textarea) { width: 100%; }
-    .sp-shell .wi button.wi-ask { min-height: 54px; }
     .sp-shell .wi .wi-info { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0 clamp(24px, 4.4cqi, 44px); align-items: start; margin-top: 56px; }
     /* 세 칸의 머리는 나란히, 펼친 내용은 그 아래 전체 폭에 두 단으로(V2-T18). 좁은 칸 안에서 길게 늘어지지 않는다 */
     .sp-shell .wi .wi-info > section { display: contents; }
@@ -126,15 +59,6 @@
     .sp-shell .wi .wi-info .wi-fold-body { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 32px clamp(24px, 4.4cqi, 44px); align-items: start; padding-top: 28px; border-top: 1px solid var(--scene-line); }
     .sp-shell .wi .wi-info .wi-fold-body > * + *, .sp-shell .wi .wi-info .wi-fold-body > :is(.sp-card, .panel) + *, .sp-shell .wi .wi-info .wi-fold-body > * + :is(.sp-card, .panel) { padding-top: 0; border-top: 0; }
   }
-}
-/* 위치 줄: 휴대폰 머리('문제 상세'와 뒤로)가 없는 폭에서만. 누르는 자리는 44px, 보이는 줄은 시안과 같은 높이 */
-@media (min-width: 1024px) {
-  .sp-shell .wi .wi-crumb { display: block; margin-top: -12px; }
-  .sp-shell .wi .wi-crumb a { display: inline-flex; align-items: center; min-height: 44px; font-size: .875rem; font-weight: 600; color: var(--scene-ink-2); text-decoration: none; }
-  .sp-shell .wi .wi-crumb a:hover { text-decoration: underline; text-underline-offset: 4px; }
-}
-@media (max-width: 1023px) {
-  .sp-shell .sp-main.workspace:has(.wi) { margin: 0 auto; padding: 20px 20px 32px; }
 }
 @media (prefers-reduced-motion: reduce) {
   .sp-shell .wi .wi-fold { transition: none; }

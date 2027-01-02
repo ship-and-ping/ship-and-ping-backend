@@ -32,39 +32,6 @@ const prop = (body: string, name: string) => {
   return m[1].trim();
 };
 
-describe("내 앱 줄 글 칸 폭은 지금 규칙으로 잰다(T172 검수 낮음 '131px 계산')", () => {
-  // 휴대폰 390 폭. 글자는 휴대폰 목록 보조 글 15px, 한 글자를 1em로 넉넉히 잡는다.
-  const viewport = 390, em = 15;
-  // 휴대폰 틀의 판 가장자리(ui.css 휴대폰 :root)
-  const edge = px(/--sp-shell-gap:\s*(\d+px)/.exec(ui.slice(ui.indexOf("@media (max-width: 1023px)")))![1]);
-  // 휴대폰 본문 판 안쪽 여백: 아래 탭·머리와 같은 칸의 .sp-main.workspace 규칙
-  const panel = bodies(ui, ".sp-main.workspace").find(body => /margin: var\(--sp-space-2\) max\(/.test(body))!;
-  const panelPad = px(prop(panel, "padding").split(" ")[1]);
-  // 줄: 기본 규칙의 좌우 안쪽·바깥 여백, 휴대폰 규칙의 칸 사이
-  const row = bodies(ui, ".mine-row").find(body => /padding:/.test(body))!;
-  const rowPad = px(prop(row, "padding").split(" ")[1]);
-  const rowOut = px(prop(row, "margin-inline"));
-  const rowGap = px(prop(bodies(ui, ".mine-row").find(body => /min-height: 64px/.test(body))!, "gap"));
-  const lead = px(prop(bodies(ui, ".mine-lead").find(body => /width:/.test(body))!, "width"));
-  const endGap = px(prop(bodies(ui, ".mine-end")[0], "gap"));
-  // 오른쪽 끝 화살표 크기는 App.tsx의 Icon size
-  const arrow = Number(/<span className=\{"mine-end"[^\n]*<Icon name="go" size=\{(\d+)\}/.exec(read("App.tsx"))![1]);
-  // 열린 문제가 가장 많을 때의 끝 글(두 자리). 0개면 글이 없어 칸이 더 넓다.
-  const endText = "문제 99개".length * em;
-  const cell = viewport - 2 * edge - 2 * panelPad - 2 * rowOut - 2 * rowPad - lead - rowGap - (endText + endGap + arrow) - rowGap;
-
-  it("규칙에서 읽은 값이 지금 배치와 같다", () => {
-    expect({ edge, panelPad, rowPad, rowOut, rowGap, lead, endGap, arrow }).toEqual(
-      { edge: 12, panelPad: 20, rowPad: 8, rowOut: -8, rowGap: 12, lead: 40, endGap: 8, arrow: 16 });
-    // 2단계 가에서 손으로 적은 131px보다 넓다(끝 글을 1em로 넉넉히 잡아도)
-    expect(cell).toBeGreaterThanOrEqual(131);
-  });
-  it("상태와 가장 긴 시각 글의 끊기지 않는 마디가 모두 그 칸 안에 든다", () => {
-    const longest = ["문제 있어요", "기록을 기다려요", "·\u00a0마지막 기록 2026. 12. 20.", "·\u00a0마지막 기록 23시간 전", "·\u00a0기록 없음"];
-    for (const text of longest) for (const piece of text.split(" ")) expect([piece, piece.length * em <= cell]).toEqual([piece, true]);
-  });
-});
-
 describe("T173 판 안 상자 줄이기(sp-flat)", () => {
   it("구역 제목은 19/26/600이다", () => {
     expect(tokens).toMatch(/--sp-type-card:\s*1\.1875rem;/);

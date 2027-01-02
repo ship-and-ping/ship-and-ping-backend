@@ -53,10 +53,10 @@ const probes = [
 
 // [파일 이름, 새 주소, 옛 주소, 상태, 준비 신호, 변형]
 const scenes = [
-  ["overview", "/apps/demo", "/apps/demo", "problem", "[aria-label='앱 상태 요약']"],
-  ["overview-ok", "/apps/demo", "/apps/demo", "ok", "[aria-label='앱 상태 요약']"],
-  ["overview-waiting", "/apps/demo", "/apps/demo", "waiting", "[aria-label='앱 상태 요약']"],
-  ["overview-worst", "/apps/demo", "/apps/demo", "worst", "[aria-label='앱 상태 요약']"],
+  ["overview", "/apps/demo", "/apps/demo", "problem", ".wi-hero h1"],
+  ["overview-ok", "/apps/demo", "/apps/demo", "ok", ".wi-hero h1"],
+  ["overview-waiting", "/apps/demo", "/apps/demo", "waiting", ".wi-hero h1"],
+  ["overview-worst", "/apps/demo", "/apps/demo", "worst", ".wi-hero h1"],
   ["issues", "/apps/demo/issues", "/apps/demo#issues", "problem", "main h1"],
   ["issues-empty", "/apps/demo/issues", "/apps/demo#issues", "ok", "main h1"],
   ["issue", "/apps/demo/issues/if0", "/apps/demo/issues/if0", "problem", "#verification"],

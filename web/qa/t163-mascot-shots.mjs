@@ -19,8 +19,8 @@ const calling = { status: "calling", reason: null, repo: "example-org/moim", fil
 
 // [이름, 주소, 픽스처 상태, 준비 선택자, 앱 모드, 회원, 너비, 테마, AI 조사 상태]
 const scenes = [
-  ["app-home-ok", "/apps", "normal", ".ax-ok", true, true, 390, "light"],
-  ["app-home-ok", "/apps", "normal", ".ax-ok", true, true, 390, "dark"],
+  ["app-home-ok", "/apps", "normal", ".ax-hero-sheep", true, true, 390, "light"],
+  ["app-home-ok", "/apps", "normal", ".ax-hero-sheep", true, true, 390, "dark"],
   ["app-home-empty", "/apps", "empty", ".ax-empty:not([role=alert]) a[href='/apps/new']", true, true, 390, "light"],
   ["app-issue-alert", "/apps/demo/issues/example", "failure", ".ax-hero .sheep[data-face='alert']", true, true, 390, "light", null],
   ["app-issue-alert", "/apps/demo/issues/example", "failure", ".ax-hero .sheep[data-face='alert']", true, true, 390, "dark", null],
@@ -30,9 +30,9 @@ const scenes = [
   ["app-issue-happy", "/apps/demo/issues/example", "resolved", ".ax-sky.is-clear", true, true, 390, "dark", null],
   ["app-overview-waiting", "/apps/demo", "waiting", ".ax-empty.is-lead", true, true, 390, "light"],
   ["app-overview-waiting", "/apps/demo", "waiting", ".ax-empty.is-lead", true, true, 360, "dark"],
-  ["web-apps", "/apps", "normal", ".mine-sum .sheep", false, true, 1280, "light"],
-  ["web-apps", "/apps", "normal", ".mine-sum .sheep", false, true, 1280, "dark"],
-  ["web-apps", "/apps", "normal", ".mine-sum .sheep", false, true, 390, "light"],
+  ["web-apps", "/apps", "normal", ".ws .ax-hero-sheep .sheep", false, true, 1280, "light"],
+  ["web-apps", "/apps", "normal", ".ws .ax-hero-sheep .sheep", false, true, 1280, "dark"],
+  ["web-apps", "/apps", "normal", ".ws .ax-hero-sheep .sheep", false, true, 390, "light"],
   ["web-login", "/login", "normal", ".auth-intro .sheep", false, false, 1280, "light"],
   ["web-login", "/login", "normal", ".auth-intro .sheep", false, false, 390, "dark"],
   ["web-landing", "/", "normal", ".lp-scene .sheep", false, false, 1280, "light"],

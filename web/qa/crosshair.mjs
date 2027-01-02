@@ -204,13 +204,12 @@ try {
     const page = await browser.newPage({viewport:{width:390,height:844}});
     await mockPage(page,"waiting",true,origin);
     await page.goto(origin+"/apps/demo");
-    const waiting = page.getByRole("region",{name:"앱 상태 요약"});
+    // V2-T19: 첫 기록 대기도 양, 한 문장, 보조 한 줄이 위에서 아래로 온다
+    const waiting = page.locator(".wi-hero");
     await waiting.waitFor();
-    const paragraph = await waiting.locator("p").boundingBox();
-    const badge = await waiting.locator(".status-badge").boundingBox();
-    const title = await waiting.locator("h2").boundingBox();
+    const paragraph = await waiting.locator(".wi-why").boundingBox();
+    const title = await waiting.locator("h1").boundingBox();
     assert.ok(paragraph.y >= title.y + title.height);
-    assert.ok(Math.abs(paragraph.x - badge.x) <= 1);
     assert.ok(paragraph.width > (await waiting.boundingBox()).width * 0.7);
     await waiting.screenshot({path:fileURLToPath(new URL("waiting-390.png",output))});
     await page.unrouteAll();

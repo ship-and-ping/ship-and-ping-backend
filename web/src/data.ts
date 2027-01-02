@@ -5,7 +5,7 @@ import { aiReportApi, type AiReportApi } from "./ai-report-api";
 import { chatApi, type ChatApi } from "./chat-api";
 import { loginRequests, type LoginRequest } from "./login-requests";
 
-import { loadMonitor, type Monitor } from "./monitor-data";
+import { loadMonitor, type Feature, type Incident, type Monitor } from "./monitor-data";
 import { profileAccess } from "./server-data";
 import type { DeepFeature, Definitions, FirstResult } from "./deep";
 import { resultKinds } from "./deep";
@@ -38,7 +38,10 @@ export interface OriginLock {
 export interface AppSummary extends AppRow {
   issues: number;
   last: string | null;
+  /** 열린 문제. issues를 세는 요청에 함께 받아 첫 화면에서 그 문제로 바로 간다(V2-T19) */
+  open?: OpenIssue[];
 }
+export interface OpenIssue { incident: Incident; feature?: Feature }
 export interface Label {
   id: string | null;
   method: string;
@@ -643,9 +646,16 @@ export function gateway(client: SupabaseClient, origin?: string): Gateway {
           const [issues, versions] = await Promise.all([
             client
               .from("incidents")
-              .select("id", { count: "exact", head: true })
+              .select("id,feature_id,kind,status,opened_at,closed_at,opened_version,resolved_version,metric_at_open,metric_worst,features(id,name,method,route,slow_threshold_ms)", { count: "exact" })
               .eq("app_id", app.id)
-              .eq("status", "open"),
+              .eq("status", "open")
+              // 개수는 count가 세므로 아주 많아도 첫 화면이 무거워지지 않게 50개만 받는다.
+              // 종류 이름순이면 실패, 기록 끊김, 느림, 미확인이라 급한 종류가 잘리지 않는다(home-scene.ts의 sureFirst)
+              .order("kind")
+              .order("opened_at", { ascending: false })
+              .order("id")
+              .limit(50)
+              .returns<(Omit<Incident, "notifications"> & { features: Omit<Feature, "baselines"> | null })[]>(),
             client
               .from("app_versions")
               .select("last_seen_at")
@@ -657,6 +667,10 @@ export function gateway(client: SupabaseClient, origin?: string): Gateway {
           return {
             ...app,
             issues: issues.count ?? 0,
+            open: (issues.data ?? []).map(({ features, ...incident }) => ({
+              incident: { ...incident, notifications: [] },
+              ...(features && { feature: { ...features, baselines: null } }),
+            })),
             last: value(versions)[0]?.last_seen_at ?? app.first_record_at,
           };
         }),

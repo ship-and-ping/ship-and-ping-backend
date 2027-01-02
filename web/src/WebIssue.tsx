@@ -19,6 +19,7 @@ import {
 } from "./issue-prompt";
 import { appVerdict, causeLine, hasOtherOpen, headline, issueBars, type SceneSky } from "./issue-scene";
 import { SceneBars, SceneSheep } from "./IssueScene";
+import { StaleNote, WebScene } from "./HomeScene";
 import { failurePeriod, notificationEvents, summarize, type Feature, type Incident, type Monitor } from "./monitor-data";
 import { displayText, stepName } from "./normalize";
 import { IncidentServerSummary } from "./ServerIncident";
@@ -27,12 +28,9 @@ import { sheepSize, sheepVars } from "./sheep-size";
 import { Icon } from "./ui";
 import "./styles/web-issue.css";
 
-/** 웹 문제 화면의 뿌리. 하늘은 메뉴 뒤까지 화면 폭을 채운다. 상태를 모르면 none이라 칠하지 않는다. */
-export function WebIssueScene({ sky = "none", children }: { sky?: SceneSky | "none"; children: ReactNode }) {
-  return <div className="monitor wi">
-    <div className={"ax-sky is-" + sky} aria-hidden="true" />
-    <div className="wi-in">{children}</div>
-  </div>;
+/** 웹 문제 화면의 뿌리. 상태를 모르면 none이라 하늘을 칠하지 않는다. */
+export function WebIssueScene({ sky, children }: { sky?: SceneSky | "none"; children: ReactNode }) {
+  return <WebScene sky={sky} className="wi">{children}</WebScene>;
 }
 
 /** 지워졌거나 내 것이 아니어서 없는 문제. 다시 불러와도 나오지 않으므로 목록으로 돌아가게 한다. */
@@ -119,19 +117,39 @@ export function WebIssue({ app, base, data, feature: f, issue: i, ai, chat, erro
   // 세 칸이 나란할 때는 펼친 내용이 모두 아래 전체 폭에 놓인다. 길게 쌓이지 않게 하나를 펴면 나머지를 접는다.
   // 한 줄 배치에서는 위 칸이 접히면 누른 자리가 밀려 올라가므로 그대로 둔다.
   // 칸을 접어 문서가 짧아지면 스크롤이 당겨져 누른 단추가 밀려난다. 지금 보이는 곳까지는 길이를 지키고 위로 올라가는 만큼 돌려준다
-  const held = useRef(Infinity);
+  const held = useRef(Infinity), spot = useRef(0), view = useRef(0);
   const keepPlace = () => {
     const box = info.current;
     if (!box) return;
     const need = window.scrollY + window.innerHeight - document.documentElement.scrollHeight + box.offsetHeight + 1;
+    spot.current = window.scrollY;
+    view.current = window.innerHeight;
     if (need < held.current) { held.current = need; box.style.minHeight = Math.max(0, need) + "px"; }
   };
   useEffect(() => {
-    const free = () => { held.current = Infinity; if (info.current) info.current.style.minHeight = ""; };
-    const onScroll = () => { if (held.current !== Infinity) keepPlace(); };
+    // 창 크기가 바뀌면 지키던 길이를 새 창에 맞춰 다시 잰다. 한 번에 풀면 문서가 짧아져 화면이 165~469px 밀렸다(V2-T19).
+    // 창이 커지면 브라우저가 먼저 스크롤을 당기므로 보던 자리(spot)를 기준으로 재고 되돌린다
+    const refit = () => {
+      const box = info.current;
+      if (held.current === Infinity || !box) return;
+      // 창이 커지면 브라우저가 문서 끝까지 스크롤을 당긴다. 그때만 보던 자리로 되돌리고,
+      // 휴대폰에서 스크롤하는 동안 주소창이 접혀 창 높이가 바뀐 것이면 사용자가 옮긴 자리를 따른다
+      const pulled = window.scrollY < spot.current && window.scrollY + window.innerHeight >= document.documentElement.scrollHeight - 1;
+      const y = pulled ? spot.current : window.scrollY;
+      spot.current = y;
+      view.current = window.innerHeight;
+      held.current = Infinity;
+      if (!(y > 0)) { box.style.minHeight = ""; return; }
+      // 문서가 창보다 짧으면 scrollHeight가 창 높이로 나와 덜 잰다. 먼저 창보다 길게 늘린 뒤 잰다
+      box.style.minHeight = box.offsetHeight + window.innerHeight + "px";
+      held.current = y + window.innerHeight - document.documentElement.scrollHeight + box.offsetHeight + 1;
+      box.style.minHeight = Math.max(0, held.current) + "px";
+      if (window.scrollY !== y) window.scrollTo({ top: y, behavior: "instant" });
+    };
+    const onScroll = () => { if (held.current !== Infinity) (view.current === window.innerHeight ? keepPlace : refit)(); };
     window.addEventListener("scroll", onScroll, { passive: true });
-    window.addEventListener("resize", free);
-    return () => { window.removeEventListener("scroll", onScroll); window.removeEventListener("resize", free); };
+    window.addEventListener("resize", refit);
+    return () => { window.removeEventListener("scroll", onScroll); window.removeEventListener("resize", refit); };
   }, []);
   const one = (mine: FoldState) => ({ ...mine, toggle: (e: MouseEvent) => {
     held.current = Infinity;
@@ -285,9 +303,7 @@ export function WebIssue({ app, base, data, feature: f, issue: i, ai, chat, erro
   const calmDown = () => setSmiling(false);
 
   return <WebIssueScene sky={solved ? "clear" : "dusk"}>
-    {(!online || error) && <div className="ax-warn wi-stale" role={online ? "alert" : "status"}><Icon name="wait" size={18} />
-      <span>{online ? "새 기록을 불러오지 못했어요. " + error : "인터넷이 끊겼어요."} 아래는 마지막으로 {updated ? clockOf(updated) + "에 " : ""}확인한 내용이에요.</span>
-      {online && <button type="button" className="wi-link" onClick={retry}>다시 불러오기</button>}</div>}
+    <StaleNote online={online} error={error} at={updated} retry={retry} />
     <nav className="wi-crumb" aria-label="현재 위치"><Link to={base + "/issues"}>문제</Link></nav>
     <section className={"wi-hero" + (solved ? " is-ok" : open ? " is-bad" : "")} aria-labelledby="wi-title">
       {/* 표정이 '조사 중'처럼 글에 없는 사실도 전하므로 장식이 아니라 대체 문구를 단다(T163) */}

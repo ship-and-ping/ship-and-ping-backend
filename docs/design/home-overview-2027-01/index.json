@@ -1,0 +1,156 @@
+{
+  "captured_with": "qa/t19-home-overview.mjs",
+  "baseCommit": "62cd682",
+  "fixed_time": "2026-11-25T09:10:00Z",
+  "checks": 4671,
+  "failed": [],
+  "measured": {
+    "web-home ok": {
+      "before": {
+        "requests": 5,
+        "calls": "app_versions app_versions apps incidents incidents",
+        "chars": 79,
+        "targets": 3,
+        "firstContentMs": 305
+      },
+      "after": {
+        "requests": 5,
+        "calls": "app_versions app_versions apps incidents incidents",
+        "chars": 108,
+        "targets": 4,
+        "firstContentMs": 292
+      }
+    },
+    "web-overview ok": {
+      "before": {
+        "requests": 9,
+        "calls": "app_versions apps chat_thread demo_insights features incidents notification_settings server_series stats_5m",
+        "chars": 261,
+        "targets": 16,
+        "firstContentMs": 316
+      },
+      "after": {
+        "requests": 9,
+        "calls": "app_versions apps chat_thread demo_insights features incidents notification_settings server_series stats_5m",
+        "chars": 189,
+        "targets": 14,
+        "firstContentMs": 320
+      }
+    },
+    "app-home ok": {
+      "before": {
+        "requests": 5,
+        "calls": "app_versions app_versions apps incidents incidents",
+        "chars": 51,
+        "targets": 3,
+        "firstContentMs": 353
+      },
+      "after": {
+        "requests": 5,
+        "calls": "app_versions app_versions apps incidents incidents",
+        "chars": 87,
+        "targets": 4,
+        "firstContentMs": 338
+      }
+    },
+    "app-overview ok": {
+      "before": {
+        "requests": 12,
+        "calls": "app_versions app_versions app_versions apps apps demo_insights features incidents incidents incidents server_series stats_5m",
+        "chars": 79,
+        "targets": 5,
+        "firstContentMs": 354
+      },
+      "after": {
+        "requests": 12,
+        "calls": "app_versions app_versions app_versions apps apps demo_insights features incidents incidents incidents server_series stats_5m",
+        "chars": 95,
+        "targets": 7,
+        "firstContentMs": 339
+      }
+    },
+    "web-home one": {
+      "before": {
+        "requests": 5,
+        "calls": "app_versions app_versions apps incidents incidents",
+        "chars": 84,
+        "targets": 3,
+        "firstContentMs": 288
+      },
+      "after": {
+        "requests": 5,
+        "calls": "app_versions app_versions apps incidents incidents",
+        "chars": 105,
+        "targets": 5,
+        "firstContentMs": 289
+      }
+    },
+    "samples": 7,
+    "web-overview one": {
+      "before": {
+        "requests": 9,
+        "calls": "app_versions apps demo_insights features incident_verification incidents notification_settings server_series stats_5m",
+        "chars": 310,
+        "targets": 16,
+        "firstContentMs": 299
+      },
+      "after": {
+        "requests": 9,
+        "calls": "app_versions apps demo_insights features incident_verification incidents notification_settings server_series stats_5m",
+        "chars": 159,
+        "targets": 15,
+        "firstContentMs": 297
+      }
+    },
+    "app-overview one": {
+      "before": {
+        "requests": 13,
+        "calls": "app_versions app_versions app_versions apps apps demo_insights features incident_verification incidents incidents incidents server_series stats_5m",
+        "chars": 115,
+        "targets": 6,
+        "firstContentMs": 321
+      },
+      "after": {
+        "requests": 13,
+        "calls": "app_versions app_versions app_versions apps apps demo_insights features incident_verification incidents incidents incidents server_series stats_5m",
+        "chars": 88,
+        "targets": 8,
+        "firstContentMs": 322
+      }
+    },
+    "app-home one": {
+      "before": {
+        "requests": 13,
+        "calls": "app_versions app_versions app_versions apps apps demo_insights features incident_verification incidents incidents incidents server_series stats_5m",
+        "chars": 69,
+        "targets": 4,
+        "firstContentMs": 513
+      },
+      "after": {
+        "requests": 5,
+        "calls": "app_versions app_versions apps incidents incidents",
+        "chars": 84,
+        "targets": 5,
+        "firstContentMs": 305
+      }
+    },
+    "resize": {
+      "800x900 → 1000": {
+        "before": 468,
+        "after": 0
+      },
+      "1280x800 → 700": {
+        "before": 51,
+        "after": 0
+      },
+      "1280x800 → 900": {
+        "before": 51,
+        "after": 0
+      },
+      "1280x720 → 1000": {
+        "before": 131,
+        "after": 0
+      }
+    }
+  }
+}
