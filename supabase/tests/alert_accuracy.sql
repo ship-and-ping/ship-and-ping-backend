@@ -162,22 +162,22 @@ $$;
 -- 30분보다 오래된 기록은 집계 표에 바로 넣는다. 수집 함수에 한꺼번에 넣으면 7일치를 넣는 데만 2분이 넘는다.
 insert into stats_5m(app_id,feature_id,version,bucket,total,failures,client_errors,excluded_client_errors,server_errors,duration_sum_ms,hist)
  select q.app,r.feature,'v1',bucket,count(*),count(*) filter(where outcome=1),count(*) filter(where outcome>1),
-  count(*) filter(where outcome=3),count(*) filter(where outcome=1),sum(ms),
+  count(*) filter(where outcome=3),count(*) filter(where outcome=1),sum(q.ms),
   array[count(*) filter(where bin=1),count(*) filter(where bin=2),count(*) filter(where bin=3),count(*) filter(where bin=4),count(*) filter(where bin=5),count(*) filter(where bin=6),count(*) filter(where bin=7),count(*) filter(where bin=8),count(*) filter(where bin=9),count(*) filter(where bin=10),count(*) filter(where bin=11),count(*) filter(where bin=12),count(*) filter(where bin=13),count(*) filter(where bin=14),count(*) filter(where bin=15),count(*) filter(where bin=16)]::int[]
  from requests q join runs r using(app) join scenarios s on s.id=r.sid cross join anchor where m<-5 and bucket<t0-interval '30 minutes' and s.kind='auto' group by 1,2,4;
 insert into private.evaluation_buckets(app_id,feature_id,version,bucket,success_hist,min_ms,max_ms,result_count,slow_count,threshold_ms,duration_counts)
  select q.app,r.feature,'v1',bucket,array[count(*) filter(where bin=1 and outcome=0),count(*) filter(where bin=2 and outcome=0),count(*) filter(where bin=3 and outcome=0),count(*) filter(where bin=4 and outcome=0),count(*) filter(where bin=5 and outcome=0),count(*) filter(where bin=6 and outcome=0),count(*) filter(where bin=7 and outcome=0),count(*) filter(where bin=8 and outcome=0),count(*) filter(where bin=9 and outcome=0),count(*) filter(where bin=10 and outcome=0),count(*) filter(where bin=11 and outcome=0),count(*) filter(where bin=12 and outcome=0),count(*) filter(where bin=13 and outcome=0),count(*) filter(where bin=14 and outcome=0),count(*) filter(where bin=15 and outcome=0),count(*) filter(where bin=16 and outcome=0)]::int[],
-  min(ms) filter(where outcome=0),max(ms) filter(where outcome=0),count(*) filter(where outcome<2),
-  count(*) filter(where outcome=0 and ms>5000),5000,
-  case when count(distinct ms) filter(where outcome=0)<=32 then coalesce((select jsonb_object_agg(x,n) from
-   (select x,count(*) n from unnest(array_agg(ms) filter(where outcome=0)) x group by 1) c),'{}') end
+  min(q.ms) filter(where outcome=0),max(q.ms) filter(where outcome=0),count(*) filter(where outcome<2),
+  count(*) filter(where outcome=0 and q.ms>5000),5000,
+  case when count(distinct q.ms) filter(where outcome=0)<=32 then coalesce((select jsonb_object_agg(x,n) from
+   (select x,count(*) n from unnest(array_agg(q.ms) filter(where outcome=0)) x group by 1) c),'{}') end
  from requests q join runs r using(app) join scenarios s on s.id=r.sid cross join anchor where m<-5 and bucket<t0-interval '30 minutes' and s.kind='auto' group by 1,2,4;
 insert into private.queue_success_5m(app_id,feature_id,version,bucket,n,sum_ms,lo,hi,hist,counts,slow_count,threshold_ms)
  select b.app_id,b.feature_id,b.version,b.bucket,c.n,c.total,b.min_ms,b.max_ms,b.success_hist,b.duration_counts,b.slow_count,5000
  from private.evaluation_buckets b join runs r on r.app=b.app_id and r.queue cross join lateral
   (select count(*) n,sum(ms) total from requests q where q.app=b.app_id and q.m<-5 and q.bucket=b.bucket and q.outcome=0) c where c.n>0;
 insert into attempts(app_id,feature_id,version,attempt_id,status,started_at,ended_at,duration_ms,source)
- select q.app,r.feature,'v1',gen_random_uuid(),case when outcome=1 then 'failure' else 'success' end,at,at+ms*interval '1 ms',ms,'server'
+ select q.app,r.feature,'v1',gen_random_uuid(),case when outcome=1 then 'failure' else 'success' end,at,at+q.ms*interval '1 ms',q.ms,'server'
  from requests q join runs r using(app) join scenarios s on s.id=r.sid cross join anchor where m<-5 and bucket<t0-interval '30 minutes' and s.kind='deep';
 -- 최근 30분은 실제 수집 함수로 넣는다.
 select count(ingest_batch(key_hash,pg_temp.batch(r,-40,-6,'v1',false,s.kind='deep')))>0 history_loaded
