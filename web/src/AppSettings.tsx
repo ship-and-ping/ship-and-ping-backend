@@ -1,7 +1,7 @@
 import { useContext, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { CurrentAppName, LoadingRows } from "./Layout";
-import { Copy } from "./Connect";
+import { Copy, KeyNotice } from "./Connect";
 import { DrawCheck, ErrorState, GroupList, GroupRow, PageHead, TextField } from "./ui";
 import { failureText } from "./net";
 import { AiConnection } from "./AiConnection";
@@ -11,7 +11,7 @@ import { useToast } from "./Toast";
 import { displayText, sanitizeRoute } from "./normalize";
 import { cleanFeatureField } from "./deep";
 import { isStrong } from "./issue-prompt";
-import { appAddressLabel, appAddressSettingsHelp, buildReplacementPrompt, keyWarning, validateApp } from "./domain";
+import { appAddressLabel, appAddressSettingsHelp, buildReplacementPrompt, validateApp } from "./domain";
 import type { Gateway, KeySummary, Label, Snapshot } from "./data";
 
 export function AppSettings({ api }: { api: Gateway }) {
@@ -280,7 +280,7 @@ function Settings({ api, id }: { api: Gateway; id: string }) {
                       <li>안내에 따라 로컬과 배포 환경의 키를 바꿔요.</li>
                       <li>앱을 다시 배포하거나 재시작해요.</li>
                     </ol>
-                    <p className="key-notice">{keyWarning}</p>
+                    <KeyNotice />
                     <Copy text={buildReplacementPrompt(fresh.raw)} title="키 교체 요청문 복사(새 키 포함)"
                       previewKey={fresh.raw} onCopy={markCopied} />
                     <p>직접 설정하려면 새 키만 복사하세요.</p>

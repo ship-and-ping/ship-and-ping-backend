@@ -1,6 +1,6 @@
 // V2-T8 앱을 켤 때, 느릴 때, 인터넷이 없을 때, 화면 오류, 설정 탭 정보 묶음.
 // 파일을 글자로 읽는 검사가 있어 src 밖(web/)에 둔다(app-first-paint.test.ts와 같음). 시작 화면의 실제 움직임과 캡처는 qa/t8-app-launch.mjs.
-import { readdirSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { runInNewContext } from "node:vm";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { MemoryRouter, useLocation } from "react-router-dom";
@@ -96,6 +96,10 @@ describe("켤 때의 정적 첫 그림(index.html, first-paint.css)", () => {
     expect(at(merged, "circle").slice(0, 3)).toEqual(at(character[2], "circle"));
     expect(firstPaint).toContain("--lc-size: calc(512px / 3);");
     expect(firstPaint).toContain("grid-template-rows: 1fr auto 1fr;");
+  });
+
+  // scripts/verify-local.py는 android 없이 web만 복사해 돌린다. 그때만 건너뛴다(assetlinks.test.ts와 같음).
+  it.skipIf(!existsSync("../android/app/src/main/AndroidManifest.xml"))("바탕색과 시작 그림이 안드로이드 시작 화면과 같다", () => {
     // 바탕색은 안드로이드 시작 화면 바탕(values·values-night colors.xml backgroundColor)과 같다
     const color = (file: string) => read(file).match(/name="backgroundColor">(#[0-9a-f]{6})</i)![1].toLowerCase();
     expect(firstPaint).toContain("background: " + color("../android/app/src/main/res/values/colors.xml") + ";");

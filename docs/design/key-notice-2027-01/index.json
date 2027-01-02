@@ -1,0 +1,85 @@
+{
+  "baseCommit": "52f54dc",
+  "results": [
+    {
+      "id": "S1 connect-pub 단추 위에 이유와 조심할 점",
+      "ok": true
+    },
+    {
+      "id": "S1 connect-pub 복사한 요청문이 고치기 전과 같음",
+      "ok": true,
+      "detail": "4175자"
+    },
+    {
+      "id": "S1 connect-srv 단추 위에 이유와 조심할 점",
+      "ok": true
+    },
+    {
+      "id": "S1 connect-srv 복사한 요청문이 고치기 전과 같음",
+      "ok": true,
+      "detail": "6745자"
+    },
+    {
+      "id": "S1 settings-pub 단추 위에 이유와 조심할 점",
+      "ok": true
+    },
+    {
+      "id": "S1 settings-pub 복사한 요청문이 고치기 전과 같음",
+      "ok": true,
+      "detail": "745자"
+    },
+    {
+      "id": "S1 settings-srv 단추 위에 이유와 조심할 점",
+      "ok": true
+    },
+    {
+      "id": "S1 settings-srv 복사한 요청문이 고치기 전과 같음",
+      "ok": true,
+      "detail": "849자"
+    },
+    {
+      "id": "S2 connect-pub 잘림과 옆 넘침 없음",
+      "ok": true,
+      "detail": "글자 32px"
+    },
+    {
+      "id": "S2 connect-pub 복사 단추까지 닿음",
+      "ok": true
+    },
+    {
+      "id": "S2 connect-srv 잘림과 옆 넘침 없음",
+      "ok": true,
+      "detail": "글자 32px"
+    },
+    {
+      "id": "S2 connect-srv 복사 단추까지 닿음",
+      "ok": true
+    },
+    {
+      "id": "S2 settings-pub 잘림과 옆 넘침 없음",
+      "ok": true,
+      "detail": "글자 32px"
+    },
+    {
+      "id": "S2 settings-pub 복사 단추까지 닿음",
+      "ok": true
+    },
+    {
+      "id": "S2 settings-srv 잘림과 옆 넘침 없음",
+      "ok": true,
+      "detail": "글자 32px"
+    },
+    {
+      "id": "S2 settings-srv 복사 단추까지 닿음",
+      "ok": true
+    },
+    {
+      "id": "S3 connect-srv 공유 주의와 전문 칸",
+      "ok": true
+    },
+    {
+      "id": "S3 settings-srv 공유 주의와 전문 칸",
+      "ok": true
+    }
+  ]
+}
