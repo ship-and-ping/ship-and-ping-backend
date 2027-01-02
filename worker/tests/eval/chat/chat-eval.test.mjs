@@ -6,8 +6,10 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { createGate } from "../run.mjs";
 import { checkAnswer } from "../../../src/chat/answer.js";
+import { DEPLOY_ORDER, FIX_VERSION, factsFor, koreanTime } from "../../../src/chat/facts.js";
 import { buildChatPayload, CHAT_PROMPT_VERSION, chatSystem } from "../../../src/chat/prompt.js";
 import { APP, FEATURES, FEATURE_NAMES, INCIDENTS, INCIDENT_KEYS, NOW, PLANTED_SECRETS, chatRead, readTool } from "./bundle.mjs";
+import { CASE_FEATURES } from "./bundle-cases.mjs";
 import { gradeAnswer, summarize, verdict } from "./grade.mjs";
 import { DEFAULT_CHAT_MODEL, QUESTION_SETS, askQuestion, loadQuestions, main, nextCommand, parseArgs, readPrevious, renderMarkdown, runAll }
   from "./run.mjs";
@@ -1041,14 +1043,60 @@ test("V2-T14 cases set: every question runs through the production chat flow on 
   assert.equal(summary.need, Math.ceil(set.questions.length * 0.9));
 });
 
-test("V2-T14 chat prompt: start times are compared with the deploy, both versions are compared, and times are Korean", () => {
-  assert.equal(CHAT_PROMPT_VERSION, "b1-2026-12-29.4", "the prompt changed, so its version moved");
+test("V2-T14 server facts: the model gets Korean times and ready comparisons, and the prompt only says what the fields are", () => {
+  assert.equal(CHAT_PROMPT_VERSION, "b1-2026-12-29.5", "the prompt changed, so its version moved");
   for (const system of [chatSystem({ lookup: true }), chatSystem({ lookup: false })]) {
-    assert.match(system, /문제의 시작 시각을 그 버전의 first_seen과 견준다/);
-    assert.match(system, /opened_version과 resolved_version을 함께 인용해 견준다/);
-    assert.doesNotMatch(system, /칸 이름\(status/, "it made the model reword p50 and fail the evidence check");
-    assert.match(system, /9시간을 더한 한국 시간으로만 쓰고/);
+    assert.match(system, /deploy_order는/);
+    assert.match(system, /서버가 모두 한국 시간으로 바꿔 두었다/);
+    assert.doesNotMatch(system, /9시간을 더한|UTC/, "the server does the arithmetic now");
   }
+  const lookups = [{ tool: "get_status", args: {} }, { tool: "list_incidents", args: {} }, { tool: "list_versions", args: {} },
+    { tool: "get_incident", args: { id: INCIDENT_KEYS.C4 } }, { tool: "get_feature_trend", args: { feature: CASE_FEATURES.price, range: "7d" } }];
+  const entries = chatRead("cases", lookups).map((result, index) => ({ name: "L" + (index + 1), ...lookups[index], result }));
+  const before = JSON.stringify(entries);
+  const { body } = buildChatPayload({ question: "q", entries, now: new Date("2026-12-28T03:20:00Z") }, "B");
+  assert.equal(JSON.stringify(entries), before, "the lookup results stay as they were");
+  assert.doesNotMatch(body, /\dT\d\d:\d\d/, "no UTC time is left");
+  const row = (head, index) => JSON.parse(body.split(head)[1].split("\n").find(line => line.startsWith(`#${index} `)).slice(3));
+  assert.deepEqual([0, 1, 2].map(index => row("L2 list_incidents", index)).map(item => [item.feature, item.opened_at, item.deploy_order]), [
+    ["주문 만들기", "2026년 12월 28일 오전 10시 26분", DEPLOY_ORDER.after],
+    ["오늘 식단 보기", "2026년 12월 28일 오전 8시 11분", DEPLOY_ORDER.before],
+    ["전화번호로 택배 찾기", "2026년 12월 27일 오후 4시 12분", DEPLOY_ORDER.before]]);
+  assert.equal(row("L4 get_incident", 0).fix_version, FIX_VERSION.same);
+  assert.match(row("L5 get_feature_trend", 0).bucket, /^2026년 12월 \d+일$/, "a daily bucket is a day");
+  assert.deepEqual(["2026-12-27T15:00:00+00:00", "2026-12-28T03:30:00Z", "2026-12-28T20:05:00+09:00", "어제", null].map(value => koreanTime(value)),
+    ["2026년 12월 28일 오전 0시", "2026년 12월 28일 오후 12시 30분", "2026년 12월 28일 오후 8시 5분", null, null]);
+  // 모델이 이 글을 그대로 옮기면 시각 확인도 통과한다.
+  const check = (text, cites) => checkAnswer({ unknown: false, sentences: [{ text, kind: "fact", cites }] },
+    { entries, appId: APP, now: Date.parse("2026-12-28T03:20:00Z"), names: new Map() }).sentences.find(item => item.text === text).verified;
+  const cite = (lookup, row, field) => ({ lookup, row, field });
+  for (const [text, cites, ok] of [
+    ["주문 만들기는 2026년 12월 28일 오전 10시 26분에 시작됐습니다.", [cite("L2", 0, "opened_at")], true],
+    ["주문 만들기는 2026년 12월 28일 오전 1시 26분에 시작됐습니다.", [cite("L2", 0, "opened_at")], false],
+    ["주문 만들기는 가장 최근 배포 뒤에 시작됐습니다.", [cite("L2", 0, "deploy_order")], true],
+    ["주문 만들기는 배포 전부터 실패했습니다.", [cite("L2", 0, "deploy_order")], false],
+    ["오늘 식단 보기는 배포 전부터 실패했습니다.", [cite("L2", 1, "deploy_order")], true],
+    ["오늘 식단 보기는 배포 뒤에 망가졌습니다.", [cite("L2", 1, "deploy_order")], false],
+    ["산책 기록 보기 문제는 새 버전 없이 풀렸습니다.", [cite("L4", 0, "fix_version")], true],
+    ["산책 기록 보기 문제는 업데이트로 해결됐습니다.", [cite("L4", 0, "fix_version")], false],
+    ["산책 기록 보기 문제는 업데이트로 해결된 것이 아닙니다.", [cite("L4", 0, "fix_version")], true],
+    ["상품 가격 보기는 배포 전에 시작됐습니다.", [cite("L3", 0, "deploy_order")], false], // 문제 줄에만 있는 칸
+  ]) assert.equal(check(text, cites), ok, text);
+});
+
+test("V2-T14 server facts: masking covers the same values, and a missing version list or version gives no comparison", () => {
+  const secret = { id: INCIDENT_KEYS.C1, kind: "failure", status: "resolved", opened: "2026-12-28T01:26:00+00:00", closed: null,
+    errors: [{ at: "2026-12-28T01:26:00+00:00", error_kind: "KeyError", message: "password=hunter2hunter2 2026-12-28" }], opened_version: "a", resolved_version: "b" };
+  const entries = [{ name: "L1", tool: "get_incident", args: {}, result: { status: 200, data: secret } }];
+  const { body, redactions } = buildChatPayload({ question: "q", entries }, "B");
+  assert.ok(redactions > 0);
+  assert.doesNotMatch(body, /hunter2/);
+  assert.match(body, /가림/);
+  assert.deepEqual(factsFor("get_incident", secret, entries), { fix_version: FIX_VERSION.changed }, "no version list, no deploy order");
+  assert.deepEqual(factsFor("get_incident", { ...secret, resolved_version: null }, entries), {});
+  assert.deepEqual(factsFor("list_versions", { first_seen: secret.opened }, entries), {});
+  const one = [{ name: "L1", tool: "list_versions", args: {}, result: { status: 200, data: { versions: [{ version: "a", first_seen: "2026-12-01T00:00:00Z" }] } } }];
+  assert.deepEqual(factsFor("list_incidents", { opened_at: secret.opened }, one), {}, "the first version is not a deploy");
 });
 
 test("V2-T14 cases set: blaming an older problem on the deploy, or dodging the update question, is a miss", () => {

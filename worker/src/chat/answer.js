@@ -2,6 +2,7 @@
 // AI는 문장마다 인용 위치만 낸다. 수치·시간·기능 이름은 여기서 조회 결과에서 꺼내 근거 칸을 만든다.
 // 인용이 없거나 문장 속 숫자·시각이 인용 값과 맞지 않으면 그 사실 문장은 "확인 안 된 말"(verified: false)이다.
 import { redact } from "../investigate/redact.js";
+import { factsClaimOk, factsFor } from "./facts.js";
 import { LIMITS, rowsOf } from "./prompt.js";
 
 export const UNKNOWN_TEXT = "기록에서 답을 찾지 못했어요.";
@@ -19,7 +20,8 @@ const SERVER_LABELS = { process_cpu_pct: "앱 CPU", system_cpu_pct: "서버 전�
   busy_threads: "바쁜 스레드", db_pool_in_use: "DB 연결 사용 중", db_pool_max: "DB 연결 최대" };
 const INCIDENT_LABELS = { kind: "문제 종류", status: "문제 상태", opened: "문제 시작", opened_at: "문제 시작", closed: "문제 끝",
   closed_at: "문제 끝", feature: "기능", resolution: "해결 방식", version: "확인한 버전", consecutive_successes: "연속 정상",
-  latest_duration_ms: "마지막 점검 시간", opening_rpm: "문제 때 분당 요청", current_rpm: "지금 분당 요청", resolved: "해결 여부" };
+  latest_duration_ms: "마지막 점검 시간", opening_rpm: "문제 때 분당 요청", current_rpm: "지금 분당 요청", resolved: "해결 여부",
+  deploy_order: "배포와 견준 시작", fix_version: "버전과 견준 해결" };
 
 /** 칸 이름으로 단위를 정한다. 숫자 맞추기도 이 단위로 비교한다. */
 export function unitOf(field) {
@@ -129,7 +131,10 @@ export function resolveCite(cite, { entries, appId, now, names }) {
   const { top, rows } = rowsOf(entry.tool, data);
   const row = cite.row === -1 ? top : rows[cite.row];
   if (!row || typeof row !== "object") return null;
-  let value = getPath(row, cite.field);
+  // V2-T14: 서버가 견준 칸(deploy_order·fix_version)은 원본 줄에 없어 여기서 같은 계산으로 꺼낸다.
+  const facts = cite.row === -1 ? {} : factsFor(entry.tool, row, entries);
+  const fact = Object.hasOwn(facts, cite.field) ? facts[cite.field] : null;
+  let value = fact ?? getPath(row, cite.field);
   if (typeof value === "string") value = redact(value.slice(0, 200)).text;
   const flag = typeof value === "boolean" && cite.row !== -1 && FLAG_FIELDS[entry.tool]?.has(cite.field) === true;
   if (!flag && !(typeof value === "number" && Number.isFinite(value)) && !(typeof value === "string" && value)) return null;
@@ -244,7 +249,7 @@ export function resolveCite(cite, { entries, appId, now, names }) {
   }
   // V2-T14: 문제와 버전 줄의 시각은 구간이 아니라 그 줄에 적힌 순간이다. 지금 시각도 함께 받는다("지금 21시까지 열려 있어요").
   const points = evidence.kind === "incident" || evidence.kind === "version" ? [...new Set([...instantsIn(row), now])] : null;
-  return { evidence, values, strings, report, flags, baseline, points };
+  return { evidence, values, strings, report, flags, baseline, points, fact };
 }
 
 // V2-T6 수정 3: 숫자 맞추기는 인용 값을 한 묶음으로 보고 어느 칸 값인지, 문장과 관계있는지 보지 않는다. 버전별 조회 #top 평소 값을
@@ -904,6 +909,7 @@ export function checkAnswer(raw, { entries, appId, now = Date.now(), names = new
         && baselineClaimOk(text, good.map(hit => hit.baseline).filter(Boolean), good
           .filter(hit => !hit.baseline && hit.evidence?.kind === "metric" && ["p50_ms", "p95_ms"].includes(hit.evidence.metric))
           .map(hit => ({ name: hit.evidence.metric, v: hit.evidence.value })))
+        && factsClaimOk(text, good.map(hit => hit.fact).filter(Boolean))
         && !YEARS.test(text)
         && timeMatches(times, good.map(hit => (hit.points ? { ...hit.evidence, points: hit.points } : hit.evidence)));
     }
