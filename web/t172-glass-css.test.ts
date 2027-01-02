@@ -75,9 +75,9 @@ describe("tokens.css 어두운 모드와 흐림 대체 규칙", () => {
 
 describe("양 크기(B5 양 크기 표의 1.25배 열)", () => {
   it("화면마다 1.25배 열 값을 한곳에 둔다", () => {
-    expect(sheepSize).toEqual({ mineFirstPc: 120, mineFirstPhone: 100, mineOkPc: 90, mineOkPhone: 80, mineBadPc: 80, issuePc: 92, issuePhone: 70,
-      // V2-T16: 앱 모드 문제 화면 가운데
-      issueScene: 184,
+    expect(sheepSize).toEqual({ mineFirstPc: 120, mineFirstPhone: 100, mineOkPc: 90, mineOkPhone: 80, mineBadPc: 80, 
+      // V2-T16: 앱 모드 문제 화면 가운데, V2-T17: 웹 문제 화면
+      issueScene: 184, issueWeb: 226,
       // T173: 연결하기 기다림·도착(B5 표 70 · 60)
       connectPc: 70, connectPhone: 60,
       // T174: 소개 첫 판(375 · 176), 로그인 카드(210 · 64)
@@ -85,7 +85,7 @@ describe("양 크기(B5 양 크기 표의 1.25배 열)", () => {
   });
   it("시안 200 판 크기를 앱 그림(키운 양의 144×168 창)의 폭으로 바꾼다", () => {
     expect(sheepWidth(200)).toBe(144);
-    expect(sheepWidth(sheepSize.issuePhone)).toBe(50);
+    expect(sheepWidth(sheepSize.connectPc)).toBe(50);
     expect(sheepVars(sheepSize.mineOkPc, sheepSize.mineOkPhone)).toEqual({ "--sheep-pc": "65px", "--sheep-phone": "58px" });
   });
   it("양 크기 '라': 몸은 발밑, 그림자는 그 중심 기준 1.3배이고 키운 몸이 호의 볼록한 부분까지 창 안에 든다", () => {
@@ -103,37 +103,22 @@ describe("양 크기(B5 양 크기 표의 1.25배 열)", () => {
     expect(sheepFillBox.y + sheepFillBox.h).toBe(191);
   });
   it("화면 쪽 CSS는 그 변수로만 양 폭을 정한다", () => {
-    expect(ui).toMatch(/\.mine-sum > \.sheep, \.issue-head > \.sheep \{[^}]*width: var\(--sheep-pc\);/);
-    expect(ui).toMatch(/\.mine-sum > \.sheep, \.issue-head > \.sheep \{ width: var\(--sheep-phone\); \}/);
+    expect(ui).toMatch(/\.mine-sum > \.sheep \{[^}]*width: var\(--sheep-pc\);/);
+    expect(ui).toMatch(/\.mine-sum > \.sheep \{ width: var\(--sheep-phone\); \}/);
   });
 });
 
 describe("1단계 검수에서 넘어온 배치 문제", () => {
-  it("휴대폰 복사 판 뒤에 바탕색 바닥을 깔아 아래 탭과의 틈으로 본문이 비치지 않는다", () => {
-    const rule = ui.match(/\.issue-dock::before \{([^}]*)\}/)?.[1] ?? "";
-    expect(rule).toMatch(/position: absolute; z-index: -1;/);
-    expect(rule).toMatch(/background: linear-gradient\(to bottom, transparent, var\(--sp-bg\)/);
-    // 바닥은 화면 맨 아래(아래 탭 뒤)까지 내려간다
-    expect(rule).toMatch(/bottom: calc\(-1 \* \(var\(--sp-tabbar\) \+ 2 \* var\(--sp-shell-gap\)/);
-  });
-  it("본문 판 밖 고정 자리는 격자 칸을 차지하지 않는다", () => {
-    expect(ui).toMatch(/\.sp-dock-slot \{ display: contents; \}/);
-  });
   it("960 폭 2단에서 오른쪽 칸은 17.5rem 아래로 줄지 않는다", () => {
     const wide = block(ui, /@media \(min-width: 1200px\)\s*\{/);
     expect(wide).toMatch(/\.sp-grid-21 \{ grid-template-columns: minmax\(0, 1fr\) minmax\(17\.5rem, 20rem\); \}/);
-    expect(wide).toMatch(/\.sp-grid-side \{ grid-template-columns: minmax\(0, 1fr\) 17\.5rem; \}/);
-    expect(ui).toMatch(/@media \(max-width: 1199px\) \{\s*\.sp-grid-21, \.sp-grid-side \{ grid-template-columns: minmax\(0, 1fr\); \}/);
+    expect(ui).toMatch(/@media \(max-width: 1199px\) \{\s*\.sp-grid-21 \{ grid-template-columns: minmax\(0, 1fr\); \}/);
   });
 });
 
 describe("PR #157 검수 수정 1회차", () => {
-  it("복사 판이 본문 밖으로 나가 죽은 옛 규칙(본문 끝 대체 배치·main 기준 여백·main 기준 숨김)을 지웠다", () => {
-    expect(ui).not.toMatch(/\.issue-dock:has\(textarea\)/);
-    expect(ui).not.toMatch(/\.sp-main\.workspace:has\(\.issue-dock\)/);
-    expect(ui).not.toMatch(/\.sp-main:has\(\.issue-dock\)/);
-    // T193 수정 1: 복사 판 자리는 본문 판 바깥 여백이 아니라 틀의 안쪽 여백으로 비운다(t193-tab-room.test.ts)
-    expect(ui).toMatch(/\.shell\.sp-shell\.has-tabs:has\(\.issue-dock\) \{ padding-bottom:/);
+  it("없앤 아래 고정 복사 판(V2-T17)의 규칙이 남아 있지 않다", () => {
+    expect(ui).not.toMatch(/\.issue-dock|\.sp-dock-slot|--sp-dock\b/);
   });
   it("내 앱 줄의 상태와 시각은 낱말 안에서 끊지 않되 칸이 좁으면 줄을 바꿔 오른쪽 열린 문제 칸과 겹치지 않는다(T172 수정 2)", () => {
     expect(ui).toMatch(/\.mine-tx small > span \{ word-break: keep-all; overflow-wrap: anywhere; \}/);

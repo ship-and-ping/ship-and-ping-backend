@@ -47,11 +47,4 @@ describe("휴대폰 아래 탭 자리", () => {
     expect(rule(phone, "html:has(.sp-shell.has-tabs)")).toBe("scroll-padding-block: 72px calc(var(--sp-tab-room) + var(--sp-space-4));");
     expect(ui).not.toContain("scroll-margin-block: 72px calc(var(--sp-tabbar)");
   });
-
-  it("문제 상세의 아래 복사 판이 있으면 그 높이만큼 더 비운다", () => {
-    expect(rule(ui, ".shell.sp-shell.has-tabs:has(.issue-dock)"))
-      .toBe("padding-bottom: calc(var(--sp-tab-room) + var(--sp-dock) + var(--sp-shell-gap));");
-    expect(rule(ui, "html:has(.sp-shell.has-tabs .issue-dock)"))
-      .toBe("scroll-padding-bottom: calc(var(--sp-tab-room) + var(--sp-dock) + var(--sp-space-4));");
-  });
 });

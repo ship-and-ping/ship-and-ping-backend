@@ -117,14 +117,16 @@ try {
         }
         if (screen === "issue") {
           const close = page.getByRole("button",{name:"문제 아님으로 닫기"});
+          await page.getByRole("button",{name:"확인 과정 보기"}).click();
           if (width === 390) await checkLastAction(page,close);
           await page.context().grantPermissions(["clipboard-read","clipboard-write"],{origin});
-          const copy = page.getByRole("button",{name:/요청문 복사/}).last();
+          // V2-T17: 닫기는 '고쳐졌나요?' 칸을 펼쳐야 보인다
+          const copy = page.getByRole("button",{name:"요청문 복사하기"});
           await copy.focus();
           await page.keyboard.press("Enter");
-          await page.getByRole("button",{name:"복사했어요"}).waitFor();
+          await page.getByRole("button",{name:"코딩 AI에 붙여 넣으세요"}).waitFor();
           const clipboard = await page.evaluate(() => navigator.clipboard.readText());
-          if (clipboard.replaceAll("\r\n","\n") !== await page.locator("pre").first().textContent())
+          if (clipboard.replaceAll("\r\n","\n") !== await page.locator(".wi-prompt pre").first().textContent())
             throw Error("Clipboard differs from the preview");
           if (width === 390) {
             await checkLastAction(page,close);
@@ -132,9 +134,8 @@ try {
               navigator.clipboard.writeText = async () => { throw new DOMException("Denied", "NotAllowedError"); };
               document.execCommand = () => false;
             });
-            await page.locator(".issue-dock").getByRole("button",{name:/요청문 복사/}).click();
-            // 막히면 고정 판이 내려가고 본문 판(main) 안 복사 칸이 전문 칸을 연다(T172 수정 1)
-            await page.locator("main .issue-copy textarea").waitFor();
+            await page.locator(".wi-hero .ax-cta button").click();
+            await page.locator("main .wi-hero textarea").waitFor();
             await checkLastAction(page,close);
             await capture("copy-denied");
             await close.click({trial:true});

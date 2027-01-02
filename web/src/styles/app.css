@@ -594,11 +594,6 @@ h1[tabindex="-1"]:focus { outline: none; }
   border-top: 3px solid var(--sp-chart-time);
 }
 .chart-legend .usual-line::before { border-top: 3px dashed var(--sp-chart-usual); }
-.resolved-fill { height: .4rem; border-radius: 1rem; background: var(--sp-ok-ink); transform-origin: left; }
-@media (prefers-reduced-motion: no-preference) {
-  .monitor .arrived ~ .issue-columns .resolved-fill { animation: verification-fill var(--sp-dur-fill) var(--sp-ease-out); }
-  @keyframes verification-fill { from { transform: scaleX(0); } to { transform: scaleX(1); } }
-}
 /* T148: 200% 글자·좁은 화면에서 스위치 단추가 카드 밖으로 넘치지 않게 폭을 카드 안으로 묶고 글자는 줄바꿈 */
 .notification-switch {
   display: inline-flex;

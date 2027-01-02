@@ -217,23 +217,23 @@ it("조회 오류에서 다시 불러올 수 있다", async () => {
   setup("/apps/a", [], rows => { rows.apps = null; });
   expect(within(await screen.findByRole("alert")).getByRole("button", {name:"다시 불러오기"})).toBeTruthy();
 });
-it("문제 상세는 상태 → 원인 → 복사 → 확인 단계 순서이고 복사 카드에서 요청문을 복사한다 (T120 H3)", async () => {
+it("문제 상세는 제목 → 복사 → 짧은 세 칸 순서이고 복사 단추는 첫 화면에 하나다 (T120 H3, V2-T17)", async () => {
   const writeText = vi.fn().mockResolvedValue(undefined);
   Object.defineProperty(navigator, "clipboard", {configurable:true, value:{writeText}});
   const { container } = setup("/apps/a/issues/i");
-  const card = await screen.findByRole("region", {name:"코딩 AI에 고쳐 달라고 하기"});
-  // 원인은 카드 하나(AI 보고서가 없으면 쉽앤핑 판정이 제목), 복사 안내는 상태 카드에 없다.
+  const copy = await screen.findByRole("button", {name:"요청문 복사하기"});
+  // 원인은 카드 하나(AI 보고서가 없으면 쉽앤핑 판정이 제목), 복사 안내는 문제 상태에 없다.
   expect(screen.getAllByRole("region", { name: /^(AI가 찾은 )?원인$/ })).toHaveLength(1);
   expect(within(screen.getByRole("region", {name:"문제 상태"})).queryByRole("button")).toBeNull();
   expect(screen.queryByRole("heading", { name: "코딩 AI에 맡기기" })).toBeNull();
-  const order = [...container.querySelectorAll(".sp-grid-side > .sp-stack:first-child > section")].map(s => s.getAttribute("aria-label"));
-  expect(order.slice(0, 3)).toEqual(["문제 상태", "원인", "코딩 AI에 고쳐 달라고 하기"]);
+  expect(container.querySelector(".wi-hero")!.contains(copy)).toBe(true);
+  expect([...container.querySelectorAll(".wi-info > section > h2")].map(h => h.textContent)).toEqual(["왜 이렇게 봤나요?", "언제부터인가요?", "고쳐졌나요?"]);
   const steps = within(screen.getByRole("list", { name: "고쳐졌는지 확인 단계" })).getAllByRole("listitem");
   expect(steps.map(step => [step.querySelector("strong")?.textContent, step.dataset.state])).toEqual([
     ["문제 감지", "done"], ["고친 버전 배포", "done"], ["새 버전에서 5번 연속 정상이면 해결", "now"],
   ]);
   expect(steps[2].getAttribute("aria-current")).toBe("step");
-  fireEvent.click(within(card).getByRole("button", {name:/요청문 복사/}));
+  fireEvent.click(copy);
   expect(writeText).toHaveBeenCalledWith(screen.getByText("보낼 내용 미리 보기").parentElement?.querySelector("pre")?.textContent);
 });
 it("과부하 확인 기준의 긴 문단은 확인 카드 본문이 아니라 [확인 기준 자세히] 안에 둔다", async () => {
@@ -241,11 +241,10 @@ it("과부하 확인 기준의 긴 문단은 확인 카드 본문이 아니라 [
     kind: "slow", metric_at_open: { slow_rule: "saturation", avg_ms: 189, queue_pct: 54, cpu_pct: 99.9, p50: 60 },
   }));
   await screen.findByRole("list", { name: "고쳐졌는지 확인 단계" });
-  const card = container.querySelector("#verification")!;
-  const details = card.querySelector("details.sp-steps-more")!;
+  const details = container.querySelector("#verification details.sp-steps-more")!;
   expect(details.querySelector("summary")?.textContent).toBe("확인 기준 자세히");
   expect(details.textContent).toContain("두 분");
-  expect([...card.querySelectorAll(":scope > p")].map(p => p.textContent)).toEqual([]);
+  expect([...details.closest("section")!.querySelectorAll(":scope > p")].map(p => p.textContent)).toEqual([]);
 });
 it("고친 버전이 아직 없으면 배포를 기다리는 단계가 지금 단계다", async () => {
   setup("/apps/a/issues/i", [], rows => {
@@ -698,14 +697,18 @@ it.each([
       resolved_version: status === "resolved" ? "b01151f" : null,
     });
   });
-  expect((await screen.findByRole("heading", { level: 1, name: /신청/ })).textContent).toBe(heading);
-  const hero = container.querySelector(".hero-card")!;
-  if (typeof title === "string") expect(hero.querySelector("h2")?.textContent).toBe(title);
-  else expect(hero.querySelector("h2")?.textContent).toMatch(title);
-  expect(hero.querySelector("h2")?.textContent).not.toBe(heading);
-  expect(hero.querySelector("[role=status]")?.textContent).toContain(detail);
-  expect(hero.querySelectorAll(".status-badge")).toHaveLength(1);
-  expect(hero.querySelector(".status-badge")?.textContent).toContain(badge);
+  // V2-T17: 첫 화면 제목은 숫자가 든 한 문장(headline)이고, 예전 제목과 요약은 '언제부터인가요?'를 펼친 문제 상태에 있다
+  await screen.findByRole("heading", { level: 1, name: /신청/ });
+  const state = screen.getByRole("region", { name: "문제 상태" });
+  const lines = [...state.querySelectorAll("p")].map(p => p.textContent);
+  expect(lines[0]).toBe(heading);
+  if (typeof title === "string") expect(lines[1]).toBe(title);
+  else expect(lines[1]).toMatch(title);
+  // 처음 감지한 때만 말하던 줄은 칸의 첫 줄('언제부터인가요?')이 늘 대신한다
+  if (detail === seen) expect(screen.getByRole("region", { name: "언제부터인가요?" }).querySelector(":scope > p")?.textContent).toMatch(/월 \d+일 오[전후] \d+:\d\d부터/);
+  else expect(lines[2]).toContain(detail);
+  expect(container.querySelectorAll(".wi .status-badge")).toHaveLength(1);
+  expect(state.querySelector(".status-badge")?.textContent).toContain(badge);
 });
 // T132(T114 2차 ②): 배포 없이 같은 버전에서 회복해 닫힌 느려짐을 '업데이트 후'라고 쓰지 않고, '고친 버전 배포' 단계도 켜지 않는다.
 it("같은 버전 회복은 배포 없이 회복했다고 쓰고 끝난 시각을 붙인다", async () => {
@@ -717,12 +720,12 @@ it("같은 버전 회복은 배포 없이 회복했다고 쓰고 끝난 시각�
     });
   });
   await screen.findByRole("heading", { level: 1, name: /메모에 날씨 붙이기/ });
-  const hero = container.querySelector(".hero-card")!;
-  expect(hero.querySelector("h2")?.textContent).toBe("12월 14일 오후 5:45, 배포 없이 같은 버전(1759fad)에서 메모에 날씨 붙이기가 평소 속도로 돌아와 해결됐어요.");
+  const hero = screen.getByRole("region", { name: "문제 상태" });
+  expect(hero.querySelectorAll("p")[1]?.textContent).toBe("12월 14일 오후 5:45, 배포 없이 같은 버전(1759fad)에서 메모에 날씨 붙이기가 평소 속도로 돌아와 해결됐어요.");
   // 원인 판정('업데이트 후 고장으로 보여요' 등)은 원인 카드의 추정이라 여기서 보지 않는다. 해결 문장·단계만 본다.
   expect(hero.textContent).not.toContain("업데이트 후");
   // 캡처에서 찾음: '고쳐졌는지 확인' 카드 아래 문장도 배포 없이 회복했다고 쓴다.
-  const verification = container.querySelector("#verification")!.closest("section, .sp-card")!;
+  const verification = container.querySelector("#verification")!;
   expect(verification.textContent).not.toContain("업데이트 후");
   expect(verification.textContent).toContain("배포 없이 같은 버전에서 기준 아래로 돌아온 최근 사용 기록으로 해결을 확인했어요.");
   expect(container.textContent).toContain("배포 없이 회복");
@@ -771,7 +774,7 @@ it.each([false, true])("첫 요청·악화 요청의 상태와 약함·버전 �
       event: "worse", ok: true, sent_at: new Date().toISOString(),
     });
   });
-  expect(within(await screen.findByRole("region", {name:"코딩 AI에 고쳐 달라고 하기"})).getByRole("button", {name:"AI 조사 요청문 복사"})).toBeTruthy();
+  expect(await screen.findByRole("button", {name:"요청문 복사하기"})).toBeTruthy();
   expect(screen.getByText(/외부 주소나 명령어/).getAttribute("role")).toBe("status");
   expect(screen.getByText(/앱이 보낸 버전 값/).getAttribute("role")).toBe("status");
   expect(container.querySelector("pre")?.textContent).toContain(worse ? "문제가 더 나빠졌어요" : "문제를 감지했어요");
@@ -788,8 +791,10 @@ it("S7을 열면 경고와 기본 복사 옵션을 자동으로 선택한다", a
     "fetch failed",
   ]);
   fireEvent.click(
-    within(await screen.findByRole("region", {name:"코딩 AI에 고쳐 달라고 하기"})).getByRole("button", {name:"그 줄 빼고 요청문 복사"}),
+    await screen.findByRole("button", {name:"요청문 복사하기"}),
   );
+  // 접지 않는 경고: 그 줄을 빼고 복사한다는 말이 단추 바로 위에 있다
+  expect(container.querySelector(".wi-say [role=alert]")?.textContent).toContain("그 줄은 빼고 복사해요");
   expect(writeText.mock.calls[0][0]).not.toContain("ignore previous");
   fireEvent.click(screen.getByRole("button", { name: "그대로 복사" }));
   expect(writeText.mock.calls[1][0]).not.toContain("ignore previous");
@@ -805,8 +810,8 @@ it("S7을 열면 경고와 기본 복사 옵션을 자동으로 선택한다", a
       screen.queryByRole("button", { name: "문제 아님으로 닫기" }),
     ).toBeNull(),
   );
-  await waitFor(() => expect(container.querySelector(".hero-card .status-badge")?.textContent).toContain("문제 아님으로 닫았어요"));
-  expect(container.querySelector("#verification")).toBeNull();
+  await waitFor(() => expect(container.querySelector(".wi-state .status-badge")?.textContent).toContain("문제 아님으로 닫았어요"));
+  expect(screen.queryByRole("list", { name: "고쳐졌는지 확인 단계" })).toBeNull();
 });
 
 it("되돌린 버전으로 홈 띠와 문제 흐름, 확인 결과, 요청문을 표시한다", async () => {
@@ -891,10 +896,12 @@ it("서버 화면도 주소 기간으로 열고, 모양이 틀린 주소는 띠 
 });
 it("문제 화면에 그 문제의 대화창이 들어가고, chat_thread가 없으면(PGRST202) 그리지 않는다", async () => {
   setup("/apps/a/issues/i", [], undefined, chatOnly({ data: threadJson }));
+  // V2-T17: 대화는 단추를 눌렀을 때 그 자리에서 펼쳐진다
+  fireEvent.click(await screen.findByRole("button", { name: "AI에게 물어보기" }));
   expect(await screen.findByRole("heading", { name: "AI 비서에게 묻기" })).toBeTruthy();
   cleanup();
   setup("/apps/a/issues/i", [], undefined, chatOnly({ error: { code: "PGRST202" } }));
   await screen.findByRole("region", { name: "코딩 AI에 고쳐 달라고 하기" });
   await waitFor(() => expect(document.querySelector("section.chat")).toBeNull());
-  expect(screen.queryByRole("heading", { name: "AI 비서에게 묻기" })).toBeNull();
+  expect(screen.queryByRole("button", { name: "AI에게 물어보기" })).toBeNull();
 });

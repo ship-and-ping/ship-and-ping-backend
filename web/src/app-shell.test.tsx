@@ -144,7 +144,8 @@ const path = () => screen.getByTestId("path").textContent;
 const tabs = () => within(screen.getByRole("navigation", { name: "아래 탭" }));
 const current = () => document.querySelector(".ax-steps [aria-current='step']")?.textContent;
 // 웹 문제 상세 제목(T120에서 판정 문장으로 바뀜). 앱 상세는 이 제목을 h2로 쓰고 h1은 앱 이름이다.
-const webIssueTitle = "모임 신청에서 실패가 늘었어요";
+// jsdom은 굵은 글자 경계에 빈칸을 넣어 이름을 셈한다
+const webIssueTitle = /^모임 신청이 40번 중 9번 실패 ?했어요$/;
 // V2-T16: 첫 화면 제목은 숫자가 든 한 문장이고, 예전에 바로 보이던 정보는 '더 알아보기' 판의 칸 안에 있다.
 const sceneTitle = "모임 신청이 40번 중 9번 실패했어요";
 /** 제목 이름. 시험 환경은 굵은 글(b)의 표시 방식을 몰라 이름을 셀 때 빈칸을 하나 넣는다. */
@@ -646,7 +647,7 @@ describe("브라우저(웹) 화면은 그대로다", () => {
       const web = open(route, fake(), false);
       await screen.findAllByRole("heading", { level: 1 });
       await waitFor(() => expect(screen.queryByRole("status", { name: undefined, busy: true })).toBeNull());
-      expect(web.container.querySelector(".ax, .ax-top, .ax-nav, .ax-sky, .ax-tray")).toBeNull();
+      expect(web.container.querySelector(".ax, .ax-top, .ax-nav, .ax-tray")).toBeNull();
       expect(screen.queryByRole("navigation", { name: "아래 탭" })).toBeNull();
       expect(web.container.querySelector(".sp-shell")).toBeTruthy();
       expect(document.documentElement.hasAttribute("data-app-mode")).toBe(false);
@@ -682,23 +683,25 @@ describe("브라우저(웹) 화면은 그대로다", () => {
       // 앱 CSS 규칙은 모두 [data-app-mode] 아래에만 있으므로(위 검사), 이 표시가 없으면 어느 규칙도 걸리지 않는다.
       expect(document.documentElement.hasAttribute("data-app-mode")).toBe(false);
       expect(document.querySelector("[data-app-mode]")).toBeNull();
-      expect(web.container.querySelector(".ax, .ax-top, .ax-nav, .ax-sky, .ax-tray, .ax-badge, .ax-web")).toBeNull();
+      expect(web.container.querySelector(".ax, .ax-top, .ax-nav, .ax-tray, .ax-badge, .ax-web")).toBeNull();
+      // 하늘은 앱과 웹의 문제 화면이 함께 쓴다(V2-T17, styles/scene.css). 다른 웹 화면에는 없다
+      expect(!!web.container.querySelector(".ax-sky")).toBe(route.includes("/issues/"));
     });
-  it("웹 문제 상세는 예전처럼 본문 복사 + 아래 고정 복사, 위치 줄, 웹 머리말", async () => {
+  it("웹 문제 상세는 복사 단추 하나와 위치 줄이 있고 앱 모드의 5단계는 없다", async () => {
     open("/apps/a/issues/i", fake(), false);
     await screen.findByRole("heading", { level: 1, name: webIssueTitle });
-    expect(screen.getAllByRole("button", { name: "AI 조사 요청문 복사" })).toHaveLength(2);
+    expect(screen.getAllByRole("button", { name: /요청문 복사/ })).toHaveLength(1);
     expect(screen.getByRole("navigation", { name: "현재 위치" })).toBeTruthy();
     expect(screen.queryByRole("list", { name: "해결까지 5단계" })).toBeNull();
   });
-  it("T153: 기록 끊김 문제 상세의 복사 단추는 AI 조사 없이 '요청문 복사'다", async () => {
+  it("T153: 기록 끊김 문제 상세의 복사 단추는 AI 조사를 말하지 않는다", async () => {
     const data = monitor(d => {
       d.incidents = [{ id: "s", feature_id: null, kind: "silent", status: "open", opened_version: "v1", resolved_version: null,
         opened_at: at(20), closed_at: null, metric_at_open: null, metric_worst: null, notifications: [] }];
     });
     open("/apps/a/issues/s", fake({ data }), false);
     await screen.findAllByRole("heading", { level: 1 });
-    expect((await screen.findAllByRole("button", { name: "요청문 복사" })).length).toBeGreaterThan(0);
+    expect((await screen.findAllByRole("button", { name: "요청문 복사하기" })).length).toBeGreaterThan(0);
     expect(screen.queryByRole("button", { name: /AI 조사 요청문 복사/ })).toBeNull();
   });
 });

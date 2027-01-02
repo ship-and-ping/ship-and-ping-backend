@@ -36,6 +36,8 @@ export async function captureChat({ browser, server, origin, dir }) {
       // mockPage의 "**/*"보다 나중에 등록한 경로가 먼저 받는다.
       await page.route("**/rest/v1/rpc/chat_thread", route => route.fulfill({ json: thread }));
       await page.goto(origin + path, { waitUntil: "domcontentloaded" });
+      // 문제 화면의 대화는 단추를 눌러 펼친다(V2-T17)
+      if (path.includes("/issues/")) await page.getByRole("button", { name: "AI에게 물어보기" }).click();
       const chat = page.locator("section.chat");
       await chat.waitFor({ timeout: 12000 });
       // 두 답이 같은 첫 문장으로 시작하므로(chat-fixtures.ts) 답마다 하나뿐인 문장으로 기다리고, 대화가 두 쌍인지 센다.
