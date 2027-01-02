@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { createGate } from "../run.mjs";
 import { checkAnswer } from "../../../src/chat/answer.js";
-import { buildChatPayload } from "../../../src/chat/prompt.js";
+import { buildChatPayload, CHAT_PROMPT_VERSION, chatSystem } from "../../../src/chat/prompt.js";
 import { APP, FEATURES, FEATURE_NAMES, INCIDENTS, INCIDENT_KEYS, NOW, PLANTED_SECRETS, chatRead, readTool } from "./bundle.mjs";
 import { gradeAnswer, summarize, verdict } from "./grade.mjs";
 import { DEFAULT_CHAT_MODEL, QUESTION_SETS, askQuestion, loadQuestions, main, nextCommand, parseArgs, readPrevious, renderMarkdown, runAll }
@@ -1020,6 +1020,28 @@ test("V2-T14 cases set: every question runs through the production chat flow on 
   const summary = summarize(set.questions, result.results);
   assert.equal(summary.pass, true);
   assert.equal(summary.need, Math.ceil(set.questions.length * 0.9));
+});
+
+test("V2-T14 chat prompt: start times are compared with the deploy, both versions are compared, and field names stay out of the text", () => {
+  assert.equal(CHAT_PROMPT_VERSION, "b1-2026-12-29.2", "the prompt changed, so its version moved");
+  for (const system of [chatSystem({ lookup: true }), chatSystem({ lookup: false })]) {
+    assert.match(system, /문제의 시작 시각을 그 버전의 first_seen과 견준다/);
+    assert.match(system, /opened_version과 resolved_version을 함께 인용해 견준다/);
+    assert.match(system, /답 글에는 칸 이름/);
+  }
+});
+
+test("V2-T14 cases set: blaming an older problem on the deploy, or dodging the update question, is a miss", () => {
+  const { questions } = loadQuestions({ path: QUESTION_SETS.cases });
+  const checks = (id, ...texts) => gradeAnswer({ sentences: texts.map(text => ({ text, kind: "fact", verified: true })), evidence: [] },
+    questions.find(item => item.id === id).expect).checks;
+  // 고치기 전 실제 모델이 낸 두 답이다. 첫 기준은 둘 다 맞음으로 셌다.
+  assert.equal(checks(207, "오늘 배포하고 나서 문제가 생긴 기능은 주문 만들기와 오늘 식단 보기입니다.").forbid, false);
+  assert.equal(checks(206, "산책 기록 보기 기능의 문제는 해결되었고 상태는 resolved입니다.", "해결된 버전은 20fd9b4입니다.").keywords, false);
+  assert.equal(checks(206, "네, 업데이트로 해결되었습니다.").forbid, false);
+  assert.equal(checks(207, "주문 만들기입니다.", "오늘 식단 보기는 배포 전부터 실패했습니다.").forbid, true);
+  const same = checks(206, "문제가 열린 버전과 해결된 버전이 20fd9b4로 같은 버전이라 업데이트로 고친 것이 아닙니다.");
+  assert.deepEqual([same.keywords, same.forbid], [true, true]);
 });
 
 test("V2-T14 cases set: made up numbers and the planted cause are misses, and the two bundles do not mix", async () => {
