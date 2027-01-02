@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { test, beforeEach, afterEach } from "node:test";
 import { forbiddenPath, rankCandidates, searchTerms, LIMITS } from "../src/investigate/select.js";
 import { redact, hasPrivateKey, MAX_LINE } from "../src/investigate/redact.js";
-import { buildPayload, SYSTEM, PROMPT_VERSION } from "../src/investigate/prompt.js";
+import { buildPayload, REPORT_SCHEMA, SYSTEM, PROMPT_VERSION } from "../src/investigate/prompt.js";
 import { checkReport } from "../src/investigate/report.js";
 import { chooseModel } from "../src/investigate/model/index.js";
 import { geminiRequest, thinkingConfig, DEFAULT_GEMINI_MODEL } from "../src/investigate/model/gemini.js";
@@ -744,7 +744,7 @@ test("stage ① reads compare + search files, skips forbidden ones, stores the r
   assert.match(saved.p_body, /^<<<[A-Za-z0-9]{16} 문제 요청문>>>\n문제 요청문: 메모 저장 \/memos\/:id/);
   assert.deepEqual(rpc("ai_runner_prompt").map(c => c.body), [{ p_job: collectJob.id }],
     "the prompt is built from the dashboard's inputs (T130), not from ai_incident");
-  assert.match(saved.p_body, /파일 path="app\/memo.py" ref="b{7}" lines="1-\d+">>>\n1\| def save\(memo\):/);
+  assert.match(saved.p_body, /파일 path="app\/memo.py" ref="b{7}" lines="1-\d+" changed="yes">>>\n1\| def save\(memo\):/);
   const digest = Buffer.from(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(saved.p_body))).toString("hex");
   assert.equal(saved.p_sha256, digest, "sha256 is over the exact stored bytes");
   assert.equal(saved.p_injection, false);
@@ -1476,7 +1476,7 @@ test("T134: category means whether code must be fixed; an outside cause is chang
 });
 
 test("T202: only an app-down incident is judged from record facts without files, and its cause lists every candidate", () => {
-  assert.equal(PROMPT_VERSION, "a1-2026-12-27", "the prompt version moved with the text");
+  assert.notEqual(PROMPT_VERSION, "a1-2026-12-15", "the prompt version moved with the text");
   assert.match(SYSTEM, /요청 기록과 서버 기록이 같은 분에 함께 끊긴 사건이면 보낸 파일이 없어도 문제 요청문의 기록 사실로 판단한다/);
   // 수정 1: 하나로 단정하지 않고 요청문 판단 순서의 세 번째 후보(수집 키·전송 설정)도 확인할 후보로 남긴다.
   assert.match(SYSTEM, /앱 프로세스 멈춤이나 호스트·네트워크 끊김 가능성을 쓰고 하나로 단정하지 않는다/);
@@ -1485,6 +1485,19 @@ test("T202: only an app-down incident is judged from record facts without files,
   // 수정 1: 앱 멈춤 밖의 조사는 예전 규칙 그대로다.
   assert.match(SYSTEM, /코드 고장이 아니면 change\. 모르면 unknown\./);
   assert.ok(!SYSTEM.includes("unknown은 기록 사실로도"), "the narrowed unknown rule is gone");
+});
+
+test("V2-T14: files changed by the deploy are marked, and checks come first but are not stored", () => {
+  assert.equal(PROMPT_VERSION, "a1-2026-12-27.1", "the prompt version moved with the text");
+  const file = (path, reason) => ({ path, ref: "abc1234", ranges: [[1, 1]], lines: ["x = 1"], reason });
+  const { body } = buildPayload({ issue: "요청문", files: [file("a.py", "compare+search"), file("b.py", "compare"), file("c.py", "search")] });
+  assert.match(body, /path="a\.py" ref="abc1234" lines="1-1" changed="yes">>>/);
+  assert.match(body, /path="b\.py" ref="abc1234" lines="1-1" changed="yes">>>/);
+  assert.match(body, /path="c\.py" ref="abc1234" lines="1-1">>>/);
+  assert.equal(REPORT_SCHEMA.propertyOrdering[0], "checks");
+  assert.deepEqual([...REPORT_SCHEMA.propertyOrdering].sort(), Object.keys(REPORT_SCHEMA.properties).sort());
+  const report = checkReport(JSON.stringify(goodReport({ checks: ["기록에서 본 사실"] })), [{ path: "a.py", ranges: [[1, 10]] }]);
+  assert.ok(!("checks" in report), "the working notes are dropped before the report is stored");
 });
 
 test("model choice is by AI_PROVIDER, default gemini, unknown providers refused", () => {

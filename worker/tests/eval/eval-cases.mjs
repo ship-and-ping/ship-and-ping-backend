@@ -600,7 +600,7 @@ test("T162 replay: the model receives the stored copy built by select → redact
   assert.equal(run.status, STATUS.hit);
   assert.equal(seen.system, SYSTEM);
   assert.match(seen.user, /<<<[A-Za-z0-9]{16} 문제 요청문>>>\n\[쉽앤핑 문제 보고\]/);
-  assert.match(seen.user, /<<<[A-Za-z0-9]{16} 파일 path="main\.py" ref="24aad04" lines="1-109">>>/);
+  assert.match(seen.user, /<<<[A-Za-z0-9]{16} 파일 path="main\.py" ref="24aad04" lines="1-109" changed="yes">>>/);
   assert.ok(seen.user.includes("84| " + scenario.files["main.py"].split("\n")[83]), "line numbers from the original file");
 });
 
