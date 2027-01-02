@@ -4,7 +4,7 @@
 -- 표는 fixtures/alert_accuracy_scenarios.inc에 있고 결과는 WARNING으로 찍는다.
 \set seed_from 1
 \set seed_to 1
-\set only 'slow_stays,day_30,quiet_browser'
+\set only ''
 \set budget_s 100
 \set reveal_check false
 begin;
@@ -172,7 +172,7 @@ insert into server_minutes(app_id,bucket,last_received,version,resources)
  cross join lateral (select t0-g*interval '1 minute' b from generate_series(11,s.days*1440) g where g<=180 or g%10=0) x
  where s.beat and s.days>0
  on conflict(app_id,bucket) do update set resources=excluded.resources;
-analyze;
+analyze app_versions,features,stats_5m,server_minutes,incidents,ingest_batches,private.evaluation_buckets,private.latest_results,private.queue_success_5m;
 select pg_temp.phase('통계 갱신');
 
 -- 매분 수집하고 판정하기 ---------------------------------------------------------
@@ -234,7 +234,7 @@ begin
   raise warning '읽은 표 %: 전체 읽기 %번 %줄, 색인 %번 %줄, 넣음 % 고침 % 지움 %',r.relname,r.seq_scan,r.seq_tup_read,r.idx_scan,r.idx_tup_fetch,r.n_tup_ins,r.n_tup_upd,r.n_tup_del;
  end loop;
 end $$;
-select pg_temp.play(:budget_s) stopped \gset
+select coalesce(pg_temp.play(:budget_s)::text,'') stopped \gset
 select pg_temp.phase('재생');
 select pg_temp.report_time(nullif(:'stopped','')::int);
 select ok(:'stopped'='','재생이 정한 시간 안에 끝난다');
