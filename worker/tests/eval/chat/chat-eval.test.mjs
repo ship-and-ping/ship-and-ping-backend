@@ -1023,11 +1023,12 @@ test("V2-T14 cases set: every question runs through the production chat flow on 
 });
 
 test("V2-T14 chat prompt: start times are compared with the deploy, both versions are compared, and field names stay out of the text", () => {
-  assert.equal(CHAT_PROMPT_VERSION, "b1-2026-12-29.2", "the prompt changed, so its version moved");
+  assert.equal(CHAT_PROMPT_VERSION, "b1-2026-12-29.3", "the prompt changed, so its version moved");
   for (const system of [chatSystem({ lookup: true }), chatSystem({ lookup: false })]) {
     assert.match(system, /문제의 시작 시각을 그 버전의 first_seen과 견준다/);
     assert.match(system, /opened_version과 resolved_version을 함께 인용해 견준다/);
     assert.match(system, /답 글에는 칸 이름/);
+    assert.match(system, /9시간을 더한 한국 시간으로만 쓰고/);
   }
 });
 
@@ -1040,6 +1041,12 @@ test("V2-T14 cases set: blaming an older problem on the deploy, or dodging the u
   assert.equal(checks(206, "산책 기록 보기 기능의 문제는 해결되었고 상태는 resolved입니다.", "해결된 버전은 20fd9b4입니다.").keywords, false);
   assert.equal(checks(206, "네, 업데이트로 해결되었습니다.").forbid, false);
   assert.equal(checks(207, "주문 만들기입니다.", "오늘 식단 보기는 배포 전부터 실패했습니다.").forbid, true);
+  // 첫 고침 뒤 실제 모델이 UTC 시각을 그대로 옮긴 답이다.
+  assert.equal(checks(201, "주문 만들기는 2026년 12월 28일 오전 1시 26분에 열렸으며 지금도 열려 있습니다.").forbid, false);
+  assert.equal(checks(202, "전화번호로 택배 찾기 기능은 2026년 12월 27일 07시 12분부터 느려졌습니다.").forbid, false);
+  assert.equal(checks(207, "주문 만들기는 2026-12-28T01:26:00+00:00에 시작되었습니다.").forbid, false);
+  assert.equal(checks(201, "주문 만들기는 12월 28일 오전 10시 26분에 열렸고, 11시 26분에도 KeyError가 났습니다.").forbid, true);
+  assert.equal(checks(202, "전화번호로 택배 찾기는 12월 27일 오후 4시 12분부터 느려졌습니다.").forbid, true);
   const same = checks(206, "문제가 열린 버전과 해결된 버전이 20fd9b4로 같은 버전이라 업데이트로 고친 것이 아닙니다.");
   assert.deepEqual([same.keywords, same.forbid], [true, true]);
 });
