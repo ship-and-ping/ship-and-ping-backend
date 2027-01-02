@@ -80,6 +80,8 @@ create function pg_temp.u(k text) returns float8 language sql immutable as $$
 -- 판정은 앱마다 한 번이라 상황마다 앱을 두면 부르는 횟수만 늘어난다.
 create temp table runs as
  select row_number() over(order by sid,seed)::int n,x.*,
+  -- 응답 멈춤 판정은 1분에 30건이 넘는 기능에서만 결과를 낸다. 그보다 적은 기능의 초 단위 기록은 시간만 쓰므로 뺀다.
+  (select max(v) from (select s.rpm v from scenarios s where s.id=sid union all select g.rpm from segments g where g.sid=x.sid) y)*rate>=25 busy,
   md5('accuracy app '||seed||case when shared then 'shared '||(row_number() over(partition by seed,shared order by end_min,sid)-1)/8 else sid end)::uuid app,
   md5('accuracy feature '||sid||seed)::uuid feature
  from (
@@ -156,20 +158,20 @@ select pg_temp.phase('요청 만들기');
 
 create function pg_temp.batch(target sim_apps,from_m int,to_m int,v text,beat boolean) returns jsonb language sql stable as $$
  with r as materialized (
-  select q.*,f.kind,f.route,f.feature_key,row_number() over(partition by q.n order by at)-1 pos
+  select q.*,f.kind,f.route,f.feature_key,x.busy,row_number() over(partition by q.n order by at)-1 pos
   from requests q join runs x on x.n=q.n join public.features f on f.id=x.feature
   where q.app=target.app and q.m between from_m and to_m and q.version=v
    and (to_m>=-2 or q.bucket>=(select t0-interval '30 minutes' from anchor))
  ), flow as (
   select n,bucket,jsonb_object_agg(sec,jsonb_build_array(c,0)) body from
-   (select n,bucket,floor(extract(epoch from at))::bigint sec,count(*) c from r where kind='auto' group by 1,2,3) x group by 1,2
+   (select n,bucket,floor(extract(epoch from at))::bigint sec,count(*) c from r where kind='auto' and busy group by 1,2,3) x group by 1,2
  ), stats as (
   select b.n,b.bucket,jsonb_build_object('method','GET','route',max(b.route),'bucket',b.bucket,'total',count(*),
    'failures',count(*) filter(where outcome=1),'server_errors',count(*) filter(where outcome=1),
    'client_errors',count(*) filter(where outcome>1),'excluded_client_errors',count(*) filter(where outcome=3),
    'duration_sum_ms',sum(ms),'hist',to_jsonb(array[count(*) filter(where bin=1),count(*) filter(where bin=2),count(*) filter(where bin=3),count(*) filter(where bin=4),count(*) filter(where bin=5),count(*) filter(where bin=6),count(*) filter(where bin=7),count(*) filter(where bin=8),count(*) filter(where bin=9),count(*) filter(where bin=10),count(*) filter(where bin=11),count(*) filter(where bin=12),count(*) filter(where bin=13),count(*) filter(where bin=14),count(*) filter(where bin=15),count(*) filter(where bin=16)]::int[]),
    'timings',jsonb_agg(jsonb_build_array(pos,ms,case when outcome<2 then outcome=0 end,target.queue) order by pos))
-   || case when to_m<-2 then '{}' else jsonb_build_object('flow',(select body from flow f where f.n=b.n and f.bucket=b.bucket)) end
+   || case when to_m<-2 or not bool_and(b.busy) then '{}' else jsonb_build_object('flow',(select body from flow f where f.n=b.n and f.bucket=b.bucket)) end
    || case when target.queue then jsonb_build_object('queue_ms_sum',0,'queue_total_ms',sum(ms),'queue_count',count(*)) else '{}' end item
   from r b where b.kind='auto' group by b.n,b.bucket
  )
@@ -292,14 +294,6 @@ end $$;
 select coalesce(pg_temp.play(:budget_s)::text,'') stopped \gset
 select pg_temp.phase('재생');
 select pg_temp.report_time(nullif(:'stopped','')::int);
--- 임시: 계획을 세우는 설정만 바꿔 판정 시간을 견준다. 결과에는 영향이 없다.
-do $$ declare t timestamptz; c text; msg text:=''; begin
- foreach c in array array['8 8 on','1 1 on','3 3 on','5 5 on','8 8 off','8 8 on'] loop
-  perform set_config('join_collapse_limit',split_part(c,' ',1),true),set_config('from_collapse_limit',split_part(c,' ',2),true),set_config('enable_nestloop','on',true),
-   set_config('enable_partitionwise_join','off',true),set_config('enable_mergejoin',split_part(c,' ',3),true);
-  t:=pg_catalog.clock_timestamp(); perform evaluate_app(app) from sim_apps; perform evaluate_app(app) from sim_apps;
-  msg:=msg||format('[%s] %s ms, ',c,round(pg_temp.since(t)));
- end loop; raise warning '계획 설정별 %',msg; end $$;
 select ok(:'stopped'='','재생이 정한 시간 안에 끝난다');
 
 -- 채점 ---------------------------------------------------------------------

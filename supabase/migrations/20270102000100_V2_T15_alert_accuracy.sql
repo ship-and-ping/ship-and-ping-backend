@@ -10,7 +10,7 @@
 --   3) 자동 기능에서 실패가 한 건뿐이다. 요청별 결과 없이 집계만 있으면 가릴 근거가 없어 전처럼 연다.
 --   4) 가장 최근에 받은 결과 다섯 건이 모두 정상이다. 이미 끝난 일이다. 느림은 평소 범위와 견준 것만 미룬다.
 --      한도나 임시 기준으로 여는 느림은 정상 범위를 모르므로 그대로 둔다.
---   5) 평소보다 느림이 새 5분 칸에서만 2분이 안 되게 보였고 바로 앞 두 칸 중 하나는 정상이었다.
+--   5) 평소보다 느림이 바로 앞 5분 칸의 중간이나 그 뒤에 시작됐고 새 칸이 2분이 안 됐다. 한 칸이 통째로 느렸으면 미루지 않는다.
 --   6) 한 시간 안에 닫힌 뒤 다시 실패했는데 첫 오류 표본이 3분이 안 됐다. 닫힌 뒤의 짧은 창에서는 몇 건도 20%를 넘는다.
 -- 그 밖에
 --   7) 회복으로 닫혔다가 세 시간 안에 다시 열린 문제는 한 시간 동안 정상이어야 회복으로 닫는다.
@@ -85,11 +85,15 @@ language sql stable set search_path='' as $$
    (select count(*)=5 and bool_and(l.success and l.ms<=(metric->>'baseline_p95')::numeric) from last_five l)
    or now()<date_bin('5 minutes',now(),timestamptz 'epoch')+interval '2 minutes'
     and exists(select from (
-     select s.bucket,sum(s.total) total,sum(s.duration_sum_ms) spent from public.stats_5m s
+     select date_bin('5 minutes',now(),timestamptz 'epoch')-s.bucket age,sum(s.total) total,sum(s.duration_sum_ms) spent,min(e.min_ms) fastest
+     from public.stats_5m s left join private.evaluation_buckets e using(app_id,feature_id,version,bucket)
      where s.app_id=target_app and s.feature_id=target_feature
       and s.bucket>=date_bin('5 minutes',now(),timestamptz 'epoch')-interval '10 minutes'
       and s.bucket<date_bin('5 minutes',now(),timestamptz 'epoch') group by 1) p
-     where p.total>=10 and p.spent/p.total<=(metric->>'baseline_p95')::numeric))
+     having bool_or(p.age=interval '5 minutes' and p.total>=10 and p.spent/p.total<=(metric->>'baseline_p95')::numeric)
+      -- 바로 앞 칸의 중간에서 느려졌으면 그 칸에 정상 결과가 섞여 있고 그 앞 칸은 정상이다.
+      or bool_or(p.age=interval '5 minutes' and p.fastest<=(metric->>'baseline_p95')::numeric)
+       and bool_or(p.age=interval '10 minutes' and p.total>=10 and p.spent/p.total<=(metric->>'baseline_p95')::numeric)))
   else false end
 $$;
 revoke all on function private.hold_opening(uuid,uuid,text,jsonb) from public,anon,authenticated,service_role;
