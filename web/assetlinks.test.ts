@@ -101,14 +101,14 @@ it.skipIf(!inRepo)("안드로이드 앱의 패키지·사이트·시작 주소�
 });
 
 // Play 콘솔이 minSdk 21 번들을 거절했다(Play 자동 보호는 minSdk 24 이상). 다시 내려가지 않게 막는다.
-// 이미 올린 번호를 다시 쓰지 않게 5보다 작아지면 안 된다(T177 캐릭터 시작 화면, docs/android-twa.md "버전 올리기").
-it.skipIf(!inRepo)("minSdk 24 이상, 알파가 아닌 TWA 라이브러리, 다섯 번째 업로드 버전", () => {
+// 이미 올린 번호를 다시 쓰지 않게 6보다 작아지면 안 된다(V2-T9 알림 아이콘, docs/android-twa.md "버전 올리기").
+it.skipIf(!inRepo)("minSdk 24 이상, 알파가 아닌 TWA 라이브러리, 여섯 번째 업로드 버전", () => {
   const text = readFileSync(gradle, "utf8");
   expect(Number(text.match(/minSdk (\d+)/)?.[1])).toBeGreaterThanOrEqual(24);
   expect(text).toContain('implementation "com.google.androidbrowserhelper:androidbrowserhelper:2.8.0"');
   expect(text).not.toMatch(/(alpha|beta|rc)\d*"/);
-  expect(Number(text.match(/versionCode (\d+)/)?.[1])).toBeGreaterThanOrEqual(5);
-  expect(text).toContain('versionName "0.1.4"');
+  expect(Number(text.match(/versionCode (\d+)/)?.[1])).toBeGreaterThanOrEqual(6);
+  expect(text).toContain('versionName "0.1.5"');
 });
 
 // keystore.properties가 있을 때만 release 서명을 쓰고, 파일 자체는 커밋되지 않는다.
@@ -159,6 +159,72 @@ it.skipIf(!inRepo)("적응형 런처 아이콘은 연보라 판·캐릭터 전�
   expect(icon).toContain('<monochrome android:drawable="@drawable/ic_launcher_monochrome" />');
   expect(board).toContain("#FFF6F1FD");
   expect(board).toContain("#FFE2D7F4");
+});
+
+it.skipIf(!inRepo)("안드로이드 문서의 버전 표기가 build.gradle과 같다", () => {
+  const text = readFileSync(gradle, "utf8");
+  const code = text.match(/versionCode (\d+)/)?.[1];
+  const name = text.match(/versionName "([^"]+)"/)?.[1];
+  const doc = readFileSync("../docs/android-twa.md", "utf8");
+  expect(doc).toContain(`| 버전 | \`versionCode ${code}\`, \`versionName ${name}\` `);
+  expect(doc).toContain(`지금 \`${code}\` / \`${name}\``);
+  expect(doc).toContain(`| \`versionCode ${code}\` / \`${name}\` |`);
+});
+
+// V2-T9: 안드로이드는 작은 알림 아이콘의 투명도만 쓰고 색은 시스템이 칠한다. 불투명 바탕이 들어가면 네모 한 칸으로 보인다.
+// 그래서 투명 바탕에 흰색 path 하나만 두고, 몽글 윤곽 하나와 눈 두 개만 evenOdd로 그린다.
+// 직선 명령과 상대 좌표를 받지 않는 것은 네모 바탕을 막고 가장자리 여백을 좌표로 바로 재려는 것이다.
+const NOTIFICATION_ICON = "../android/app/src/main/res/drawable/ic_notification_icon.xml";
+const notificationIconProblems = (xml: string): string[] => {
+  const problems: string[] = [];
+  const body = xml.replace(/<!--[\s\S]*?-->/g, "");
+  const tags = [...body.matchAll(/<([a-zA-Z][\w:-]*)/g)].map((m) => m[1]);
+  if (tags.join() !== "vector,path") problems.push(`vector 안에 path 하나만 둔다: ${tags.join()}`);
+  const attrs = new Map([...body.matchAll(/android:(\w+)="([^"]*)"/g)].map((m) => [m[1], m[2]]));
+  const allowed = ["width", "height", "viewportWidth", "viewportHeight", "fillColor", "fillType", "pathData"];
+  for (const name of attrs.keys()) if (!allowed.includes(name)) problems.push(`쓰지 않는 속성: ${name}`);
+  for (const name of ["width", "height"]) if (attrs.get(name) !== "24dp") problems.push(`${name}는 24dp`);
+  for (const name of ["viewportWidth", "viewportHeight"]) if (attrs.get(name) !== "24") problems.push(`${name}는 24`);
+  for (const [, color] of body.matchAll(/android:fillColor="([^"]*)"/g)) {
+    if (!/^#(?:FF)?FFFFFF$/i.test(color)) problems.push(`불투명 흰색이 아닌 색: ${color}`);
+  }
+  if (!attrs.has("fillColor")) problems.push("fillColor가 없다");
+  if (attrs.get("fillType") !== "evenOdd") problems.push("눈은 evenOdd 구멍으로 뚫는다");
+  const data = attrs.get("pathData") ?? "";
+  if (/[^MACZ\d.,\s]/.test(data)) problems.push("pathData는 절대 좌표 M, A, C, Z만 쓴다");
+  const shapes = data.split("Z").filter((part) => part.trim());
+  if (shapes.length !== 3) problems.push(`윤곽 하나와 눈 두 개여야 한다: ${shapes.length}개`);
+  // 호는 끝점만 본다. 굽은 부분의 여백은 docs/design/notification-icon-2027-01의 그림으로 확인했다
+  for (const [, command, args] of data.matchAll(/([MAC])([^MACZ]*)/g)) {
+    const numbers = (args.match(/[\d.]+/g) ?? []).map(Number);
+    const points = command === "C" ? numbers.slice(-2) : numbers.slice(command === "A" ? 5 : 0);
+    if (points.length !== 2 || points.some((n) => !(n >= 2 && n <= 22))) problems.push(`가장자리 여백 2를 벗어난 점: ${command}${args}`);
+  }
+  return problems;
+};
+
+it.skipIf(!inRepo)("알림 아이콘은 투명 바탕에 흰색 하나, 눈 두 개가 뚫린 24dp 양이다", () => {
+  expect(notificationIconProblems(readFileSync(NOTIFICATION_ICON, "utf8"))).toEqual([]);
+  expect(readFileSync("../android/app/src/main/AndroidManifest.xml", "utf8")).toMatch(
+    /trusted\.SMALL_ICON"\s+android:resource="@drawable\/ic_notification_icon"/,
+  );
+});
+
+it.skipIf(!inRepo)("알림 아이콘에 다른 색이나 불투명 바탕이 들어가면 검사가 잡는다", () => {
+  const good = readFileSync(NOTIFICATION_ICON, "utf8");
+  const square = '<path android:fillColor="#FFFFFFFF" android:pathData="M0,0h24v24h-24z" />';
+  const broken: [string, string, RegExp][] = [
+    ["보라색", good.replace("#FFFFFFFF", "#FF7C5CFC"), /불투명 흰색이 아닌 색/],
+    ["반투명 흰색", good.replace("#FFFFFFFF", "#80FFFFFF"), /불투명 흰색이 아닌 색/],
+    ["흰 네모 바탕 path", good.replace("<path", `${square}\n    <path`), /path 하나만/],
+    ["같은 path 안의 네모 바탕", good.replace('pathData="', 'pathData="M0,0h24v24h-24z '), /절대 좌표/],
+    ["눈이 메워진 윤곽", good.replace('fillType="evenOdd"', 'fillType="nonZero"'), /evenOdd/],
+    ["색을 덮는 tint", good.replace("<vector", '<vector android:tint="#FF000000"'), /쓰지 않는 속성: tint/],
+  ];
+  for (const [name, xml, reason] of broken) {
+    expect(xml, name).not.toBe(good);
+    expect(notificationIconProblems(xml).join("\n"), name).toMatch(reason);
+  }
 });
 
 // T178: XML 주석 안에는 "--"를 쓸 수 없고 "-"로 끝나도 안 된다. T171이 colors.xml 주석에 CSS 변수 이름을 적어

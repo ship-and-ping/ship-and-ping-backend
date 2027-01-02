@@ -9,7 +9,8 @@
 | 상태 표시줄 / 스플래시 배경 | 밝은 기기 `#efeeeb` / `#efeeeb`, 어두운 기기 `#121417` / `#121417` (T171 서리 유리 B4. `values/colors.xml`·`values-night/colors.xml`, 웹 manifest `theme_color` / `background_color`와 tokens.css의 `--sp-bg`). 내비게이션 띠도 같은 색. 0.1.3까지는 밤하늘 테마 `#070f22` / `#0d1f3d`, 0.1.2까지는 `#261b40` / `#FAF9FC` |
 | 스플래시 그림 | `drawable-xxhdpi/splash.png` 512×512, 투명 바탕에 캐릭터만(글자·둥근 판 없음, T177). `web/qa/t177-splash.mjs`가 `docs/design/mascot-2026-12/m3b-clay-icon.svg`에서 바탕 판만 빼 런처 전경층과 같은 배치로 만든다. 0.1.3까지는 보라 워드마크였다. 그 그림을 만들던 `scripts/splash-from-wordmark.py`는 새 그림을 덮어쓰지 않도록 지웠다(T177 수정 1회차) |
 | 아이콘 | 캐릭터 M3 B 보슬보슬 클레이(T163, [기록](개선-기록/mascot-2026-12.md)). Android 8 이상 적응형: 배경층 연보라 그라데이션 vector `drawable/ic_launcher_background.xml`, 전경층 432px PNG `drawable-nodpi/ic_launcher_foreground_image.png`, Android 13 테마 아이콘용 단색 층 `drawable/ic_launcher_monochrome.xml`. Android 7 이하는 `mipmap-xxxhdpi/ic_launcher.png`(192). 그림은 `web/qa/t163-mascot-assets.mjs`가 `docs/design/mascot-2026-12/m3b-clay-icon.svg`에서 만든다. 0.1.3까지 쓰던 퍼플 바탕 `@color/iconBackground` `#261b40`은 어두운 판 선택지로 남겨 두었다 |
-| 버전 | `versionCode 5`, `versionName 0.1.4` (`android/app/build.gradle`) |
+| 알림 아이콘 | `drawable/ic_notification_icon.xml`. 상태 표시줄과 알림 목록에 쓰는 흰색 단색 양(V2-T9, [비교 그림](design/notification-icon-2027-01/README.md)). `docs/design/mascot-2026-12/m3b-mono.svg`의 윤곽과 눈을 24dp에 맞게 단순하게 고쳤다. 0.1.4까지는 종 모양이었다 |
+| 버전 | `versionCode 6`, `versionName 0.1.5` (`android/app/build.gradle`) |
 | SDK | `compileSdk`·`targetSdk` 36, `minSdk` 24 (Android 7.0 이상), Android Gradle Plugin 8.13.1, Gradle 8.14.3, JDK 17 |
 | 의존성 | `androidbrowserhelper` 2.8.0 → `androidx.browser` 1.10.0(정식판), `androidx.core` 1.17.0(compileSdk 36·AGP 8.9.1 이상 필요, 위 조합으로 충족) |
 | 서명 | Play 앱 서명. 우리는 업로드 키만 가진다. 키 파일은 **레포 밖**에 두고, 경로·비밀번호는 git이 무시하는 `android/keystore.properties`에 사용자가 직접 적는다([자동 서명](#keystoreproperties-만들기-자동-서명)). 이 파일이 없으면 서명 없는 번들을 만든다. |
@@ -24,6 +25,7 @@
 | | `versionCode 4` / `0.1.3` | 밤하늘 테마 색(상태 표시줄 `#070f22`, 내비게이션 띠·스플래시 `#0d1f3d`)과 투명 바탕 스플래시 그림(T147). 다시 올릴 번들 |
 | | `versionCode 5` / `0.1.4` | 캐릭터 런처 아이콘(T163)과 서리 유리 색(상태 표시줄·내비게이션 띠·스플래시 밝은 기기 `#efeeeb`, 어두운 기기 `#121417`, T171)과 캐릭터 스플래시 그림(T177)을 처음 싣는 번들. 출시는 사용자가 따로 정한다 |
 | 2026-12-25 | `versionCode 5` / `0.1.4` | T177·T178 반영 번들을 비공개 테스트(Alpha)에 올려 검토 제출. `0.1.3`을 대체 |
+| | `versionCode 6` / `0.1.5` | 알림 아이콘을 종에서 양으로 바꾼 번들(V2-T9). 아직 올리지 않았다 |
 
 `versionCode 1`은 거절됐더라도 플레이가 번호를 기억할 수 있으므로 2부터 쓴다.
 
@@ -123,7 +125,7 @@ cd C:\work\ship-and-ping-backend\android
 
 ## 버전 올리기
 
-1. `android/app/build.gradle`의 `versionCode`를 1 올린다(플레이는 같은 번호를 다시 받지 않는다. 거절된 번들의 번호도 다시 쓰지 않는다). 사용자에게 보이는 `versionName`도 올린다(지금 `5` / `0.1.4` → 다음은 `6` / `0.1.5`). `web/assetlinks.test.ts`가 `minSdk` 24 미만·알파 의존성으로 되돌아가는 것을 막는다.
+1. `android/app/build.gradle`의 `versionCode`를 1 올린다(플레이는 같은 번호를 다시 받지 않는다. 거절된 번들의 번호도 다시 쓰지 않는다). 사용자에게 보이는 `versionName`도 올린다(지금 `6` / `0.1.5` → 다음은 `7` / `0.1.6`). `web/assetlinks.test.ts`가 `minSdk` 24 미만·알파 의존성으로 되돌아가는 것을 막는다.
 2. PR로 검토받고 병합된 main을 받은 뒤, 위 [빌드](#빌드-서명된-aab)의 `.\gradlew.bat bundleRelease`로 AAB를 만들어 같은 트랙에 새 버전으로 올린다. 올린 결과는 위 [업로드 기록](#업로드-기록)에 한 줄 적는다.
 3. 웹만 바뀐 경우 앱을 다시 올릴 필요가 없다. 앱은 웹을 그대로 연다.
 
@@ -151,7 +153,7 @@ Caused by: java.lang.IllegalArgumentException: Component class p0.d does not exi
 - 웹은 표준 Web Push(서비스 워커 `web/public/sw.js` + `pushManager.subscribe`)를 쓴다. TWA는 기기의 Chrome이 웹을 그리므로 서비스 워커·푸시 구독이 그대로 동작한다.
 - `AndroidManifest.xml`에 **알림 위임**(`DelegationService` + `SMALL_ICON`)을 넣었다. 웹의 알림이 Chrome 이름이 아니라 "쉽앤핑" 앱 이름·아이콘으로 뜨고, 웹의 `Notification.requestPermission()`이 앱의 안드로이드 알림 권한으로 연결된다. Android 13 이상용 `POST_NOTIFICATIONS` 권한과, 그 권한 창을 띄우는 `NotificationPermissionRequestActivity`도 선언했다(Bubblewrap 템플릿과 같다. 이 활동이 없으면 권한 창 없이 거절된다).
 - TWA 안에서 웹은 `display-mode: standalone`으로 보여 `web/src/push.ts`의 `standalone()`이 참이 된다 → 설치된 앱과 같은 알림 켜기 흐름을 탄다.
-- **아직 실기기 확인 전이다.** 비공개 테스트 첫 설치 후 확인할 것: (1) 앱에서 알림 켜기 → 안드로이드 권한 창이 뜬다, (2) 테스트 알림이 "쉽앤핑" 이름·종 모양 아이콘으로 뜬다, (3) 알림을 누르면 앱에서 해당 문제 화면이 열린다. 기본 브라우저가 Chrome이 아니면(삼성 인터넷 등) 위임 동작이 다를 수 있다 — 그때 결과를 이 문서에 적는다.
+- **아직 실기기 확인 전이다.** 비공개 테스트 첫 설치 후 확인할 것: (1) 앱에서 알림 켜기 → 안드로이드 권한 창이 뜬다, (2) 테스트 알림이 "쉽앤핑" 이름·양 모양 아이콘으로 뜬다, (3) 알림을 누르면 앱에서 해당 문제 화면이 열린다. 기본 브라우저가 Chrome이 아니면(삼성 인터넷 등) 위임 동작이 다를 수 있다 — 그때 결과를 이 문서에 적는다.
 
 ## 파일
 
