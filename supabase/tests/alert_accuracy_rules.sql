@@ -206,7 +206,7 @@ insert into app_versions(app_id,version,first_seen_at,last_seen_at) values
  ('00000000-0000-0000-0000-000000020172','v2',now()-interval '1 hour',now()),
  ('00000000-0000-0000-0000-000000020172','v3',now()-interval '10 minutes',now()-interval '1 second');
 insert into features(app_id,kind,method,route,name) select '00000000-0000-0000-0000-000000020171','auto','GET',r,r from unnest(array['/first','/again','/long-ago','/released']) r;
-insert into features(app_id,kind,method,route,name) select '00000000-0000-0000-0000-000000020172','auto','GET',r,r from unnest(array['/canary','/rollback','/gone','/next','/canary-slow','/canary-busy','/canary-errors','/low-usual-back','/low-few','/low-enough','/low-same','/low-better']) r;
+insert into features(app_id,kind,method,route,name) select '00000000-0000-0000-0000-000000020172','auto','GET',r,r from unnest(array['/canary','/rollback','/gone','/next','/next-mixed','/next-few','/next-slow','/canary-slow','/canary-busy','/canary-errors','/low-usual-back','/low-few','/low-enough','/low-same','/low-better']) r;
 select pg_temp.stats(r,1,2,20,0),pg_temp.incident(r,interval '90 minutes',null,null) from unnest(array['/first','/again','/long-ago','/released']) r;
 insert into private.latest_results(app_id,feature_id,version,received_at,position,ms,success)
  select app_id,id,'v1',now()-interval '1 minute',n,100,true from features cross join generate_series(1,20) n where app_id='00000000-0000-0000-0000-000000020171';
@@ -255,6 +255,15 @@ select is(pg_temp.streak('/canary-errors',null),0,'최근 결과가 모두 성�
 select pg_temp.results('/low-usual-back','v2',true,interval '1 minute'),pg_temp.stats('/low-usual-back',1,1,1000,22,'v2');
 select is(pg_temp.streak('/low-usual-back','sustained_low'),0,'평소 비율을 모르면 연 비율의 4분의 1까지 내려와야 한다');
 select is(pg_temp.streak('/low-usual-back','sustained_low','failure',0.02),5,'평소 실패하던 비율로 돌아왔으면 닫는다');
+-- 더 나중에 나온 버전이 성공해도 문제 버전이 아직 기준을 넘기는 중이면 닫자마자 다시 열린다.
+select pg_temp.results(r,'v3',true,interval '6 minutes'),pg_temp.results(r,'v3',true,interval '1 minute'),pg_temp.results(r,'v2',r='/next-slow',interval '2 minutes')
+ from unnest(array['/next-mixed','/next-few','/next-slow']) r;
+update private.latest_results set ms=5000 where version='v2' and feature_id=(select id from features where route='/next-slow');
+select pg_temp.stats('/next-mixed',1,1,10,10,'v2'),pg_temp.stats('/next-mixed',1,1,40,0,'v3'),pg_temp.stats('/next-few',1,1,10,10,'v2'),pg_temp.stats('/next-few',1,1,41,0,'v3'),
+ pg_temp.stats('/next-slow',1,1,20,0,'v2'),pg_temp.stats('/next-slow',1,1,20,0,'v3');
+select is(pg_temp.streak('/next-mixed',null),0,'새 버전이 성공해도 함께 도는 문제 버전이 아직 20%를 넘기면 닫지 않는다');
+select is(pg_temp.streak('/next-few',null),5,'문제 버전의 실패가 20%보다 적게 남았으면 새 버전의 성공으로 닫는다');
+select is(pg_temp.streak('/next-slow',null,'slow'),0,'느린 문제 버전이 아직 절반이면 새 버전의 성공으로 닫지 않는다');
 select pg_temp.results(r,'v2',true,interval '1 minute') from unnest(array['/low-few','/low-enough','/low-same','/low-better']) r;
 select pg_temp.stats('/low-few',1,1,199,0,'v2'),pg_temp.stats('/low-enough',1,1,200,0,'v2'),pg_temp.stats('/low-same',1,1,200,4,'v2'),pg_temp.stats('/low-better',1,1,200,3,'v2');
 select is(pg_temp.streak('/low-few','sustained_low'),0,'요청이 모자라면 낮은 비율 문제가 고쳐졌다고 보지 않는다');

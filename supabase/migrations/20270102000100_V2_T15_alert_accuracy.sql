@@ -240,14 +240,21 @@ language sql stable set search_path='' as $$
      select from (select sum(s.total-s.client_errors) results,sum(s.failures) failures from public.stats_5m s
       where s.app_id=issue.app_id and s.feature_id=issue.feature_id and s.version=p.version
        and s.bucket>=date_bin('5 minutes',issue.opened_at,timestamptz 'epoch')) t
-     where t.results*(issue.metric_at_open->>'severity')::numeric>=12
-      and t.failures<=t.results*greatest((issue.metric_at_open->>'severity')::numeric/4,
-       coalesce((issue.metric_at_open->>'usual_failure_rate')::numeric,0)*1.25)) then 0
-   -- 문제 버전보다 먼저 나온 버전은 되돌렸을 때만 회복의 근거다. 그 버전이 성공하는 동안 문제 버전의 나쁜 결과가 아직
+     where t.results*(issue.metric_at_open->>'severity')::numeric>=12 and t.failures*4<=t.results*(issue.metric_at_open->>'severity')::numeric
+      -- 평소에도 조금 실패하던 기능은 우연히 흔들리므로 요청을 더 모아 평소의 1.5배까지 본다.
+      or t.results*(issue.metric_at_open->>'severity')::numeric>=20
+       and t.failures<=t.results*1.5*(issue.metric_at_open->>'usual_failure_rate')::numeric) then 0
+   -- 문제 버전보다 먼저 나온 버전은 되돌렸을 때만 회복의 근거다. 더 나중에 나온 버전은 전처럼 성공 다섯 건으로 보되,
+   -- 문제 버전이 아직 기준을 넘길 만큼 나쁘면 닫자마자 다시 열리므로 기다린다. 그 버전이 성공하는 동안 문제 버전의 나쁜 결과가 아직
    -- 들어오거나, 두 버전의 기록이 겹쳤고 5분 안에 들어왔으면 함께 도는 중이다.
-   when p.consecutive_successes>=5 and exists(
+   when p.consecutive_successes>=5 and (exists(
      select from public.app_versions o join public.app_versions c on c.app_id=o.app_id and c.version=p.version
      where o.app_id=issue.app_id and o.version=issue.opened_version and c.first_seen_at<o.first_seen_at)
+     or overlap.found and exists(select from public.stats_5m s where s.app_id=issue.app_id and s.feature_id=issue.feature_id
+      and s.bucket>=date_bin('5 minutes',now()-interval '5 minutes',timestamptz 'epoch') and s.bucket<=now()
+      having case issue.kind when 'failure' then sum(s.failures) filter(where s.version=issue.opened_version)>=3
+        and sum(s.failures) filter(where s.version=issue.opened_version)*5>=sum(s.total-s.client_errors)
+       else sum(s.total) filter(where s.version=issue.opened_version)*2>=sum(s.total) end))
     -- 최근 결과 20건은 바쁜 기능에서 몇 초뿐이다. 실패만 따로 모은 오류 표본도 함께 본다.
     and (overlap.found and issue.kind='failure' and exists(select from public.error_samples e where e.app_id=issue.app_id
       and e.feature_id=issue.feature_id and e.version=issue.opened_version and coalesce(e.http_status,500)>=500 and e.at>=now()-interval '5 minutes')

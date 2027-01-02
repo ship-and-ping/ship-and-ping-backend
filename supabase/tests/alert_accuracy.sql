@@ -333,6 +333,11 @@ begin
   raise warning '읽은 표 %: 전체 읽기 %번 %줄, 색인 %번 %줄, 넣음 % 고침 % 지움 %',r.relname,r.seq_scan,r.seq_tup_read,r.idx_scan,r.idx_tup_fetch,r.n_tup_ins,r.n_tup_upd,r.n_tup_del;
  end loop;
 end $$;
+-- 작은 표만 읽으니 계획의 갈래를 줄인다. 결과는 같다.
+set local enable_hashjoin=off;
+set local enable_mergejoin=off;
+set local enable_memoize=off;
+set local max_parallel_workers_per_gather=0;
 select coalesce(pg_temp.play(:budget_s)::text,'') stopped \gset
 select pg_temp.phase('재생');
 select pg_temp.report_time(nullif(:'stopped','')::int);
