@@ -23,6 +23,24 @@ export function useReturn(run: () => unknown, at: number) {
   }, []);
 }
 
+/**
+ * 화면의 기록(at에 읽음)이 지금 상태라고 말해도 되는지(V2-T19). 읽기에 실패했거나 인터넷이 끊겼으면 아니다.
+ * 다시 연결돼도 새로 읽을 때까지는 끊기기 전 기록이라 아니다. onReturn은 돌아왔을 때 바로 다시 읽지 않는 화면이 준다.
+ */
+export function useFresh(at: number, failed: boolean, onReturn = false) {
+  const online = useOnline();
+  const [doubt, setDoubt] = useState(0), latest = useRef(at);
+  useEffect(() => { latest.current = at; });
+  useEffect(() => { if (!online) setDoubt(Date.now()); }, [online]);
+  useEffect(() => {
+    if (!onReturn) return;
+    const back = () => { if (document.visibilityState === "visible" && latest.current && Date.now() - latest.current > 60_000) setDoubt(Date.now()); };
+    document.addEventListener("visibilitychange", back);
+    return () => document.removeEventListener("visibilitychange", back);
+  }, [onReturn]);
+  return online && !failed && at >= doubt;
+}
+
 /** 지금 인터넷에 연결돼 있는지. */
 export function useOnline() {
   const [online, setOnline] = useState(() => navigator.onLine !== false);

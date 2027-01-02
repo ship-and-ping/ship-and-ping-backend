@@ -19,7 +19,7 @@ import { displayText } from "./normalize";
 import { failureKind, failureText } from "./net";
 import { overviewBars, overviewScene, pastLine, serverFacts, urgentFirst } from "./home-scene";
 import { LateNote, SceneHero, StaleNote, WebScene } from "./HomeScene";
-import { useKeepFocus, useOnline } from "./issue-hooks";
+import { useFresh, useKeepFocus, useOnline } from "./issue-hooks";
 import { josa } from "./josa";
 import { WebIssue, WebIssueMissing, WebIssueScene } from "./WebIssue";
 import { buildIssuePrompt, displayVersion } from "./issue-prompt";
@@ -359,7 +359,9 @@ function Home({ app, data, base, days, toolbar, loadPrompt, error, updated: read
   const online = useOnline();
   const heading = useRef<HTMLHeadingElement>(null);
   const open = urgentFirst(data.incidents.filter((i) => i.status === "open"), i => i);
-  const scene = overviewScene(data, { base, days, at: readAt, fresh: online && !error });
+  // 숨겼다 돌아온 탭은 다음 자동 새로고침이나 새로고침 단추로 읽을 때까지 지금도 괜찮다고 하지 않는다
+  const fresh = useFresh(readAt, !!error, true);
+  const scene = overviewScene(data, { base, days, at: readAt, fresh });
   // 안내 띠의 단추나 진한 단추가 새 기록과 함께 사라지면 초점을 첫 문장으로 옮긴다
   useKeepFocus([error, online, scene.action?.to, open.length].join(), heading);
   const chart = useMemo(() => overviewBars(data, days), [data, days]);
@@ -416,7 +418,7 @@ function Home({ app, data, base, days, toolbar, loadPrompt, error, updated: read
     <div className="ws-pair">
       <Card title="많이 쓰인 기능" sub={"최근 " + periodName(days)}
         action={rows.length > 0 && <Link className="sp-more" to={base + "/features"}>기능 {rows.length}개 모두 보기</Link>}>
-        {rows.length ? <FeatureTable rows={rows.slice(0, 5)} base={base} label="많이 쓰인 기능" compact fresh={online && !error} />
+        {rows.length ? <FeatureTable rows={rows.slice(0, 5)} base={base} label="많이 쓰인 기능" compact fresh={fresh} />
           : <p className="sp-muted">연결한 앱을 한 번 사용하면 기능이 여기에 보여요.</p>}
       </Card>
       <div className="ws-stack">

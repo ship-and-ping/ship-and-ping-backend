@@ -132,7 +132,11 @@ export function WebIssue({ app, base, data, feature: f, issue: i, ai, chat, erro
     const refit = () => {
       const box = info.current;
       if (held.current === Infinity || !box) return;
-      const y = spot.current;
+      // 창이 커지면 브라우저가 문서 끝까지 스크롤을 당긴다. 그때만 보던 자리로 되돌리고,
+      // 휴대폰에서 스크롤하는 동안 주소창이 접혀 창 높이가 바뀐 것이면 사용자가 옮긴 자리를 따른다
+      const pulled = window.scrollY < spot.current && window.scrollY + window.innerHeight >= document.documentElement.scrollHeight - 1;
+      const y = pulled ? spot.current : window.scrollY;
+      spot.current = y;
       view.current = window.innerHeight;
       held.current = Infinity;
       if (!(y > 0)) { box.style.minHeight = ""; return; }
@@ -142,7 +146,6 @@ export function WebIssue({ app, base, data, feature: f, issue: i, ai, chat, erro
       box.style.minHeight = Math.max(0, held.current) + "px";
       if (window.scrollY !== y) window.scrollTo({ top: y, behavior: "instant" });
     };
-    // 창이 커지며 당겨진 스크롤은 resize보다 먼저 올 수 있다. 사용자가 옮긴 자리로 여기지 않는다
     const onScroll = () => { if (held.current !== Infinity) (view.current === window.innerHeight ? keepPlace : refit)(); };
     window.addEventListener("scroll", onScroll, { passive: true });
     window.addEventListener("resize", refit);

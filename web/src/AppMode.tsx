@@ -16,7 +16,7 @@ import { Copy } from "./Connect";
 import { appVerdict, causeLine, hasOtherOpen, headline, issueBars, silentTitle, type SceneSky } from "./issue-scene";
 import { appLine, appTo, featureOf, homeScene, openIssues, overviewBars, overviewScene, pastLine, serverFacts, urgentFirst, type AppState, type Scene } from "./home-scene";
 import { LateNote, SceneHero } from "./HomeScene";
-import { useChatReady, useKeepFocus, useLate, useOnline, useReturn } from "./issue-hooks";
+import { useChatReady, useFresh, useKeepFocus, useLate, useOnline, useReturn } from "./issue-hooks";
 import { SceneBars, SceneSheep, SceneTray, TrayPane, TrayRow } from "./IssueScene";
 import { aiCategory, aiConfidence, AiPending, AiReportDetails, useAiReport } from "./AiReport";
 import { aiCommandNotice, aiInjectionWarning, looksLikeCommand, stripBidi, type AiReportApi } from "./ai-report-api";
@@ -380,13 +380,13 @@ function IssueLine({ base, incident, feature, sub }: { base: string; incident: I
 }
 const shownAtFirst = 3;
 /** 급한 순서의 열린 문제 목록. 셋까지 보이고 나머지는 펼친다. */
-function IssueLines({ children }: { children: ReactNode[] }) {
+function IssueLines({ total, rest, children }: { /** 받은 줄보다 많을 수 있는 전체 개수 */ total: number; /** 펼쳤을 때 맨 끝에 두는 나머지로 가는 줄 */ rest?: ReactNode; children: ReactNode[] }) {
   const [all, setAll] = useState(false);
   return <>
     <div className="ax-sec"><h2 id="ax-open">열린 문제</h2>
       {children.length > shownAtFirst && <button type="button" aria-expanded={all} aria-controls="ax-open-list" onClick={() => setAll(v => !v)}>
-        {all ? "접기" : "모두 보기 " + children.length}</button>}</div>
-    <ul className="ax-lines" id="ax-open-list" aria-labelledby="ax-open">{all ? children : children.slice(0, shownAtFirst)}</ul>
+        {all ? "접기" : "모두 보기 " + total}</button>}</div>
+    <ul className="ax-lines" id="ax-open-list" aria-labelledby="ax-open">{all ? <>{children}{rest}</> : children.slice(0, shownAtFirst)}</ul>
   </>;
 }
 function Skeleton({ scene }: { scene: boolean }) {
@@ -446,7 +446,8 @@ export function AppHome({ api }: { api: Gateway }) {
   useEffect(() => { rememberHome(); }, []);
   useReturn(run, at);
   const account = <Link className="ax-iconbtn" to="/account" aria-label="내 계정"><Icon name="user" size={24} /></Link>;
-  const scene = apps && (apps.length ? homeScene(apps, { at, fresh: online && !error }) : noApps);
+  const fresh = useFresh(at, error);
+  const scene = apps && (apps.length ? homeScene(apps, { at, fresh }) : noApps);
   useKeepFocus([error, online, scene?.action?.to].join(), heading);
   let body: ReactNode;
   if (!apps || !scene) body = error ? <LoadFailed title="앱 목록을 불러오지 못했어요" detail={reason} retry={() => void run()} /> : <Loading scene />;
@@ -456,12 +457,13 @@ export function AppHome({ api }: { api: Gateway }) {
       <Stale online={online} error={error} at={at} retry={() => void run()} />
       <SceneHero scene={scene} heading={heading} />
       {/* 하나뿐이면 위의 한 문장과 단추가 이미 그 문제다 */}
-      {open.length > 1 && <IssueLines>{open.map(({ app, incident, feature }) =>
+      {open.length > 1 && <IssueLines total={openTotal(apps)} rest={apps.filter(app => app.issues > (app.open?.length ?? 0)).map(app =>
+        <LineRow key={app.id} to={"/apps/" + encodeURIComponent(app.id) + "/issues"} label={displayText(app.name) + "의 나머지 문제 보기"} sub={"문제 " + app.issues.toLocaleString("ko-KR") + "개"} bad />)}>{open.map(({ app, incident, feature }) =>
         <IssueLine key={incident.id} base={"/apps/" + encodeURIComponent(app.id)} incident={incident} feature={feature} sub={displayText(app.name)} />)}</IssueLines>}
       {apps.length > 0 && <>
         <div className="ax-sec"><h2>내 앱</h2>{apps.length < 3 && <Link to="/apps/new">앱 등록하기</Link>}</div>
         <ul className="ax-lines" aria-label="내 앱">{apps.map(app => {
-          const { state, text, last } = appLine(app, online && !error);
+          const { state, text, last } = appLine(app, fresh);
           return <LineRow key={app.id} to={appTo(app)} label={displayText(app.name)} bad={state === "bad"} sub={text} trail={state === "wait" ? null : last} />;
         })}</ul>
       </>}
@@ -477,6 +479,8 @@ export function AppMine({ api }: { api: Gateway }) {
   const load = useCallback(() => shared ? shared() : api.apps(), [api, shared]);
   const { data, error, reason, at, run } = useLoad(load);
   const online = useOnline();
+  const fresh = useFresh(at, error);
+  useReturn(run, at);
   useReportBadge(data && openTotal(data));
   return <AppFrame title="내 앱" tab="apps" refresh={run}>
     {!data ? error ? <LoadFailed title="앱 목록을 불러오지 못했어요" detail={reason} retry={() => void run()} /> : <Loading />
@@ -484,7 +488,7 @@ export function AppMine({ api }: { api: Gateway }) {
         <Stale online={online} error={error} at={at} retry={() => void run()} />
         {data.length ? <>
           <div className="ax-sec"><h2>등록한 앱 {data.length}개 / 3개</h2></div>
-          <AppRows apps={data} label="등록한 앱" fresh={online && !error} />
+          <AppRows apps={data} label="등록한 앱" fresh={fresh} />
         </> : <div className="ax-empty" style={sheepVars(sheepSize.mineFirstPc, sheepSize.mineFirstPhone)}><Sheep fill /><h2>아직 등록한 앱이 없어요</h2>
           <p>앱을 등록하면 코딩 AI에 붙여 넣을 연결 요청문을 드려요.</p></div>}
         {/* 앱이 이미 있으면 등록 단추는 회색: 화면에서 가장 센 요소가 목록이 되게(T127 L2). */}
@@ -574,7 +578,8 @@ export function AppOverview({ api }: { api: Gateway }) {
   useReturn(refresh, at);
   const base = "/apps/" + encodeURIComponent(id);
   const settings = <Link className="ax-iconbtn" to={base + "/settings"} aria-label="앱 설정"><Icon name="tune" size={24} /></Link>;
-  const scene = useMemo(() => data && overviewScene(data, { base, at, fresh: online && !error }), [data, base, at, online, error]);
+  const fresh = useFresh(at, error);
+  const scene = useMemo(() => data && overviewScene(data, { base, at, fresh }), [data, base, at, fresh]);
   const chart = useMemo(() => data ? overviewBars(data) : null, [data]);
   useKeepFocus([error, online, scene?.action?.to].join(), heading);
   let body: ReactNode;
@@ -585,7 +590,7 @@ export function AppOverview({ api }: { api: Gateway }) {
     body = <>
       <Stale online={online} error={error} at={at} retry={() => void run()} />
       <SceneHero scene={scene} small chart={chart} heading={heading} />
-      {open.length > 1 && <IssueLines>{open.map(incident => { const feature = featureOf(data, incident);
+      {open.length > 1 && <IssueLines total={open.length}>{open.map(incident => { const feature = featureOf(data, incident);
         return <IssueLine key={incident.id} base={base} incident={incident} feature={feature} sub={appDetails(details(incident, incident.metric_at_open, feature))} />; })}</IssueLines>}
       <ul className="ax-lines is-menu" aria-label="이 앱 살펴보기">
         <LineRow to={base + "/features"} label={"기능 " + features + "개"} />

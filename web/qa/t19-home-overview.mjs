@@ -53,6 +53,7 @@ const states = {
   stale: { apps: [moim({ last: hourly(50), stats: [] }), menu()], home: ["모임모아에 하루 넘게 기록이 없어요", "none", "연결 확인하기", "connect"], text: "연결이 끊겼을 수 있어요.", over: ["하루 넘게 기록이 없어요", "none", "연결 확인하기", "connect"], bars: 0 },
   sparse: { apps: [moim({ stats: day([], [0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 1]) })], over: ["최근 24시간 기록이 2번뿐이에요", "none"], bars: 0 },
   hot: { apps: [moim({ stats: day([2, 9, 12, 13, 10, 12, 11, 9, 12, 8, 9, 9]) })], over: ["최근 24시간 320번 중 116번 실패했어요", "none", "기능 보기", "features"], bars: 12 },
+  halted: { apps: [moim({ ...broken, last: hourly(50) })], over: ["모임 신청이 20번 중 6번 실패했어요", "dusk", "문제 보기", "example"], text: "하루 넘게 기록이 없어요.", bars: 12 },
   empty: { apps: [], home: ["아직 등록한 앱이 없어요", "none", "앱 등록하기", "new"] },
   offline: { apps: [moim(), menu()], offline: true, home: ["오후 6:10에 확인했을 때는 괜찮았어요", "none"], text: "인터넷이 끊겼어요.", over: ["오후 6:10에 확인했을 때는 괜찮았어요", "none"], bars: 12 },
   unread: { apps: [moim(), menu()], unread: true, home: ["오후 6:10에 확인했을 때는 괜찮았어요", "none"], text: "새 기록을 불러오지 못했어요.", over: ["오후 6:10에 확인했을 때는 괜찮았어요", "none"], bars: 12 },
@@ -204,7 +205,7 @@ for (const [screen, { part }] of Object.entries(screens)) for (const [name, want
     check(id + " 하늘", await sky(page) === wantSky, await sky(page));
     const filled = page.locator(".ax-cta .ax-btn");
     check(id + " 진한 단추", button ? await filled.count() === 1 && await filled.textContent() === button && (await filled.getAttribute("href")).endsWith("/" + goal) : await filled.count() === 0, await filled.count() ? await filled.first().getAttribute("href") : "없음");
-    if (want.text && (part === "home" || ["offline", "unread", "error", "loading", "many"].includes(name))) check(id + " 보조 글", (await page.locator("main").textContent()).includes(want.text));
+    if (want.text && (part === "home" || ["offline", "unread", "error", "loading", "many", "halted"].includes(name))) check(id + " 보조 글", (await page.locator("main").textContent()).includes(want.text));
     if (part === "over") {
       const bars = await page.evaluate(() => [document.querySelectorAll(".ax-bars i").length, document.querySelectorAll(".ax-bars i.is-bad").length]);
       check(id + " 막대", bars[0] === want.bars && (want.bad == null || bars[1] === want.bad), bars.join());
@@ -321,6 +322,25 @@ for (const [width, height, next] of [[1280, 800, 900], [1280, 800, 700], [1280, 
   }
   measured.resize = { ...measured.resize, [`${width}x${height} → ${next}`]: moved };
   check(id + " 밀리지 않음", moved.after <= 2, moved.after + "px");
+});
+
+job("문제 화면 스크롤하는 동안 주소창이 접힐 때", async id => {
+  // 휴대폰은 스크롤과 함께 주소창이 접히며 innerHeight가 커진다. 그때 옮긴 자리가 되돌아가면 안 된다
+  const { page, context } = await open(after.origin, "web-issue", "one", { width: 390 });
+  const button = page.locator('button[aria-controls="wi-fix"]');
+  await button.click();
+  await settle(page);
+  await button.evaluate(el => scrollTo(0, el.getBoundingClientRect().top + scrollY - 200));
+  await page.waitForTimeout(100);
+  // 아래로 더 갈 곳이 있는 자리에서 시작한다
+  await page.evaluate(() => scrollTo(0, Math.min(scrollY, document.documentElement.scrollHeight - innerHeight - 200)));
+  await page.waitForTimeout(100);
+  const from = await page.evaluate(() => scrollY);
+  await page.evaluate(() => { Object.defineProperty(window, "innerHeight", { value: innerHeight + 56, configurable: true }); scrollBy(0, 60); });
+  await page.waitForTimeout(150);
+  const moved = await page.evaluate(() => scrollY) - from;
+  check(id + " 옮긴 자리를 지킴", moved === 60, moved + "px");
+  await context.close();
 });
 
 /* ---------- 전후 비교(M5): 같은 가짜 데이터, 답마다 80ms ---------- */

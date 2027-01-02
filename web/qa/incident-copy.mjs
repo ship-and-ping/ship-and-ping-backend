@@ -46,7 +46,7 @@ try {
         await link.click();
       }
       const inHome = name === "home" && !row;
-      const panel = inHome ? page.getByRole("region", { name: "앱 상태 요약" }) : page.locator(".wi-hero");
+      const panel = inHome ? page.locator(".open-issues") : page.locator(".wi-hero");
       const copy = panel.getByRole("button", { name: inHome ? /실패 AI 조사 요청문 복사$/ : /^요청문 복사하기$/ });
       await copy.waitFor();
       await page.evaluate(() => document.fonts.ready);

@@ -11,9 +11,9 @@ const dir = resolve("../docs/design/app-2026-12-v2/after");
 await mkdir(dir, { recursive: true });
 // 준비 선택자는 그 장면에만 있는 요소다. 다른 장면(예: 문제가 있어야 할 홈이 "다 괜찮아요")이 그려지면 기다리다 실패한다.
 const scenes = [
-  ["home-problem", "홈 · 열린 문제", "/apps", "failure", "#ax-open-list"],
-  ["home-ok", "홈 · 다 괜찮아요", "/apps", "normal", ".ax-ok"],
-  ["home-empty", "홈 · 앱 없음", "/apps", "empty", ".ax-empty:not([role=alert]) a[href='/apps/new']"],
+  ["home-problem", "홈 · 열린 문제", "/apps", "failure", ".ax-sky.is-dusk"],
+  ["home-ok", "홈 · 다 괜찮아요", "/apps", "normal", ".ax-sky.is-clear"],
+  ["home-empty", "홈 · 앱 없음", "/apps", "empty", ".ax-hero a[href='/apps/new']"],
   ["home-loading", "홈 · 로딩", "/apps", "loading", ".ax-skel"],
   ["home-error", "홈 · 오류", "/apps", "error", ".ax-empty[role=alert]"],
   ["issue-failure", "문제 상세 · 실패", "/apps/demo/issues/example", "failure", ".ax-hero.is-bad h2:has-text('실패')"],
@@ -37,11 +37,11 @@ const scenes = [
   ["issue-failure-full", "문제 상세 · 실패(전체 길이)", "/apps/demo/issues/example", "failure", ".ax-cta .sp-copy", [], true],
   ["issue-resolved-full", "문제 상세 · 해결(전체 길이)", "/apps/demo/issues/example", "resolved", ".ax-cta button.ax-btn", [], true],
   // T127 break-ui: 공백 없는 40자 앱 이름, 긴 기능 이름, 다섯·여섯 자리 건수
-  ["home-long", "홈 · 긴 앱 이름·큰 숫자", "/apps", "long", "#ax-open-list"],
+  ["home-long", "홈 · 긴 앱 이름·큰 숫자", "/apps", "long", ".ax-sky.is-dusk"],
   ["issue-long", "문제 상세 · 긴 이름·큰 숫자(전체 길이)", "/apps/demo/issues/example", "long", ".ax-hero h2", [], true],
   ["features-long", "기능 · 긴 기능 이름·큰 숫자(웹 부품, 앱 틀)", "/apps/demo/features", "long", ".ax-web h1"],
   // T128: 당겨서 새로고침 표시(끄는 중 48px, 전에는 제목 줄에 가려 안 보임), 문제 목록 거르기 단추 한 줄 + 해결 시각
-  ["home-pull", "홈 · 당겨서 새로고침(끄는 중)", "/apps", "failure", ".ax-ptr", ["pull 48 #ax-open-list"]],
+  ["home-pull", "홈 · 당겨서 새로고침(끄는 중)", "/apps", "failure", ".ax-ptr", ["pull 48 .ax-lines"]],
   ["issues-resolved", "문제 목록 · 해결됨(해결 시각, 거르기 한 줄)", "/apps/demo/issues", "resolved", ".sp-chip[aria-pressed='true']:has-text('해결됨')",
     ["click .sp-chip:has-text('해결됨')"]],
 ];

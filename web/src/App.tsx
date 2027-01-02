@@ -17,7 +17,7 @@ import { EmptyState, ErrorState, Icon, PageHead, Relogin, TextField } from "./ui
 import { SheepImage } from "./Sheep";
 import { appLine, appTo, homeScene, type Scene } from "./home-scene";
 import { LateNote, SceneHero, StaleNote, WebScene } from "./HomeScene";
-import { useKeepFocus, useOnline, useReturn } from "./issue-hooks";
+import { useFresh, useKeepFocus, useOnline, useReturn } from "./issue-hooks";
 import { createFailure, firstAppName, makeFirstApp } from "./first-app";
 import { ExternalChecks } from "./ExternalChecks";
 import { AuthPage } from "./AuthPage";
@@ -166,7 +166,8 @@ function Apps({ api }: { api: Gateway }) {
   const online = useOnline();
   const heading = useRef<HTMLHeadingElement>(null);
   useReturn(retry, at);
-  const scene = apps && (apps.length ? homeScene(apps, { at, fresh: online && !error }) : noApps);
+  const fresh = useFresh(at, !!error);
+  const scene = apps && (apps.length ? homeScene(apps, { at, fresh }) : noApps);
   useKeepFocus([error, online, scene?.action?.to].join(), heading);
   if (!apps || !scene) return <WebScene>
     <PageHead title="내 앱" app={null} />
@@ -178,7 +179,7 @@ function Apps({ api }: { api: Gateway }) {
     {apps.length > 0 && <section className="ws-apps" aria-labelledby="apps-title">
       <header className="ws-sec"><h2 id="apps-title">내 앱</h2><span>{apps.length}개 / 3개</span></header>
       <ul className="ws-lines" aria-label="등록한 앱">{apps.map(app => {
-        const { state, text, last } = appLine(app, online && !error);
+        const { state, text, last } = appLine(app, fresh);
         return <li key={app.id}>
           {/* 화면 낭독기 이름에는 0개일 때도 열린 문제 수를 그대로 남긴다(T172 수정 4) */}
           <Link className="ws-line app-card" to={appTo(app)} aria-label={[displayText(app.name), text, last, "열린 문제 " + app.issues + "개"].join(", ")}>

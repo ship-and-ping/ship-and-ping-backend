@@ -19,8 +19,8 @@ const calling = { status: "calling", reason: null, repo: "example-org/moim", fil
 
 // [이름, 주소, 픽스처 상태, 준비 선택자, 앱 모드, 회원, 너비, 테마, AI 조사 상태]
 const scenes = [
-  ["app-home-ok", "/apps", "normal", ".ax-ok", true, true, 390, "light"],
-  ["app-home-ok", "/apps", "normal", ".ax-ok", true, true, 390, "dark"],
+  ["app-home-ok", "/apps", "normal", ".ax-hero-sheep", true, true, 390, "light"],
+  ["app-home-ok", "/apps", "normal", ".ax-hero-sheep", true, true, 390, "dark"],
   ["app-home-empty", "/apps", "empty", ".ax-empty:not([role=alert]) a[href='/apps/new']", true, true, 390, "light"],
   ["app-issue-alert", "/apps/demo/issues/example", "failure", ".ax-hero .sheep[data-face='alert']", true, true, 390, "light", null],
   ["app-issue-alert", "/apps/demo/issues/example", "failure", ".ax-hero .sheep[data-face='alert']", true, true, 390, "dark", null],
