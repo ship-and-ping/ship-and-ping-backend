@@ -72,7 +72,11 @@ const states = {
 
 /** 상태 사진은 찍지 않고 한 검사에서만 여는 것 */
 const longName = "우리 동네 주말 아침 달리기 모임에 새로 들어온 사람이 처음으로 신청서를 내고 확인 문자를 받는 기능";
-const extra = { commanded: { ...states.failure, ai: report() }, long: { ...states.failure, feature: longName },
+const extra = {
+  unconf: { ...states.failure, incident: incident({ kind: "unconfirmed", metric_at_open: { total: 912345, unconfirmed: 486213 } }), ai: null },
+  solvedbig: { ...states.resolved, incident: { ...states.resolved.incident, metric_at_open: { total: 912345, failures: 486213 }, metric_worst: null } },
+  slowbig: { ...states.failure, incident: incident({ kind: "slow", metric_at_open: { total: 912345, p50: 6000, baseline_p50: 200 } }), ai: null },
+ commanded: { ...states.failure, ai: report() }, long: { ...states.failure, feature: longName },
   code: { ...states.failure, feature: "POST_/api/v2/organizations/members/invitations/bulk-accept-and-notify-everyone" },
   big: { ...states.failure, incident: incident({ metric_at_open: { total: 912345, failures: 486213 } }), stats: rows(failing.map(n => n * 81000), undefined, [90000, 120000, 90000, 91000, 99000, 88000, 76000, 101000, 120000, 130000, 300000, 300000]) },
   norecord: { ...states.failure, stats: [], ai: null } };
@@ -816,6 +820,79 @@ for (const from of ["복사 단추", "닫을지 묻는 칸"]) job("T18 해결될
   await page.locator(".ax-cta", { hasText: "확인했어요" }).waitFor();
   const at = await page.evaluate(() => ({ id: document.activeElement.id, tray: !!document.activeElement.closest(".ax-tray"), ask: document.querySelectorAll("[role=alertdialog]").length }));
   check(id, from === "복사 단추" ? at.id === "ax-issue-title" : at.tray && !at.ask, JSON.stringify(at));
+  await context.close();
+});
+
+for (const row of ["보낼 요청문", "문제 아님으로 닫기"]) job("T18 해결될 때의 초점 첫 칸의 " + row, async id => {
+  const { page, context, live, again } = await open(after.origin, "failure");
+  await page.locator(".ax-more").focus();
+  await page.keyboard.press("Enter");
+  await settle(page, 500);
+  await page.locator(".ax-trow", { hasText: row }).focus();
+  Object.assign(live, { incident: states.resolved.incident, stats: states.resolved.stats, versions: states.resolved.versions });
+  await again();
+  await until(async () => await page.locator(".ax-trow", { hasText: row }).count() === 0);
+  const at = await page.evaluate(() => [document.activeElement.className, document.activeElement.textContent]);
+  check(id, at[0] === "ax-trow" && at[1].startsWith("왜 이렇게 봤나요?"), at.join(" "));
+  await page.keyboard.press("Tab");
+  check(id + " 탭으로 이어 감", await page.evaluate(() => document.activeElement.textContent.startsWith("지금 상태")));
+  await context.close();
+});
+
+for (const [name, width, height, large] of [["보통", 390, 844, false], ["작은 화면", 320, 560, false], ["글자 200%", 320, 640, true], ["맨 위", 390, 640, false]]) job("T18 닫기 실패 안내가 보임 " + name, async id => {
+  const { page, context } = await open(after.origin, "failure", { width, height, large });
+  await page.route("**/rpc/dismiss_incident*", route => route.fulfill({ status: 500, json: { message: "QA" } }));
+  if (name === "맨 위") await page.evaluate(() => { scrollTo(0, 0); window.qaTop = 0; addEventListener("scroll", () => { window.qaTop = Math.max(window.qaTop, scrollY); }); });
+  else await bottom(page);
+  await page.locator(".ax-more").evaluate(el => el.click());
+  await settle(page, 600);
+  await page.locator(".ax-trow", { hasText: "문제 아님으로 닫기" }).click();
+  await settle(page, 800);
+  await page.locator(".ax-trow", { hasText: "문제 아님으로 닫기" }).click();
+  const note = page.getByText("닫지 못했어요. 다시 시도해 주세요.");
+  await note.waitFor();
+  await settle(page, 800);
+  const at = await note.evaluate(el => { const r = el.getBoundingClientRect(); return { top: Math.round(r.top), bottom: Math.round(r.bottom), seen: [r.top + 2, r.bottom - 2].every(y => el.contains(document.elementFromPoint(r.x + r.width / 2, y))) }; });
+  check(id, at.seen, JSON.stringify(at));
+  if (name === "맨 위") check(id + " 이미 보이면 화면이 움직이지 않음", await page.evaluate(() => document.documentElement.scrollHeight > innerHeight + 20 && window.qaTop === 0), await page.evaluate(() => `여유 ${document.documentElement.scrollHeight - innerHeight}, 움직임 ${window.qaTop}`));
+  await context.close();
+});
+
+job("T18 다시 불러오기가 성공할 때의 초점", async id => {
+  const { page, context, live } = await open(after.origin, "stale");
+  await page.getByRole("button", { name: "다시 불러오기" }).focus();
+  live.fail = false;
+  await page.keyboard.press("Enter");
+  await page.getByRole("button", { name: "다시 불러오기" }).waitFor({ state: "detached" });
+  check(id, await page.evaluate(() => document.activeElement.id) === "ax-issue-title", await page.evaluate(() => document.activeElement.tagName));
+  await context.close();
+});
+
+job("T18 이미 지워진 문제 닫기", async id => {
+  const { page, context, live } = await open(after.origin, "failure");
+  await page.route("**/rpc/dismiss_incident*", route => route.fulfill({ status: 403, json: { code: "42501", message: "incident unavailable" } }));
+  await page.locator(".ax-more").click();
+  await settle(page, 600);
+  await page.locator(".ax-trow", { hasText: "문제 아님으로 닫기" }).click();
+  await settle(page, 800);
+  live.incident = null;
+  await page.locator(".ax-trow", { hasText: "문제 아님으로 닫기" }).click();
+  check(id + " 찾지 못했다고 말함", await until(async () => await page.locator(".ax-hero h2").textContent() === states.missing.title));
+  await settle(page, 500);
+  check(id + " 다시 시도하라고 하지 않음", !/다시 시도|다시 불러오기/.test(await page.locator(".ax").innerText()));
+  await page.goBack();
+  check(id + " 뒤로 한 번에 홈", await page.waitForURL("**/apps", { timeout: 3000 }).then(() => true, () => false));
+  await context.close();
+});
+
+for (const name of ["unconf", "solvedbig", "slowbig", "big"]) job("T18 큰 수의 쉼표 " + name, async id => {
+  const { page, context } = await open(after.origin, name);
+  await page.locator(".ax-more").click();
+  await settle(page, 600);
+  await page.locator(".ax-trow", { hasText: "지금 상태" }).click();
+  await settle(page, 400);
+  const text = await page.locator(".ax").innerText();
+  check(id, !/\d{4,}(?=[건번])/.test(text), (text.match(/.{0,20}\d{4,}[건번]/g) ?? []).join(" / "));
   await context.close();
 });
 

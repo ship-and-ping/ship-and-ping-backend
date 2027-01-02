@@ -5,7 +5,7 @@
   "measured": {
     "dragFrames": {
       "idleP95": 18,
-      "count": 121,
+      "count": 129,
       "median": 16,
       "p95": 18,
       "max": 19,
@@ -20,10 +20,10 @@
         "over20ms": 0
       },
       "bars": {
-        "count": 86,
+        "count": 125,
         "median": 16,
         "p95": 17,
-        "max": 20,
+        "max": 19,
         "over20ms": 0
       },
       "trayOpen": {
@@ -37,11 +37,11 @@
         "count": 38,
         "median": 16,
         "p95": 17,
-        "max": 54,
+        "max": 60,
         "over20ms": 1
       },
       "trayDrag": {
-        "count": 59,
+        "count": 58,
         "median": 16,
         "p95": 17,
         "max": 17,
@@ -1084,7 +1084,7 @@
     {
       "id": "양 누르기 양 위에서 화면을 밀면 스크롤만 됨",
       "ok": true,
-      "detail": "178px"
+      "detail": "212px"
     },
     {
       "id": "양 누르기 이름은 지금 상태",
@@ -1118,7 +1118,7 @@
     {
       "id": "S1 끌기 끄는 동안 프레임 시간 p95가 20ms 이하이거나 가만히 있을 때보다 4ms 넘게 늘지 않음",
       "ok": true,
-      "detail": "{\"idleP95\":18,\"count\":121,\"median\":16,\"p95\":18,\"max\":19,\"over20ms\":0}"
+      "detail": "{\"idleP95\":18,\"count\":129,\"median\":16,\"p95\":18,\"max\":19,\"over20ms\":0}"
     },
     {
       "id": "S1 끌기 나쁜 칸 값",
@@ -1137,7 +1137,7 @@
     {
       "id": "S1 끌기 양의 눈이 따라옴",
       "ok": true,
-      "detail": "translate(-0.05px, 5.6px) → translate(0.86px, 4.14px)"
+      "detail": "translate(-0.1px, 5.6px) → translate(0.86px, 4.14px)"
     },
     {
       "id": "S1 끌기 오른쪽 끝에서도 말풍선은 한 줄",
@@ -1604,7 +1604,37 @@
     {
       "id": "T18 느린 기기 프레임 4배 느려도 p95가 20ms 이하이거나 가만히 있을 때보다 4ms 넘게 늘지 않음",
       "ok": true,
-      "detail": "{\"idle\":{\"count\":56,\"median\":16,\"p95\":17,\"max\":17,\"over20ms\":0},\"bars\":{\"count\":86,\"median\":16,\"p95\":17,\"max\":20,\"over20ms\":0},\"trayOpen\":{\"count\":45,\"median\":16,\"p95\":17,\"max\":33,\"over20ms\":1},\"trayView\":{\"count\":38,\"median\":16,\"p95\":17,\"max\":54,\"over20ms\":1},\"trayDrag\":{\"count\":59,\"median\":16,\"p95\":17,\"max\":17,\"over20ms\":0}}"
+      "detail": "{\"idle\":{\"count\":56,\"median\":16,\"p95\":17,\"max\":17,\"over20ms\":0},\"bars\":{\"count\":125,\"median\":16,\"p95\":17,\"max\":19,\"over20ms\":0},\"trayOpen\":{\"count\":45,\"median\":16,\"p95\":17,\"max\":33,\"over20ms\":1},\"trayView\":{\"count\":38,\"median\":16,\"p95\":17,\"max\":60,\"over20ms\":1},\"trayDrag\":{\"count\":58,\"median\":16,\"p95\":17,\"max\":17,\"over20ms\":0}}"
+    },
+    {
+      "id": "T18 다시 불러오기가 성공할 때의 초점",
+      "ok": true,
+      "detail": "H2"
+    },
+    {
+      "id": "T18 닫기 실패 안내가 보임 글자 200%",
+      "ok": true,
+      "detail": "{\"top\":206,\"bottom\":341,\"seen\":true}"
+    },
+    {
+      "id": "T18 닫기 실패 안내가 보임 맨 위",
+      "ok": true,
+      "detail": "{\"top\":378,\"bottom\":401,\"seen\":true}"
+    },
+    {
+      "id": "T18 닫기 실패 안내가 보임 맨 위 이미 보이면 화면이 움직이지 않음",
+      "ok": true,
+      "detail": "여유 78, 움직임 0"
+    },
+    {
+      "id": "T18 닫기 실패 안내가 보임 보통",
+      "ok": true,
+      "detail": "{\"top\":391,\"bottom\":413,\"seen\":true}"
+    },
+    {
+      "id": "T18 닫기 실패 안내가 보임 작은 화면",
+      "ok": true,
+      "detail": "{\"top\":279,\"bottom\":301,\"seen\":true}"
     },
     {
       "id": "T18 대비와 누르는 곳 failure dark 글자 대비 4.5 이상",
@@ -1860,6 +1890,34 @@
       "detail": "608~718"
     },
     {
+      "id": "T18 이미 지워진 문제 닫기 다시 시도하라고 하지 않음",
+      "ok": true
+    },
+    {
+      "id": "T18 이미 지워진 문제 닫기 뒤로 한 번에 홈",
+      "ok": true
+    },
+    {
+      "id": "T18 이미 지워진 문제 닫기 찾지 못했다고 말함",
+      "ok": true
+    },
+    {
+      "id": "T18 큰 수의 쉼표 big",
+      "ok": true
+    },
+    {
+      "id": "T18 큰 수의 쉼표 slowbig",
+      "ok": true
+    },
+    {
+      "id": "T18 큰 수의 쉼표 solvedbig",
+      "ok": true
+    },
+    {
+      "id": "T18 큰 수의 쉼표 unconf",
+      "ok": true
+    },
+    {
       "id": "T18 판을 연 채 지워짐 뒤로 한 번에 홈",
       "ok": true,
       "detail": "/apps"
@@ -1873,6 +1931,24 @@
       "id": "T18 해결될 때의 초점 복사 단추",
       "ok": true,
       "detail": "{\"id\":\"ax-issue-title\",\"tray\":false,\"ask\":0}"
+    },
+    {
+      "id": "T18 해결될 때의 초점 첫 칸의 문제 아님으로 닫기",
+      "ok": true,
+      "detail": "ax-trow 왜 이렇게 봤나요?근거 2개"
+    },
+    {
+      "id": "T18 해결될 때의 초점 첫 칸의 문제 아님으로 닫기 탭으로 이어 감",
+      "ok": true
+    },
+    {
+      "id": "T18 해결될 때의 초점 첫 칸의 보낼 요청문",
+      "ok": true,
+      "detail": "ax-trow 왜 이렇게 봤나요?근거 2개"
+    },
+    {
+      "id": "T18 해결될 때의 초점 첫 칸의 보낼 요청문 탭으로 이어 감",
+      "ok": true
     }
   ]
 }

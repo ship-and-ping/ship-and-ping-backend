@@ -97,6 +97,29 @@ describe("보고 있는 동안 바뀔 때(V2-T18)", () => {
     await screen.findByText("닫지 못했어요. 다시 시도해 주세요.");
     expect(dismiss).toHaveBeenCalledTimes(1);
     expect(document.activeElement).toBe(yes);
+    // 안내는 누른 단추와 같은 묶음에 있고, 취소하면 남지 않는다
+    expect(screen.getByText("닫지 못했어요. 다시 시도해 주세요.").closest("[role=group]")).toBe(yes.closest("[role=group]"));
+    fireEvent.click(screen.getByRole("button", { name: "취소" }));
+    fireEvent.click(screen.getByRole("button", { name: "문제 아님으로 닫기" }));
+    expect(screen.queryByText("닫지 못했어요. 다시 시도해 주세요.")).toBeNull();
+  });
+  it("이미 지워진 문제를 닫으면 새로 읽어 찾지 못했다고 말한다", async () => {
+    const api = open(monitor(incident()));
+    (api.dismiss as ReturnType<typeof vi.fn>).mockRejectedValue(Object.assign(Error("incident unavailable"), { code: "42501" }));
+    await ready();
+    api.monitor.mockRejectedValue(Object.assign(Error("incident access denied"), { code: "42501" }));
+    fireEvent.click(button("fix"));
+    fireEvent.click(screen.getByRole("button", { name: "문제 아님으로 닫기" }));
+    fireEvent.click(screen.getByRole("button", { name: "문제 아님으로 닫기" }));
+    await ready(/찾지 못했어요/);
+  });
+  it("결과 미확인과 해결된 문제의 큰 수에도 쉼표를 붙인다", async () => {
+    const big = { total: 912345, failures: 486213, unconfirmed: 486213 } as Incident["metric_at_open"];
+    open(monitor(incident({ kind: "unconfirmed", metric_at_open: big })));
+    await screen.findByText(/결과를 확인하지 못한 기록 486,213건/);
+    cleanup();
+    open(monitor(incident({ status: "resolved", resolved_version: "v2", closed_at: at(1), metric_at_open: big })));
+    await screen.findByText(/해결 전 기록 .*912,345건 중 실패 486,213건/);
   });
   it("해결한 버전의 형식이 맞지 않아도 '버전 버전'으로 겹치지 않는다", async () => {
     open(monitor(incident({ status: "resolved", resolved_version: "2.0", closed_at: at(1) })));

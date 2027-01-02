@@ -230,7 +230,14 @@ function MonitorPage({
   // 주소의 문제가 기록에 없으면 앱 개요가 아니라 찾지 못했다고 말한다(V2-T17).
   if (issue) return selected && incident
     ? <WebIssue app={id} base={base} data={data} feature={selected} issue={incident} ai={api.aiReport} chat={api.chat}
-      error={error} updated={updated} retry={retry} dismiss={async () => { await api.dismiss(incident.id); queued.current = pending.current; retry(); }} />
+      error={error} updated={updated} retry={retry} dismiss={async () => {
+        try { await api.dismiss(incident.id); } catch (cause) {
+          // 이미 지워진 문제면 다시 눌러도 같다. 가던 읽기를 기다리지 않고 바로 찾지 못했다고 말한다
+          if (failureKind(cause) === "missing") setMissing(true);
+          throw cause;
+        }
+        queued.current = pending.current; retry();
+      }} />
     : <WebIssueMissing base={base} />;
   return (
     // 기능·서버 상태 목록은 B4대로 판 안 상자 없이 구역 제목으로 나눈다(T173, ui.css sp-flat)

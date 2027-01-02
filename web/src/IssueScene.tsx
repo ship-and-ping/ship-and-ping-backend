@@ -2,7 +2,7 @@
  * 문제 화면의 움직이는 부품(V2-T16). 양과 막대는 웹 문제 화면(WebIssue.tsx)도 함께 쓰고, 아래에서 올라오는 판은 앱 모드만 쓴다.
  * 기준 시안은 docs/design/issue-screen-2027-01/reference/issue-screen.html, 함께 쓰는 색과 모양은 styles/scene.css, 앱 배치는 styles/app-scene.css.
  */
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type MouseEvent, type PointerEvent, type ReactNode } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type MouseEvent, type PointerEvent, type ReactNode, type Ref } from "react";
 import type { Bars } from "./issue-scene";
 import { holdGaze, Sheep, type MascotFace } from "./Sheep";
 import { sheepSize, sheepVars } from "./sheep-size";
@@ -231,8 +231,8 @@ export function SceneTray({ open, view, label, alert = false, onClose, children 
 }
 
 /** 판 첫 칸의 한 줄. */
-export function TrayRow({ label, note, onClick }: { label: string; note?: ReactNode; onClick: () => void }) {
-  return <button type="button" className="ax-trow" onClick={onClick}>
+export function TrayRow({ label, note, onClick, ref }: { label: string; note?: ReactNode; onClick: () => void; ref?: Ref<HTMLButtonElement> }) {
+  return <button ref={ref} type="button" className="ax-trow" onClick={onClick}>
     <span>{label}</span><small>{note}<Icon name="go" size={18} /></small>
   </button>;
 }

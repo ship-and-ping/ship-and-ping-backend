@@ -24,7 +24,7 @@ import { faceLabel, mascotFace, Sheep } from "./Sheep";
 import { sheepSize, sheepVars } from "./sheep-size";
 import { status as statusName } from "./IncidentSummary";
 import { buildIssuePrompt, externalRecoveryRule, heartbeatResolution, saturationRecoveryRule, volumeUnverifiedMessage } from "./issue-prompt";
-import { closedAt, details, dismissAsk, dismissWarn, heartbeat, issueContext, recoveryKind, recoveryText, title, versionWord } from "./incident-view";
+import { closedAt, commaDetails, details, dismissAsk, dismissWarn, heartbeat, issueContext, recoveryKind, recoveryText, title, versionWord } from "./incident-view";
 import { displayText } from "./normalize";
 import { failureKind, failureText, isSessionText } from "./net";
 import { Icon, InAppFrame, ReloginButton, ShellApp, type IconName } from "./ui";
@@ -54,7 +54,7 @@ const featureOf = (data: Monitor, i: Incident): Feature | undefined =>
 /** 건수는 천 단위 쉼표로(T127 L4). 숫자가 아닌 값은 그대로 글자로 쓴다. */
 const count = (value: unknown) => typeof value === "number" && Number.isFinite(value) ? value.toLocaleString("ko-KR") : displayText(String(value));
 /** 웹 공용 문장(incident-view details)의 'N건'에 앱 화면에서만 천 단위 쉼표를 넣는다. 웹 문제 목록은 그대로(T127 수정1). */
-export const appDetails = (text: string) => text.replace(/\d{4,}(?=건)/g, n => Number(n).toLocaleString("ko-KR"));
+export const appDetails = commaDetails;
 
 type Tab = "alerts" | "apps" | "settings";
 // 첫 탭은 '홈'(T127 M5: 내용이 알림 목록이 아니라 홈이다). 설정 탭은 톱니 있는 cog(M6: gear는 해로 읽힘).
@@ -795,6 +795,9 @@ function IssueTray({ open, close, base, app, incident, feature, ctx, prompt, at,
   if (wasOpen !== open) { setWasOpen(open); if (open) setView("home"); }
   const chat = useChatReady(api.chat, app, incident.id);
   const active = incident.status === "open";
+  // 첫 칸의 줄도 해결되면 사라진다. 그 줄에 있던 초점은 판 밖 제목이 아니라 판의 첫 줄로 간다
+  const first = useRef<HTMLButtonElement>(null);
+  useKeepFocus(incident.status, first);
   // 보고 있는 동안 해결되면 열린 문제에만 있는 칸(닫기 확인, 요청문)을 남기지 않는다(V2-T18)
   if (!active && (view === "close" || view === "message")) setView("home");
   const ended = incident.status === "resolved" || incident.status === "quiet";
@@ -807,7 +810,7 @@ function IssueTray({ open, close, base, app, incident, feature, ctx, prompt, at,
   return <SceneTray open={open} view={view} alert={view === "close"} onClose={close}
     label={view === "close" ? dismissAsk : "더 알아보기"}>
     {view === "home" && <>
-      <TrayRow label="왜 이렇게 봤나요?" note={"근거 " + evidence + "개"} onClick={() => setView("why")} />
+      <TrayRow ref={first} label="왜 이렇게 봤나요?" note={"근거 " + evidence + "개"} onClick={() => setView("why")} />
       <TrayRow label="지금 상태" note={active ? elapsed(incident.opened_at) + "째" : undefined} onClick={() => setView("now")} />
       {active && <TrayRow label="보낼 요청문" note={lines + "줄"} onClick={() => setView("message")} />}
       {chat && <TrayRow label="AI에게 물어보기" onClick={() => setView("ask")} />}
@@ -920,8 +923,19 @@ function IssuePage({ api, id, issue }: { api: Gateway; id: string; issue: string
   useEffect(() => { if (status !== "open") setSmiling(false); }, [status]);
   // 보고 있는 동안 지워지면 지난 기록 대신 찾지 못했다고 말한다. 다시 불러와도 나오지 않는다(V2-T18)
   const gone = error && missing;
+  // 제목 아래의 닫기 실패 안내가 화면 밖이면 보이는 곳으로 데려온다
+  const failed = useRef<HTMLParagraphElement>(null);
+  useEffect(() => {
+    const at = failure ? failed.current?.getBoundingClientRect() : undefined;
+    if (!at) return;
+    // 위의 제목 줄과 아래에 붙는 단추에 가린 것도 안 보이는 것이다. 이미 보이면 움직이지 않는다
+    const top = document.querySelector(".ax-top")?.getBoundingClientRect().bottom ?? 0;
+    const bottom = document.querySelector(".ax-cta")?.getBoundingClientRect().top ?? window.innerHeight;
+    if (at.top < top || at.bottom > bottom) failed.current?.scrollIntoView?.({ block: "center" });
+  }, [failure]);
   const heading = useRef<HTMLHeadingElement>(null);
-  useKeepFocus(gone ? "gone" : status ?? "", heading);
+  // 안내 띠의 다시 불러오기도 성공하면 띠와 함께 사라진다
+  useKeepFocus(gone ? "gone" : [status, error, online].join(), heading);
   // 판을 연 채 지워지면 판이 쌓은 기록 한 칸도 거둔다. 남기면 뒤로 가기가 한 번 헛돈다
   useEffect(() => { if (gone && more) closeMore(); }, [gone, more, closeMore]);
   async function dismiss() {
@@ -931,7 +945,9 @@ function IssuePage({ api, id, issue }: { api: Gateway; id: string; issue: string
       await api.dismiss(incident.id);
       // 상세와 함께 알림 탭 배지(모든 앱의 열린 문제 합계)도 바로 줄인다(T125).
       await Promise.all([run(), refreshBadge()]);
-    } catch {
+    } catch (cause) {
+      // 이미 지워진 문제면 다시 눌러도 같다. 새로 읽어 찾지 못했다고 말하게 한다
+      if (failureKind(cause) === "missing") await refresh();
       setFailure("닫지 못했어요. 다시 시도해 주세요.");
     }
   }
@@ -970,7 +986,7 @@ function IssuePage({ api, id, issue }: { api: Gateway; id: string; issue: string
         {open && prompt.strongCount > 0 && <p className="ax-warn" role="alert"><Icon name="alert" size={18} />
           <span>오류 기록에 지시처럼 보이는 문장이 {prompt.strongCount}줄 있어요. 그 줄은 빼고 복사해요.</span></p>}
         {open && aiRead.finished?.injection_suspected && <p className="ax-warn" role="alert"><Icon name="alert" size={18} /><span>{aiInjectionWarning}</span></p>}
-        {failure && <p className="ax-warn" role="alert"><Icon name="alert" size={18} /><span>{failure}</span></p>}
+        {open && failure && <p ref={failed} className="ax-warn" role="alert"><Icon name="alert" size={18} /><span>{failure}</span></p>}
         {chart && <SceneBars data={chart} onRead={setReading} />}
       </section>
       {/* 보고 있는 동안 상태가 바뀌면 화면 낭독기에도 알린다 */}

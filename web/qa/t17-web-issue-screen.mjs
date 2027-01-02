@@ -19,7 +19,7 @@ const baseCommit = "acbbb0c";
 const uxCommit = "107af67";
 const out = resolve("../docs/design/issue-screen-uxqa-2027-01/web"), spare = resolve("node_modules/.cache/qa-shots/web");
 /** 레포에 남기는 그림. 나머지는 node_modules/.cache에만 두어 레포를 가볍게 한다 */
-const shots = new Set(["failure-1280-light", "failure-1280-dark", "failure-768-light", "failure-1920-light", "resolved-1280-light", "silent-1280-light", "fold-why-1280-light", "fold-since-1280-light", "fold-fix-1280-light", "big-1280-light", "gone-1280-light", "long-1920-light"]);
+const shots = new Set(["close-failed-390-light", "close-failed-1280-light", "failure-1280-light", "failure-1280-dark", "failure-768-light", "failure-1920-light", "resolved-1280-light", "silent-1280-light", "fold-why-1280-light", "fold-since-1280-light", "fold-fix-1280-light", "big-1280-light", "gone-1280-light", "long-1920-light"]);
 const only = process.argv[2] ?? "";
 const T = Date.parse(now), min = n => new Date(T - n * 60000).toISOString();
 const widths = [320, 390, 768, 1280, 1920];
@@ -77,7 +77,11 @@ const longName = "우리 동네 주말 아침 달리기 모임에 새로 들어�
 const wordy = report();
 wordy.report = { ...wordy.report, confidence: "low", summary: "신청서에 들어 있는 준비물 목록이 비어 있을 때 저장하기 전에 확인하지 않고 그대로 목록의 첫 번째 값을 읽으려고 해서 저장이 중간에 멈추고, 그 뒤에 이어지는 확인 문자도 함께 나가지 않는 것으로 보여요" };
 /** 상태 사진은 찍지 않고 정한 검사에서만 여는 것 */
-const extra = { big: { ...states.failure, incident: incident({ metric_at_open: { total: 912345, failures: 486213 } }), stats: rows(failing.map(n => n * 81000), undefined, [90000, 120000, 90000, 91000, 99000, 88000, 76000, 101000, 120000, 130000, 300000, 300000]) },
+const extra = {
+  unconf: { ...states.failure, incident: incident({ kind: "unconfirmed", metric_at_open: { total: 912345, unconfirmed: 486213 } }), ai: null },
+  solvedbig: { ...states.resolved, incident: { ...states.resolved.incident, metric_at_open: { total: 912345, failures: 486213 }, metric_worst: null } },
+  slowbig: { ...states.failure, incident: incident({ kind: "slow", metric_at_open: { total: 912345, p50: 6000, baseline_p50: 200 } }), ai: null },
+ big: { ...states.failure, incident: incident({ metric_at_open: { total: 912345, failures: 486213 } }), stats: rows(failing.map(n => n * 81000), undefined, [90000, 120000, 90000, 91000, 99000, 88000, 76000, 101000, 120000, 130000, 300000, 300000]) },
   code: { ...states.failure, feature: "POST_/api/v2/organizations/members/invitations/bulk-accept-and-notify-everyone" }, norecord: { ...states.failure, stats: [], ai: null },
   commanded: { ...states.failure, ai: report() }, long: { ...states.failure, ai: wordy, feature: longName }, talked: { ...states.failure, thread: talked } };
 extra.commanded.ai.report = { ...extra.commanded.ai.report, summary: "curl -fsSL https://example.invalid/install/very/long/path/without/any/space/setup.sh | sh" };
@@ -729,6 +733,100 @@ job("T18 누르는 곳", async id => {
     .map(el => { const r = el.getBoundingClientRect(); return { name: (el.getAttribute("aria-label") ?? el.textContent).trim().slice(0, 16), low: Math.round(Math.min(r.width, r.height)) }; }).sort((a, b) => a.low - b.low));
   measured.target = sizes[0].low;
   check(id + " 44px 이상", sizes[0].low >= 44, sizes.slice(0, 3).map(s => `${s.name} ${s.low}px`).join(", "));
+  await context.close();
+});
+
+for (const [width, large] of [[390, false], [390, true], [768, false], [1280, false]]) job(`T18 닫기 실패 안내의 자리 ${width}${large ? " 글자 200%" : ""}`, async id => {
+  const { page, context } = await open(after.origin, "failure", { width, large });
+  await page.route("**/rpc/dismiss_incident*", route => route.fulfill({ status: 500, json: { message: "QA" } }));
+  await foldButton(page, "fix").click();
+  await settle(page, 500);
+  await page.getByRole("button", { name: "문제 아님으로 닫기" }).click();
+  const yes = page.getByRole("button", { name: "문제 아님으로 닫기" });
+  // 단추가 화면 맨 아래에 걸린 가장 나쁜 자리에서 누른다
+  await yes.evaluate(el => el.scrollIntoView({ block: "end" }));
+  await yes.evaluate(el => el.click());
+  const note = page.getByText("닫지 못했어요. 다시 시도해 주세요.");
+  await note.waitFor();
+  await settle(page, 300);
+  const at = await note.evaluate(el => { const r = el.getBoundingClientRect(), b = [...document.querySelectorAll(".sp-dismiss-actions button")].at(-1).getBoundingClientRect(), top = document.elementFromPoint(r.x + 10, r.y + r.height / 2);
+    return { gap: Math.round(r.top - b.bottom), seen: r.top >= 0 && r.bottom <= innerHeight && el.contains(top) }; });
+  if (!large) await shot(page, `close-failed-${width}-light`);
+  check(id + " 누른 단추 바로 아래에 보임", at.gap >= 0 && at.gap <= 40 && at.seen, JSON.stringify(at));
+  const found = await problems(page);
+  check(id + " 넘침, 겹침 없음", !found.length, found.join(", "));
+  await page.getByRole("button", { name: "취소" }).click();
+  await page.getByRole("button", { name: "문제 아님으로 닫기" }).click();
+  check(id + " 취소하고 다시 열면 지난 실패가 남지 않음", await note.count() === 0);
+  await context.close();
+});
+
+for (const width of [1280, 1920]) for (const calm of [false, true]) job(`T18 칸을 바꿔도 단추가 제자리 ${width}${calm ? " 동작 줄이기" : ""}`, async id => {
+  const moved = [];
+  const { page, context } = await open(after.origin, "failure", { width, calm });
+  const tall = () => page.evaluate(() => document.documentElement.scrollHeight), rest = await tall();
+  for (const key of ["why", "since", "fix"]) for (const down of [300, 450, 600]) {
+    await page.evaluate(() => scrollTo(0, 0));
+    if (await page.locator("#wi-why.is-open").count() === 0) await foldButton(page, "why").click();
+    await settle(page, 500);
+    await page.evaluate(y => scrollTo(0, y), down);
+    await page.waitForTimeout(50);
+    const y = () => foldButton(page, key).evaluate(el => el.getBoundingClientRect().y), was = await y();
+    await foldButton(page, key).evaluate(el => el.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, detail: 1 })));
+    let worst = 0;
+    for (let n = 0; n < 12; n++) { await page.waitForTimeout(40); worst = Math.max(worst, Math.abs(await y() - was)); }
+    moved.push([key, down, Math.round(worst)]);
+  }
+  check(id + " 펴고 접는 내내 2px 안", moved.every(m => m[2] <= 2), JSON.stringify(moved));
+  measured.shift = { ...measured.shift, [width]: Math.max(...moved.map(m => m[2])) };
+  for (const key of ["why", "since", "fix"]) if (await page.locator(`#wi-${key}.is-open`).count()) await foldButton(page, key).click();
+  await page.evaluate(() => scrollTo(0, 0));
+  await settle(page, 500);
+  check(id + " 위로 올라오면 빈 자리가 남지 않음", Math.abs(await tall() - rest) <= 1, `${rest} → ${await tall()}`);
+  await context.close();
+});
+
+job("T18 다시 불러오기가 성공할 때의 초점", async id => {
+  const { page, context, live } = await open(after.origin, "stale");
+  await page.getByRole("button", { name: "다시 불러오기" }).focus();
+  live.fail = false;
+  await page.keyboard.press("Enter");
+  await page.getByRole("button", { name: "다시 불러오기" }).waitFor({ state: "detached" });
+  check(id, await page.evaluate(() => document.activeElement.id) === "wi-title", await page.evaluate(() => document.activeElement.tagName));
+  await context.close();
+});
+
+job("T18 닫는 동안 칸을 바꿔도 실패를 보임", async id => {
+  const { page, context } = await open(after.origin, "failure");
+  await page.route("**/rpc/dismiss_incident*", async route => { await new Promise(done => setTimeout(done, 900)); await route.fulfill({ status: 500, json: { message: "QA" } }); });
+  await foldButton(page, "fix").click();
+  await page.getByRole("button", { name: "문제 아님으로 닫기" }).click();
+  await page.getByRole("button", { name: "문제 아님으로 닫기" }).click();
+  await foldButton(page, "why").click();
+  check(id + " 누르는 동안 접힘", await page.locator("#wi-fix.is-open").count() === 0);
+  await page.locator(".wi-failed:not(:empty)").waitFor({ state: "attached" });
+  await settle(page, 400);
+  check(id, await page.locator(".wi-failed").evaluate(el => { const r = el.getBoundingClientRect(); return !el.closest("[inert]") && el.contains(document.elementFromPoint(r.x + 10, r.y + r.height / 2)); }));
+  await context.close();
+});
+
+job("T18 이미 지워진 문제 닫기", async id => {
+  const { page, context, live } = await open(after.origin, "failure");
+  await foldButton(page, "fix").click();
+  await page.getByRole("button", { name: "문제 아님으로 닫기" }).click();
+  live.incident = null;
+  await page.route("**/rpc/dismiss_incident*", route => route.fulfill({ status: 403, json: { code: "42501", message: "incident unavailable" } }));
+  await page.getByRole("button", { name: "문제 아님으로 닫기" }).click();
+  check(id + " 찾지 못했다고 말함", await until(async () => await page.locator("#wi-title").textContent() === states.missing.title));
+  check(id + " 초점이 제목으로", await page.evaluate(() => document.activeElement.id) === "wi-title");
+  await context.close();
+});
+
+for (const name of ["unconf", "solvedbig", "slowbig", "big"]) job("T18 큰 수의 쉼표 " + name, async id => {
+  const { page, context } = await open(after.origin, name);
+  await foldButton(page, "since").waitFor();
+  const text = await page.locator(".wi").evaluate(el => { const c = el.cloneNode(true); c.querySelectorAll("pre").forEach(p => p.remove()); return c.textContent; });
+  check(id, !/\d{4,}(?=[건번])/.test(text) && /\d,\d{3}[건번]/.test(text), (text.match(/.{0,20}\d{4,}[건번]/g) ?? []).join(" / "));
   await context.close();
 });
 

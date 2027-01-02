@@ -11,7 +11,7 @@ import { Chat } from "./Chat";
 import type { ChatApi } from "./chat-api";
 import { Copy } from "./Connect";
 import { Outcomes, Samples, status as statusName, StatusBadge, Timeline } from "./IncidentSummary";
-import { closedAt, day, details, dismissAsk, dismissScope, dismissWarn, issueContext, observedAt, recoveryKind, recoveryText, route, time, title, versionWord, when } from "./incident-view";
+import { closedAt, commaCount, commaDetails, day, details, dismissAsk, dismissScope, dismissWarn, issueContext, observedAt, recoveryKind, recoveryText, route, time, title, versionWord, when } from "./incident-view";
 import { useChatReady, useKeepFocus, useOnline } from "./issue-hooks";
 import {
   buildIssuePrompt, displayVersion, externalRecoveryRule, heartbeatResolution, queueDescription, saturationRecoveryRule,
@@ -87,7 +87,7 @@ export function WebIssue({ app, base, data, feature: f, issue: i, ai, chat, erro
 }) {
   const { hash } = useLocation();
   const online = useOnline();
-  const [feedback, setFeedback] = useState(""), [busy, setBusy] = useState(false), [dismissed, setDismissed] = useState(false), [asking, setAsking] = useState(false);
+  const [feedback, setFeedback] = useState(""), [failed, setFailed] = useState(""), [busy, setBusy] = useState(false), [dismissed, setDismissed] = useState(false), [asking, setAsking] = useState(false);
   // 막대를 읽는 동안의 눈, 복사한 동안의 웃음과 뛰기는 앱 모드 문제 화면과 같은 규칙이다.
   const [reading, setReading] = useState<boolean | null>(null);
   const [smiling, setSmiling] = useState(false);
@@ -109,11 +109,33 @@ export function WebIssue({ app, base, data, feature: f, issue: i, ai, chat, erro
     wasAsking.current = asking;
   }, [asking]);
 
+  // 단추가 화면 맨 아래에 있으면 그 밑의 안내는 가린다. 보일 만큼만 올린다
+  const failedAt = useRef<HTMLParagraphElement>(null);
+  useEffect(() => { if (failed) failedAt.current?.scrollIntoView?.({ block: "nearest" }); }, [failed]);
+
   const heading = useRef<HTMLHeadingElement>(null), info = useRef<HTMLDivElement>(null);
-  useKeepFocus(i.status, heading);
+  // 안내 띠의 다시 불러오기도 성공하면 띠와 함께 사라진다
+  useKeepFocus([i.status, !error, online].join(), heading);
   // 세 칸이 나란할 때는 펼친 내용이 모두 아래 전체 폭에 놓인다. 길게 쌓이지 않게 하나를 펴면 나머지를 접는다.
   // 한 줄 배치에서는 위 칸이 접히면 누른 자리가 밀려 올라가므로 그대로 둔다.
+  // 칸을 접어 문서가 짧아지면 스크롤이 당겨져 누른 단추가 밀려난다. 지금 보이는 곳까지는 길이를 지키고 위로 올라가는 만큼 돌려준다
+  const held = useRef(Infinity);
+  const keepPlace = () => {
+    const box = info.current;
+    if (!box) return;
+    const need = window.scrollY + window.innerHeight - document.documentElement.scrollHeight + box.offsetHeight + 1;
+    if (need < held.current) { held.current = need; box.style.minHeight = Math.max(0, need) + "px"; }
+  };
+  useEffect(() => {
+    const free = () => { held.current = Infinity; if (info.current) info.current.style.minHeight = ""; };
+    const onScroll = () => { if (held.current !== Infinity) keepPlace(); };
+    window.addEventListener("scroll", onScroll, { passive: true });
+    window.addEventListener("resize", free);
+    return () => { window.removeEventListener("scroll", onScroll); window.removeEventListener("resize", free); };
+  }, []);
   const one = (mine: FoldState) => ({ ...mine, toggle: (e: MouseEvent) => {
+    held.current = Infinity;
+    keepPlace();
     if (!mine.open && info.current && getComputedStyle(info.current).gridTemplateColumns.split(" ").length > 1)
       for (const other of [why, since, fix]) if (other !== mine && other.open) other.set({ open: false, instant: e.detail === 0 });
     mine.toggle(e);
@@ -152,7 +174,7 @@ export function WebIssue({ app, base, data, feature: f, issue: i, ai, chat, erro
     if (slow) return "업데이트 후에도 최근 사용이 " + time(duration ?? null) + " 걸렸어요.";
     if (!proof.latest_success) {
       return after.failures
-        ? "업데이트 후에도 " + after.eligible + "건 중 " + after.failures + "건 실패했어요"
+        ? "업데이트 후에도 " + commaCount(after.eligible) + "건 중 " + commaCount(after.failures) + "건 실패했어요"
         : "업데이트 후 최근 사용이 실패했어요";
     }
     return "업데이트 후 " + streak + "건 성공, " +
@@ -201,16 +223,17 @@ export function WebIssue({ app, base, data, feature: f, issue: i, ai, chat, erro
   function summaryDetail() {
     if (i.status === "dismissed" && i.closed_at)
       return when(new Date(Date.parse(i.closed_at) + day).toISOString()) + "까지 다시 알리지 않아요.";
-    if (i.status === "resolved") return "해결 전 기록 · " + details(i, metric, f);
+    if (i.status === "resolved") return "해결 전 기록 · " + commaDetails(details(i, metric, f));
     if (input.stall) return (input.stall.window_seconds ?? 10) + "초 동안 완료 " + input.stall.completed + "건 · 확신 " + (input.stall.confidence === "high" ? "높음" : "낮음");
     if (input.interruptions) return "10초 동안 완료 응답 0건 · 끊김 또는 시간 초과 " + input.interruptions + "건";
     if (i.kind === "unconfirmed" && metric?.unconfirmed != null)
-      return "사용 결과를 확인하지 못한 기록 " + displayText(String(metric.unconfirmed)) + "건";
-    return hasFailureCounts && !i.metric_at_open?.consecutive ? "감지 구간 · " + failurePeriod(metric) : details(i, metric, f);
+      return "사용 결과를 확인하지 못한 기록 " + commaCount(metric.unconfirmed) + "건";
+    return hasFailureCounts && !i.metric_at_open?.consecutive ? "감지 구간 · " + failurePeriod(metric) : commaDetails(details(i, metric, f));
   }
   async function close() {
     if (busy) return;
     setBusy(true);
+    setFailed("");
     try {
       await dismiss();
       setDismissed(true);
@@ -218,7 +241,9 @@ export function WebIssue({ app, base, data, feature: f, issue: i, ai, chat, erro
       // 누른 단추가 사라지므로 초점을 칸 제목으로 옮긴다
       fixed.current?.querySelector<HTMLElement>("h2")?.focus({ preventScroll: true });
     } catch {
-      setFeedback("닫지 못했어요. 다시 시도해 주세요.");
+      setFailed("닫지 못했어요. 다시 시도해 주세요.");
+      // 기다리는 동안 칸을 접었으면 다시 펴서 실패를 보인다
+      showFix(now => now.open ? now : { open: true, instant: true });
     } finally {
       setBusy(false);
     }
@@ -335,7 +360,7 @@ export function WebIssue({ app, base, data, feature: f, issue: i, ai, chat, erro
           </section>
           <IncidentServerSummary context={data.serverContext} />
           {f.kind === "deep" && <section aria-labelledby="wi-deep-title"><h3 id="wi-deep-title">문제 감지 구간부터의 결과</h3>
-            <Outcomes stats={summarize(data.stats.filter(r => r.feature_id === f.id && Date.parse(r.bucket) <= Date.parse(i.closed_at ?? new Date(data.now).toISOString())))} /></section>}
+            <Outcomes comma stats={summarize(data.stats.filter(r => r.feature_id === f.id && Date.parse(r.bucket) <= Date.parse(i.closed_at ?? new Date(data.now).toISOString())))} /></section>}
           <section aria-labelledby="wi-flow-title"><h3 id="wi-flow-title">지금까지 흐름</h3>
             <Timeline events={events.sort((a, b) => Date.parse(a.at) - Date.parse(b.at)).map(event => ({ ...event, date: when(event.at) }))} /></section>
           <details className="sp-details">
@@ -379,9 +404,11 @@ export function WebIssue({ app, base, data, feature: f, issue: i, ai, chat, erro
               <p id="dismiss-ask"><strong>{dismissAsk}</strong></p>
               <p id="dismiss-warn">{dismissWarn(i.kind)}</p>
               <div className="sp-dismiss-actions">
-                <button ref={cancelAsk} type="button" className="secondary" aria-disabled={busy} onClick={() => { if (!busy) setAsking(false); }}>취소</button>
+                <button ref={cancelAsk} type="button" className="secondary" aria-disabled={busy} onClick={() => { if (!busy) { setAsking(false); setFailed(""); } }}>취소</button>
                 <button type="button" className="secondary" aria-disabled={busy} aria-busy={busy} onClick={close}>{busy ? "닫는 중" : "문제 아님으로 닫기"}</button>
               </div>
+              {/* 누른 단추 바로 아래. 세 칸의 머리에 두면 화면 밖이라 실패한 줄 모른다 */}
+              <p ref={failedAt} role="status" className="sp-feedback wi-failed">{failed}</p>
             </div> : <>
               <p>닫으면 {dismissScope(i.kind)}</p>
               <button ref={openAsk} type="button" className="secondary" onClick={() => setAsking(true)}>문제 아님으로 닫기</button>

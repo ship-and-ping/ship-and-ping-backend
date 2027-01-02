@@ -122,6 +122,10 @@ export const route = (f: Feature) =>
   displayText(
     [f.method, sanitizeRoute(f.route ?? "")].filter(Boolean).join(" "),
   );
+/** 세 자리마다 쉼표. 수가 아니면 온 글을 그대로 보인다 */
+export const commaCount = (value: unknown) => Number.isFinite(Number(value)) ? Number(value).toLocaleString("ko-KR") : displayText(String(value));
+/** 이미 만들어진 글의 '…건' 앞 큰 수에 쉼표를 붙인다. 웹 목록은 쓰지 않는다 */
+export const commaDetails = (text: string) => text.replace(/\d{4,}(?=건)/g, n => Number(n).toLocaleString("ko-KR"));
 export function details(i: Incident, m: Incident["metric_at_open"], f?: Feature) {
   if (i.kind === "silent") return "살아 있음 신호를 기다리고 있어요 · " + when(i.opened_at) + " 감지";
   if (!m) return when(i.opened_at) + "부터";

@@ -127,6 +127,27 @@ describe("상태마다 제목과 할 일", () => {
     await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
     expect(screen.queryByRole("button", { name: /문제 아님으로 닫기/ })).toBeNull();
   });
+  it.each(["보낼 요청문", "문제 아님으로 닫기"])("판 첫 칸의 %s 줄에 초점이 있을 때 해결되면 판의 첫 줄로 간다", async row => {
+    const api = open(monitor(incident()));
+    await ready();
+    fireEvent.click(screen.getByRole("button", { name: "더 알아보기" }));
+    (await screen.findByRole("button", { name: new RegExp(row) })).focus();
+    api.monitor.mockResolvedValue(monitor(incident({ status: "resolved", resolved_version: "v2", closed_at: at(1) })));
+    fireEvent(document, new Event("visibilitychange"));
+    await waitFor(() => expect(screen.queryByRole("button", { name: new RegExp(row) })).toBeNull());
+    expect(document.activeElement?.textContent).toContain("왜 이렇게 봤나요?");
+  });
+  it("이미 지워진 문제를 닫으면 다시 시도하라는 대신 새로 읽어 찾지 못했다고 말한다", async () => {
+    const api = open(monitor(incident()));
+    await ready();
+    fireEvent.click(screen.getByRole("button", { name: "더 알아보기" }));
+    fireEvent.click(await screen.findByRole("button", { name: /문제 아님으로 닫기/ }));
+    api.dismiss.mockRejectedValue(Object.assign(Error("incident unavailable"), { code: "42501" }));
+    api.monitor.mockRejectedValue(Object.assign(Error("incident access denied"), { code: "42501" }));
+    fireEvent.click(await screen.findByRole("button", { name: "문제 아님으로 닫기" }));
+    await waitFor(() => expect(title()).toBe("문제 기록을 찾지 못했어요"));
+    expect(screen.queryByText(/다시 시도해 주세요/)).toBeNull();
+  });
   it("보낼 요청문을 보는 동안 해결되면 첫 칸으로 돌아간다", async () => {
     const api = open(monitor(incident()));
     await ready();

@@ -62,12 +62,14 @@
 .sp-shell .wi button.wi-ask:active { background: var(--scene-line); }
 
 /* ---------- 막대 아래 세 칸 ---------- */
-.sp-shell .wi .wi-info { display: grid; gap: 28px; margin-top: 44px; }
+.sp-shell .wi .wi-info { display: grid; align-content: start; gap: 28px; margin-top: 44px; }
 .sp-shell .wi .wi-info > section { min-width: 0; }
 .sp-shell .wi .wi-col > h2 { margin: 0 0 10px; font-size: 1.0625rem; letter-spacing: 0; outline-offset: 4px; }
 .sp-shell .wi .wi-col > p { margin: 0 0 8px; line-height: 1.6; color: var(--scene-ink-2); overflow-wrap: anywhere; }
 .sp-shell .wi .wi-col > p.wi-now { margin-bottom: 2px; font-weight: 600; color: var(--scene-ink); }
 .sp-shell .wi .sp-feedback:empty { display: none; }
+/* 휴대폰 폭에서는 아래에 뜬 탭만큼 비워 두고 보여 준다 */
+.sp-shell .wi .wi-failed { scroll-margin-block: 72px 112px; }
 
 /* ---------- 펼치는 칸: 높이가 이어진다. 도중에 다시 누르면 지금 높이에서 되돌아간다 ---------- */
 .sp-shell .wi .wi-fold { display: grid; grid-template-rows: 0fr; visibility: hidden; transition: grid-template-rows var(--scene-sheet-fit) var(--scene-sheet-ease), visibility 0s var(--scene-sheet-fit); }
