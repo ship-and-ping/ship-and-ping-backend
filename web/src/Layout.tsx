@@ -19,11 +19,6 @@ type AppHeading = { id: string; name: string; issues?: number };
 export const CurrentAppName = createContext<(heading: AppHeading) => void>(
   () => {},
 );
-/**
- * 본문 판 밖의 고정 요소 자리(T172). 본문 판은 흐림(backdrop-filter)을 써서 그 안의 position: fixed가 화면이 아니라
- * 판 기준으로 붙는다(디자인 시스템 0.5.4). 문제 상세의 아래 복사 판처럼 화면에 고정할 것은 이 자리로 옮겨 그린다.
- */
-export const DockSlot = createContext<HTMLElement | null>(null);
 
 export function LoadingRows({ children }: { children: ReactNode }) {
   return <section className="sp-loading monitor-loading" role="status" aria-busy="true">
@@ -128,7 +123,6 @@ export function Shell({
 }) {
   const { pathname } = useLocation();
   const [heading, setHeading] = useState<AppHeading>();
-  const [dock, setDock] = useState<HTMLDivElement | null>(null);
   // 설정처럼 문제 수를 모르는 페이지가 이름만 알려 와도 메뉴의 문제 수 배지는 유지한다.
   const report = useCallback((next: AppHeading) => setHeading(previous =>
     next.issues == null && previous?.id === next.id ? { ...next, issues: previous.issues } : next), []);
@@ -196,11 +190,10 @@ export function Shell({
       <main id="main" className="workspace sp-main">
         <ShellApp.Provider value={shellApp}>
           <CurrentAppName.Provider value={report}>
-            <DockSlot.Provider value={dock}>{children}</DockSlot.Provider>
+            {children}
           </CurrentAppName.Provider>
         </ShellApp.Provider>
       </main>
-      <div ref={setDock} className="sp-dock-slot" />
       {appId && <nav className="sp-tabbar" aria-label="아래 메뉴">
         {appPages.slice(0, 3).map(page => item(page))}
         <Link to={base + "/more"} aria-current={more ? "page" : undefined}><Icon name="more" />더보기</Link>

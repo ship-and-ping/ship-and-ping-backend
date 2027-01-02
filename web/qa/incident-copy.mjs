@@ -35,16 +35,14 @@ try {
     } }));
     for (const [name, path] of [["home", ""], ["issue", "/issues/example"]]) {
       await page.goto(origin + "/apps/demo" + path);
-      const panel = page.getByRole("region", { name: name === "home" ? "앱 상태 요약" : "문제 상태" });
-      const copy = panel.getByRole("button", { name: name === "home" ? "실패 AI 조사 요청문 복사" : "AI 조사 요청문 복사", exact: true });
+      const panel = name === "home" ? page.getByRole("region", { name: "앱 상태 요약" }) : page.locator(".wi-hero");
+      const copy = panel.getByRole("button", { name: name === "home" ? "실패 AI 조사 요청문 복사" : "요청문 복사하기", exact: true });
       await copy.waitFor();
       await page.evaluate(() => document.fonts.ready);
       if (await page.evaluate(() => document.documentElement.scrollWidth > innerWidth)) throw Error("수평 넘침");
-      if (name === "issue" && width === 390 && !await page.locator(".issue-dock button").isVisible())
-        throw Error("모바일 하단 복사 버튼 누락");
       await page.screenshot({ path: fileURLToPath(new URL(name + "-" + width + ".png", output)) });
       await copy.click();
-      await panel.getByRole("button", { name: "복사했어요" }).waitFor();
+      await panel.getByRole("button", { name: name === "home" ? "복사했어요" : "코딩 AI에 붙여 넣으세요" }).waitFor();
       const copied = await page.evaluate(() => navigator.clipboard.readText());
       if (!copied.includes("11/27 13:21 · 1d79c156")) throw Error("복사한 버전 확인 실패");
     }

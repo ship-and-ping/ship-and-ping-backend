@@ -81,6 +81,7 @@ try {
       const page = await open(width, job);
       await page.goto(origin + "/apps/demo/issues/example", { waitUntil: "domcontentloaded" });
       // T120 H3부터 원인 카드 하나: 보고서가 있으면 "AI가 찾은 원인", 없으면 "원인"
+      await page.getByRole("button", { name: /근거 \d+개 보기/ }).click();
       const card = page.getByRole("region", { name: /^(AI가 찾은 )?원인$/ });
       await card.waitFor({ timeout: 12000 });
       if (done) await card.getByRole("heading", { level: 2 }).waitFor({ timeout: 12000 });
@@ -89,7 +90,7 @@ try {
         await card.getByRole("button", { name: "AI에게 보낸 내용 그대로 보기" }).click();
         await card.getByRole("region", { name: "AI에게 보낸 내용" }).getByText(/SHA-256|14일/).first().waitFor({ timeout: 12000 });
       }
-      await page.addStyleTag({ content: ".sp-phead, .sp-tabbar, .issue-dock { visibility: hidden !important; }" });
+      await page.addStyleTag({ content: ".sp-phead, .sp-tabbar { visibility: hidden !important; }" });
       await card.screenshot({ path: resolve(dir, `${name}-${width}.png`) });
       await page.close();
     }

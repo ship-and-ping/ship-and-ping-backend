@@ -57,12 +57,12 @@ function Evidence({ state }: { state: AiReportState }) {
 }
 
 /**
- * 보고서가 없을 때 쓸 요청문이 화면 어디에 있나(T132). 웹 문제 상세는 원인 카드 아래 '코딩 AI에 고쳐 달라고 하기' 카드,
+ * 보고서가 없을 때 쓸 요청문이 화면 어디에 있나(T132). 웹 문제 상세는 '요청문 복사하기' 단추(열린 문제는 맨 위, 끝난 문제는 원인 아래),
  * 앱 모드 열린 문제는 맨 아래 복사 단추에 있다. 앱 모드의 끝난 문제는 복사 단추가 없어 요청문을 말하지 않는다.
  */
 export type PromptPlace = "card" | "button" | null;
 export function promptHint(place: PromptPlace) {
-  if (place === "card") return "아래 '코딩 AI에 고쳐 달라고 하기'의 요청문을 코딩 AI에 붙여 넣어 원인을 찾아볼 수 있어요.";
+  if (place === "card") return "'요청문 복사하기' 단추로 복사해 코딩 AI에 붙여 넣어 원인을 찾아볼 수 있어요.";
   if (place === "button") return "맨 아래 요청문 복사 단추로 복사해 코딩 AI에 붙여 넣어 원인을 찾아볼 수 있어요.";
   return "";
 }
@@ -173,10 +173,13 @@ export function AiReportDetails({ api, incident, finished }: { api: AiReportApi;
   </>;
 }
 
-export function AiReport({ api, app, incident, verdict }: { api: AiReportApi; app: string; incident: string; verdict?: Verdict }) {
-  const { state, failed, finished } = useAiReport(api, incident);
+export function AiReport({ api, app, incident, verdict, read }: {
+  api: AiReportApi; app: string; incident: string; verdict?: Verdict; /** 화면이 이미 읽은 상태. 주면 다시 읽지 않는다 */ read?: ReturnType<typeof useAiReport>;
+}) {
+  const own = useAiReport(read ? undefined : api, incident);
+  const { state, failed, finished } = read ?? own;
   const report = finished?.report;
-  // 웹 문제 상세는 열림·끝남 모두 원인 카드 아래에 요청문 카드를 둔다(Monitor.tsx Issue).
+  // 웹 문제 상세는 열림·끝남 모두 요청문 복사 단추가 있다(WebIssue.tsx).
   const pending = <AiPending api={api} incident={incident} state={state} failed={failed} app={app} prompt="card" />;
   if (!finished || !report) return <Card aria-label="원인" className="ai-report" title={verdict?.title ?? "원인"}>
     {verdict && <VerdictBody verdict={verdict} />}
@@ -192,6 +195,7 @@ export function AiReport({ api, app, incident, verdict }: { api: AiReportApi; ap
           </div>
         </header>
         <p className="ai-summary">{stripBidi(report.summary) || "원인 요약 없음"}</p>
+        {looksLikeCommand(stripBidi(report.summary)) && <p className="ai-command"><small><span aria-hidden="true">⚠ </span>{aiCommandNotice}</small></p>}
         {verdict && <p className="ai-muted ai-verdict">쉽앤핑 판정: {verdict.title} (확신 {verdict.confidence})</p>}
         <AiReportDetails api={api} incident={incident} finished={finished} />
       </>

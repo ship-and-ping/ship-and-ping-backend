@@ -1,12 +1,13 @@
 /**
- * 앱 모드 문제 화면(V2-T16)의 움직이는 부품: 끌어서 읽는 막대와 아래에서 올라오는 판.
- * 기준 시안은 docs/design/issue-screen-2027-01/reference/issue-screen.html, 색과 배치는 styles/app-scene.css.
+ * 문제 화면의 움직이는 부품(V2-T16). 양과 막대는 웹 문제 화면(WebIssue.tsx)도 함께 쓰고, 아래에서 올라오는 판은 앱 모드만 쓴다.
+ * 기준 시안은 docs/design/issue-screen-2027-01/reference/issue-screen.html, 함께 쓰는 색과 모양은 styles/scene.css, 앱 배치는 styles/app-scene.css.
  */
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from "react";
 import type { Bars } from "./issue-scene";
 import { holdGaze, Sheep, type MascotFace } from "./Sheep";
 import { sheepSize, sheepVars } from "./sheep-size";
 import { Icon } from "./ui";
+import "./styles/scene.css";
 import "./styles/app-scene.css";
 
 const calm = () => window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
@@ -17,10 +18,12 @@ const calm = () => window.matchMedia?.("(prefers-reduced-motion: reduce)").match
  * 누르면 한 번 뛰고 약하게 진동한다. 단추 이름은 안의 그림이 읽어 주는 지금 상태 그대로다.
  * 화면을 밀거나 막대를 읽는 동안(reading)에는 뛰지 않는다. hops는 복사처럼 밖에서 뛰게 할 때 올리는 수다.
  */
-export function SceneSheep({ face, eyes, label, hops = 0, reading = false }: { face: MascotFace; eyes: MascotFace; label: string; hops?: number; reading?: boolean }) {
+export function SceneSheep({ face, eyes, label, hops = 0, reading = false, size = sheepSize.issueScene }: {
+  face: MascotFace; eyes: MascotFace; label: string; hops?: number; reading?: boolean; size?: number;
+}) {
   const [taps, setTaps] = useState(0);
   const from = useRef<{ x: number; y: number } | null>(null);
-  return <button type="button" className="ax-hero-sheep" style={sheepVars(sheepSize.issueScene, sheepSize.issueScene)}
+  return <button type="button" className="ax-hero-sheep" style={sheepVars(size, size)}
     onPointerDown={e => { from.current = { x: e.clientX, y: e.clientY }; }}
     // 누르고 있을 때의 되풀이 입력은 한 번으로 친다
     onKeyDown={e => { from.current = null; if (e.repeat && e.key === "Enter") e.preventDefault(); }}
@@ -37,8 +40,11 @@ export function SceneSheep({ face, eyes, label, hops = 0, reading = false }: { f
 
 /* ---------- 막대 ---------- */
 
-/** 좌우로 끌면 그 시각 값이 따라온다. 세로 끌기는 CSS(touch-action: pan-y)가 브라우저에 맡겨 스크롤과 새로고침이 그대로 된다. */
-export function SceneBars({ data, onRead }: { data: Bars; /** 읽는 막대가 나쁜지. 놓으면 null */ onRead: (bad: boolean | null) => void }) {
+/**
+ * 좌우로 끌면 그 시각 값이 따라온다. 세로 끌기는 CSS(touch-action: pan-y)가 브라우저에 맡겨 스크롤과 새로고침이 그대로 된다.
+ * hover를 주면(웹) 마우스는 누르지 않고 올리기만 해도 읽고, 막대를 벗어날 때 놓는다. 진동은 손가락으로 읽는 앱에서만 쓴다.
+ */
+export function SceneBars({ data, onRead, hover = false }: { data: Bars; /** 읽는 막대가 나쁜지. 놓으면 null */ onRead: (bad: boolean | null) => void; hover?: boolean }) {
   const box = useRef<HTMLDivElement>(null), tip = useRef<HTMLDivElement>(null);
   const [at, setAt] = useState(-1);
   const { bars } = data;
@@ -59,15 +65,16 @@ export function SceneBars({ data, onRead }: { data: Bars; /** 읽는 막대가 �
   useEffect(() => () => holdGaze(null), []);
   useLayoutEffect(() => {
     if (now < 0 || !box.current || !tip.current) return;
-    if (!calm()) navigator.vibrate?.(4);
+    if (!hover && !calm()) navigator.vibrate?.(4);
     const width = box.current.clientWidth, own = tip.current.offsetWidth;
     tip.current.style.left = Math.max(0, Math.min(width - own, (now + .5) * width / bars.length - own / 2)) + "px";
-  }, [now, bars.length]);
+  }, [now, bars.length, hover]);
 
   const under = (e: PointerEvent) => {
     const r = box.current!.getBoundingClientRect();
     return Math.floor((e.clientX - r.left) / r.width * bars.length);
   };
+  const over = (e: PointerEvent) => hover && e.pointerType === "mouse";
   function key(e: KeyboardEvent) {
     const from = now < 0 ? last : now;
     const next = { ArrowLeft: from - 1, ArrowDown: from - 1, ArrowRight: from + 1, ArrowUp: from + 1, Home: 0, End: last }[e.key];
@@ -81,8 +88,9 @@ export function SceneBars({ data, onRead }: { data: Bars; /** 읽는 막대가 �
     <div ref={box} className={"ax-bars" + (now < 0 ? "" : " is-reading")} role="slider" tabIndex={0} aria-label={data.name}
       aria-valuemin={0} aria-valuemax={last} aria-valuenow={read} aria-valuetext={bars[read].label}
       onPointerDown={e => { if (e.button) return; e.currentTarget.setPointerCapture?.(e.pointerId); show(under(e)); }}
-      onPointerMove={e => { if (e.currentTarget.hasPointerCapture?.(e.pointerId)) show(under(e)); }}
-      onPointerUp={end} onPointerCancel={end} onBlur={end} onKeyDown={key}>
+      onPointerMove={e => { if (over(e) || e.currentTarget.hasPointerCapture?.(e.pointerId)) show(under(e)); }}
+      // 마우스는 단추를 떼도 아직 막대 위다. 벗어날 때 놓는다
+      onPointerUp={e => { if (!over(e)) end(); }} onPointerLeave={e => { if (over(e) && !e.currentTarget.hasPointerCapture?.(e.pointerId)) end(); }} onPointerCancel={end} onBlur={end} onKeyDown={key}>
       {bars.map((bar, n) => <i key={bar.at} className={"is-" + bar.tone + (n === now ? " is-at" : "")}
         style={{ "--size": bar.size, "--i": n } as React.CSSProperties} />)}
     </div>

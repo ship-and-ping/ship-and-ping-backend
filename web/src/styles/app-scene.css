@@ -1,70 +1,9 @@
 /* =====================================================================
    하늘 바탕 화면(V2-T16). 지금은 앱 모드 문제 화면 하나만 쓴다: .ax.is-scene 안에서만 걸린다.
    기준 시안: docs/design/issue-screen-2027-01/reference/issue-screen.html (노을에서 하늘로, 막대)
-   --scene-* 는 이 화면만의 토큰이다. 다른 화면으로 넓힐 때는 AppFrame에 sky를 주면 같은 이름을 그대로 쓴다.
-   홈과 웹 화면의 --sp-*, --app-* 값은 바꾸지 않는다. 대비 계산은 docs/design-system.md 12장.
+   색 토큰(--scene-*), 하늘, 양, 막대, 복사 단추는 웹과 함께 쓰는 scene.css에 있고 여기에는 앱 화면의 배치와 판만 둔다.
+   홈의 --sp-*, --app-* 값은 바꾸지 않는다.
    ===================================================================== */
-[data-app-mode] {
-  /* 바탕: 위에서 아래로 옅어져 62% 아래는 단색이다 */
-  --scene-ground: #FFFFFF;
-  --scene-dusk: linear-gradient(#FFE7D6 0, #FFF5EE 34%, #FFFFFF 62%);
-  --scene-clear: linear-gradient(#CFECF9 0, #EBF7FD 34%, #FFFFFF 62%);
-  /* 글자 */
-  --scene-ink: #17222B;
-  --scene-ink-2: #40505C;
-  --scene-ink-3: #566570;
-  --scene-bad: #BD3A14;
-  --scene-ok: #08703F;
-  /* 막대 */
-  --scene-bar: #CBD5DB;
-  --scene-bar-bad: #F26A3D;
-  --scene-bar-ok: #22B573;
-  --scene-bar-none: #A9B6BE;
-  /* 단추와 말풍선: 바탕과 가장 먼 색 하나 */
-  --scene-btn: #17222B;
-  --scene-on-btn: #FFFFFF;
-  --scene-btn-done: #08703F;
-  --scene-on-btn-done: #FFFFFF;
-  /* 경고 줄과 판 */
-  --scene-warn: #FFEDE4;
-  --scene-tray: #FBFAF8;
-  --scene-well: #EFEEEB;
-  --scene-line: rgba(22, 21, 26, .1);
-  --scene-grab: #8A8790;
-  --scene-dim: rgba(21, 19, 26, .35);
-  /* 판만의 움직임. 나머지는 tokens.css의 --sp-dur-*, --sp-ease-out을 쓴다 */
-  --scene-sheet-ease: cubic-bezier(.32, .72, 0, 1);
-  --scene-sheet-dur: 420ms;
-  --scene-sheet-fit: 360ms;
-}
-/* 밤하늘: 같은 구성에 노을 진 밤과 맑은 밤 */
-@media (prefers-color-scheme: dark) {
-  [data-app-mode]:not([data-theme="light"]) {
-    --scene-ground: #12151D;
-    --scene-dusk: linear-gradient(#43273A 0, #221A2A 34%, #12151D 62%);
-    --scene-clear: linear-gradient(#15405F 0, #13273A 34%, #12151D 62%);
-    --scene-ink: #EEF2F5;
-    --scene-ink-2: #C0CAD2;
-    --scene-ink-3: #A9B4BD;
-    --scene-bad: #FF9E7C;
-    --scene-ok: #62DCA0;
-    --scene-bar: #56626F;
-    --scene-bar-bad: #FF7E52;
-    --scene-bar-ok: #3CCB8A;
-    --scene-bar-none: #6F7C89;
-    --scene-btn: #EEF2F5;
-    --scene-on-btn: #17222B;
-    --scene-btn-done: #62DCA0;
-    --scene-on-btn-done: #0E1F17;
-    --scene-warn: #3A2424;
-    --scene-tray: #1E222C;
-    --scene-well: #151820;
-    --scene-line: rgba(255, 255, 255, .12);
-    --scene-grab: #8D939E;
-    --scene-dim: rgba(4, 5, 9, .6);
-  }
-}
-
 /* ---------- 바탕 ---------- */
 [data-app-mode] .ax.is-scene {
   position: relative; max-width: 480px; margin-inline: auto; width: 100%;
@@ -76,10 +15,6 @@
 }
 /* 하늘은 화면과 함께 스크롤된다. 글이 길어져도 글 뒤 색이 늘 같아 대비가 변하지 않는다 */
 [data-app-mode] .ax-sky { position: absolute; z-index: -1; top: 0; bottom: 0; left: 50%; width: 100vw; transform: translateX(-50%); overflow: hidden; background: var(--scene-ground); pointer-events: none; }
-[data-app-mode] .ax-sky::before, [data-app-mode] .ax-sky::after { content: ""; position: absolute; inset: 0 0 auto; height: 100vh; opacity: 0; transition: opacity var(--sp-dur-fill) ease; }
-[data-app-mode] .ax-sky::before { background: var(--scene-dusk); }
-[data-app-mode] .ax-sky::after { background: var(--scene-clear); }
-[data-app-mode] .ax-sky.is-dusk::before, [data-app-mode] .ax-sky.is-clear::after { opacity: 1; }
 
 [data-app-mode] .ax.is-scene .ax-top.has-back :is(h1, .ax-title) { font-size: var(--app-t5); line-height: var(--app-t5-lh); letter-spacing: 0; }
 [data-app-mode] .ax.is-scene .ax-body { display: flex; flex-direction: column; padding: 0 24px 24px; }
@@ -89,9 +24,6 @@
 [data-app-mode] .ax-hero { display: flex; flex-direction: column; align-items: center; text-align: center; }
 /* 화면이 낮으면 양이 먼저 작아진다 */
 [data-app-mode] .ax-hero-sheep { width: min(var(--sheep-phone), 19vh); margin: 8px 0 12px; }
-[data-app-mode] .ax button.ax-hero-sheep { display: block; min-height: 0; padding: 0; border: 0; border-radius: 28px; background: none; box-shadow: none; transform: none; touch-action: manipulation; }
-[data-app-mode] .ax-hero-sheep .sheep { display: block; width: 100%; margin: 0; }
-[data-app-mode] .ax-hero-sheep svg { display: block; width: 100%; height: auto; }
 [data-app-mode] .ax-hero h2 { margin: 0; max-width: 100%; font-size: 1.5625rem; line-height: 1.35; font-weight: 700; letter-spacing: -.02em; overflow-wrap: anywhere; text-wrap: balance; font-variant-numeric: tabular-nums; }
 [data-app-mode] .ax-hero h2 > span { display: block; }
 [data-app-mode] .ax-hero h2 b { font-weight: 700; }
@@ -99,55 +31,12 @@
 [data-app-mode] .ax-hero.is-ok h2 b { color: var(--scene-ok); }
 [data-app-mode] .ax-why { margin: 10px 0 0; max-width: 100%; min-height: 3em; font-size: var(--app-t5); line-height: 1.5; color: var(--scene-ink-2); overflow-wrap: anywhere; text-wrap: pretty; }
 [data-app-mode] .ax-why strong { font-weight: 600; color: var(--scene-ink); }
-[data-app-mode] .ax-warn { display: flex; align-items: flex-start; gap: 8px; width: 100%; margin: 12px 0 0; padding: 12px 14px; border-radius: 14px; background: var(--scene-warn); color: var(--scene-ink); font-size: var(--app-t6); line-height: var(--app-t6-lh); text-align: start; }
-[data-app-mode] .ax-warn svg { margin-top: 2px; color: var(--scene-bad); }
-[data-app-mode] .ax-warn span { min-width: 0; overflow-wrap: anywhere; }
-
-/* ---------- 막대 ---------- */
-/* 보통 글자에서는 34px. 글자를 키우면 두 줄이 된 말풍선이 원인 글을 가리지 않게 여백도 늘어난다 */
-[data-app-mode] .ax-chart { position: relative; width: 100%; margin-top: max(34px, 4.3rem - 34.8px); }
-[data-app-mode] .ax-bars { height: 88px; display: flex; align-items: flex-end; gap: 6px; border-radius: 8px; touch-action: pan-y; cursor: ew-resize; user-select: none; -webkit-user-select: none; }
-[data-app-mode] .ax-bars i {
-  flex: 1; min-width: 0; height: max(8px, calc(var(--size) * 100%)); border-radius: 7px; background: var(--scene-bar); transform-origin: bottom;
-  transition: opacity 150ms linear, background-color 500ms ease, transform var(--sp-dur-swap) var(--sp-ease-out);
-}
-[data-app-mode] .ax-bars i.is-bad { background: var(--scene-bar-bad); }
-[data-app-mode] .ax-bars i.is-good { background: var(--scene-bar-ok); }
-/* 기록 없음: 막대가 아니라 바닥의 얇은 점선 */
-[data-app-mode] .ax-bars i.is-none { height: 0; border-radius: 0; background: none; border-bottom: 2px dotted var(--scene-bar-none); }
-[data-app-mode] .ax-bars.is-reading i { opacity: .35; }
-[data-app-mode] .ax-bars.is-reading i.is-at { opacity: 1; transform: scaleY(1.06); }
-[data-app-mode] .ax-tip {
-  position: absolute; z-index: 1; bottom: calc(100% + 10px); left: 0; width: max-content; max-width: 100%; padding: 7px 12px; border-radius: 12px;
-  background: var(--scene-btn); color: var(--scene-on-btn); font-size: .875rem; line-height: 1.4; font-weight: 600; font-variant-numeric: tabular-nums;
-  opacity: 0; transform: scale(.92); transform-origin: bottom; transition: opacity 120ms linear, transform var(--sp-dur-press) var(--sp-ease-out); pointer-events: none;
-}
-[data-app-mode] .ax-tip.is-on { opacity: 1; transform: none; }
-[data-app-mode] .ax-axis { display: flex; justify-content: space-between; gap: 12px; margin-top: 8px; font-size: var(--app-t7); line-height: var(--app-t7-lh); color: var(--scene-ink-3); }
 
 /* ---------- 아래 단추: 글이 길면 복사 단추만 화면 아래에 붙는다 ---------- */
 [data-app-mode] .ax-act { display: contents; }
 [data-app-mode] .ax-cta { position: sticky; z-index: 2; bottom: calc(12px + env(safe-area-inset-bottom, 0px)); margin: 0 20px; }
 /* 자동 복사가 막혀 전문 칸이 열리면 키가 커지므로 붙이지 않는다 */
 [data-app-mode] .ax-cta:has(textarea) { position: static; }
-[data-app-mode] .ax .ax-cta .sp-copy > button, [data-app-mode] .ax .ax-cta .ax-btn {
-  position: relative; width: 100%; min-height: 58px; padding: 12px 20px; border: 0; border-radius: 20px;
-  background: var(--scene-btn); color: var(--scene-on-btn); box-shadow: none; font: inherit; font-size: var(--app-t5); line-height: 1.4; font-weight: 700;
-  transition: background-color 250ms ease, transform var(--sp-dur-press) var(--sp-ease-out);
-}
-[data-app-mode] .ax .ax-cta .sp-copy > button[data-state="done"] { background: var(--scene-btn-done); color: var(--scene-on-btn-done); }
-[data-app-mode] .ax .ax-cta :is(button, a):active { transform: scale(.97); }
-/* 두 글을 한 칸에 겹친다. 큰 글자에서 줄이 늘면 단추도 함께 커진다 */
-[data-app-mode] .ax .ax-cta .sp-copy > button:has(> .sp-swap-one) { display: grid; place-items: center; }
-[data-app-mode] .ax-cta :is(.sp-swap-one, .sp-swap-two) { grid-area: 1 / 1; display: inline-flex; align-items: center; justify-content: center; gap: 8px; transition: opacity var(--sp-dur-swap) linear, transform var(--sp-dur-rise) var(--sp-ease-out); }
-[data-app-mode] .ax-cta .sp-swap-two { opacity: 0; transform: translateY(14px); }
-[data-app-mode] .ax-cta [data-state="done"] .sp-swap-one { opacity: 0; transform: translateY(-14px); }
-[data-app-mode] .ax-cta [data-state="done"] .sp-swap-two { opacity: 1; transform: none; }
-[data-app-mode] .ax-cta .sp-draw-check path { animation: none; stroke-dashoffset: 1; }
-[data-app-mode] .ax-cta [data-state="done"] .sp-draw-check path { stroke-dashoffset: 0; transition: stroke-dashoffset 300ms 100ms var(--sp-ease-out); }
-[data-app-mode] .ax-cta .sp-copy > [role="status"]:is(:empty, :has(> .sp-vh:only-child)) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
-[data-app-mode] .ax-cta .sp-copy > [role="status"] { font-size: var(--app-t6); line-height: var(--app-t6-lh); color: var(--scene-ink); }
-[data-app-mode] .ax-cta .preview { width: 100%; height: 9rem; padding: 12px; border: 1px solid var(--scene-ink-3); border-radius: 14px; background: var(--scene-ground); color: var(--scene-ink); }
 [data-app-mode] .ax .ax-more {
   min-height: var(--app-touch); margin: 4px 20px calc(22px + env(safe-area-inset-bottom, 0px)); padding: 0 12px; border: 0; border-radius: 14px;
   background: none; color: var(--scene-ink-3); box-shadow: none; font: inherit; font-size: var(--app-t6); font-weight: 600;
@@ -195,30 +84,15 @@
 /* 글자를 키우면 12rem이 판보다 넓어진다. 판보다 넓어지지 않게만 막고 보통 글자에서는 그대로 둔다 */
 [data-app-mode] .ax-pane .chat-head-text { min-width: min(12rem, 100%); }
 
-@media (prefers-reduced-motion: no-preference) {
-  [data-app-mode] .ax-bars i { animation: ax-grow 500ms var(--sp-ease-out) backwards; animation-delay: calc(var(--i) * 25ms); }
-  @keyframes ax-grow { from { transform: scaleY(.05); } }
-}
 /* 동작 줄이기: 자리와 크기 이동을 없애고 색과 투명도만 짧게 바꾼다. 손가락으로 끄는 동안 판이 따라오는 것은 조작이라 남긴다 */
 @media (prefers-reduced-motion: reduce) {
-  [data-app-mode] .ax-sky::before, [data-app-mode] .ax-sky::after { transition-duration: 150ms; }
-  [data-app-mode] .ax-bars i { transition: opacity 150ms linear, background-color 150ms linear; }
-  [data-app-mode] .ax-bars.is-reading i.is-at { transform: none; }
-  [data-app-mode] .ax-tip { transform: none; transition: opacity 120ms linear; }
-  [data-app-mode] .ax .ax-cta .sp-copy > button, [data-app-mode] .ax .ax-cta .ax-btn { transition: background-color 150ms linear; }
-  [data-app-mode] .ax .ax-cta :is(button, a):active { transform: none; }
-  [data-app-mode] .ax-cta :is(.sp-swap-one, .sp-swap-two) { transform: none !important; transition: opacity 150ms linear; }
-  [data-app-mode] .ax-cta [data-state="done"] .sp-draw-check path { transition: none; }
   [data-app-mode] .ax-dim { transition-duration: 150ms; }
   /* 닫힌 판은 보이지 않게만 한다. 자리를 옮기지 않는다 */
   [data-app-mode] .ax-tray { transform: none; opacity: 0; visibility: hidden; transition: opacity 150ms linear, visibility 0s 150ms; }
   [data-app-mode] .ax-tray.is-open { opacity: 1; visibility: visible; transition: opacity 150ms linear; }
   [data-app-mode] .ax-pane { animation: ax-fade 150ms linear; }
 }
-/* 강제 색(고대비): 바탕색이 지워지므로 막대에 테두리를 남기고 나쁜 칸만 채운다 */
+/* 강제 색(고대비): 판의 경계를 남긴다 */
 @media (forced-colors: active) {
-  [data-app-mode] .ax-bars i { border: 1px solid CanvasText; }
-  [data-app-mode] .ax-bars i.is-bad { forced-color-adjust: none; background: Highlight; }
-  [data-app-mode] .ax-bars i.is-none { border: 0; border-bottom: 2px dotted GrayText; }
-  [data-app-mode] .ax-tray, [data-app-mode] .ax-tip, [data-app-mode] .ax-cta button { border: 1px solid CanvasText; }
+  [data-app-mode] .ax-tray { border: 1px solid CanvasText; }
 }

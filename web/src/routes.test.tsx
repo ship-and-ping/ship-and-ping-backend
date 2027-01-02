@@ -70,8 +70,6 @@ describe("페이지마다 주소가 따로 있다", () => {
     ["/apps/a/notifications", "알림 설정", ["내 앱", "모임모아", "알림 설정"]],
     ["/apps/a/settings", "앱 설정", ["내 앱", "모임모아", "앱 설정"]],
     ["/apps/a/features/f", "모임 신청", ["내 앱", "모임모아", "기능", "모임 신청"]],
-    // T120 H3: 문제 상세 제목은 문제 문장 하나("모임 신청에서 실패가 늘었어요" 등)
-    ["/apps/a/issues/i", "모임 신청에서 실패가 늘었어요",["내 앱", "모임모아", "문제", "모임 신청"]],
     ["/account", "내 계정", ["내 앱", "내 계정"]],
   ] as const)("%s는 제목과 현재 위치 줄을 보여 준다", async (route, title, trail) => {
     open(route);
@@ -79,6 +77,11 @@ describe("페이지마다 주소가 따로 있다", () => {
     await waitFor(() => expect(crumbs().getAllByRole("listitem").map(item => item.textContent)).toEqual(trail));
     expect(crumbs().getByText(trail[trail.length - 1]).getAttribute("aria-current")).toBe("page");
     expect(path()).toBe(route);
+  });
+  it("문제 상세는 한 문장 제목과 문제 목록으로 가는 위치 줄만 둔다(V2-T17)", async () => {
+    open("/apps/a/issues/i");
+    expect(await screen.findByRole("heading", { level: 1, name: /^모임 신청이 6번 중 2번 실패 ?했어요$/ })).toBeTruthy();
+    expect(crumbs().getAllByRole("link").map(a => [a.textContent, a.getAttribute("href")])).toEqual([["문제", "/apps/a/issues"]]);
   });
   it("내 앱은 등록한 앱을 카드로 보여 준다", async () => {
     open("/apps");
@@ -196,36 +199,27 @@ describe("왼쪽 메뉴와 아래 탭", () => {
     await screen.findByRole("navigation", { name: "아래 메뉴" });
     expect(screen.queryByRole("link", { name: "전체 알림 설정" })).toBeNull();
   });
-  it("열린 문제 상세에만 아래 고정 복사 단추가 있다", async () => {
+  it("열린 문제 상세의 복사 단추는 첫 화면에 하나이고, 끝난 문제는 '확인했어요'가 그 자리에 온다(V2-T17: 아래 고정 복사 판을 없앰)", async () => {
     open("/apps/a/issues/i");
     await screen.findByRole("heading", { name: "고쳐졌는지 확인" });
-    const dock = document.querySelector(".issue-dock");
-    expect(dock && within(dock as HTMLElement).getByRole("button").textContent).toMatch(/요청문 복사/);
+    expect(screen.getAllByRole("button", { name: /요청문 복사/ }).map(b => !!b.closest("main .wi-hero"))).toEqual([true]);
     cleanup();
     open("/apps/a/issues/old");
     await screen.findByRole("heading", { name: "지금까지 흐름" });
-    expect(document.querySelector(".issue-dock")).toBeNull();
+    const hero = within(document.querySelector<HTMLElement>(".wi-hero")!);
+    expect(hero.queryByRole("button", { name: /요청문 복사/ })).toBeNull();
+    expect(hero.getByRole("link", { name: "확인했어요" }).getAttribute("href")).toBe("/apps/a/issues");
   });
-  it("아래 고정 복사 판은 흐림을 쓰는 본문 판 밖에 그려 화면 기준으로 붙는다(T172, 디자인 시스템 0.5.4)", async () => {
-    open("/apps/a/issues/i");
-    await screen.findByRole("heading", { name: "고쳐졌는지 확인" });
-    await waitFor(() => expect(document.querySelector(".sp-dock-slot > .issue-dock")).not.toBeNull());
-    expect(document.querySelector(".sp-main .issue-dock")).toBeNull();
-  });
-  it("아래 고정 판에서 자동 복사가 막히면 판을 내리고 본문(main) 안 복사 칸에서 전문 칸을 연다(T172 수정 1)", async () => {
+  it("자동 복사가 막히면 첫 화면의 복사 칸에서 전문 칸을 열고 초점을 옮긴다(T172 수정 1)", async () => {
     const before = Object.getOwnPropertyDescriptor(navigator, "clipboard");
     const writeText = vi.fn(async () => { throw new DOMException("Denied", "NotAllowedError"); });
     Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText } });
     onTestFinished(() => { if (before) Object.defineProperty(navigator, "clipboard", before); else delete (navigator as { clipboard?: unknown }).clipboard; });
     open("/apps/a/issues/i");
-    await screen.findByRole("heading", { name: "고쳐졌는지 확인" });
-    const dock = await waitFor(() => { const el = document.querySelector<HTMLElement>(".sp-dock-slot > .issue-dock"); expect(el).not.toBeNull(); return el!; });
-    fireEvent.click(within(dock).getByRole("button"));
-    const area = await waitFor(() => { const el = document.querySelector("main .issue-copy textarea"); expect(el).not.toBeNull(); return el!; });
-    expect(document.querySelector(".issue-dock")).toBeNull();
-    expect(document.querySelector(".sp-dock-slot textarea")).toBeNull();
+    fireEvent.click(await screen.findByRole("button", { name: "요청문 복사하기" }));
+    const area = await waitFor(() => { const el = document.querySelector("main .wi-hero textarea"); expect(el).not.toBeNull(); return el!; });
     await waitFor(() => expect(document.activeElement).toBe(area));
-    expect(within(document.querySelector<HTMLElement>("main .issue-copy")!).getByRole("button").textContent).toBe("다시 복사");
+    expect(within(document.querySelector<HTMLElement>(".wi-hero .ax-cta")!).getByRole("button").textContent).toBe("다시 복사");
     // 처음부터 글을 가진 status는 낭독기가 놓칠 수 있어, 초점을 받은 전문 칸의 설명으로 막힌 안내가 읽힌다(T172 수정 2).
     const notice = document.getElementById(area.getAttribute("aria-describedby") ?? "");
     expect(notice?.getAttribute("role")).toBe("status");
@@ -235,7 +229,6 @@ describe("왼쪽 메뉴와 아래 탭", () => {
     open("/apps/a/issues/i");
     await screen.findByRole("heading", { name: "고쳐졌는지 확인" });
     // 문제 상세 본문 안 요청문 전문(미리 보기 pre)과 복사 칸 어디에도 막힘 안내가 이어져 있지 않다.
-    await waitFor(() => expect(document.querySelector(".sp-dock-slot > .issue-dock")).not.toBeNull());
     for (const area of document.querySelectorAll("textarea")) expect(area.getAttribute("aria-describedby")).toBeNull();
     cleanup();
     // 전문 칸이 늘 보이는 복사(압축 아님)도 막히기 전에는 설명을 잇지 않는다.
@@ -348,7 +341,7 @@ describe("페이지 내용", () => {
     open("/apps/a/issues/i", fake(data));
     const card = (await screen.findByRole("heading", { name: "고쳐졌는지 확인" })).closest("section")!;
     const meter = within(card).getByRole("img", { name: "5건 중 3건 확인" });
-    expect(card.id).toBe("verification");
+    expect(card.parentElement!.closest("section")!.id).toBe("verification");
     expect(card.contains(meter)).toBe(true);
     expect(within(card).getByText("3 / 5건")).toBeTruthy();
   });

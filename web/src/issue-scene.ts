@@ -1,5 +1,5 @@
 /**
- * 앱 모드 문제 화면(V2-T16)의 첫 화면 글과 막대 계산. 화면에는 제목 한 문장, 원인 한 문장, 막대만 둔다.
+ * 문제 화면의 첫 화면 글과 막대 계산. 앱 모드(V2-T16)와 웹(V2-T17)이 함께 쓴다. 화면에는 제목 한 문장, 원인 한 문장, 막대만 둔다.
  * 숫자는 모두 이미 받은 기록(Monitor)에서만 온다. 모르는 것은 모른다고 쓰고, 기록이 없는 칸은 성공으로 세지 않는다.
  */
 import { jobReasonFallback } from "./ai-reasons";
@@ -73,15 +73,28 @@ export function verdictSentence(title: string) {
   return josa(title, "으로/로") + " 보여요.";
 }
 
+type Diagnosis = { type: string; title: string; confidence: string; reasons: string[] };
+/**
+ * 문제 화면에 쓰는 쉽앤핑 판정 문구. 원문은 요청문(코딩 AI가 읽음)에 그대로 두고, 화면에서만 쉬운 말로 바꾼다:
+ * '종류 불명으로 보여요'는 "원인을 아직 가리지 못했어요", '확신 낮음'은 "아직 확실하지 않아요".
+ */
+export function appVerdict(d: Diagnosis) {
+  return {
+    title: d.type === "unknown" ? "원인을 아직 가리지 못했어요" : d.title,
+    sure: d.confidence === "낮음" ? "아직 확실하지 않아요" : "확신 " + d.confidence,
+    reasons: d.reasons,
+  };
+}
+
 /**
  * verdict는 appVerdict가 쉬운 말로 바꾼 판정, known은 원인을 가렸는지(종류 불명이 아님), low는 판정 확신이 낮은지.
  * ai는 조사 기능이 있는 문제에서만 준다.
  */
-export function causeLine({ incident: i, ctx, verdict, known, low, ai, otherOpen = false }: {
-  incident: Incident; ctx: Context; verdict: string; known: boolean; low: boolean; ai?: AiRead; otherOpen?: boolean;
+export function causeLine({ incident: i, ctx, verdict, known, low, ai, otherOpen = false, list = "홈" }: {
+  incident: Incident; ctx: Context; verdict: string; known: boolean; low: boolean; ai?: AiRead; otherOpen?: boolean; /** 열린 문제를 볼 수 있는 화면 이름 */ list?: string;
 }): Cause {
   if (i.status === "resolved") {
-    if (otherOpen) return { text: "홈에서 열린 문제를 확인해 주세요." };
+    if (otherOpen) return { text: list + "에서 열린 문제를 확인해 주세요." };
     if (i.kind === "silent") return { text: "기록이 다시 들어오고 있어요." };
     const slow = i.kind === "slow";
     // 과부하와 멈춤은 최근 5번이 아니라 다른 기준으로 해결된다(AppMode의 closedText와 같은 구분)

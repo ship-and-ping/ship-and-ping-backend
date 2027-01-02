@@ -1,4 +1,8 @@
 import { Link } from "react-router-dom";
+import { when } from "./incident-view";
+import { noErrorSamples } from "./issue-prompt";
+import { failureRate, type Monitor, type summarize } from "./monitor-data";
+import { errorKind, errorName } from "./normalize";
 import { StatePill, type IconName } from "./ui";
 
 export const status = {
@@ -39,5 +43,25 @@ export function Timeline({ events }: { events: { at: string; text: string; date:
         </li>
       ))}
     </ol>
+  );
+}
+
+/** 깊게 추적한 기능의 결과별 횟수. */
+export function Outcomes({stats}: {stats:ReturnType<typeof summarize>}) {
+  const rate = failureRate(stats.failures, stats.eligible);
+  return <p>성공 {stats.successes}건 · 실패 {stats.failures}건 · 중단 {stats.abandoned}건 · 결과 미확인 {stats.unconfirmed}건 · 실패율 {rate}</p>;
+}
+/** 최근 오류 예시 다섯 개까지. */
+export function Samples({ data }: { data: Monitor }) {
+  return data.samples.length ? (
+    <ul>
+      {data.samples.slice(0,5).map((s, i) => (
+        <li key={i}>
+          {when(s.at)} {errorKind(s.error_kind) ?? errorName(s.message) ?? "(내용 저장 안 함)"}
+        </li>
+      ))}
+    </ul>
+  ) : (
+    <p>{noErrorSamples}</p>
   );
 }

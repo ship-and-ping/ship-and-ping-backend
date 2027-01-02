@@ -234,7 +234,7 @@ it("lists what was sent after the copy expired, for a failed call", async () => 
   expect(sent.textContent).toContain("src/memo.py");
 });
 it.each([
-  ["card", "아래 '코딩 AI에 고쳐 달라고 하기'의 요청문"],
+  ["card", "'요청문 복사하기' 단추"],
   ["button", "맨 아래 요청문 복사 단추"],
 ] as const)("says where the request text is on the screen (%s)", (place, text) => {
   expect(promptHint(place)).toContain(text);

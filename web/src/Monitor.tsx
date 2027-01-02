@@ -3,18 +3,12 @@ import { useCallback, useContext, useEffect, useRef, useState, type FormEvent, t
 import { Link, Navigate, useLocation, useNavigate, useParams } from "react-router-dom";
 import { Copy } from "./Connect";
 import { InstallBanner } from "./InstallGuide";
-import { status, StatusBadge, Timeline } from "./IncidentSummary";
-import { AiReport, VerdictCard } from "./AiReport";
-import type { AiReportApi } from "./ai-report-api";
-import { Chat, ChatEntry } from "./Chat";
-import { periodDays, rangeText, type ChatApi, type ChatPeriod } from "./chat-api";
+import { Outcomes, Samples, status, StatusBadge } from "./IncidentSummary";
+import { ChatEntry } from "./Chat";
+import { periodDays, rangeText, type ChatPeriod } from "./chat-api";
 import type { Gateway } from "./data";
-import { createPortal } from "react-dom";
-import { Hero, CurrentAppName, DockSlot } from "./Layout";
-import { mascotFace, Sheep } from "./Sheep";
-import { sheepSize, sheepVars } from "./sheep-size";
+import { CurrentAppName } from "./Layout";
 import { Chart } from "./Chart";
-import { IncidentServerSummary } from "./ServerIncident";
 import { MonitorToolbar, periodName } from "./MonitorToolbar";
 import { SpeedInsights } from "./SpeedInsights";
 import { ProfileSettings } from "./ProfileSettings";
@@ -22,20 +16,19 @@ import { formatMetric, serverMetrics } from "./server-data";
 import { Card, Chips, EmptyState, ErrorState, Icon, InAppFrame, LoadingState, PageHead, StatCard, StatePill, StatRow } from "./ui";
 import "./styles/dashboard.css";
 import { displayText } from "./normalize";
-import { failureText } from "./net";
-import { buildIssuePrompt, displayVersion, saturationRecoveryRule, externalRecoveryRule, heartbeatResolution, noErrorSamples, queueDescription, volumeComparison, volumeQuietMessage, volumeRecoveringMessage, volumeUnverifiedMessage } from "./issue-prompt";
+import { failureKind, failureText } from "./net";
+import { WebIssue, WebIssueMissing, WebIssueScene } from "./WebIssue";
+import { buildIssuePrompt, displayVersion } from "./issue-prompt";
 import {
   summarize,
   failureRate,
   approximateDuration,
-  failurePeriod,
   usualDuration,
-  notificationEvents,
   type Monitor,
   type Feature,
   type Incident,
 } from "./monitor-data";
-import { closedAt, closedLine, copyPromptLabel, day, details, dismissAsk, dismissScope, dismissWarn, heartbeat, issueContext, kindName, observedAt, recoveryKind, recoveryText, route, time, title, when } from "./incident-view";
+import { closedLine, copyPromptLabel, day, details, heartbeat, issueContext, kindName, observedAt, route, time, title, when } from "./incident-view";
 
 type AppRef = { id: string; name: string };
 /** 앱 단위 기록을 함께 쓰는 네 페이지. 주소만 다르고 같은 조회 결과를 본다. */
@@ -94,6 +87,8 @@ function MonitorPage({
   const [data, setData] = useState<Monitor>();
   // 실패 이유 문장(net.ts failureText). 빈 글이면 실패 없음.
   const [error, setError] = useState("");
+  // 지워졌거나 내 것이 아니어서 없는 문제인지. 다시 불러와도 나오지 않는다(V2-T17).
+  const [missing, setMissing] = useState(false);
   const [busy, setBusy] = useState(false);
   const [interval, setIntervalSeconds] = useState(60);
   const [days, setDays] = useState(focus?.days ?? 1);
@@ -117,7 +112,10 @@ function MonitorPage({
       setError("");
       heading({id,name:result.name,issues:result.incidents.filter(i => i.status === "open").length});
     } catch (cause) {
-      if (mounted.current) setError(failureText(cause, undefined, "monitor.load"));
+      if (mounted.current) {
+        setError(failureText(cause, undefined, "monitor.load"));
+        setMissing(failureKind(cause) === "missing");
+      }
     } finally {
       pending.current = false;
       if (mounted.current) setBusy(false);
@@ -134,6 +132,17 @@ function MonitorPage({
       window.removeEventListener("online", again);
     };
   }, [reload]);
+  // 문제 화면은 주기적으로 읽지 않는다. 대신 코딩 AI나 다른 창에서 돌아오면 새로 읽어 해결된 것을 바로 보여 준다(V2-T17, 앱 모드와 같은 규칙).
+  useEffect(() => {
+    if (!issue) return;
+    const back = () => { if (document.visibilityState === "visible") void reload(); };
+    document.addEventListener("visibilitychange", back);
+    window.addEventListener("focus", back);
+    return () => {
+      document.removeEventListener("visibilitychange", back);
+      window.removeEventListener("focus", back);
+    };
+  }, [issue, reload]);
   useEffect(() => {
     if (issue || !interval) return;
     let stop: AbortController | undefined;
@@ -190,13 +199,13 @@ function MonitorPage({
     if (!incident || !feature) throw Error("문제 기록을 찾지 못했어요");
     return buildIssuePrompt(issueContext(detail, feature, incident).input).text;
   }
-  if (error && !data)
-    return (
-      <ErrorState title="기록을 불러오지 못했어요" detail={error} retry={retry}>
-        <Link to="/apps">내 앱</Link>
-      </ErrorState>
-    );
-  if (!data) return <LoadingState title="기록을 불러오는 중이에요." />;
+  if (issue && missing && !data) return <WebIssueMissing base={base} />;
+  if (!data) {
+    const wait = error
+      ? <ErrorState title="기록을 불러오지 못했어요" detail={error} retry={retry}><Link to="/apps">내 앱</Link></ErrorState>
+      : <LoadingState title="기록을 불러오는 중이에요." />;
+    return issue ? <WebIssueScene>{wait}</WebIssueScene> : wait;
+  }
   const incident = data.incidents.find((i) => i.id === issue);
   const selected = incident?.kind === "silent" ? heartbeat : data.features.find(
     (f) => f.id === (feature ?? incident?.feature_id),
@@ -207,24 +216,16 @@ function MonitorPage({
       else if (range !== days) void reload(range);
     }} />;
   const app = { id, name: data.name };
-  const stale = error && <p className="refresh-error sp-note is-bad" role="alert">새 기록을 불러오지 못했어요. {error} 아래는 마지막으로 확인한 내용이에요. {issue && <button className="secondary" onClick={retry}>다시 불러오기</button>}</p>;
+  const stale = error && <p className="refresh-error sp-note is-bad" role="alert">새 기록을 불러오지 못했어요. {error} 아래는 마지막으로 확인한 내용이에요.</p>;
+  // 주소의 문제가 기록에 없으면 앱 개요가 아니라 찾지 못했다고 말한다(V2-T17).
+  if (issue) return selected && incident
+    ? <WebIssue app={id} base={base} data={data} feature={selected} issue={incident} ai={api.aiReport} chat={api.chat}
+      error={error} updated={updated} retry={retry} dismiss={async () => { await api.dismiss(incident.id); retry(); }} />
+    : <WebIssueMissing base={base} />;
   return (
     // 기능·서버 상태 목록은 B4대로 판 안 상자 없이 구역 제목으로 나눈다(T173, ui.css sp-flat)
     <div className={"monitor sp-page" + (!selected && (view === "features" || view === "server") ? " sp-flat" : "")}>
-      {selected && incident ? (
-        <Issue
-          app={app} base={base} stale={stale}
-          data={data}
-          feature={selected}
-          issue={incident}
-          ai={api.aiReport}
-          chat={api.chat}
-          dismiss={async () => {
-            await api.dismiss(incident.id);
-            retry();
-          }}
-        />
-      ) : selected ? (
+      {selected ? (
         <FeaturePage
           app={app} stale={stale}
           loadPrompt={loadPrompt}
@@ -247,10 +248,6 @@ function MonitorPage({
       )}
     </div>
   );
-}
-function Outcomes({stats}: {stats:ReturnType<typeof summarize>}) {
-  const rate = failureRate(stats.failures, stats.eligible);
-  return <p>성공 {stats.successes}건 · 실패 {stats.failures}건 · 중단 {stats.abandoned}건 · 결과 미확인 {stats.unconfirmed}건 · 실패율 {rate}</p>;
 }
 type FeatureRow = { f: Feature; s: ReturnType<typeof summarize>; problem?: Incident };
 /** 숨기지 않은 기능을 문제 있는 것 먼저, 그다음 많이 쓰인 순서로 늘어놓는다. */
@@ -678,293 +675,6 @@ function FeaturePage({
         <h3>최근 오류 예시 {data.samples.length}개</h3>
         <Samples data={data} />
       </details>
-    </>
-  );
-}
-function Samples({ data }: { data: Monitor }) {
-  return data.samples.length ? (
-    <ul>
-      {data.samples.slice(0,5).map((s, i) => (
-        <li key={i}>
-          {when(s.at)} {errorKind(s.error_kind) ?? errorName(s.message) ?? "(내용 저장 안 함)"}
-        </li>
-      ))}
-    </ul>
-  ) : (
-    <p>{noErrorSamples}</p>
-  );
-}
-function Issue({
-  app, base, stale,
-  data,
-  feature: f,
-  issue: i,
-  ai,
-  chat,
-  dismiss,
-}: {
-  app: AppRef; base: string; stale: ReactNode;
-  data: Monitor;
-  feature: Feature;
-  issue: Incident;
-  ai?: AiReportApi;
-  chat?: ChatApi;
-  dismiss: () => Promise<void>;
-}) {
-  const [feedback, setFeedback] = useState(""),
-    [busy, setBusy] = useState(false),
-    [dismissed, setDismissed] = useState(false),
-    [asking, setAsking] = useState(false);
-  const cancelAsk = useRef<HTMLButtonElement>(null);
-  const dockSlot = useContext(DockSlot);
-  const [dockFailed, setDockFailed] = useState(false);
-  const openAsk = useRef<HTMLButtonElement>(null);
-  // 확인을 열면 취소로, 취소로 닫으면 다시 '문제 아님으로 닫기' 단추로 초점을 돌린다(초점이 사라지지 않게, T127).
-  const wasAsking = useRef(false);
-  useEffect(() => {
-    if (asking) cancelAsk.current?.focus();
-    else if (wasAsking.current) openAsk.current?.focus();
-    wasAsking.current = asking;
-  }, [asking]);
-  const { proof, version, fresh, after, streak, duration, slow, again, metric, input } = issueContext(data, f, i);
-  function verificationMessage() {
-    if (input.externalIncident) return externalRecoveryRule + (i.status === "resolved" ? "으로 해결을 확인했어요." : "인지 확인하고 있어요.");
-    if (input.saturation) return (i.status === "resolved" ? "과부하가 풀린 것을 확인했어요. " : "") + saturationRecoveryRule;
-    if (proof?.volume_quiet) return volumeQuietMessage;
-    if (proof?.volume_recovering) return volumeRecoveringMessage;
-    if (proof?.volume_unverified) return volumeUnverifiedMessage;
-    if (i.kind === "silent") return i.status === "resolved" ? "살아 있음 신호가 다시 도착했어요." : "다음 살아 있음 신호를 기다리고 있어요.";
-    // 배포로 해결·같은 버전 회복을 나눠 쓰고 끝난 시각을 붙인다(T132, 앱 모드 closedText와 같은 recoveryText).
-    if (i.status === "resolved") return input.stall ? (i.closed_at ? closedAt(i) + ", " : "") + "완료 흐름이 돌아와 해결됐어요." : recoveryText(i, f.name, true);
-    if (version == null) return "고친 버전을 배포하면 여기서 확인해 드려요";
-    if (proof?.latest_success == null) return "업데이트 후 첫 사용을 기다리고 있어요";
-    if (slow) return "업데이트 후에도 최근 사용이 " + time(duration ?? null) + " 걸렸어요.";
-    if (!proof.latest_success) {
-      return after.failures
-        ? "업데이트 후에도 " + after.eligible + "건 중 " + after.failures + "건 실패했어요"
-        : "업데이트 후 최근 사용이 실패했어요";
-    }
-    return "업데이트 후 " + streak + "건 성공, " +
-      (streak < 5 ? 5 - streak + "건 더 확인할게요" : "해결 판정을 기다리고 있어요");
-  }
-  const events = [
-    {
-      at: i.opened_at,
-      text: i.opened_version ? "버전 " + displayVersion(i.opened_version) + "에서 처음 감지했어요" : "배포 버전 정보가 없는 바깥 확인에서 처음 감지했어요",
-    },
-    ...notificationEvents(i.notifications),
-  ];
-  const observed = fresh && observedAt(fresh, i);
-  if (fresh && observed && (!i.closed_at || Date.parse(observed) <= Date.parse(i.closed_at)))
-    events.push({
-      at: observed,
-      text: "새 버전 감지 · " + displayVersion(fresh.version),
-    });
-  if (i.closed_at) events.push({ at: i.closed_at, text: (proof?.volume_unverified ? "해결 여부 확인 못 함" : status[i.status]) +
-    (i.resolved_version != null ? " · 버전 " + displayVersion(i.resolved_version) : "") });
-  const prompt = buildIssuePrompt(input);
-  const copyTitle = prompt.strongCount ? "그 줄 빼고 요청문 복사" : again ? "다시 보낼 요청문 복사" : copyPromptLabel(i.kind);
-  const dock = <div className="issue-dock"><Copy compact look text={prompt.text} title={copyTitle} onFail={() => setDockFailed(true)} /></div>;
-  const hasFailureCounts = i.kind === "failure" && metric?.total != null && metric.failures != null;
-  function summaryTitle() {
-    if (input.externalIncident) return verificationMessage();
-    if (proof?.volume_quiet) return "조용해짐 — 같은 부하에서 확인 필요";
-    if (proof?.volume_unverified) return "해결 여부 확인 못 함";
-    if (proof?.volume_recovering) return "요청량 회복 · 새 버전 확인 중";
-    if (input.saturation && i.status === "resolved") return "과부하가 풀렸어요";
-    if (i.status === "resolved") return verificationMessage();
-    if (i.status === "quiet") return recoveryText(i, f.name, true);
-    if (input.stall || input.interruptions) return displayText(f.name) + "의 응답이 잠시 멈췄어요";
-    if (hasFailureCounts && !i.metric_at_open?.consecutive) {
-      return displayText(f.name) + " " + displayText(String(metric.total)) + "건 중 " +
-        displayText(String(metric.failures)) + "건 실패";
-    }
-    return title(f, i);
-  }
-  function summaryDetail() {
-    if (i.status === "dismissed" && i.closed_at)
-      return when(new Date(Date.parse(i.closed_at) + day).toISOString()) + "까지 다시 알리지 않아요.";
-    if (i.status === "resolved") return "해결 전 기록 · " + details(i, metric, f);
-    if (input.stall) return (input.stall.window_seconds ?? 10) + "초 동안 완료 " + input.stall.completed + "건 · 확신 " + (input.stall.confidence === "high" ? "높음" : "낮음");
-    if (input.interruptions) return "10초 동안 완료 응답 0건 · 끊김 또는 시간 초과 " + input.interruptions + "건";
-    if (i.kind === "unconfirmed" && metric?.unconfirmed != null)
-      return "사용 결과를 확인하지 못한 기록 " + displayText(String(metric.unconfirmed)) + "건";
-    return hasFailureCounts && !i.metric_at_open?.consecutive ? "감지 구간 · " + failurePeriod(metric) : details(i, metric, f);
-  }
-  async function close() {
-    setBusy(true);
-    try {
-      await dismiss();
-      setDismissed(true);
-      setFeedback("문제 아님으로 닫았어요");
-    } catch {
-      setFeedback("닫지 못했어요. 다시 시도해 주세요.");
-    } finally {
-      setBusy(false);
-    }
-  }
-  const queue = queueDescription(input.queueMs, input.queuePct);
-  // 5건 연속 확인으로 해결을 판정하는 문제만 진행 표시를 보여 준다. 과부하·바깥 확인·신호 끊김은 기준이 달라 글로만 알린다.
-  const counted = i.status === "open" && i.kind !== "silent" && version != null && !input.externalIncident && !input.saturation &&
-    !proof?.volume_quiet && !proof?.volume_recovering && !proof?.volume_unverified;
-  const confirmed = Math.min(5, Math.max(0, streak));
-  // 제목은 문제 문장 하나(T120 H3 안 A). 상태 카드는 같은 말을 되풀이하지 않고 숫자·처음 감지를 말한다.
-  const heading = title(f, i);
-  const stateTitle = summaryTitle(), stateDetail = summaryDetail();
-  const firstSeen = (i.opened_version ? "버전 " + displayVersion(i.opened_version) + "에서 " : "") + when(i.opened_at) + "에 처음 감지했어요";
-  const verdict = { title: prompt.diagnosis.title, confidence: prompt.diagnosis.confidence, reasons: prompt.diagnosis.reasons };
-  // 고쳐졌는지 확인 3단계(sp-steps): 감지 → 고친 버전(또는 복구) → 확인 기준. 끝난 단계는 체크, 지금 단계는 진한 원.
-  // 같은 버전에서 회복했으면 고친 버전 배포가 없었다(T132). 그 단계는 '배포 없이 회복'으로 쓴다.
-  const sameVersion = recoveryKind(i) === "same_version";
-  const deployFix = !input.externalIncident && i.kind !== "silent" && !sameVersion;
-  const fixed = i.status === "resolved" || (deployFix && version != null);
-  const notified = i.notifications.some(n => n.ok);
-  const steps: { state: "done" | "now" | "todo"; label: string; sub?: ReactNode }[] = [
-    { state: "done", label: notified ? "문제 감지 · 알림 보냄" : "문제 감지", sub: when(i.opened_at) },
-    { state: fixed ? "done" : "now",
-      label: input.externalIncident ? "바깥 응답 복구" : i.kind === "silent" ? "수집기 전송 재개" : input.stall ? "완료 흐름 회복"
-        : sameVersion ? "배포 없이 회복" : fixed ? "고친 버전 배포" : "고친 버전 배포 기다리는 중",
-      sub: sameVersion ? (i.opened_version ? "같은 버전 · " + displayVersion(i.opened_version) : undefined)
-        : deployFix && version != null ? (i.status === "resolved" ? "해결 버전" : "확인 버전") + " · " + displayVersion(version)
-        : deployFix && i.status !== "resolved" ? "배포하면 여기서 확인해 드려요" : undefined },
-    { state: i.status === "resolved" ? "done" : fixed ? "now" : "todo",
-      label: input.externalIncident ? externalRecoveryRule : i.kind === "silent" ? heartbeatResolution
-        : sameVersion ? "같은 버전에서 10분 넘게 기준 아래이고 최근 사용이 정상" : input.saturation ? "완료된 두 분에서 연속으로 과부하 해소 확인" : input.stall ? "2분 동안 평소 절반 이상의 완료량과 끊김 0건을 확인" : input.openingRpm != null && input.openingRpm >= 2
-        ? "새 버전에서 5번 연속 정상인지와 요청량을 함께 확인" : "새 버전에서 5번 연속 정상이면 해결" },
-  ];
-  const volume = !input.externalIncident && !input.saturation && input.openingRpm != null ? volumeComparison(input.openingRpm, input.currentRpm) : "";
-  return (
-    <>
-      {/* B4 제목 줄: 문제 문장 옆에 양 한 번(T172). 크기는 sheep-size.ts 한곳에서 */}
-      <div className="issue-head" style={sheepVars(sheepSize.issuePc, sheepSize.issuePhone)}>
-        <PageHead title={heading} app={app}
-          trail={[["문제", base + "/issues"], [displayText(f.name)]]} />
-        <Sheep face={mascotFace({ incident: i.status })} fill />
-      </div>
-      {stale}
-      <div className="sp-grid sp-grid-side">
-        <div className="sp-stack">
-          <section aria-label="문제 상태" className={"sp-card issue-overview" + (i.status === "open" ? " is-bad" : "")}>
-            <Hero showSheep={false} badge={<StatusBadge state={i.status} />}
-              mood={i.status === "open" ? "worried" : "relieved"} arrived={i.status === "resolved"}
-              title={stateTitle === heading ? stateDetail : stateTitle} detail={stateTitle === heading ? firstSeen : stateDetail} />
-            {queue && <p>{queue}</p>}
-          </section>
-          {/* 원인은 카드 하나에만. 앱 전체 수신 끊김(silent)은 코드 조사를 하지 않는다(ADR 2.3). 보고서가 없어도 아래 요청문은 그대로다. */}
-          {ai && i.kind !== "silent" ? <AiReport api={ai} app={app.id} incident={i.id} verdict={verdict} /> : <VerdictCard verdict={verdict} />}
-          {/* 알림이 여는 문제 화면 안의 그 문제 대화(ADR 2026-12-27 8.1). 서버가 없거나 꺼져 있으면 그리지 않는다 */}
-          {chat && <Chat api={chat} app={app.id} incident={i.id} face={mascotFace({ incident: i.status })} issuePrompt={prompt.text} />}
-          {f.kind === "deep" && <Card title="문제 감지 구간부터의 결과"><Outcomes stats={summarize(data.stats.filter(r => r.feature_id === f.id && Date.parse(r.bucket) <= Date.parse(i.closed_at ?? new Date(data.now).toISOString())))} /></Card>}
-          <Card title="코딩 AI에 고쳐 달라고 하기" className="sp-prompt" aria-label="코딩 AI에 고쳐 달라고 하기">
-            <p>
-              요청문에 원인과 근거가 들어가요. 비밀 키는 들어가지 않고, 이메일·전화번호 같은 개인정보는 가린 뒤 복사돼요.
-            </p>
-            {/* 진한 복사 단추는 PC에서 여기 하나. 휴대폰은 아래 고정 단추 하나만 보인다(ui.css). */}
-            {/* 아래 고정 단추에서 자동 복사가 막히면 여기서 전문 칸을 연다(본문 판·main 안, T172 수정 1). */}
-            <div className="issue-copy"><Copy key={dockFailed ? "fail" : "ready"} startFailed={dockFailed} compact look text={prompt.text} title={copyTitle} /></div>
-            <p>코딩 AI가 바꾼 코드는 배포 전에 한 번 확인해 주세요.</p>
-            {prompt.invalid && (
-              <p role="status">
-                앱이 보낸 버전 값이 형식에 맞지 않아 가렸어요.
-              </p>
-            )}
-            {prompt.strongCount > 0 ? (
-              <p role="alert">
-                오류 기록에 지시처럼 보이는 문장이 {prompt.strongCount}줄 있어요. 앱
-                사용자가 일부러 넣었을 수 있어요.
-              </p>
-            ) : (
-              prompt.weakCount > 0 && (
-                <p role="status">
-                  외부 주소나 명령어가 들어간 오류 기록이 {prompt.weakCount}줄
-                  있어요. 보통은 정상 오류 메시지라 그대로 넣어요.
-                </p>
-              )
-            )}
-            {prompt.lines.map(
-              (s, n) =>
-                prompt.levels[n] !== "normal" && (
-                  <p key={n}>
-                    <mark>{prompt.levels[n] === "strong" ? "강함" : "약함"} · {s}</mark>
-                  </p>
-                ),
-            )}
-            <details>
-              <summary>보낼 내용 미리 보기</summary>
-              <pre tabIndex={0}>{prompt.text}</pre>
-              {prompt.strongCount > 0 && (
-                <details>
-                  <summary>그대로 복사할 내용</summary>
-                  <pre tabIndex={0}>{buildIssuePrompt(input, true).text}</pre>
-                </details>
-              )}
-            </details>
-            {prompt.strongCount > 0 && (
-              <><p>그대로 복사하면 강함으로 표시한 줄도 데이터 블록에 포함돼요.</p>
-              <Copy compact text={buildIssuePrompt(input, true).text} title="그대로 복사" /></>
-            )}
-          </Card>
-          <IncidentServerSummary context={data.serverContext}/>
-        </div>
-        <div className="sp-stack">
-          {(i.status === "open" || i.status === "resolved" || proof?.volume_unverified) && <Card id="verification"
-            title={input.externalIncident ? "바깥 확인 결과" : i.kind === "silent" ? "신호 복구 확인" : "고쳐졌는지 확인"}>
-            <ol className="sp-steps" aria-label="고쳐졌는지 확인 단계">{steps.map((step, n) => <li key={n} data-state={step.state}
-              aria-current={step.state === "now" ? "step" : undefined}>
-              <span className="sp-step-mark" aria-hidden="true">{step.state === "done" ? <Icon name="check" size={16} /> : n + 1}</span>
-              <div><strong>{step.label}</strong>{step.sub && <small>{step.sub}</small>}</div>
-              {step.state === "done" && <span className="sp-vh">끝남</span>}
-            </li>)}</ol>
-            {/* 과부하 확인 기준은 긴 문단이라 3단계 줄이 요약하고 원문은 [확인 기준 자세히]에 둔다. */}
-            {!(input.saturation && i.status === "open") && <p>{i.status === "resolved" && i.kind !== "silent" && !input.externalIncident && !input.saturation
-              ? (sameVersion ? "배포 없이 같은 버전에서 기준 아래로 돌아온 최근 사용 기록으로 해결을 확인했어요." : "새 버전의 최근 5건 사용 기록으로 해결을 확인했어요.")
-              : verificationMessage()}</p>}
-            {counted && <div className="sp-meter-row">
-              <span className="sp-meter" role="img" aria-label={"5건 중 " + confirmed + "건 확인"}><span style={{ width: confirmed * 20 + "%" }} /></span>
-              <small className="sp-num">{confirmed} / 5건</small>
-            </div>}
-            {(volume || (input.saturation && i.status === "open")) && <details className="sp-steps-more"><summary>확인 기준 자세히</summary>
-              {input.saturation && i.status === "open" && <p>{verificationMessage()}</p>}{volume && <p>{volume}</p>}</details>}
-            {i.status === "resolved" && <div className="resolved-fill" aria-hidden="true" />}
-          </Card>}
-          <Card title="지금까지 흐름">
-            <Timeline events={events.sort((a, b) => Date.parse(a.at) - Date.parse(b.at))
-              .map(event => ({ ...event, date: when(event.at) }))} />
-          </Card>
-          <details className="sp-card sp-details">
-            <summary>자세히<span className="sp-details-hint">{[route(f) && "기능 주소", stepName(data.step) && "실패한 단계",
-              data.samples.length ? "최근 오류 예시 " + Math.min(5, data.samples.length) + "개" : "오류 예시 없음"].filter(Boolean).join(", ")}</span></summary>
-            <p className="sp-mono">{route(f)}</p>
-            {stepName(data.step) && <p>실패한 단계 · {stepName(data.step)}</p>}
-            <Samples data={data} />
-          </details>
-          {i.status === "open" && !dismissed && (
-            <section className="sp-card sp-dismiss">
-              {/* 실수로 실제 문제를 닫지 않게 한 번 더 묻는다. 앱 모드 더 보기 시트와 같은 문구·순서(취소 먼저, T126). */}
-              {asking ? <div role="group" aria-labelledby="dismiss-ask" aria-describedby="dismiss-warn">
-                <p id="dismiss-ask"><strong>{dismissAsk}</strong></p>
-                <p id="dismiss-warn">{dismissWarn(i.kind)}</p>
-                <div className="sp-dismiss-actions">
-                  <button ref={cancelAsk} className="secondary" disabled={busy} onClick={() => setAsking(false)}>취소</button>
-                  <button className="secondary" disabled={busy} aria-busy={busy} onClick={close}>
-                    {busy ? "닫는 중" : "문제 아님으로 닫기"}
-                  </button>
-                </div>
-              </div> : <>
-                <p>닫으면 {dismissScope(i.kind)}</p>
-                <button ref={openAsk} className="secondary" onClick={() => setAsking(true)}>문제 아님으로 닫기</button>
-              </>}
-            </section>
-          )}
-          <p role="status" className="sp-feedback">{feedback}</p>
-        </div>
-      </div>
-      {/* 휴대폰에서만 보이는 아래 고정 복사 단추. 아래 탭 바로 위에 붙고, 본문 아래 여백을 그만큼 늘린다. */}
-      {/* 본문 판(흐림) 밖 자리로 옮겨 그려 화면 아래에 붙인다(DockSlot, T172). 자리가 없으면(시험 등) 제자리에 */}
-      {/* 자동 복사가 막히면 이 판을 내리고 본문 안 복사 칸(issue-copy)에서 전문 칸을 연다. main 밖에 칸이 생기지 않게 한다 */}
-      {i.status === "open" && !dismissed && !dockFailed && (dockSlot
-        ? createPortal(dock, dockSlot)
-        : dock)}
     </>
   );
 }

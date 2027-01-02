@@ -25,8 +25,7 @@ it("M9: 사용 흐름의 기능 고르기는 폭이 20rem을 넘지 않는다", 
   expect(ui).toMatch(/\.sp-shell \.metrics-board \.board-heading select \{ max-width: min\(100%, 20rem\); \}/);
   expect(ui).not.toMatch(/board-heading select \{[^}]*max-width: 100%;/);
 });
-it("H1·H3: 개요는 휴대폰·PC 모두 문서 순서(열린 문제 → 숫자 카드) 그대로. 문제 상세의 진한 복사 단추는 아래 고정 단추 하나만", () => {
-  const phone = ui.slice(ui.indexOf("@media (max-width: 1023px)"));
+it("H1·H3: 개요는 휴대폰·PC 모두 문서 순서(열린 문제 → 숫자 카드) 그대로", () => {
   // order로 순서를 바꾸면 보이는 순서와 탭 이동 순서가 달라진다(T125: PC의 order도 없앰).
   // 선택자 목록의 몇 번째에 있든, `.status-overview >`로 시작하지 않든(.open-issues만, 자손 선택자 등) 모두 본다(T126).
   const overview = [ui, appCss, dashboard].flatMap(plainRules)
@@ -34,8 +33,6 @@ it("H1·H3: 개요는 휴대폰·PC 모두 문서 순서(열린 문제 → 숫�
   expect(overview.filter(rule => rule.decls.has("order"))).toEqual([]);
   // 읽기 도구가 다른 선택자 사이에 낀 규칙도 잡는지(예전 정규식이 놓치던 모양).
   expect(plainRules(".a, .sp-main .open-issues { color: red; order: 1 }")[0].decls.get("order")).toBe("1");
-  // T172: 고정 판은 본문 판 밖 자리(.sp-dock-slot)에 그린다
-  expect(phone).toMatch(/\.sp-shell:has\(\.sp-dock-slot \.issue-dock\) \.issue-copy \{ display: none; \}/);
 });
 it("L1: 토스트 닫힘은 ease-in을 쓰지 않는다", () => {
   const closing = appCss.split("\n").filter(line => line.includes('.toast[data-closing="true"]'));
@@ -92,7 +89,7 @@ it("L2: 동작 줄이기에서도 새로고침 진행 표시는 멈추지 않고
 it("복사 단추 옆 빈 알림 칸(role=status)은 display:none 대신 시각적으로만 숨겨 화면 낭독기가 알릴 수 있게 둔다", () => {
   const rules = [...ui.matchAll(/([^{}]*\.sp-copy > :empty[^{}]*)\{([^}]*)\}/g)];
   const selectors = rules.flatMap(([, sel]) => sel.split(",").map(s => s.replace(/\/\*[\s\S]*?\*\//g, "").trim()));
-  for (const place of [".sp-irow", ".incident-actions", ".issue-copy", ".issue-dock"])
+  for (const place of [".sp-irow", ".incident-actions", ".wi-prompt"])
     expect(selectors).toContain(place + " .sp-copy > :empty");
   for (const [, , body] of rules) {
     expect(body).not.toMatch(/display:\s*none|visibility:\s*hidden/);

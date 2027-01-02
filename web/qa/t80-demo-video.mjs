@@ -349,7 +349,7 @@ const scripts = {
     await wait(1400);
     await smoothScroll(page, 170, 800);
     await wait(1700);
-    const copy = page.locator(".issue-copy").getByRole("button", {name: /AI 조사 요청문 복사/});
+    const copy = page.getByRole("button", {name: "요청문 복사하기"});
     await copy.hover();
     await wait(400);
     await copy.click();

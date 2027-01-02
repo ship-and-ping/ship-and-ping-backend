@@ -272,20 +272,18 @@ try {
             "앱 개요에 '열린 문제' 목록의 문제 링크가 없다");
           await tabTo(page,link);
           await page.keyboard.press("Enter");
-          // 문제 상세 복사 단추 이름은 Monitor.tsx copyTitle이 고른다. 기본은 copyPromptLabel(실패는 'AI 조사 요청문 복사', 신호 끊김은
-          // '요청문 복사')이고, 업데이트 뒤에도 실패하면 '다시 보낼 요청문 복사', 지시처럼 보이는 줄이 있으면 '그 줄 빼고 요청문 복사'다.
-          // 데모 장면이 어느 이름을 내든 받도록 끝말 '요청문 복사'로 찾는다. PC 본문과 휴대폰 고정 단추 중 보이는 첫 단추
+          // 문제 상세의 복사 단추는 첫 화면의 '요청문 복사하기' 하나다(V2-T17). 복사하면 다음 할 일로 글자가 바뀐다
           // 문제 상세로 옮겨 가고 기록을 다 받은 뒤에 센다(그 전에 세면 불러오는 중이라 0이다)
           await page.waitForURL(/\/issues\/[^/]+$/);
           await page.waitForFunction(() => !document.querySelector("[aria-busy=true]") && !!document.querySelector("main h1"));
-          const copy = page.getByRole("button",{name:/요청문 복사$/}).first();
+          const copy = page.getByRole("button",{name:"요청문 복사하기"}).first();
           if (!await copy.count()) {
             const names = await page.locator("main").getByRole("button").evaluateAll(nodes => nodes.map(el => el.getAttribute("aria-label") || el.textContent.trim()));
-            await need(copy, "문제 상세에 '요청문 복사'로 끝나는 단추가 없다. 보이는 단추: " + names.join(", "));
+            await need(copy, "문제 상세에 '요청문 복사하기' 단추가 없다. 보이는 단추: " + names.join(", "));
           }
           await tabTo(page,copy);
           await page.keyboard.press("Enter");
-          await page.getByRole("button",{name:"복사했어요",exact:true}).waitFor();
+          await page.getByRole("button",{name:"코딩 AI에 붙여 넣으세요"}).waitFor();
         }
       } finally { await page.close(); }
     }

@@ -12,9 +12,10 @@ import { copyFeedback } from "./app-mode";
 import { buildLabel } from "./update-check";
 import { forgetHome, historyIdx, homeSpot, rememberHome } from "./app-history";
 import { Chat } from "./Chat";
-import type { ChatApi } from "./chat-api";
+import type { } from "./chat-api";
 import { Copy } from "./Connect";
-import { causeLine, hasOtherOpen, headline, issueBars, silentTitle, type SceneSky } from "./issue-scene";
+import { appVerdict, causeLine, hasOtherOpen, headline, issueBars, silentTitle, type SceneSky } from "./issue-scene";
+import { useChatReady, useOnline } from "./issue-hooks";
 import { SceneBars, SceneSheep, SceneTray, TrayPane, TrayRow } from "./IssueScene";
 import { aiCategory, aiConfidence, AiPending, AiReportDetails, useAiReport } from "./AiReport";
 import { aiCommandNotice, aiInjectionWarning, looksLikeCommand, stripBidi, type AiReportApi } from "./ai-report-api";
@@ -117,19 +118,6 @@ function useLoad<T>(load: () => Promise<T>) {
     };
   }, [run]);
   return { data, error, reason, missing, at, run };
-}
-function useOnline() {
-  const [online, setOnline] = useState(() => navigator.onLine !== false);
-  useEffect(() => {
-    const update = () => setOnline(navigator.onLine !== false);
-    window.addEventListener("online", update);
-    window.addEventListener("offline", update);
-    return () => {
-      window.removeEventListener("online", update);
-      window.removeEventListener("offline", update);
-    };
-  }, []);
-  return online;
 }
 /** 본문이 제목 줄 밑으로 스크롤됐는지. 그때만 제목 줄 아래에 경계를 그어 내용과 나눈다(T126). */
 function useScrolled() {
@@ -736,18 +724,7 @@ function nextText(stage: number,i: Incident, ctx: ReturnType<typeof issueContext
 
 /* ---------- 원인 카드 하나(T127 H1 안 A, 웹 T120 H3과 같은 규칙) ---------- */
 
-type Diagnosis = { type: string; title: string; confidence: string; reasons: string[] };
-/**
- * 앱 화면에 쓰는 쉽앤핑 판정 문구. 원문은 요청문(코딩 AI가 읽음)에 그대로 두고, 화면에서만 쉬운 말로 바꾼다:
- * '종류 불명으로 보여요'는 "원인을 아직 가리지 못했어요", '확신 낮음'은 "아직 확실하지 않아요".
- */
-export function appVerdict(d: Diagnosis) {
-  return {
-    title: d.type === "unknown" ? "원인을 아직 가리지 못했어요" : d.title,
-    sure: d.confidence === "낮음" ? "아직 확실하지 않아요" : "확신 " + d.confidence,
-    reasons: d.reasons,
-  };
-}
+export { appVerdict };
 type Verdict = ReturnType<typeof appVerdict>;
 function VerdictHead({ verdict }: { verdict: Verdict }) {
   return <>
@@ -798,19 +775,6 @@ function useParentUnder(parent: string) {
 }
 
 /* ---------- 문제 화면의 더 알아보기 판(V2-T16) ---------- */
-
-/** 대화창을 쓸 수 있을 때만 '물어보기' 줄을 보인다(웹 앱 개요의 ChatEntry와 같은 규칙). */
-function useChatReady(api: ChatApi | undefined, app: string, incident: string | undefined) {
-  const [ready, setReady] = useState(false);
-  useEffect(() => {
-    setReady(false);
-    if (!api || !incident) return;
-    let live = true;
-    api.thread(app, incident).then(t => { if (live) setReady(Boolean(t && (t.enabled || t.messages.length))); }, () => undefined);
-    return () => { live = false; };
-  }, [api, app, incident]);
-  return ready;
-}
 
 type TrayView = "home" | "why" | "now" | "message" | "ask" | "close";
 /**
