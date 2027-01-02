@@ -1,0 +1,1104 @@
+{
+  "captured_with": "qa/t16-issue-screen.mjs",
+  "baseCommit": "b88338e",
+  "fixed_time": "2026-11-25T09:10:00Z",
+  "measured": {
+    "dragFrames": {
+      "count": 114,
+      "median": 16,
+      "p95": 17,
+      "max": 18,
+      "over20ms": 0
+    },
+    "before": {
+      "chars": 288,
+      "targets": 5,
+      "charsBetweenTitleAndCopy": 426,
+      "pageHeight": 1393,
+      "titleToCopyPx": 643,
+      "copyCenterY": 800
+    },
+    "after": {
+      "chars": 56,
+      "targets": 4,
+      "charsBetweenTitleAndCopy": 24,
+      "pageHeight": 844,
+      "titleToCopyPx": 407,
+      "copyCenterY": 741
+    }
+  },
+  "results": [
+    {
+      "id": "대비 failure dark 말풍선 4.5 이상",
+      "ok": true,
+      "detail": "글 8개 가운데 가장 낮은 값 8.08 모임모아"
+    },
+    {
+      "id": "대비 failure dark 문제 아님으로 닫기 4.5 이상",
+      "ok": true,
+      "detail": "글 5개 가운데 가장 낮은 값 9.56 같은 기능의 같은 문제는 24"
+    },
+    {
+      "id": "대비 failure dark 보낼 요청문 4.5 이상",
+      "ok": true,
+      "detail": "글 35개 가운데 가장 낮은 값 9.56 뒤로"
+    },
+    {
+      "id": "대비 failure dark 복사한 뒤 4.5 이상",
+      "ok": true,
+      "detail": "글 9개 가운데 가장 낮은 값 8.08 모임모아"
+    },
+    {
+      "id": "대비 failure dark 왜 이렇게 봤나요? 4.5 이상",
+      "ok": true,
+      "detail": "글 33개 가운데 가장 낮은 값 7.97 example/moim"
+    },
+    {
+      "id": "대비 failure dark 지금 상태 4.5 이상",
+      "ok": true,
+      "detail": "글 21개 가운데 가장 낮은 값 6.22 문제 있어요"
+    },
+    {
+      "id": "대비 failure dark 첫 화면 4.5 이상",
+      "ok": true,
+      "detail": "글 8개 가운데 가장 낮은 값 8.08 모임모아"
+    },
+    {
+      "id": "대비 failure dark 판 4.5 이상",
+      "ok": true,
+      "detail": "글 9개 가운데 가장 낮은 값 7.54 근거 2개"
+    },
+    {
+      "id": "대비 failure dark AI에게 물어보기 4.5 이상",
+      "ok": true,
+      "detail": "글 13개 가운데 가장 낮은 값 5.85 500자 남음"
+    },
+    {
+      "id": "대비 failure light 말풍선 4.5 이상",
+      "ok": true,
+      "detail": "글 8개 가운데 가장 낮은 값 5.14 6번 실패"
+    },
+    {
+      "id": "대비 failure light 문제 아님으로 닫기 4.5 이상",
+      "ok": true,
+      "detail": "글 5개 가운데 가장 낮은 값 7.99 같은 기능의 같은 문제는 24"
+    },
+    {
+      "id": "대비 failure light 보낼 요청문 4.5 이상",
+      "ok": true,
+      "detail": "글 35개 가운데 가장 낮은 값 7.18 [쉽앤핑 문제 보고]\n상태: "
+    },
+    {
+      "id": "대비 failure light 복사한 뒤 4.5 이상",
+      "ok": true,
+      "detail": "글 9개 가운데 가장 낮은 값 5.14 6번 실패"
+    },
+    {
+      "id": "대비 failure light 왜 이렇게 봤나요? 4.5 이상",
+      "ok": true,
+      "detail": "글 33개 가운데 가장 낮은 값 7.12 AI가 쓴 글이에요. 틀릴 수"
+    },
+    {
+      "id": "대비 failure light 지금 상태 4.5 이상",
+      "ok": true,
+      "detail": "글 21개 가운데 가장 낮은 값 4.54 문제 있어요"
+    },
+    {
+      "id": "대비 failure light 첫 화면 4.5 이상",
+      "ok": true,
+      "detail": "글 8개 가운데 가장 낮은 값 5.14 6번 실패"
+    },
+    {
+      "id": "대비 failure light 판 4.5 이상",
+      "ok": true,
+      "detail": "글 9개 가운데 가장 낮은 값 5.77 근거 2개"
+    },
+    {
+      "id": "대비 failure light AI에게 물어보기 4.5 이상",
+      "ok": true,
+      "detail": "글 13개 가운데 가장 낮은 값 5.75 500자 남음"
+    },
+    {
+      "id": "대비 missing dark 첫 화면 4.5 이상",
+      "ok": true,
+      "detail": "글 5개 가운데 가장 낮은 값 10.97 문제 상세"
+    },
+    {
+      "id": "대비 missing light 첫 화면 4.5 이상",
+      "ok": true,
+      "detail": "글 5개 가운데 가장 낮은 값 8.33 문제 상세"
+    },
+    {
+      "id": "대비 quiet dark 첫 화면 4.5 이상",
+      "ok": true,
+      "detail": "글 10개 가운데 가장 낮은 값 8.08 모임모아"
+    },
+    {
+      "id": "대비 quiet light 첫 화면 4.5 이상",
+      "ok": true,
+      "detail": "글 10개 가운데 가장 낮은 값 5.94 1시간 전"
+    },
+    {
+      "id": "대비 resolved dark 첫 화면 4.5 이상",
+      "ok": true,
+      "detail": "글 8개 가운데 가장 낮은 값 6.64 모임모아"
+    },
+    {
+      "id": "대비 resolved light 첫 화면 4.5 이상",
+      "ok": true,
+      "detail": "글 8개 가운데 가장 낮은 값 5.6 다시 잘 돼요"
+    },
+    {
+      "id": "대비 stale dark 첫 화면 4.5 이상",
+      "ok": true,
+      "detail": "글 12개 가운데 가장 낮은 값 8.08 모임모아"
+    },
+    {
+      "id": "대비 stale light 첫 화면 4.5 이상",
+      "ok": true,
+      "detail": "글 12개 가운데 가장 낮은 값 5.25 6번 실패"
+    },
+    {
+      "id": "대비 unsure dark 첫 화면 4.5 이상",
+      "ok": true,
+      "detail": "글 13개 가운데 가장 낮은 값 8.08 모임모아"
+    },
+    {
+      "id": "대비 unsure light 첫 화면 4.5 이상",
+      "ok": true,
+      "detail": "글 13개 가운데 가장 낮은 값 5.14 6번 실패"
+    },
+    {
+      "id": "상태 dismissed 320 dark 내용",
+      "ok": true
+    },
+    {
+      "id": "상태 dismissed 320 dark 넘침, 겹침 없음",
+      "ok": true
+    },
+    {
+      "id": "상태 dismissed 320 light 내용",
+      "ok": true
+    },
+    {
+      "id": "상태 dismissed 320 light 넘침, 겹침 없음",
+      "ok": true
+    },
+    {
+      "id": "상태 dismissed 360 dark 내용",
+      "ok": true
+    },
+    {
+      "id": "상태 dismissed 360 dark 넘침, 겹침 없음",
+      "ok": true
+    },
+    {
+      "id": "상태 dismissed 360 light 내용",
+      "ok": true
+    },
+    {
+      "id": "상태 dismissed 360 light 넘침, 겹침 없음",
+      "ok": true
+    },
+    {
+      "id": "상태 dismissed 390 dark 내용",
+      "ok": true
+    },
+    {
+      "id": "상태 dismissed 390 dark 넘침, 겹침 없음",
+      "ok": true
+    },
+    {
+      "id": "상태 dismissed 390 light 내용",
+      "ok": true
+    },
+    {
+      "id": "상태 dismissed 390 light 넘침, 겹침 없음",
+      "ok": true
+    },
+    {
+      "id": "상태 error 320 dark 내용",
+      "ok": true
+    },
+    {
+      "id": "상태 error 320 dark 넘침, 겹침 없음",
+      "ok": true
+    },
+    {
+      "id": "상태 error 320 light 내용",
+      "ok": true
+    },
+    {
+      "id": "상태 error 320 light 넘침, 겹침 없음",
+      "ok": true
+    },
+    {
+      "id": "상태 error 360 dark 내용",
+      "ok": true
+    },
+    {
+      "id": "상태 error 360 dark 넘침, 겹침 없음",
+      "ok": true
+    },
+    {
+      "id": "상태 error 360 light 내용",
+      "ok": true
+    },
+    {
+      "id": "상태 error 360 light 넘침, 겹침 없음",
+      "ok": true
+    },
+    {
+      "id": "상태 error 390 dark 내용",
+      "ok": true
+    },
+    {
+      "id": "상태 error 390 dark 넘침, 겹침 없음",
+      "ok": true
+    },
+    {
+      "id": "상태 error 390 light 내용",
+      "ok": true
+    },
+    {
+      "id": "상태 error 390 light 넘침, 겹침 없음",
+      "ok": true
+    },
+    {
+      "id": "상태 failure 320 dark 내용",
+      "ok": true
+    },
+    {
+      "id": "상태 failure 320 dark 넘침, 겹침 없음",
+      "ok": true
+    },
+    {
+      "id": "상태 failure 320 light 내용",
+      "ok": true
+    },
+    {
+      "id": "상태 failure 320 light 넘침, 겹침 없음",
+      "ok": true
+    },
+    {
+      "id": "상태 failure 360 dark 내용",
+      "ok": true
+    },
+    {
+      "id": "상태 failure 360 dark 넘침, 겹침 없음",
+      "ok": true
+    },
+    {
+      "id": "상태 failure 360 light 내용",
+      "ok": true
+    },
+    {
+      "id": "상태 failure 360 light 넘침, 겹침 없음",
+      "ok": true
+    },
+    {
+      "id": "상태 failure 390 dark 내용",
+      "ok": true
+    },
+    {
+      "id": "상태 failure 390 dark 넘침, 겹침 없음",
+      "ok": true
+    },
+    {
+      "id": "상태 failure 390 light 내용",
+      "ok": true
+    },
+    {
+      "id": "상태 failure 390 light 넘침, 겹침 없음",
+      "ok": true
+    },
+    {
+      "id": "상태 investigating 320 dark 내용",
+      "ok": true
+    },
+    {
+      "id": "상태 investigating 320 dark 넘침, 겹침 없음",
+      "ok": true
+    },
+    {
+      "id": "상태 investigating 320 light 내용",
+      "ok": true
+    },
+    {
+      "id": "상태 investigating 320 light 넘침, 겹침 없음",
+      "ok": true
+    },
+    {
+      "id": "상태 investigating 360 dark 내용",
+      "ok": true
+    },
+    {
+      "id": "상태 investigating 360 dark 넘침, 겹침 없음",
+      "ok": true
+    },
+    {
+      "id": "상태 investigating 360 light 내용",
+      "ok": true
+    },
+    {
+      "id": "상태 investigating 360 light 넘침, 겹침 없음",
+      "ok": true
+    },
+    {
+      "id": "상태 investigating 390 dark 내용",
+      "ok": true
+    },
+    {
+      "id": "상태 investigating 390 dark 넘침, 겹침 없음",
+      "ok": true
+    },
+    {
+      "id": "상태 investigating 390 light 내용",
+      "ok": true
+    },
+    {
+      "id": "상태 investigating 390 light 넘침, 겹침 없음",
+      "ok": true
+    },
+    {
+      "id": "상태 missing 320 dark 내용",
+      "ok": true
+    },
+    {
+      "id": "상태 missing 320 dark 넘침, 겹침 없음",
+      "ok": true
+    },
+    {
+      "id": "상태 missing 320 light 내용",
+      "ok": true
+    },
+    {
+      "id": "상태 missing 320 light 넘침, 겹침 없음",
+      "ok": true
+    },
+    {
+      "id": "상태 missing 360 dark 내용",
+      "ok": true
+    },
+    {
+      "id": "상태 missing 360 dark 넘침, 겹침 없음",
+      "ok": true
+    },
+    {
+      "id": "상태 missing 360 light 내용",
+      "ok": true
+    },
+    {
+      "id": "상태 missing 360 light 넘침, 겹침 없음",
+      "ok": true
+    },
+    {
+      "id": "상태 missing 390 dark 내용",
+      "ok": true
+    },
+    {
+      "id": "상태 missing 390 dark 넘침, 겹침 없음",
+      "ok": true
+    },
+    {
+      "id": "상태 missing 390 light 내용",
+      "ok": true
+    },
+    {
+      "id": "상태 missing 390 light 넘침, 겹침 없음",
+      "ok": true
+    },
+    {
+      "id": "상태 offline 320 dark 내용",
+      "ok": true
+    },
+    {
+      "id": "상태 offline 320 dark 넘침, 겹침 없음",
+      "ok": true
+    },
+    {
+      "id": "상태 offline 320 light 내용",
+      "ok": true
+    },
+    {
+      "id": "상태 offline 320 light 넘침, 겹침 없음",
+      "ok": true
+    },
+    {
+      "id": "상태 offline 360 dark 내용",
+      "ok": true
+    },
+    {
+      "id": "상태 offline 360 dark 넘침, 겹침 없음",
+      "ok": true
+    },
+    {
+      "id": "상태 offline 360 light 내용",
+      "ok": true
+    },
+    {
+      "id": "상태 offline 360 light 넘침, 겹침 없음",
+      "ok": true
+    },
+    {
+      "id": "상태 offline 390 dark 내용",
+      "ok": true
+    },
+    {
+      "id": "상태 offline 390 dark 넘침, 겹침 없음",
+      "ok": true
+    },
+    {
+      "id": "상태 offline 390 light 내용",
+      "ok": true
+    },
+    {
+      "id": "상태 offline 390 light 넘침, 겹침 없음",
+      "ok": true
+    },
+    {
+      "id": "상태 quiet 320 dark 내용",
+      "ok": true
+    },
+    {
+      "id": "상태 quiet 320 dark 넘침, 겹침 없음",
+      "ok": true
+    },
+    {
+      "id": "상태 quiet 320 light 내용",
+      "ok": true
+    },
+    {
+      "id": "상태 quiet 320 light 넘침, 겹침 없음",
+      "ok": true
+    },
+    {
+      "id": "상태 quiet 360 dark 내용",
+      "ok": true
+    },
+    {
+      "id": "상태 quiet 360 dark 넘침, 겹침 없음",
+      "ok": true
+    },
+    {
+      "id": "상태 quiet 360 light 내용",
+      "ok": true
+    },
+    {
+      "id": "상태 quiet 360 light 넘침, 겹침 없음",
+      "ok": true
+    },
+    {
+      "id": "상태 quiet 390 dark 내용",
+      "ok": true
+    },
+    {
+      "id": "상태 quiet 390 dark 넘침, 겹침 없음",
+      "ok": true
+    },
+    {
+      "id": "상태 quiet 390 light 내용",
+      "ok": true
+    },
+    {
+      "id": "상태 quiet 390 light 넘침, 겹침 없음",
+      "ok": true
+    },
+    {
+      "id": "상태 resolved 320 dark 내용",
+      "ok": true
+    },
+    {
+      "id": "상태 resolved 320 dark 넘침, 겹침 없음",
+      "ok": true
+    },
+    {
+      "id": "상태 resolved 320 light 내용",
+      "ok": true
+    },
+    {
+      "id": "상태 resolved 320 light 넘침, 겹침 없음",
+      "ok": true
+    },
+    {
+      "id": "상태 resolved 360 dark 내용",
+      "ok": true
+    },
+    {
+      "id": "상태 resolved 360 dark 넘침, 겹침 없음",
+      "ok": true
+    },
+    {
+      "id": "상태 resolved 360 light 내용",
+      "ok": true
+    },
+    {
+      "id": "상태 resolved 360 light 넘침, 겹침 없음",
+      "ok": true
+    },
+    {
+      "id": "상태 resolved 390 dark 내용",
+      "ok": true
+    },
+    {
+      "id": "상태 resolved 390 dark 넘침, 겹침 없음",
+      "ok": true
+    },
+    {
+      "id": "상태 resolved 390 light 내용",
+      "ok": true
+    },
+    {
+      "id": "상태 resolved 390 light 넘침, 겹침 없음",
+      "ok": true
+    },
+    {
+      "id": "상태 silent 320 dark 내용",
+      "ok": true
+    },
+    {
+      "id": "상태 silent 320 dark 넘침, 겹침 없음",
+      "ok": true
+    },
+    {
+      "id": "상태 silent 320 light 내용",
+      "ok": true
+    },
+    {
+      "id": "상태 silent 320 light 넘침, 겹침 없음",
+      "ok": true
+    },
+    {
+      "id": "상태 silent 360 dark 내용",
+      "ok": true
+    },
+    {
+      "id": "상태 silent 360 dark 넘침, 겹침 없음",
+      "ok": true
+    },
+    {
+      "id": "상태 silent 360 light 내용",
+      "ok": true
+    },
+    {
+      "id": "상태 silent 360 light 넘침, 겹침 없음",
+      "ok": true
+    },
+    {
+      "id": "상태 silent 390 dark 내용",
+      "ok": true
+    },
+    {
+      "id": "상태 silent 390 dark 넘침, 겹침 없음",
+      "ok": true
+    },
+    {
+      "id": "상태 silent 390 light 내용",
+      "ok": true
+    },
+    {
+      "id": "상태 silent 390 light 넘침, 겹침 없음",
+      "ok": true
+    },
+    {
+      "id": "상태 slow 320 dark 내용",
+      "ok": true
+    },
+    {
+      "id": "상태 slow 320 dark 넘침, 겹침 없음",
+      "ok": true
+    },
+    {
+      "id": "상태 slow 320 light 내용",
+      "ok": true
+    },
+    {
+      "id": "상태 slow 320 light 넘침, 겹침 없음",
+      "ok": true
+    },
+    {
+      "id": "상태 slow 360 dark 내용",
+      "ok": true
+    },
+    {
+      "id": "상태 slow 360 dark 넘침, 겹침 없음",
+      "ok": true
+    },
+    {
+      "id": "상태 slow 360 light 내용",
+      "ok": true
+    },
+    {
+      "id": "상태 slow 360 light 넘침, 겹침 없음",
+      "ok": true
+    },
+    {
+      "id": "상태 slow 390 dark 내용",
+      "ok": true
+    },
+    {
+      "id": "상태 slow 390 dark 넘침, 겹침 없음",
+      "ok": true
+    },
+    {
+      "id": "상태 slow 390 light 내용",
+      "ok": true
+    },
+    {
+      "id": "상태 slow 390 light 넘침, 겹침 없음",
+      "ok": true
+    },
+    {
+      "id": "상태 stale 320 dark 내용",
+      "ok": true
+    },
+    {
+      "id": "상태 stale 320 dark 넘침, 겹침 없음",
+      "ok": true
+    },
+    {
+      "id": "상태 stale 320 light 내용",
+      "ok": true
+    },
+    {
+      "id": "상태 stale 320 light 넘침, 겹침 없음",
+      "ok": true
+    },
+    {
+      "id": "상태 stale 360 dark 내용",
+      "ok": true
+    },
+    {
+      "id": "상태 stale 360 dark 넘침, 겹침 없음",
+      "ok": true
+    },
+    {
+      "id": "상태 stale 360 light 내용",
+      "ok": true
+    },
+    {
+      "id": "상태 stale 360 light 넘침, 겹침 없음",
+      "ok": true
+    },
+    {
+      "id": "상태 stale 390 dark 내용",
+      "ok": true
+    },
+    {
+      "id": "상태 stale 390 dark 넘침, 겹침 없음",
+      "ok": true
+    },
+    {
+      "id": "상태 stale 390 light 내용",
+      "ok": true
+    },
+    {
+      "id": "상태 stale 390 light 넘침, 겹침 없음",
+      "ok": true
+    },
+    {
+      "id": "상태 unknown 320 dark 내용",
+      "ok": true
+    },
+    {
+      "id": "상태 unknown 320 dark 넘침, 겹침 없음",
+      "ok": true
+    },
+    {
+      "id": "상태 unknown 320 light 내용",
+      "ok": true
+    },
+    {
+      "id": "상태 unknown 320 light 넘침, 겹침 없음",
+      "ok": true
+    },
+    {
+      "id": "상태 unknown 360 dark 내용",
+      "ok": true
+    },
+    {
+      "id": "상태 unknown 360 dark 넘침, 겹침 없음",
+      "ok": true
+    },
+    {
+      "id": "상태 unknown 360 light 내용",
+      "ok": true
+    },
+    {
+      "id": "상태 unknown 360 light 넘침, 겹침 없음",
+      "ok": true
+    },
+    {
+      "id": "상태 unknown 390 dark 내용",
+      "ok": true
+    },
+    {
+      "id": "상태 unknown 390 dark 넘침, 겹침 없음",
+      "ok": true
+    },
+    {
+      "id": "상태 unknown 390 light 내용",
+      "ok": true
+    },
+    {
+      "id": "상태 unknown 390 light 넘침, 겹침 없음",
+      "ok": true
+    },
+    {
+      "id": "상태 unsure 320 dark 내용",
+      "ok": true
+    },
+    {
+      "id": "상태 unsure 320 dark 넘침, 겹침 없음",
+      "ok": true
+    },
+    {
+      "id": "상태 unsure 320 light 내용",
+      "ok": true
+    },
+    {
+      "id": "상태 unsure 320 light 넘침, 겹침 없음",
+      "ok": true
+    },
+    {
+      "id": "상태 unsure 360 dark 내용",
+      "ok": true
+    },
+    {
+      "id": "상태 unsure 360 dark 넘침, 겹침 없음",
+      "ok": true
+    },
+    {
+      "id": "상태 unsure 360 light 내용",
+      "ok": true
+    },
+    {
+      "id": "상태 unsure 360 light 넘침, 겹침 없음",
+      "ok": true
+    },
+    {
+      "id": "상태 unsure 390 dark 내용",
+      "ok": true
+    },
+    {
+      "id": "상태 unsure 390 dark 넘침, 겹침 없음",
+      "ok": true
+    },
+    {
+      "id": "상태 unsure 390 light 내용",
+      "ok": true
+    },
+    {
+      "id": "상태 unsure 390 light 넘침, 겹침 없음",
+      "ok": true
+    },
+    {
+      "id": "M3 첫 화면 비교 글자 수가 절반 이하",
+      "ok": true,
+      "detail": "288자 → 56자"
+    },
+    {
+      "id": "S1 끌기 가로 끌기는 새로고침이나 스크롤을 부르지 않음",
+      "ok": true
+    },
+    {
+      "id": "S1 끌기 가운데 칸 값과 말풍선",
+      "ok": true,
+      "detail": "{\"tip\":\"오후 5:45 3번 모두 성공\",\"on\":\"1\",\"at\":7,\"scroll\":0,\"ptr\":false}"
+    },
+    {
+      "id": "S1 끌기 끄는 동안 프레임 시간 p95가 20ms 이하",
+      "ok": true,
+      "detail": "{\"count\":114,\"median\":16,\"p95\":17,\"max\":18,\"over20ms\":0}"
+    },
+    {
+      "id": "S1 끌기 나쁜 칸 값",
+      "ok": true,
+      "detail": "오후 6:05 10번 중 3번 실패"
+    },
+    {
+      "id": "S1 끌기 놓으면 말풍선이 사라짐",
+      "ok": true
+    },
+    {
+      "id": "S1 끌기 막대 위에서 당겨서 새로고침",
+      "ok": true,
+      "detail": "1번 다시 읽음"
+    },
+    {
+      "id": "S1 끌기 양의 눈이 따라옴",
+      "ok": true,
+      "detail": "translate(-0.1px, 5.6px) → translate(0.86px, 4.14px)"
+    },
+    {
+      "id": "S1 끌기 첫 칸 값",
+      "ok": true,
+      "detail": "오후 5:10 3번 모두 성공"
+    },
+    {
+      "id": "S1 막대 위 세로 스크롤",
+      "ok": true,
+      "detail": "115px"
+    },
+    {
+      "id": "S1 복사 글이 고치기 전과 같음",
+      "ok": true,
+      "detail": "1113자 / 1113자"
+    },
+    {
+      "id": "S1 복사 바뀐 동안 다시 눌러도 복사됨",
+      "ok": true
+    },
+    {
+      "id": "S1 복사 실패하면 체크 없이 전문 칸",
+      "ok": true
+    },
+    {
+      "id": "S1 복사 원래 글자로 돌아옴",
+      "ok": true
+    },
+    {
+      "id": "S1 복사 체크와 다음 할 일로 바뀌고 양은 웃지 않음",
+      "ok": true,
+      "detail": "alert"
+    },
+    {
+      "id": "S1 판 근거와 확신",
+      "ok": true,
+      "detail": "뒤로\n왜 이렇게 봤나요?\n\nAI가 찾은 원인 · 확신 높음 · 코드 고장\n\n빈 내용으로 신청하면 저장하다가 "
+    },
+    {
+      "id": "S1 판 긴 내용은 안에서 스크롤",
+      "ok": true,
+      "detail": "142px"
+    },
+    {
+      "id": "S1 판 끌어서 닫음",
+      "ok": true
+    },
+    {
+      "id": "S1 판 높이가 내용에 맞춰 바뀜",
+      "ok": true,
+      "detail": "396 → 774"
+    },
+    {
+      "id": "S1 판 닫히는 도중에 다시 열림",
+      "ok": true
+    },
+    {
+      "id": "S1 판 뒤로 가기는 판만 닫음",
+      "ok": true
+    },
+    {
+      "id": "S1 판 손가락을 따라오고 조금 끌면 제자리",
+      "ok": true,
+      "detail": "44px"
+    },
+    {
+      "id": "S1 판 스크롤한 채 아래로 끌면 닫히지 않음",
+      "ok": true
+    },
+    {
+      "id": "S1 판 아래에서 올라옴",
+      "ok": true,
+      "detail": "466 → 438"
+    },
+    {
+      "id": "S1 판 어두운 화면 home",
+      "ok": true
+    },
+    {
+      "id": "S1 판 어두운 화면 why",
+      "ok": true
+    },
+    {
+      "id": "S1 판 올라오는 도중에 잡힘",
+      "ok": true,
+      "detail": "454 → 449"
+    },
+    {
+      "id": "S1 판 줄 여섯",
+      "ok": true,
+      "detail": "왜 이렇게 봤나요?, 지금 상태, 보낼 요청문, AI에게 물어보기, 앱 개요 보기, 문제 아님으로 닫기"
+    },
+    {
+      "id": "S1 판 초점이 돌아옴",
+      "ok": true
+    },
+    {
+      "id": "S1 판 ask 칸",
+      "ok": true
+    },
+    {
+      "id": "S1 판 close 칸",
+      "ok": true
+    },
+    {
+      "id": "S1 판 message 칸",
+      "ok": true
+    },
+    {
+      "id": "S1 판 now 칸",
+      "ok": true
+    },
+    {
+      "id": "S2 보는 중에 해결 막대가 초록, 제목이 해결",
+      "ok": true,
+      "detail": "모임 신청이 다시 잘 돼요"
+    },
+    {
+      "id": "S2 보는 중에 해결 양이 한 번 기뻐함",
+      "ok": true,
+      "detail": "sheep-react-happy"
+    },
+    {
+      "id": "S2 보는 중에 해결 하늘이 이어서 파랗게",
+      "ok": true,
+      "detail": "0 → 0.65 → 1"
+    },
+    {
+      "id": "S2 보는 중에 해결 화면 낭독기에도 알림",
+      "ok": true
+    },
+    {
+      "id": "S2 보는 중에 해결 확인했어요는 홈으로",
+      "ok": true
+    },
+    {
+      "id": "S3 모르는 원인 기록이 적으면 막대 없음",
+      "ok": true
+    },
+    {
+      "id": "S3 모르는 원인 모른다는 말과 경고가 접히지 않음",
+      "ok": true,
+      "detail": "[[\"원인을 아직 가리지 못했어요. AI 조사를 마치지 못했어요.\",true,true],[\"오류 기록에 지시처럼 보이는 문장이 1줄 있어요. 그 줄은 빼고 복사해요.\",true,true]]"
+    },
+    {
+      "id": "S3 모르는 원인 지시처럼 보이는 줄은 빠짐",
+      "ok": true
+    },
+    {
+      "id": "S4 키보드와 동작 줄이기 동작 줄이기에서 자리 이동 없음",
+      "ok": true
+    },
+    {
+      "id": "S4 키보드와 동작 줄이기 막대를 떠나면 말풍선이 사라짐",
+      "ok": true
+    },
+    {
+      "id": "S4 키보드와 동작 줄이기 말풍선이 화면 안",
+      "ok": true,
+      "detail": "{\"x\":24,\"y\":182.484375,\"w\":272,\"h\":92.375,\"bottom\":274.859375}"
+    },
+    {
+      "id": "S4 키보드와 동작 줄이기 순서",
+      "ok": true,
+      "detail": "최근 1시간 사용 기록, 5분씩 → 요청문 복사하기 → 더 알아보기 → 본문으로 가기 → 본문으로 가기"
+    },
+    {
+      "id": "S4 키보드와 동작 줄이기 왼쪽 화살표",
+      "ok": true,
+      "detail": "오후 6:00 10번 중 3번 실패"
+    },
+    {
+      "id": "S4 키보드와 동작 줄이기 판 넘침, 겹침 없음",
+      "ok": true
+    },
+    {
+      "id": "S4 키보드와 동작 줄이기 판 안에 초점",
+      "ok": true
+    },
+    {
+      "id": "S4 키보드와 동작 줄이기 Enter로 복사",
+      "ok": true
+    },
+    {
+      "id": "S4 키보드와 동작 줄이기 Esc로 닫고 초점이 돌아옴",
+      "ok": true
+    },
+    {
+      "id": "S4 키보드와 동작 줄이기 Home",
+      "ok": true
+    },
+    {
+      "id": "S4 failure 320 글자 200% dark 넘침, 겹침 없음",
+      "ok": true
+    },
+    {
+      "id": "S4 failure 320 글자 200% dark 첫 화면에서 단추에 닿음",
+      "ok": true,
+      "detail": "509~628"
+    },
+    {
+      "id": "S4 failure 320 글자 200% light 넘침, 겹침 없음",
+      "ok": true
+    },
+    {
+      "id": "S4 failure 320 글자 200% light 첫 화면에서 단추에 닿음",
+      "ok": true,
+      "detail": "509~628"
+    },
+    {
+      "id": "S4 missing 320 글자 200% dark 넘침, 겹침 없음",
+      "ok": true
+    },
+    {
+      "id": "S4 missing 320 글자 200% dark 첫 화면에서 단추에 닿음",
+      "ok": true,
+      "detail": "556~628"
+    },
+    {
+      "id": "S4 missing 320 글자 200% light 넘침, 겹침 없음",
+      "ok": true
+    },
+    {
+      "id": "S4 missing 320 글자 200% light 첫 화면에서 단추에 닿음",
+      "ok": true,
+      "detail": "556~628"
+    },
+    {
+      "id": "S4 resolved 320 글자 200% dark 넘침, 겹침 없음",
+      "ok": true
+    },
+    {
+      "id": "S4 resolved 320 글자 200% dark 첫 화면에서 단추에 닿음",
+      "ok": true,
+      "detail": "556~628"
+    },
+    {
+      "id": "S4 resolved 320 글자 200% light 넘침, 겹침 없음",
+      "ok": true
+    },
+    {
+      "id": "S4 resolved 320 글자 200% light 첫 화면에서 단추에 닿음",
+      "ok": true,
+      "detail": "556~628"
+    },
+    {
+      "id": "S4 silent 320 글자 200% dark 넘침, 겹침 없음",
+      "ok": true
+    },
+    {
+      "id": "S4 silent 320 글자 200% light 넘침, 겹침 없음",
+      "ok": true
+    },
+    {
+      "id": "S4 unsure 320 글자 200% dark 넘침, 겹침 없음",
+      "ok": true
+    },
+    {
+      "id": "S4 unsure 320 글자 200% dark 첫 화면에서 단추에 닿음",
+      "ok": true,
+      "detail": "509~628"
+    },
+    {
+      "id": "S4 unsure 320 글자 200% light 넘침, 겹침 없음",
+      "ok": true
+    },
+    {
+      "id": "S4 unsure 320 글자 200% light 첫 화면에서 단추에 닿음",
+      "ok": true,
+      "detail": "509~628"
+    }
+  ]
+}

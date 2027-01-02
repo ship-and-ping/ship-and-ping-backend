@@ -87,7 +87,11 @@ try {
       if (app) await page.addInitScript(() => sessionStorage.setItem("ship-ping-app-mode", "1"));
       await mock(page, open);
       await page.goto(origin + "/apps/demo/issues/t132", { waitUntil: "domcontentloaded" });
-      await page.locator(app ? ".ax-dhead" : "#verification").first().waitFor({ timeout: 15000 });
+      await page.locator(app ? ".ax-hero" : "#verification").first().waitFor({ timeout: 15000 });
+      if (app) {
+        await page.locator(".ax-more").click();
+        await page.locator(".ax-trow", { hasText: "왜 이렇게 봤나요?" }).click();
+      }
       const button = page.getByRole("button", { name: "AI에게 보낸 내용 그대로 보기" });
       await button.waitFor({ timeout: 15000 });
       if (expand) {

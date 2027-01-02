@@ -61,6 +61,8 @@ const reactionFor = (face: MascotFace): SheepReact | null => face === "happy" ? 
 type SheepParts = { lean: SVGGElement; eyes: SVGGElement; hi: SVGGElement; breath: SVGGElement; float: SVGGElement; ground: SVGGElement };
 const live = new Map<HTMLElement, SheepParts>();
 let pointer: { x: number; y: number } | null = null;
+/** 화면이 정한 볼 곳(문제 화면에서 막대를 읽는 동안). 포인터보다 먼저다. */
+let held: { x: number; y: number } | null = null;
 let frame = 0;
 let touchTimer = 0;
 let observer: IntersectionObserver | null = null;
@@ -84,7 +86,7 @@ function lookTarget(): { x: number; y: number } | null {
 function gazeAll() {
   frame = 0;
   const off = reducedMotion();
-  const at = off ? null : pointer ?? lookTarget();
+  const at = off ? null : held ?? pointer ?? lookTarget();
   live.forEach((p, el) => {
     if (off || !at || el.dataset.paused) {
       p.lean.style.transform = p.eyes.style.transform = p.hi.style.transform = "";
@@ -100,6 +102,12 @@ function gazeAll() {
   });
 }
 const queueGaze = () => { if (!frame && typeof requestAnimationFrame === "function") frame = requestAnimationFrame(gazeAll); };
+/** 양이 볼 곳을 잡아 두거나(점) 놓는다(null). 포인터가 없는 키보드에서도 같은 눈 움직임을 쓴다. */
+export function holdGaze(at: { x: number; y: number } | null) {
+  if (!at && !held) return;
+  held = at;
+  queueGaze();
+}
 function onMove(e: PointerEvent) {
   if (e.pointerType !== "mouse") return;
   pointer = { x: e.clientX, y: e.clientY };
@@ -171,13 +179,17 @@ function unregister(el: HTMLElement) {
   if (frame) cancelAnimationFrame(frame);
   frame = 0;
   pointer = null;
+  held = null;
 }
 
 /**
  * fill: 양 크기 결정 '라'(sheep-size.ts). 몸을 발밑 기준, 그림자를 그 중심 기준으로 1.3배 키우고 넓힌 창으로 그린다.
- * label: 표정이 상태를 전할 때(문제 상세 머리) 읽어 줄 글. 없으면 장식으로 숨긴다.
+ * label: 표정이 상태를 전할 때(문제 상세 머리) 읽어 줄 글. 글자를 주면 그 글을 읽는다. 없으면 장식으로 숨긴다.
+ * eyes: 눈만 잠깐 바꾼다(막대를 읽는 동안). 상태가 바뀐 것이 아니라 몸 반응과 읽어 줄 글은 face를 따른다.
  */
-export function Sheep({ face = "normal", fill = false, label }: { face?: MascotFace; fill?: boolean; label?: boolean }) {
+export function Sheep({ face = "normal", eyes: eyesFace = face, fill = false, label }: {
+  face?: MascotFace; eyes?: MascotFace; fill?: boolean; label?: boolean | string;
+}) {
   // 한 화면에 여럿 그려도 그라데이션·흐림 ID가 겹치지 않게 한다.
   const id = "m3b" + useId().replace(/[^A-Za-z0-9_-]/g, "");
   const grow = (y: number) => fill ? `translate(100 ${y}) scale(${sheepScale}) translate(-100 -${y})` : undefined;
@@ -215,7 +227,7 @@ export function Sheep({ face = "normal", fill = false, label }: { face?: MascotF
   }, [face]);
   const endReact = (e: AnimationEvent) => { if (e.animationName.startsWith("sheep-react") && root.current) delete root.current.dataset.react; };
   return (
-    <span ref={root} aria-hidden={label ? undefined : true} role={label ? "img" : undefined} aria-label={label ? faceLabel[face] : undefined}
+    <span ref={root} aria-hidden={label ? undefined : true} role={label ? "img" : undefined} aria-label={typeof label === "string" ? label : label ? faceLabel[face] : undefined}
       className="sheep" data-face={face} onAnimationEnd={endReact}>
       <svg xmlns="http://www.w3.org/2000/svg" viewBox={fill ? `${box.x} ${box.y} ${box.w} ${box.h}` : mascotViewBox} width={box.w} height={box.h} aria-hidden="true">
         <defs>
@@ -237,7 +249,7 @@ export function Sheep({ face = "normal", fill = false, label }: { face?: MascotF
             <path d={body} fill={`url(#${id}-g)`} />
             <g ref={hi} className="sh-hi"><ellipse cx="78" cy="84" rx="10" ry="16" fill="#FFFFFF" opacity="0.85" filter={`url(#${id}-b)`} /></g>
             <g fill="#FFFFFF" opacity="0.3"><circle cx="120" cy="88" r="9" /><circle cx="124" cy="138" r="10" /><circle cx="78" cy="144" r="9" /></g>
-            <g ref={eyes} className="sh-eyes"><Eyes face={face} /></g>
+            <g ref={eyes} className="sh-eyes"><Eyes face={eyesFace} /></g>
           </g>
         </g></g></g></g>
       </svg>

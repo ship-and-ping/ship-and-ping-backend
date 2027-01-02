@@ -76,6 +76,8 @@ describe("tokens.css 어두운 모드와 흐림 대체 규칙", () => {
 describe("양 크기(B5 양 크기 표의 1.25배 열)", () => {
   it("화면마다 1.25배 열 값을 한곳에 둔다", () => {
     expect(sheepSize).toEqual({ mineFirstPc: 120, mineFirstPhone: 100, mineOkPc: 90, mineOkPhone: 80, mineBadPc: 80, issuePc: 92, issuePhone: 70,
+      // V2-T16: 앱 모드 문제 화면 가운데
+      issueScene: 184,
       // T173: 연결하기 기다림·도착(B5 표 70 · 60)
       connectPc: 70, connectPhone: 60,
       // T174: 소개 첫 판(375 · 176), 로그인 카드(210 · 64)
