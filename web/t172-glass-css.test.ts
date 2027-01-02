@@ -75,9 +75,9 @@ describe("tokens.css 어두운 모드와 흐림 대체 규칙", () => {
 
 describe("양 크기(B5 양 크기 표의 1.25배 열)", () => {
   it("화면마다 1.25배 열 값을 한곳에 둔다", () => {
-    expect(sheepSize).toEqual({ mineFirstPc: 120, mineFirstPhone: 100, mineOkPc: 90, mineOkPhone: 80, mineBadPc: 80, 
-      // V2-T16: 앱 모드 문제 화면 가운데, V2-T17: 웹 문제 화면
-      issueScene: 184, issueWeb: 226,
+    expect(sheepSize).toEqual({ mineFirstPc: 120, mineFirstPhone: 100, 
+      // V2-T16: 앱 모드 문제 화면 가운데, V2-T17: 웹 문제 화면, V2-T19: 앱 개요. 웹 첫 화면과 개요는 issueWeb을 함께 쓴다
+      issueScene: 184, overviewScene: 140, issueWeb: 226,
       // T173: 연결하기 기다림·도착(B5 표 70 · 60)
       connectPc: 70, connectPhone: 60,
       // T174: 소개 첫 판(375 · 176), 로그인 카드(210 · 64)
@@ -86,7 +86,7 @@ describe("양 크기(B5 양 크기 표의 1.25배 열)", () => {
   it("시안 200 판 크기를 앱 그림(키운 양의 144×168 창)의 폭으로 바꾼다", () => {
     expect(sheepWidth(200)).toBe(144);
     expect(sheepWidth(sheepSize.connectPc)).toBe(50);
-    expect(sheepVars(sheepSize.mineOkPc, sheepSize.mineOkPhone)).toEqual({ "--sheep-pc": "65px", "--sheep-phone": "58px" });
+    expect(sheepVars(sheepSize.connectPc, sheepSize.connectPhone)).toEqual({ "--sheep-pc": "50px", "--sheep-phone": "43px" });
   });
   it("양 크기 '라': 몸은 발밑, 그림자는 그 중심 기준 1.3배이고 키운 몸이 호의 볼록한 부분까지 창 안에 든다", () => {
     expect([sheepScale, sheepFootY, sheepShadowY]).toEqual([1.3, 163, 176]);
@@ -103,8 +103,8 @@ describe("양 크기(B5 양 크기 표의 1.25배 열)", () => {
     expect(sheepFillBox.y + sheepFillBox.h).toBe(191);
   });
   it("화면 쪽 CSS는 그 변수로만 양 폭을 정한다", () => {
-    expect(ui).toMatch(/\.mine-sum > \.sheep \{[^}]*width: var\(--sheep-pc\);/);
-    expect(ui).toMatch(/\.mine-sum > \.sheep \{ width: var\(--sheep-phone\); \}/);
+    expect(ui).toMatch(/\.hero-card\.is-line > \.sheep \{[^}]*width: var\(--sheep-pc\);/);
+    expect(ui).toMatch(/\.hero-card\.is-line > \.sheep \{ width: var\(--sheep-phone\); \}/);
   });
 });
 
@@ -120,32 +120,8 @@ describe("PR #157 검수 수정 1회차", () => {
   it("없앤 아래 고정 복사 판(V2-T17)의 규칙이 남아 있지 않다", () => {
     expect(ui).not.toMatch(/\.issue-dock|\.sp-dock-slot|--sp-dock\b/);
   });
-  it("내 앱 줄의 상태와 시각은 낱말 안에서 끊지 않되 칸이 좁으면 줄을 바꿔 오른쪽 열린 문제 칸과 겹치지 않는다(T172 수정 2)", () => {
-    expect(ui).toMatch(/\.mine-tx small > span \{ word-break: keep-all; overflow-wrap: anywhere; \}/);
-    expect(ui).not.toMatch(/\.mine-tx small > span \{[^}]*nowrap/);
-    expect(ui).toMatch(/\.mine-tx \{ flex: 1; min-width: 0; display: grid; \}/);
-    expect(ui).toMatch(/\.mine-end \{[^}]*flex: none;/);
-  });
-  it("가운뎃점은 시각 앞에 끊기지 않는 빈칸으로 붙는다(T172 수정 2)", () => {
-    const app = readFileSync("src/App.tsx", "utf8");
-    // 가운뎃점은 상태 칸 밖 앞 줄 끝이 아니라 시각 덩어리 첫머리에 끊기지 않는 빈칸으로 붙는다.
-    expect(app).not.toMatch(/\{" · "\}<span className="mine-when">/);
-    expect(app).toMatch(/\{" "\}<span className="mine-when">\{"·\\u00a0"\}/);
-    // 예전에는 여기서 상수 글과 어림 폭(131px)끼리 곱셈 비교를 했는데, 둘 다 코드와 이어지지 않아 늘 통과했다(T176에서 지움).
-    // 실제 줄바꿈은 jsdom이 글꼴 폭을 재지 못해 휴대폰 390 캡처(qa:shots의 짧은 끝줄 검사)로 본다.
-  });
-});
-
-describe("PR #157 검수 수정 3회차", () => {
-  it("가운뎃점과 시각 글은 칸 폭을 넘지 않는 인라인 블록 한 덩어리라 빈칸에서 갈리지 않고 덩어리째 다음 줄로 내려간다(T172 수정 3)", () => {
-    expect(ui).toMatch(/\.mine-tx small > \.mine-when \{ display: inline-block; max-width: 100%; \}/);
-    // 칸보다 긴 덩어리는 안에서 끊겨야 오른쪽 열린 문제 칸을 덮지 않으므로 nowrap을 두지 않고 줄바꿈 규칙을 그대로 받는다.
-    expect(ui).not.toMatch(/\.mine-when \{[^}]*nowrap/);
-    expect(ui).toMatch(/\.mine-tx small > span \{ word-break: keep-all; overflow-wrap: anywhere; \}/);
-    expect(ui).toMatch(/\.mine-tx \{ flex: 1; min-width: 0; display: grid; \}/);
-    expect(ui).toMatch(/\.mine-end \{[^}]*flex: none;/);
-    // 가운뎃점은 덩어리 안 첫머리에 있어 상태 뒤 빈칸에서만 줄이 바뀐다.
-    const app = readFileSync("src/App.tsx", "utf8");
-    expect(app).toMatch(/\{" "\}<span className="mine-when">\{"·\\u00a0"\}/);
+  // 내 앱 줄의 폭과 줄바꿈 규칙(.mine-*)은 V2-T19에서 .ws-line으로 바뀌었다. 겹침과 잘림은 qa/t19-home-overview.mjs가 실제 브라우저에서 잰다.
+  it("옛 내 앱 줄의 규칙이 남아 있지 않다", () => {
+    expect(ui).not.toMatch(/\.mine\b/);
   });
 });

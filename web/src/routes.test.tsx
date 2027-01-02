@@ -62,7 +62,6 @@ const crumbs = () => within(screen.getByRole("navigation", { name: "현재 위�
 
 describe("페이지마다 주소가 따로 있다", () => {
   it.each([
-    ["/apps/a", "모임모아", ["내 앱", "모임모아"]],
     ["/apps/a/issues", "문제", ["내 앱", "모임모아", "문제"]],
     ["/apps/a/features", "기능", ["내 앱", "모임모아", "기능"]],
     ["/apps/a/server", "서버 상태", ["내 앱", "모임모아", "서버 상태"]],
@@ -78,6 +77,12 @@ describe("페이지마다 주소가 따로 있다", () => {
     expect(crumbs().getByText(trail[trail.length - 1]).getAttribute("aria-current")).toBe("page");
     expect(path()).toBe(route);
   });
+  it("개요는 한 문장 제목과 내 앱으로 가는 위치 줄을 둔다(V2-T19)", async () => {
+    open("/apps/a");
+    expect(await screen.findByRole("heading", { level: 1, name: /^모임 신청이 6번 중 2번 실패 ?했어요$/ })).toBeTruthy();
+    expect(crumbs().getAllByRole("link").map(a => [a.textContent, a.getAttribute("href")])).toEqual([["내 앱", "/apps"]]);
+    expect(crumbs().getByText("모임모아").getAttribute("aria-current")).toBe("page");
+  });
   it("문제 상세는 한 문장 제목과 문제 목록으로 가는 위치 줄만 둔다(V2-T17)", async () => {
     open("/apps/a/issues/i");
     expect(await screen.findByRole("heading", { level: 1, name: /^모임 신청이 6번 중 2번 실패 ?했어요$/ })).toBeTruthy();
@@ -85,26 +90,23 @@ describe("페이지마다 주소가 따로 있다", () => {
   });
   it("내 앱은 등록한 앱을 카드로 보여 준다", async () => {
     open("/apps");
-    expect(await screen.findByRole("heading", { level: 1, name: "내 앱" })).toBeTruthy();
+    expect(await screen.findByRole("heading", { level: 1, name: "모임모아에 문제가 생겼어요" })).toBeTruthy();
     expect((await screen.findByRole("link", { name: /모임모아/ })).getAttribute("href")).toBe("/apps/a");
   });
-  it("내 앱 줄 오른쪽 끝은 열린 문제가 있을 때만 '문제 N개'를 보이고 낭독기 이름에는 열린 문제 수를 남긴다(T172 수정 4)", async () => {
+  it("내 앱 줄의 상태는 열린 문제가 있으면 '문제 N개'이고 낭독기 이름에는 열린 문제 수를 남긴다(T172 수정 4)", async () => {
     open("/apps");
     const row = await screen.findByRole("link", { name: /모임모아/ });
-    const end = row.querySelector(".mine-end")!;
-    expect(end.textContent).toBe("문제 1개");
-    expect(end.querySelector("svg")).toBeTruthy();
+    expect(row.querySelector(".is-bad")?.textContent).toBe("문제 1개");
+    expect(row.querySelector("svg")).toBeTruthy();
     expect(row.textContent).not.toContain("열린 문제");
-    expect(row.getAttribute("aria-label")).toBe("모임모아, 문제 있어요, 마지막 기록 1분 전, 열린 문제 1개");
+    expect(row.getAttribute("aria-label")).toBe("모임모아, 문제 1개, 마지막 기록 1분 전, 열린 문제 1개");
   });
-  it("열린 문제가 0개인 앱 줄은 오른쪽 끝에 화살표만 두고 낭독기 이름에는 '열린 문제 0개'를 남긴다(T172 수정 4)", async () => {
+  it("열린 문제가 0개인 앱 줄은 문제라고 쓰지 않고 낭독기 이름에는 '열린 문제 0개'를 남긴다(T172 수정 4)", async () => {
     const api = fake();
     vi.mocked(api.apps).mockResolvedValue([{ ...app, issues: 0 }]);
     open("/apps", api);
     const row = await screen.findByRole("link", { name: /모임모아/ });
-    const end = row.querySelector(".mine-end")!;
-    expect(end.textContent).toBe("");
-    expect(end.querySelector("svg")).toBeTruthy();
+    expect(row.querySelector(".is-bad")).toBeNull();
     expect(row.textContent).not.toContain("문제");
     expect(row.textContent).toContain("괜찮아요");
     expect(row.getAttribute("aria-label")).toBe("모임모아, 괜찮아요, 마지막 기록 1분 전, 열린 문제 0개");
@@ -116,10 +118,7 @@ describe("페이지마다 주소가 따로 있다", () => {
     const row = await screen.findByRole("link", { name: /모임모아/ });
     expect(row.getAttribute("aria-label")).toBe("모임모아, 기록을 기다려요, 기록 없음, 열린 문제 0개");
     expect(row.getAttribute("href")).toBe("/apps/a/connect");
-    expect(row.querySelector(".mine-lead")?.classList.contains("wait")).toBe(true);
-    expect(row.querySelector(".mine-tx small .is-wait")?.textContent).toBe("기록을 기다려요");
-    expect(row.querySelector(".mine-when")?.textContent).toBe("·\u00a0기록 없음");
-    expect(row.querySelector(".mine-end")?.textContent).toBe("");
+    expect([...row.querySelectorAll("b, span, small")].map(el => el.textContent)).toEqual(["모임모아", "기록을 기다려요", "기록 없음"]);
   });
   it("기록을 기다리는 앱 줄의 낭독기 이름은 정확히 '기록을 기다려요, 기록 없음'이고 버전 신호 시각이 있어도 같다(T176)", async () => {
     const api = fake();
@@ -127,7 +126,7 @@ describe("페이지마다 주소가 따로 있다", () => {
     open("/apps", api);
     // 이름 전체가 같아야 찾는다(정규식이 아닌 글). 화면 글자(가운뎃점·아이콘)가 아니라 aria-label이 접근성 이름이 된다
     const row = await screen.findByRole("link", { name: "모임모아, 기록을 기다려요, 기록 없음, 열린 문제 0개" });
-    expect(row.classList.contains("mine-row")).toBe(true);
+    expect(row.classList.contains("ws-line")).toBe(true);
     expect(screen.queryByRole("link", { name: /마지막 기록/ })).toBeNull();
   });
 });
@@ -245,28 +244,27 @@ describe("왼쪽 메뉴와 아래 탭", () => {
 });
 
 describe("페이지 내용", () => {
-  it("개요의 숫자 카드는 각 페이지로 이어진다", async () => {
+  // V2-T19: 숫자 카드 네 개는 첫 문장과 세 칸(기능, 서버 상태, 지난 문제)으로 옮겼다
+  const column = async (name: RegExp | string) => (await screen.findByRole("heading", { level: 2, name })).closest("section")!;
+  it("개요의 세 칸은 각 페이지로 이어지고 숫자 카드의 값을 그대로 말한다", async () => {
     open("/apps/a");
-    const summary = within(await screen.findByRole("region", { name: "앱 상태 요약" }));
-    // T120 H1: 열린 문제 수는 숫자 카드 대신 맨 위 상태 카드의 주 단추가 말한다.
-    expect(summary.queryByText("열린 문제 수")).toBeNull();
-    expect(summary.getByRole("link", { name: "문제 1개 보기" }).getAttribute("href")).toBe("/apps/a/issues");
-    expect(summary.getByRole("link", { name: /^서버 CPU / }).getAttribute("href")).toBe("/apps/a/server");
-    expect(summary.getByText("서버 CPU").nextElementSibling?.textContent).toBe("71%");
-    expect(summary.getByText("메모리 62%")).toBeTruthy();
-    expect(summary.getByText("사용").nextElementSibling?.textContent).toBe("1,234건");
+    const features = await column("기능 2개"), server = await column("서버 상태"), past = await column("지난 문제");
+    expect([features, server, past].map(el => el.querySelector("h2 a")?.getAttribute("href"))).toEqual(["/apps/a/features", "/apps/a/server", "/apps/a/issues"]);
     // 1,234건 중 2건 실패(0.16%)를 0%로 반올림하지 않는다.
-    expect(summary.getByText("실패율").nextElementSibling?.textContent).toBe("0.2%");
+    expect(features.textContent).toContain("1,234건 중 2건 실패, 실패율 0.2%");
+    expect(features.textContent).toMatch(/보통 약 .+ 걸려요\./);
+    expect(server.querySelector("p")?.textContent).toBe("CPU 71%, 메모리 62%");
+    expect(past.querySelector("p")?.textContent).toBe("1개 있었고 모두 해결됐어요.");
+    expect(screen.getByRole("link", { name: "문제 보기" }).getAttribute("href")).toBe("/apps/a/issues/i");
   });
-  it("서버 CPU 카드는 같은 표본의 앱 메모리를 숫자로 함께 보여 준다", async () => {
+  it("서버 상태 칸은 같은 표본의 앱 메모리를 숫자로 함께 보여 준다", async () => {
     open("/apps/a", fake(monitor(data => {
       data.serverSeries = { 1: [{ slot: 23, peaks: { system_cpu_pct: 71, mem_used_pct: 62, process_mem_mb: 512.5 } }] };
     })));
-    const summary = within(await screen.findByRole("region", { name: "앱 상태 요약" }));
-    expect(summary.getByText("메모리 62% · 앱 메모리 512.5MB")).toBeTruthy();
+    expect((await column("서버 상태")).textContent).toContain("메모리 62%, 앱 메모리 512.5MB");
     cleanup();
     open("/apps/a", fake(monitor(data => { data.serverSeries = { 1: [{ slot: 23, peaks: { system_cpu_pct: 71, process_mem_mb: 300 } }] }; })));
-    expect(within(await screen.findByRole("region", { name: "앱 상태 요약" })).getByText("앱 메모리 300MB")).toBeTruthy();
+    expect((await column("서버 상태")).textContent).toContain("CPU 71%, 앱 메모리 300MB");
   });
   it("문제 목록은 상태별로 거른다", async () => {
     open("/apps/a/issues");

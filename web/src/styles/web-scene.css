@@ -1,0 +1,145 @@
+/* =====================================================================
+   웹의 하늘 바탕 화면 배치(V2-T17에서 만들고 V2-T19에서 첫 화면, 개요와 나눠 쓴다). 뿌리 .ws 안과, .ws가 있을 때의 본문 판에만 걸린다.
+   기준 시안: docs/design/web-issue-screen-2027-01/reference/web-issue-screen.html, docs/design/home-overview-2027-01/reference/unify.html
+   색, 하늘, 양, 막대, 진한 단추는 앱 모드와 함께 쓰는 scene.css에 있다. 여기서는 웹의 크기와 자리만 정한다.
+   안쪽 이름 wi-*는 문제 화면에서 지은 그대로 함께 쓴다. 왼쪽 메뉴 판의 자리, 폭, 모습은 건드리지 않는다.
+   ===================================================================== */
+
+/* ---------- 바탕: 본문 판의 면을 걷고 하늘을 메뉴 뒤까지 깐다 ---------- */
+.sp-shell .sp-main.workspace:has(.ws) { max-width: 1080px; margin-inline: auto; padding: 26px 32px 60px; background: none; box-shadow: none; }
+/* main.tsx에서 이 파일보다 뒤에 붙는 공용 규칙을 이기려고 뿌리 앞에 늘 .sp-shell을 붙인다 */
+.sp-shell .ws {
+  display: block; padding: 0; color: var(--scene-ink);
+  /* 안에 들어온 웹 부품이 이 화면의 글자색과 선을 물려받는다 */
+  --sp-ink: var(--scene-ink); --sp-ink-2: var(--scene-ink-2); --sp-ink-3: var(--scene-ink-3); --sp-line: var(--scene-line); --sp-focus: var(--scene-ink);
+  /* scene.css가 쓰는 앱 글자 단계와 같은 값 */
+  --app-t5: 1.0625rem; --app-t5-lh: 1.59375rem; --app-t6: .9375rem; --app-t6-lh: 1.40625rem; --app-t7: .8125rem; --app-t7-lh: 1.21875rem;
+}
+/* 본문 판은 자리를 잡지 않으므로(static) 하늘은 틀(.sp-shell) 전체를 채운다. 화면과 함께 스크롤돼 글 뒤 색이 늘 같다 */
+.sp-shell .ws .ax-sky { position: absolute; z-index: -1; inset: 0; overflow: hidden; background: var(--scene-ground); pointer-events: none; }
+.sp-shell .ws .ax-sky::before, .sp-shell .ws .ax-sky::after { height: 620px; }
+/* 폭이 아니라 이 칸에 들어가는 글자 수로 배치를 고른다. 글자를 키우면 넓은 화면에서도 한 줄 배치가 된다 */
+.sp-shell .wi-in { container: wi / inline-size; }
+.sp-shell .ws :focus-visible { outline-color: var(--scene-ink); }
+
+/* ---------- 첫 화면: 좁을 때가 기본, 한 줄로 가운데 ---------- */
+.sp-shell .ws .wi-crumb { display: none; }
+.sp-shell .ws .wi-hero { display: flex; flex-direction: column; align-items: center; text-align: center; }
+.sp-shell .ws .ax-hero-sheep { flex: none; width: var(--sheep-pc); margin: 8px 0 14px; }
+.sp-shell .ws .wi-say { width: 100%; min-width: 0; }
+.sp-shell .ws h1 { font-size: 1.5625rem; line-height: 1.35; letter-spacing: -.02em; text-wrap: balance; font-variant-numeric: tabular-nums; outline-offset: 6px; }
+.sp-shell .ws h1 > span { display: block; }
+.sp-shell .ws h1 b { font-weight: 700; }
+.sp-shell .ws .is-bad h1 b { color: var(--scene-bad); }
+.sp-shell .ws .is-ok h1 b { color: var(--scene-ok); }
+.sp-shell .ws .wi-why { max-width: none; margin: 10px 0 0; font-size: 1.0625rem; line-height: 1.5; color: var(--scene-ink-2); overflow-wrap: anywhere; text-wrap: pretty; }
+.sp-shell .ws .wi-why strong { font-weight: 600; color: var(--scene-ink); }
+.sp-shell .ws .ax-warn { max-width: none; }
+.sp-shell .ws .wi-stale { flex-wrap: wrap; align-items: center; margin: 0 0 16px; }
+.sp-shell .ws .wi-stale > span { flex: 1 1 14rem; }
+.sp-shell .ws .wi-go { display: flex; flex-direction: column; align-items: center; gap: 8px; margin-top: 24px; }
+/* 태블릿 폭에서 단추가 화면 끝까지 늘어나지 않게 한다 */
+.sp-shell .ws .ax-cta { width: 100%; max-width: 26rem; }
+.sp-shell .ws .ax-cta:has(textarea) { max-width: none; }
+.sp-shell .ws .ax-cta .sp-copy { display: grid; gap: 12px; width: 100%; max-width: none; }
+.sp-shell .ws .ax-cta .sp-copy > button, .sp-shell .ws .ax-cta .ax-btn { min-height: 54px; border-radius: 17px; }
+.sp-shell .ws .ax-cta .ax-btn { display: flex; align-items: center; justify-content: center; text-decoration: none; }
+.sp-shell .ws .ax-chart { margin-top: max(52px, 4.3rem - 34.8px); }
+.sp-shell .ws .ax-bars { height: 120px; gap: clamp(5px, 1.2cqi, 10px); }
+.sp-shell .ws .ax-bars i { border-radius: 9px; }
+.sp-shell .ws .ax-bars i.is-none { border-radius: 0; }
+
+/* ---------- 글자 단추 ---------- */
+.sp-shell .ws button.wi-link {
+  display: inline-flex; align-items: center; width: auto; min-height: 44px; padding: 0; border: 0; border-radius: 8px; background: none; box-shadow: none; transform: none;
+  font-size: .9375rem; font-weight: 600; color: var(--scene-ink); text-align: start; text-decoration: underline; text-underline-offset: 4px; text-decoration-thickness: 1px; transition: none;
+}
+.sp-shell .ws button.wi-ask { justify-content: center; min-height: 48px; padding: 0 18px; border-radius: 17px; font-size: 1rem; color: var(--scene-ink-2); text-decoration: none; transition: background-color 150ms linear; }
+@media (hover: hover) and (pointer: fine) {
+  .sp-shell .ws button.wi-link:not(.wi-ask):hover { text-decoration-thickness: 2px; }
+  .sp-shell .ws button.wi-ask:hover { background: var(--scene-line); }
+}
+.sp-shell .ws button.wi-ask:active { background: var(--scene-line); }
+
+/* ---------- 넓을 때: 글은 왼쪽, 양은 오른쪽, 세 칸은 나란히 ---------- */
+@media (min-width: 901px) {
+  @container wi (min-width: 38rem) {
+    .sp-shell .ws .wi-hero { display: grid; grid-template-columns: minmax(0, 1fr) 210px; align-items: center; gap: 24px; margin-top: 8px; text-align: start; }
+    .sp-shell .ws .ax-hero-sheep { grid-area: 1 / 2; justify-self: center; margin: 0; }
+    .sp-shell .ws .wi-say { grid-area: 1 / 1; }
+    .sp-shell .ws h1 { font-size: 2.375rem; line-height: 1.3; }
+    .sp-shell .ws .wi-why { margin-top: 12px; font-size: 1.1875rem; }
+    .sp-shell .ws .wi-go { flex-direction: row; flex-wrap: wrap; gap: 10px; }
+    .sp-shell .ws .ax-cta { width: max(250px, 15.625rem); }
+    .sp-shell .ws .ax-cta:has(textarea) { width: 100%; }
+    .sp-shell .ws button.wi-ask { min-height: 54px; }
+  }
+}
+/* 위치 줄: 휴대폰 머리('문제 상세'와 뒤로)가 없는 폭에서만. 누르는 자리는 44px, 보이는 줄은 시안과 같은 높이 */
+@media (min-width: 1024px) {
+  .sp-shell .ws .wi-crumb { display: block; margin-top: -12px; }
+  .sp-shell .ws .wi-crumb a { display: inline-flex; align-items: center; min-height: 44px; font-size: .875rem; font-weight: 600; color: var(--scene-ink-2); text-decoration: none; }
+  .sp-shell .ws .wi-crumb a:hover { text-decoration: underline; text-underline-offset: 4px; }
+}
+@media (max-width: 1023px) {
+  .sp-shell .sp-main.workspace:has(.ws) { margin: 0 auto; padding: 20px 20px 32px; }
+}
+
+/* ---------- 첫 화면과 개요(V2-T19): 상자 대신 얇은 선과 여백 ---------- */
+.sp-shell .ws .ws-top { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px 20px; margin-bottom: 12px; }
+.sp-shell .ws .ws-top .wi-crumb { margin: 0 auto 0 0; }
+.sp-shell .ws .wi-crumb span { font-size: .875rem; color: var(--scene-ink-2); overflow-wrap: anywhere; }
+.sp-shell .ws .wi-crumb span::before { content: "/"; margin-inline: 8px; color: var(--scene-ink-3); }
+.sp-shell .ws .state-version { margin: 8px 0 0; max-width: none; font-size: .9375rem; color: var(--scene-ink-2); overflow-wrap: anywhere; }
+.sp-shell .ws .late-note { max-width: none; margin: 16px 0 0; color: var(--scene-ink-2); }
+.sp-shell .ws .late-note:empty { margin: 0; }
+.sp-shell .ws .ws-sec { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; margin: 0; padding-bottom: 12px; }
+.sp-shell .ws .ws-sec h2 { margin: 0; font-size: 1.0625rem; letter-spacing: 0; }
+.sp-shell .ws .ws-sec span { font-size: .9375rem; color: var(--scene-ink-2); }
+.sp-shell .ws .ws-apps { margin-top: 48px; }
+.sp-shell .ws .ws-lines { list-style: none; margin: 0; padding: 0; border-bottom: 1px solid var(--scene-line); }
+.sp-shell .ws .ws-lines > li { border-top: 1px solid var(--scene-line); }
+.sp-shell .ws .ws-line {
+  display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "name go" "state go" "last go"; align-items: center; gap: 2px 12px;
+  min-height: 72px; padding: 12px 0; border: 0; border-radius: 12px; background: none; box-shadow: none; color: var(--scene-ink); text-decoration: none; overflow-wrap: anywhere;
+  transition: background-color 150ms linear, transform var(--sp-dur-press) var(--sp-ease-out);
+}
+.sp-shell .ws .ws-line b { grid-area: name; min-width: 0; font-size: 1.0625rem; font-weight: 700; }
+.sp-shell .ws .ws-line > span { grid-area: state; font-size: .9375rem; color: var(--scene-ink-2); }
+.sp-shell .ws .ws-line > small { grid-area: last; font-size: .9375rem; color: var(--scene-ink-2); }
+.sp-shell .ws .ws-line > svg { grid-area: go; color: var(--scene-ink-3); }
+.sp-shell .ws .is-bad:is(span, strong) { font-weight: 600; color: var(--scene-bad); }
+.sp-shell .ws .ws-line:active { transform: scale(.99); background: var(--scene-line); }
+.sp-shell .ws .ws-side { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 16px; margin-top: 24px; }
+.sp-shell .ws .ws-side small { font-size: .9375rem; color: var(--scene-ink-2); }
+.sp-shell .ws .ws-cols { display: grid; gap: 24px; margin-top: 40px; }
+.sp-shell .ws .ws-cols > section { min-width: 0; }
+.sp-shell .ws .ws-cols h2 { margin: 0; font-size: 1.0625rem; line-height: 1.5; letter-spacing: 0; }
+.sp-shell .ws .ws-cols h2 a { display: inline-flex; align-items: center; min-height: 44px; color: var(--scene-ink); text-decoration: underline; text-decoration-color: var(--scene-ink-3); text-decoration-thickness: 1px; text-underline-offset: 5px; }
+.sp-shell .ws .ws-cols p { max-width: none; margin: 0; line-height: 1.6; color: var(--scene-ink-2); overflow-wrap: anywhere; }
+.sp-shell .ws .ws-cols strong { font-weight: 600; color: var(--scene-ink); }
+/* 안에 든 웹 부품은 상자를 벗기고 위쪽 선 하나로 나눈다 */
+.sp-shell .ws:not(.wi) :is(.sp-card, .panel, .install-banner) { margin: 0; padding: 20px 0 0; border: 0; border-top: 1px solid var(--scene-line); border-radius: 0; background: none; box-shadow: none; }
+.sp-shell .ws:not(.wi) .wi-in > :is(.sp-card, .install-banner, .ws-pair) { margin-top: 40px; }
+.sp-shell .ws .ws-pair, .sp-shell .ws .ws-stack { display: grid; gap: 40px; align-content: start; min-width: 0; }
+.sp-shell .ws .ws-pair > * { min-width: 0; }
+@media (hover: hover) and (pointer: fine) {
+  .sp-shell .ws .ws-line:hover b, .sp-shell .ws .ws-cols h2 a:hover { text-decoration: underline; text-decoration-color: currentColor; text-underline-offset: 5px; }
+}
+@media (min-width: 901px) {
+  @container wi (min-width: 38rem) {
+    .sp-shell .ws .ws-line { grid-template-columns: minmax(0, 2fr) minmax(0, 1.4fr) minmax(0, 1.2fr) auto; grid-template-areas: "name state last go"; gap: 20px; }
+    .sp-shell .ws .ws-cols { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0 clamp(24px, 4.4cqi, 44px); margin-top: 44px; }
+    .sp-shell .ws .ws-pair { grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr); gap: 0 clamp(24px, 4.4cqi, 44px); align-items: start; }
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .sp-shell .ws .ws-line { transition: background-color 150ms linear; }
+  .sp-shell .ws .ws-line:active { transform: none; }
+}
+.sp-shell .ws .ws-lines > li { max-width: none; }
+/* 진한 단추는 화면에 하나다. 고른 기간은 옅은 바탕으로 보인다 */
+.sp-shell .ws .monitor-toolbar .range-control button[aria-pressed="true"] { background: var(--scene-line); color: var(--scene-ink); font-weight: 700; }
+/* 주황은 문제에만 쓰고 한 가지다. 불러오기 실패의 제목은 본문색 */
+.sp-shell .ws .sp-irow.open > .sp-icon:first-child { color: var(--scene-bad); }
+.sp-shell .ws .sp-error :is(h1, h2) { color: var(--scene-ink); }

@@ -998,13 +998,16 @@ try {
   };
   // NODE_ENV와 작업 폴더가 같아 두 빌드를 한 프로세스에서 함께 돌린다
   [before, after] = await Promise.all([old(baseCommit, "before"), past ? old(past, "past") : serve(process.cwd(), join(temp, "dist-after"))]);
-  browser = await chromium.launch({ channel: "chrome" }).catch(() => chromium.launch());
+  // 브라우저 하나는 그림 찍기를 줄 세운다. 셋에 나눠 열어 함께 찍는다(V2-T19)
+  const pool = await Promise.all([1, 2, 3].map(() => chromium.launch({ channel: "chrome" }).catch(() => chromium.launch())));
+  let turn = 0;
+  browser = { newContext: options => pool[turn++ % pool.length].newContext(options), newPage: () => pool[turn++ % pool.length].newPage(), close: () => Promise.all(pool.map(one => one.close())) };
   const run = async ([id, task]) => {
     try { await task(id); } catch (cause) { check(id + " 끝까지 돌기", false, String(cause.message ?? cause).split("\n").slice(0, 3).join(" ")); }
   };
   const lone = new Set(["S1 끌기", "T18 느린 기기 프레임", ...[60, 120, 200, 300, 450].map(gap => `T18 두 번 누르기 ${gap}ms`)]), alone = jobs.filter(([id]) => lone.has(id)), rest = jobs.filter(([id]) => !lone.has(id));
   for (const one of alone) await run(one);
-  await Promise.all(Array.from({ length: 8 }, async () => { while (rest.length) await run(rest.shift()); }));
+  await Promise.all(Array.from({ length: 12 }, async () => { while (rest.length) await run(rest.shift()); }));
 } finally {
   await browser?.close();
   await Promise.all([before, after].map(s => s?.server.close()));

@@ -14,9 +14,11 @@ import { displayText } from "./normalize";
 import { failureText } from "./net";
 import { CurrentAppName, Landing, LoadingRows, MoreMenu, PublicBar, Shell } from "./Layout";
 import { EmptyState, ErrorState, Icon, PageHead, Relogin, TextField } from "./ui";
-import { Sheep, SheepImage } from "./Sheep";
+import { SheepImage } from "./Sheep";
+import { appLine, appTo, homeScene, type Scene } from "./home-scene";
+import { LateNote, SceneHero, StaleNote, WebScene } from "./HomeScene";
+import { useKeepFocus, useOnline, useReturn } from "./issue-hooks";
 import { createFailure, firstAppName, makeFirstApp } from "./first-app";
-import { sheepSize, sheepVars } from "./sheep-size";
 import { ExternalChecks } from "./ExternalChecks";
 import { AuthPage } from "./AuthPage";
 import { ApprovalComplete, LoginApproval } from "./LoginApproval";
@@ -58,13 +60,20 @@ function useApps(api: Gateway) {
   // 실패 이유 한 문장(빈 글이면 실패 없음). 세션 만료·서버 오류마다 할 일이 달라 함께 보인다(T149).
   const [error, setError] = useState("");
   const [attempt, setAttempt] = useState(0);
+  const [at, setAt] = useState(0);
+  const got = useRef(false);
   useEffect(() => {
     let active = true;
-    setError("");
+    // 이미 받은 목록이 있으면 새로 읽힐 때까지 실패 안내를 남긴다. 먼저 지우면 확인하지 못했는데 괜찮다고 말하게 된다
+    if (!got.current) setError("");
     api
       .apps()
       .then((rows) => {
-        if (active) setApps(rows);
+        if (!active) return;
+        got.current = true;
+        setApps(rows);
+        setAt(Date.now());
+        setError("");
       })
       .catch((cause) => {
         if (active) setError(failureText(cause, undefined, "apps.list"));
@@ -73,7 +82,13 @@ function useApps(api: Gateway) {
       active = false;
     };
   }, [api, attempt]);
-  return { apps, error, retry: () => setAttempt((n) => n + 1) };
+  const retry = useCallback(() => setAttempt((n) => n + 1), []);
+  // 인터넷이 다시 연결되면 바로 다시 읽는다(V2-T19, 기록 화면과 같은 규칙)
+  useEffect(() => {
+    window.addEventListener("online", retry);
+    return () => window.removeEventListener("online", retry);
+  }, [retry]);
+  return { apps, error, at, retry };
 }
 
 // 앱 목록 불러오기 실패. 다른 화면과 같은 공통 오류 부품이라 로그인 만료면 '다시 로그인'도 함께 나온다.
@@ -143,76 +158,40 @@ function AuthFailed() {
     </main>
   );
 }
-function relative(date: string) {
-  const minutes = Math.max(
-    0,
-    Math.floor((Date.now() - Date.parse(date)) / 60000),
-  );
-  if (minutes < 1) return "방금";
-  if (minutes < 60) return minutes + "분 전";
-  if (minutes < 1440) return Math.floor(minutes / 60) + "시간 전";
-  return new Date(date).toLocaleDateString("ko-KR");
-}
+const noApps: Scene = { sky: "none", tone: "plain", label: "쉽앤핑 양", head: { lead: "아직 등록한", strong: "앱이 없어요", tail: "" },
+  why: "앱을 등록하면 연결 요청문을 드려요.", action: { to: "/apps/new", label: "앱 등록하기" } };
+/** 웹 첫 화면(V2-T19). 앱 홈과 같은 판단과 부품으로 한 문장, 할 일, 앱 목록만 둔다. */
 function Apps({ api }: { api: Gateway }) {
-  const { apps, error, retry } = useApps(api);
-  return (
-    <>
-      <PageHead title="내 앱" app={null} />
-      {error ? (
-        <LoadError retry={retry} detail={error} />
-      ) : apps ? (
-        // B4 내 앱(T172): 큰 문장 카드 대신 요약 줄(양 + 문장) → 등록한 앱 줄 목록, 등록 단추는 PC 오른쪽 칸.
-        // 앱이 없으면 양 아래에 문장이 오는 세로 배치. 문구는 예전 그대로다.
-        <div className={"mine" + (apps.length ? "" : " is-first")}>
-          <section className={"mine-sum" + (apps.some(app => app.issues) ? " is-bad" : "")}
-            style={apps.length
-              ? sheepVars(apps.some(app => app.issues) ? sheepSize.mineBadPc : sheepSize.mineOkPc, sheepSize.mineOkPhone)
-              : sheepVars(sheepSize.mineFirstPc, sheepSize.mineFirstPhone)}>
-            <Sheep face={!apps.length ? "normal" : apps.some(app => app.issues) ? "look" : "happy"} fill />
-            <div>
-              <h2>{apps.length ? "등록한 앱을 지켜보고 있어요" : "아직 등록한 앱이 없어요"}</h2>
-              <p role="status">{apps.length ? "등록한 앱 " + apps.length + "개 / 3개" : "앱을 등록하면 연결 요청문을 드려요."}</p>
-            </div>
-          </section>
-          {apps.length > 0 && <ul className="mine-list" aria-label="등록한 앱">
-            {apps.map((app) => {
-              const state = app.issues ? "bad" : app.first_record_at ? "ok" : "wait";
-              const stateText = state === "bad" ? "문제 있어요" : state === "ok" ? "괜찮아요" : "기록을 기다려요";
-              const when = app.first_record_at && app.last ? "마지막 기록 " + relative(app.last) : "기록 없음";
-              return <li key={app.id}>
-                {/* 화면 낭독기 이름에는 0개일 때도 열린 문제 수를 그대로 남긴다(T172 수정 4) */}
-                <Link className="mine-row app-card" to={"/apps/" + app.id + (app.first_record_at ? "" : "/connect")}
-                  aria-label={displayText(app.name) + ", " + stateText + ", " + when + ", 열린 문제 " + app.issues + "개"}>
-                  <span className={"mine-lead " + state} aria-hidden="true"><Icon name={state === "bad" ? "alert" : state} /></span>
-                  <span className="mine-tx">
-                    <b>{displayText(app.name)}</b>
-                    {/* 첫 기록 전에는 버전 신호 시각(last)이 있어도 "기록 없음"(T120 M10) */}
-                    <small><span className={"is-" + state}>{stateText}</span>
-                      {/* 가운뎃점은 시각 덩어리 앞에 붙여 줄이 바뀌어도 앞 줄 끝에 혼자 남지 않게 한다(T172 수정 2) */}
-                      {" "}<span className="mine-when">{"·\u00a0"}{when}</span></small>
-                  </span>
-                  {/* B4: 오른쪽 끝은 열린 문제가 있을 때만 '문제 N개', 0개면 화살표만 둬 글 칸을 넓힌다(T172 수정 4) */}
-                  <span className={"mine-end" + (app.issues ? " is-bad" : "")}>{app.issues ? "문제 " + app.issues + "개" : null}<Icon name="go" size={16} /></span>
-                </Link>
-              </li>;
-            })}
-          </ul>}
-          <div className="actions mine-side">
-            {apps.length < 3 ? (
-              <Link className={"button" + (apps.length ? " secondary" : "")} to="/apps/new">
-                앱 등록하기
-              </Link>
-            ) : (
-              <button disabled>앱 등록하기</button>
-            )}
-            <small>무료 베타는 회원당 앱 3개까지예요.</small>
-          </div>
-        </div>
-      ) : (
-        <LoadingRows>앱 목록을 불러오는 중이에요.</LoadingRows>
-      )}
-    </>
-  );
+  const { apps, error, at, retry } = useApps(api);
+  const online = useOnline();
+  const heading = useRef<HTMLHeadingElement>(null);
+  useReturn(retry, at);
+  const scene = apps && (apps.length ? homeScene(apps, { at, fresh: online && !error }) : noApps);
+  useKeepFocus([error, online, scene?.action?.to].join(), heading);
+  if (!apps || !scene) return <WebScene>
+    <PageHead title="내 앱" app={null} />
+    {error ? <LoadError retry={retry} detail={error} /> : <><LoadingRows>앱 목록을 불러오는 중이에요.</LoadingRows><LateNote /></>}
+  </WebScene>;
+  return <WebScene sky={scene.sky}>
+    <StaleNote online={online} error={error} at={at} retry={retry} />
+    <SceneHero web scene={scene} heading={heading} />
+    {apps.length > 0 && <section className="ws-apps" aria-labelledby="apps-title">
+      <header className="ws-sec"><h2 id="apps-title">내 앱</h2><span>{apps.length}개 / 3개</span></header>
+      <ul className="ws-lines" aria-label="등록한 앱">{apps.map(app => {
+        const { state, text, last } = appLine(app, online && !error);
+        return <li key={app.id}>
+          {/* 화면 낭독기 이름에는 0개일 때도 열린 문제 수를 그대로 남긴다(T172 수정 4) */}
+          <Link className="ws-line app-card" to={appTo(app)} aria-label={[displayText(app.name), text, last, "열린 문제 " + app.issues + "개"].join(", ")}>
+            <b>{displayText(app.name)}</b><span className={state === "bad" ? "is-bad" : undefined}>{text}</span><small>{last}</small><Icon name="go" size={18} />
+          </Link>
+        </li>;
+      })}</ul>
+    </section>}
+    <div className="ws-side">
+      {apps.length > 0 && (apps.length < 3 ? <Link className="button secondary" to="/apps/new">앱 등록하기</Link> : <button className="secondary" disabled>앱 등록하기</button>)}
+      <small>무료 베타는 회원당 앱 3개까지예요.</small>
+    </div>
+  </WebScene>;
 }
 function Register({
   api,

@@ -11,7 +11,7 @@ import type { AiReportApi, AiReportState } from "./ai-report-api";
 import { promptHint } from "./AiReport";
 import { homeSpot } from "./app-history";
 import type { AppSummary, Gateway } from "./data";
-import type { Monitor } from "./monitor-data";
+import type { Incident, Monitor } from "./monitor-data";
 /** 앱 전용 CSS 전부(styles/app-*.css). 새 파일을 더해도 아래 범위 검사에 저절로 들어간다(T125). */
 const appCss = import.meta.glob<string>("./styles/app-*.css", { query: "?raw", import: "default", eager: true });
 
@@ -99,7 +99,10 @@ const appRules = () => Object.values(appCss).flatMap(cssRules);
 const scoped = /^(html|:root|html:root)?\[data-app-mode\](?=$|[\s.:#[>~+])/;
 
 const at = (minutes: number) => new Date(Date.now() - minutes * 60000).toISOString();
-const moim: AppSummary = { id: "a", name: "모임모아", first_record_at: at(600), created_at: at(900), issues: 1, last: at(1) };
+const trouble = (id = "i", minutes = 12, change: Partial<Incident> = {}): Incident => ({ id, feature_id: "f", kind: "failure", status: "open", opened_version: "v1", resolved_version: null,
+  opened_at: at(minutes), closed_at: null, metric_at_open: { total: 40, failures: 9 }, metric_worst: null, notifications: [], ...change });
+const moim: AppSummary = { id: "a", name: "모임모아", first_record_at: at(600), created_at: at(900), issues: 1, last: at(1),
+  open: [{ incident: trouble(), feature: { id: "f", name: "모임 신청", method: "GET", route: "/f", slow_threshold_ms: 5000, baselines: null } }] };
 const book: AppSummary = { id: "b", name: "독서노트", first_record_at: at(600), created_at: at(800), issues: 0, last: at(3) };
 const feature = (id: string, name: string) => ({ id, name, method: "GET", route: "/" + id, slow_threshold_ms: 5000, baselines: null });
 function monitor(change?: (data: Monitor) => void): Monitor {
@@ -176,20 +179,15 @@ describe("앱 모드 홈(첫 탭)", () => {
   it("머리 띠의 한 문장, 모든 앱의 열린 문제, 내 앱을 보여 준다", async () => {
     const { api } = open("/apps");
     expect(await screen.findByRole("heading", { level: 1, name: "쉽앤핑" })).toBeTruthy();
-    expect(await screen.findByText("문제 1개")).toBeTruthy();
-    expect(screen.getByText(/모임모아에/).textContent).toBe("모임모아에 문제 1개가 열려 있어요");
-    const issues = within(screen.getByRole("list", { name: "열린 문제" }));
-    const row = issues.getByRole("link", { name: /모임 신청에서 실패가 늘었어요/ });
-    expect(row.getAttribute("href")).toBe("/apps/a/issues/i");
-    // 보조 줄은 앱 이름 하나, 경과는 오른쪽 끝(T128: 카드가 4줄로 길어짐). 건수는 상세 머리에 있다.
-    expect(row.querySelector(".ax-tx small")?.textContent).toBe("모임모아");
-    expect(row.querySelector(".ax-trail")?.textContent).toBe("12분째");
-    expect(row.classList.contains("is-compact")).toBe(true);
+    expect(await screen.findByRole("heading", { level: 2, name: "모임모아에 문제가 생겼어요" })).toBeTruthy();
+    expect(screen.getByText("모임 신청이 40번 중 9번 실패했어요. 12분째예요.")).toBeTruthy();
+    expect(screen.getByRole("link", { name: "문제 보기" }).getAttribute("href")).toBe("/apps/a/issues/i");
+    // 문제가 하나면 첫 문장과 단추가 그 문제라 목록을 되풀이하지 않는다(V2-T19)
+    expect(screen.queryByRole("list", { name: "열린 문제" })).toBeNull();
     const mine = within(screen.getByRole("list", { name: "내 앱" }));
     expect(mine.getByRole("link", { name: /독서노트.*괜찮아요/ }).getAttribute("href")).toBe("/apps/b");
-    // 문제가 있는 앱만 기존 조회(monitor)로 문제를 읽는다. 새 DB 조회 없음.
-    expect(api.monitor).toHaveBeenCalledTimes(1);
-    expect(api.monitor).toHaveBeenCalledWith("a");
+    // 열린 문제는 앱 목록의 답에 들어 있어 앱마다 기록(monitor)을 따로 읽지 않는다(V2-T19)
+    expect(api.monitor).not.toHaveBeenCalled();
   });
   it("아래 탭 3칸(홈·내 앱·설정), 홈 칸에 열린 문제 수(T127 M5: 첫 탭은 '홈')", async () => {
     open("/apps");
@@ -209,11 +207,10 @@ describe("앱 모드 홈(첫 탭)", () => {
     expect(badge.querySelector(".sp-vh")?.textContent).toBe(", 120건 열림");
     expect(tabs().getByRole("link", { name: /^홈\s*,\s*120건 열림$/ })).toBeTruthy();
   });
-  it("홈 한 문장은 두 사실을 줄로 나누고, 홈 구역 단추 이름은 '앱 등록하기'(T127 10장·L2)", async () => {
+  it("홈 보조 문장은 마지막 기록과 확인한 때이고, 홈 구역 단추 이름은 '앱 등록하기'(T127 10장·L2)", async () => {
     open("/apps", fake({ apps: [{ ...moim, issues: 0 }, book] }));
-    await screen.findByText("다 괜찮아요");
-    const facts = [...document.querySelectorAll(".ax-ok > div > span")].map(span => span.textContent);
-    expect(facts).toEqual(["앱 2개 모두 평소대로 돌고 있어요", "마지막 기록 1분 전"]);
+    await screen.findByRole("heading", { level: 2, name: "앱 2개 모두 잘 돌아가요" });
+    expect(document.querySelector(".ax-why")?.textContent).toMatch(/^마지막 기록은 1분 전이에요\. (오전|오후)\u00a0\d+:\d\d에 확인했어요\.$/);
     expect(screen.getByRole("link", { name: "앱 등록하기" }).getAttribute("href")).toBe("/apps/new");
   });
   it("오류 화면은 앱 안에서 브라우저로 가라고 하지 않는다(T127 L1)", async () => {
@@ -258,10 +255,10 @@ describe("앱 모드 홈(첫 탭)", () => {
     expect(settingsTab).toMatch(/^M9\.93 4\.79/);
     expect(appSettings).toBe("M4 7h9 M17 7h3 M4 17h3 M11 17h9 M15 5v4 M9 15v4");
   });
-  it("열린 문제가 없으면 양과 '다 괜찮아요'", async () => {
+  it("열린 문제가 없으면 웃는 양과 '잘 돌아가요'", async () => {
     open("/apps", fake({ apps: [{ ...moim, issues: 0 }, book] }));
-    expect(await screen.findByText("다 괜찮아요")).toBeTruthy();
-    expect(screen.getByText(/앱 2개 모두 평소대로 돌고 있어요/)).toBeTruthy();
+    expect(await screen.findByRole("heading", { level: 2, name: "앱 2개 모두 잘 돌아가요" })).toBeTruthy();
+    expect(document.querySelector(".ax-sky.is-clear")).toBeTruthy();
     expect(screen.queryByRole("list", { name: "열린 문제" })).toBeNull();
   });
   it("앱이 없으면 이유와 다음 행동 하나", async () => {
@@ -284,14 +281,12 @@ describe("앱 모드 홈(첫 탭)", () => {
     vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
     fireEvent(window, new Event("offline"));
     expect(await screen.findByText(/인터넷이 끊겼어요/)).toBeTruthy();
-    expect(screen.getByRole("list", { name: "열린 문제" })).toBeTruthy();
+    expect(screen.getByRole("heading", { level: 2, name: "모임모아에 문제가 생겼어요" })).toBeTruthy();
+    expect(screen.getByRole("list", { name: "내 앱" })).toBeTruthy();
     vi.restoreAllMocks();
   });
   it("열린 문제가 3개를 넘으면 3개만 보이고 모두 보기로 펼친다", async () => {
-    const many = monitor(data => {
-      data.incidents = [1, 2, 3, 4].map(n => ({ ...data.incidents[0], id: "i" + n, opened_at: at(n) }));
-    });
-    open("/apps", fake({ apps: [{ ...moim, issues: 4 }], data: many }));
+    open("/apps", fake({ apps: [{ ...moim, issues: 4, open: [1, 2, 3, 4].map(n => ({ ...moim.open![0], incident: trouble("i" + n, n) })) }] }));
     await screen.findByText("문제 4개");
     const list = () => within(screen.getByRole("list", { name: "열린 문제" }));
     expect(list().getAllByRole("link")).toHaveLength(3);
@@ -600,20 +595,20 @@ describe("앱 모드 문제 상세", () => {
 });
 
 describe("앱 개요와 앱 틀 안의 웹 페이지", () => {
-  it("앱 개요: 한 문장 + 열린 문제 + 이 앱 살펴보기", async () => {
+  it("앱 개요: 한 문장 + 문제로 가는 단추 + 이 앱 살펴보기", async () => {
     open("/apps/a");
     expect(await screen.findByRole("heading", { level: 1, name: "모임모아" })).toBeTruthy();
     const look = within(screen.getByRole("list", { name: "이 앱 살펴보기" }));
     expect(look.getAllByRole("link").map(link => link.getAttribute("href"))).toEqual(
-      ["/apps/a/issues", "/apps/a/features", "/apps/a/server", "/apps/a/probes", "/apps/a/notifications"]);
-    expect(within(screen.getByRole("list", { name: "열린 문제" })).getByRole("link").getAttribute("href")).toBe("/apps/a/issues/i");
+      ["/apps/a/features", "/apps/a/server", "/apps/a/issues", "/apps/a/probes", "/apps/a/notifications"]);
+    expect(screen.getByRole("link", { name: "문제 보기" }).getAttribute("href")).toBe("/apps/a/issues/i");
     expect(tabs().getByRole("link", { name: "내 앱" }).getAttribute("aria-current")).toBe("page");
   });
   it("기록이 없으면 첫 기록을 기다리는 화면", async () => {
     const empty = monitor(d => { d.incidents = []; d.stats = []; d.versions = []; });
     open("/apps/a", fake({ data: empty }));
     expect(await screen.findByRole("heading", { name: "첫 기록을 기다리고 있어요" })).toBeTruthy();
-    expect(screen.getByRole("link", { name: "연결 다시 보기" }).getAttribute("href")).toBe("/apps/a/connect");
+    expect(screen.getByRole("link", { name: "연결 확인하기" }).getAttribute("href")).toBe("/apps/a/connect");
   });
   it("기능 목록은 웹 부품 그대로 앱 틀 안에, 뒤로 가기는 앱 개요로", async () => {
     open("/apps/a/features");
@@ -684,8 +679,8 @@ describe("브라우저(웹) 화면은 그대로다", () => {
       expect(document.documentElement.hasAttribute("data-app-mode")).toBe(false);
       expect(document.querySelector("[data-app-mode]")).toBeNull();
       expect(web.container.querySelector(".ax, .ax-top, .ax-nav, .ax-tray, .ax-badge, .ax-web")).toBeNull();
-      // 하늘은 앱과 웹의 문제 화면이 함께 쓴다(V2-T17, styles/scene.css). 다른 웹 화면에는 없다
-      expect(!!web.container.querySelector(".ax-sky")).toBe(route.includes("/issues/"));
+      // 하늘은 웹의 문제 화면(V2-T17)과 첫 화면, 개요(V2-T19)도 쓴다. 다른 웹 화면에는 없다
+      expect(!!web.container.querySelector(".ax-sky")).toBe(route !== "/account");
     });
   it("웹 문제 상세는 복사 단추 하나와 위치 줄이 있고 앱 모드의 5단계는 없다", async () => {
     open("/apps/a/issues/i", fake(), false);
@@ -1295,8 +1290,10 @@ describe("T127 수정1(PR #112 검수)", () => {
   const big = () => monitor(d => { d.incidents[0].metric_at_open = { total: 123456, failures: 12345 }; });
   it("앱 개요 열린 문제 줄의 건수도 상세와 같이 천 단위 쉼표(앱 표시에서만, 웹 공용 문장은 그대로)", async () => {
     // T128: 홈 줄은 건수 대신 앱 이름을 보조 줄로 쓴다. 건수는 한 앱 안의 목록(앱 개요)에 남는다.
-    open("/apps/a", fake({ data: big() }));
-    const row = await within(await screen.findByRole("list", { name: "열린 문제" })).findByRole("link", { name: /모임 신청에서 실패가 늘었어요/ });
+    const two = big();
+    two.incidents.push({ ...two.incidents[0], id: "i2", opened_at: at(20), metric_at_open: { total: 40, failures: 1 } });
+    open("/apps/a", fake({ data: two }));
+    const row = await within(await screen.findByRole("list", { name: "열린 문제" })).findAllByRole("link", { name: /모임 신청에서 실패가 늘었어요/ }).then(all => all[0]);
     expect(row.querySelector("small")?.textContent).toMatch(/최근 30분 123,456건 중 실패 12,345건/);
     expect(appDetails("최근 30분 40건 중 실패 9건")).toBe("최근 30분 40건 중 실패 9건");
     expect(appDetails("기준 5초 → 최근 30분 약 6초 (1234건)")).toBe("기준 5초 → 최근 30분 약 6초 (1,234건)");
@@ -1365,16 +1362,13 @@ describe("T128 앱 재점검(에뮬레이터 3부)", () => {
     expect(closedLine({ status: "quiet", closed_at: "2026-12-14T06:20:00Z" })).toBe("12월 14일 오후 3:20 잠잠해짐 · ");
   });
   it("앱 개요 열린 문제 줄은 건수를 보조 줄에 두고(앱 이름 없음) 경과는 오른쪽 끝", async () => {
-    open("/apps/a");
+    open("/apps/a", fake({ data: monitor(d => { d.incidents.push(trouble("i2", 20, { kind: "slow" })); }) }));
     const row = await within(await screen.findByRole("list", { name: "열린 문제" })).findByRole("link", { name: /모임 신청에서 실패가 늘었어요/ });
     expect(row.querySelector(".ax-tx small")?.textContent).toBe("최근 30분 40건 중 실패 9건");
     expect(row.querySelector(".ax-trail")?.textContent).toBe("12분째");
-    expect(row.classList.contains("is-compact")).toBe(false);
   });
-  it("앱 CSS: 홈 줄 말줄임, 거르기 단추 한 줄 가로 밀기(앱 틀 안에서만)", () => {
+  it("앱 CSS: 거르기 단추 한 줄 가로 밀기(앱 틀 안에서만)", () => {
     const css = stripComments(appCss["./styles/app-shell.css"]);
-    expect(css).toMatch(/\.ax-row\.is-compact \.ax-tx b \{[^}]*-webkit-line-clamp: 2;[^}]*\}/);
-    expect(css).toMatch(/\.ax-row\.is-compact \.ax-tx small \{[^}]*text-overflow: ellipsis;[^}]*\}/);
     expect(css).toMatch(/\[data-app-mode\] \.ax-web \.sp-chips \{[^}]*flex-wrap: nowrap;[^}]*overflow-x: auto;[^}]*\}/);
     expect(css).toMatch(/\[data-app-mode\] \.ax-web \.sp-chip \{ flex: none; white-space: nowrap; \}/);
   });

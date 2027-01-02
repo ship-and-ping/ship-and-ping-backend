@@ -1,0 +1,172 @@
+// V2-T19 앱 홈, 앱 개요, 웹 첫 화면, 웹 개요의 판단과 읽기. 모습과 겹침은 qa/t19-home-overview.mjs가 실제 브라우저에서 본다.
+import { createClient } from "@supabase/supabase-js";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { gateway, type AppSummary } from "./data";
+import { appLine, appTo, homeScene, openIssues, overviewBars, overviewScene, pastLine, serverFacts, urgentFirst } from "./home-scene";
+import { LateNote } from "./HomeScene";
+import { useReturn } from "./issue-hooks";
+import type { Feature, Incident, Monitor } from "./monitor-data";
+
+const now = Date.parse("2026-11-25T09:10:00Z"), ago = (minutes: number) => new Date(now - minutes * 60000).toISOString();
+const feature: Feature = { id: "f", name: "모임 신청", method: "POST", route: "/f", slow_threshold_ms: 5000, baselines: null };
+const incident = (id: string, change: Partial<Incident> = {}): Incident => ({ id, feature_id: "f", kind: "failure", status: "open", opened_at: ago(12), closed_at: null, opened_version: "1.0", resolved_version: null,
+  metric_at_open: { total: 20, failures: 6 }, metric_worst: null, notifications: [], ...change });
+const app = (id: string, name: string, change: Partial<AppSummary> = {}): AppSummary => ({ id, name, created_at: ago(9000), first_record_at: ago(8000), last: ago(1), issues: 0, open: [], ...change });
+const bad = (id: string, name: string, list: Incident[]) => app(id, name, { issues: list.length, open: list.map(i => ({ incident: i, feature })) });
+const row = (hours: number, total: number, failures = 0) => ({ feature_id: "f", version: "1.0", bucket: ago(hours * 60), total, failures, hist: Array(16).fill(0), success_durations: { 400: total - failures } });
+const monitor = (change: Partial<Monitor> = {}): Monitor => ({ name: "모임모아", features: [feature], incidents: [], stats: [row(1, 20), row(4, 20), row(7, 20), row(10, 20)],
+  versions: [{ version: "1.0", first_seen_at: ago(9000), last_seen_at: ago(1) }], samples: [], errorKinds: [], insights: [], now, ...change });
+const home = (apps: AppSummary[], fresh = true) => homeScene(apps, { at: now, fresh, now });
+const over = (data: Monitor, fresh = true, days = 1) => overviewScene(data, { base: "/apps/a", days, at: now, fresh });
+const say = ({ head }: { head: { lead: string; strong: string; tail: string } }) => [head.lead, head.strong + head.tail].filter(Boolean).join(" ");
+afterEach(() => { cleanup(); vi.useRealTimers(); vi.restoreAllMocks(); });
+
+describe("가장 급한 문제", () => {
+  it("기록 끊김, 실패, 느림, 미확인 순서이고 같은 실패면 비율이 높은 것, 그다음 최근 것이 먼저다", () => {
+    const list = [incident("unknown", { kind: "unconfirmed" }), incident("slow", { kind: "slow" }), incident("old", { opened_at: ago(90) }), incident("new", { opened_at: ago(3) }),
+      incident("most", { metric_at_open: { total: 20, failures: 18 }, opened_at: ago(300) }), incident("silent", { kind: "silent", feature_id: null })];
+    expect(urgentFirst(list, i => i).map(i => i.id)).toEqual(["silent", "most", "new", "old", "slow", "unknown"]);
+    expect(list[0].id).toBe("unknown");
+  });
+  it("가장 나빴던 때의 비율이 있으면 그 값으로 견준다", () => {
+    expect(urgentFirst([incident("a", { metric_at_open: { total: 10, failures: 5 } }), incident("b", { metric_worst: { total: 10, failures: 9 } })], i => i)[0].id).toBe("b");
+  });
+  it("여러 앱의 문제를 한 줄로 모은다", () => {
+    expect(openIssues([bad("a", "가", [incident("1", { kind: "slow" })]), bad("b", "나", [incident("2")])]).map(i => [i.app.id, i.incident.id])).toEqual([["b", "2"], ["a", "1"]]);
+  });
+});
+
+describe("홈의 첫 문장", () => {
+  it("모두 괜찮을 때만 파란 하늘이다", () => {
+    expect(home([app("a", "모임모아"), app("b", "메뉴")])).toMatchObject({ sky: "clear", tone: "ok" });
+    expect(say(home([app("a", "모임모아")]))).toBe("모임모아가 잘 돌아가요");
+  });
+  it("문제가 있으면 노을이고 단추가 바로 그 문제로 간다", () => {
+    const scene = home([bad("a b", "모임모아", [incident("i/1")]), app("b", "메뉴")]);
+    expect([scene.sky, say(scene), scene.why, scene.action]).toEqual(["dusk", "모임모아에 문제가 생겼어요", "모임 신청이 20번 중 6번 실패했어요. 12분째예요.", { to: "/apps/a%20b/issues/i%2F1", label: "문제 보기" }]);
+  });
+  it("개수는 받은 목록이 아니라 센 값이고, 목록이 비어도 문제 목록으로 보낸다", () => {
+    expect(say(home([{ ...bad("a", "가", [incident("1")]), issues: 73 }]))).toBe("가에 문제 73개가 생겼어요");
+    expect(home([app("a", "가", { issues: 2, open: [] })]).action?.to).toBe("/apps/a/issues");
+  });
+  it.each([
+    ["첫 기록 전", [app("a", "가", { first_record_at: null, last: null }), app("b", "나")], "가의 첫 기록을 기다려요", "다른 앱 1개는 잘 돌아가요."],
+    ["하루 넘게 끊김", [app("a", "가", { last: ago(1441) }), app("b", "나")], "가에 하루 넘게 기록이 없어요", "다른 앱 1개는 잘 돌아가요."],
+  ])("%s: 하늘을 칠하지 않고 연결 확인으로 안내한다", (_, apps, text, rest) => {
+    const scene = home(apps);
+    expect([scene.sky, scene.tone, say(scene), scene.action]).toEqual(["none", "plain", text, { to: "/apps/a/connect", label: "연결 확인하기" }]);
+    expect(scene.why).toContain(rest);
+    expect(home(apps, false).why).not.toContain("잘 돌아가요");
+  });
+  it("정확히 하루까지는 괜찮고 그 뒤로는 아니다", () => {
+    expect(home([app("a", "가", { last: ago(1439) })]).sky).toBe("clear");
+    expect(home([app("a", "가", { last: ago(1440) })]).sky).toBe("none");
+  });
+  it("새로 읽지 못했으면 그때의 말로 바꾸고, 줄도 괜찮다고 하지 않는다", () => {
+    const scene = home([app("a", "가")], false);
+    expect([scene.sky, say(scene)]).toEqual(["none", "오후\u00a06:10에 확인했을 때는 괜찮았어요"]);
+    expect([appLine(app("a", "가"), true, now).text, appLine(app("a", "가"), false, now).text, appLine(bad("a", "가", [incident("1")]), false, now).text]).toEqual(["괜찮아요", "지금은 몰라요", "문제 1개"]);
+  });
+  it("기록이 없는 앱은 연결 화면으로 간다", () => {
+    expect([appTo(app("a", "가")), appTo(app("a", "가", { first_record_at: null }))]).toEqual(["/apps/a", "/apps/a/connect"]);
+  });
+});
+
+describe("개요의 첫 문장", () => {
+  it("괜찮으면 쓴 수와 걸린 시간을 말한다", () => {
+    const scene = over(monitor());
+    expect([scene.sky, say(scene), scene.why]).toEqual(["clear", "최근 24시간 80번 중 모두 성공했어요", "보통 약 400ms 걸려요. 마지막 기록은 1분 전이에요."]);
+    expect(say(over(monitor({ stats: [row(1, 20, 1)] })))).toBe("최근 24시간 20번 중 19번 성공했어요");
+    expect(say(over(monitor(), true, 7))).toMatch(/^최근 7일 /);
+  });
+  it("숨긴 기능은 세지 않는다", () => {
+    expect(say(over(monitor({ features: [{ ...feature, hidden: true }] })))).toBe("최근 24시간 동안 쓴 기록이 없어요");
+  });
+  it.each([
+    ["첫 기록 전", { stats: [], versions: [] }, "첫 기록을 기다리고 있어요", "연결 확인하기"],
+    ["하루 넘게 끊김", { stats: [], versions: [{ version: "1", first_seen_at: ago(9000), last_seen_at: ago(3000) }] }, "하루 넘게 기록이 없어요", "연결 확인하기"],
+    ["쓴 기록 없음", { stats: [] }, "최근 24시간 동안 쓴 기록이 없어요", undefined],
+    ["세 번뿐", { stats: [row(1, 3)] }, "최근 24시간 기록이 3번뿐이에요", undefined],
+    ["열린 문제 없이 실패 20%", { stats: [row(1, 20, 4)] }, "최근 24시간 20번 중 4번 실패했어요", "기능 보기"],
+  ] as [string, Partial<Monitor>, string, string | undefined][])("%s: 괜찮다고 하지 않는다", (_, change, text, button) => {
+    const scene = over(monitor(change));
+    expect([scene.sky, scene.tone, say(scene), scene.action?.label]).toEqual(["none", "plain", text, button]);
+  });
+  it("새로 읽지 못했으면 그때의 말이고, 열린 문제는 그대로 말한다", () => {
+    expect(over(monitor(), false)).toMatchObject({ sky: "none", tone: "plain" });
+    expect(over(monitor({ incidents: [incident("i")] }), false)).toMatchObject({ sky: "dusk", action: { to: "/apps/a/issues/i" } });
+  });
+});
+
+describe("개요 막대", () => {
+  it("24시간은 2시간씩 열두 칸이고 문제가 열린 칸과 많이 실패한 칸만 주황이다", () => {
+    const bars = overviewBars(monitor({ stats: [row(.1, 20), row(4, 20, 1), row(7, 20, 10), row(10, 10)], incidents: [incident("i", { opened_at: ago(5) })] }))!;
+    expect(bars.bars).toHaveLength(12);
+    expect(bars.bars.filter(b => b.tone === "bad").map(b => b.label)).toEqual(["오전 10시부터 20번 중 10번 실패", "오후 6시부터 20번 모두 성공"]);
+    expect(bars.bars.filter(b => b.tone === "plain").map(b => b.label)).toEqual(["오전 8시부터 10번 모두 성공", "오후 2시부터 20번 중 1번 실패"]);
+    expect([bars.from, bars.to, Math.max(...bars.bars.map(b => b.size))]).toEqual(["어제 오후 8시", "지금", 1]);
+  });
+  it("기록이 세 칸보다 적으면 그리지 않는다", () => { expect(overviewBars(monitor({ stats: [row(1, 20), row(4, 20)] }))).toBeNull(); });
+  it("7일은 하루씩, 1시간은 5분씩이다", () => {
+    expect(overviewBars(monitor({ stats: [row(1, 5), row(30, 5), row(60, 5)] }), 7)!.bars).toHaveLength(7);
+    expect(overviewBars(monitor({ stats: [row(.05, 5), row(.3, 5), row(.6, 5)] }), 1 / 24)!.name).toBe("최근 1시간 사용 기록, 5분씩");
+  });
+});
+
+it("서버와 지난 문제는 받은 값만 말한다", () => {
+  expect(serverFacts(monitor())).toBeNull();
+  expect(serverFacts(monitor({ serverSeries: { 1: [{ slot: 0, peaks: { process_cpu_pct: 95 } }] } }))).toEqual({ busy: true, facts: ["프로세스 CPU 95%"] });
+  expect([pastLine(monitor()).text, pastLine(monitor({ incidents: [incident("a", { status: "resolved" }), incident("b", { status: "quiet" })] })).text])
+    .toEqual(["지난 문제가 없어요.", "2개 가운데 1개는 해결을 확인했어요."]);
+});
+
+it("앱 목록은 앱마다 두 번만 묻고, 열린 문제의 내용과 전체 개수를 한 답에서 받는다", async () => {
+  const calls: URL[] = [], methods: string[] = [];
+  const fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = new URL(String(input)), table = url.pathname.split("/").pop();
+    calls.push(url); methods.push(init?.method ?? "GET");
+    const body = table === "apps" ? [{ id: "a", name: "가", url: null, created_at: ago(9000), first_record_at: ago(8000) }] : table === "incidents"
+      ? [{ ...incident("i"), notifications: undefined, features: { id: "f", name: "모임 신청", method: "POST", route: "/f", slow_threshold_ms: 5000 } }] : [{ last_seen_at: ago(1) }];
+    return new Response(JSON.stringify(body), { headers: { "content-type": "application/json", "content-range": "0-0/73" } });
+  };
+  const list = await gateway(createClient("https://fixture.supabase.co", "fixture", { auth: { persistSession: false }, global: { fetch } })).apps();
+  expect(calls.map(url => url.pathname.split("/").pop()).sort()).toEqual(["app_versions", "apps", "incidents"]);
+  expect(new Set(methods)).toEqual(new Set(["GET"]));
+  const query = calls.find(url => url.pathname.endsWith("/incidents"))!.searchParams;
+  expect([query.get("status"), query.get("limit"), query.get("app_id")]).toEqual(["eq.open", "50", "eq.a"]);
+  expect(list[0]).toMatchObject({ issues: 73, last: ago(1), open: [{ incident: { id: "i", notifications: [] }, feature: { id: "f", name: "모임 신청", baselines: null } }] });
+});
+
+describe("늦어질 때와 돌아왔을 때", () => {
+  it("2초가 지나야 늦어진다고 말하고, 끊기면 그 말로 바꾼다", () => {
+    vi.useFakeTimers();
+    render(<LateNote />);
+    act(() => { vi.advanceTimersByTime(1999); });
+    expect(screen.getByRole("status").textContent).toBe("");
+    act(() => { vi.advanceTimersByTime(1); });
+    expect(screen.getByRole("status").textContent).toBe("평소보다 오래 걸리고 있어요. 인터넷 연결을 확인해 주세요. 계속 불러오는 중이에요.");
+    vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
+    fireEvent(window, new Event("offline"));
+    expect(screen.getByRole("status").textContent).toBe("인터넷이 끊겼어요. 다시 연결하면 저절로 불러와요.");
+  });
+  it("읽은 지 1분이 지난 화면으로 돌아올 때만 다시 읽는다", () => {
+    vi.useFakeTimers();
+    const run = vi.fn();
+    function Screen({ at }: { at: number }) { useReturn(run, at); return null; }
+    const back = (state: DocumentVisibilityState) => { vi.spyOn(document, "visibilityState", "get").mockReturnValue(state); fireEvent(document, new Event("visibilitychange")); };
+    const { rerender } = render(<Screen at={0} />);
+    vi.advanceTimersByTime(120_000);
+    back("visible");
+    expect(run).not.toHaveBeenCalled();
+    rerender(<Screen at={Date.now()} />);
+    vi.advanceTimersByTime(60_000);
+    back("visible");
+    expect(run).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(1);
+    back("hidden");
+    expect(run).not.toHaveBeenCalled();
+    back("visible");
+    expect(run).toHaveBeenCalledTimes(1);
+  });
+});

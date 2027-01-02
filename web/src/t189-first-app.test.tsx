@@ -155,8 +155,7 @@ describe("첫 앱 자동 만들기", () => {
     const api = fake();
     vi.mocked(api.firstVisit).mockResolvedValue(false);
     open("/login", api);
-    expect(await heading("내 앱")).toBeTruthy();
-    expect(await screen.findByText("아직 등록한 앱이 없어요")).toBeTruthy();
+    expect(await heading("아직 등록한 앱이 없어요")).toBeTruthy();
     expect(api.create).not.toHaveBeenCalled();
   });
 

@@ -34,14 +34,15 @@ try {
       id:f.id,feature_id:f.id,kind:"slow",status:"open",opened_at:now,opened_version:"v1",
       metric_at_open:metric,metric_worst:null,notifications:[]}))}));
     await page.goto(origin+"/apps/demo");
-    // T120부터 열린 문제 수는 숫자 카드가 아니라 맨 위 상태 문장 카드의 주 단추(문제 N개 보기)가 말한다.
-    const count = page.locator(".status-overview .sp-state .button");
+    // V2-T19부터 맨 위의 진한 단추(가장 급한 문제 보기)가 그 문제로 간다.
+    const count = page.locator(".wi-hero .ax-btn");
     await count.waitFor({timeout:12000}).catch(async error => { throw Error(await page.locator("body").innerText(), {cause:error}); });
     await page.evaluate(() => document.fonts.ready);
     await page.screenshot({path:fileURLToPath(new URL(stage+"-"+width+".png",output))});
     if (stage === "after") {
-      const panel = await page.locator(".status-overview").boundingBox();
-      assert.ok((await count.boundingBox()).y - panel.y < 240);
+      // V2-T19부터 양과 한 문장 아래에 단추가 온다. 스크롤하지 않고 보여야 한다.
+      const go = await count.boundingBox();
+      assert.ok(go.y + go.height < (width === 390 ? 844 : 900));
       // T120부터 열린 문제는 카드 대신 줄 목록(.open-issues .sp-irow)이다.
       await page.locator(".open-issues .sp-irow").first().getByText(/대기 포함 평균 189ms.*처리 전 대기 54%.*CPU 100%/).waitFor();
       if (width === 390) {

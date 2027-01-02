@@ -2,6 +2,27 @@
 import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from "react";
 import type { ChatApi } from "./chat-api";
 
+/** ms가 지나도 그대로 그려져 있으면 참. 뼈대는 0.3초, 늦어진다는 안내는 2초에 쓴다. */
+export function useLate(ms = 300) {
+  const [late, setLate] = useState(false);
+  useEffect(() => {
+    const timer = setTimeout(() => setLate(true), ms);
+    return () => clearTimeout(timer);
+  }, [ms]);
+  return late;
+}
+
+/** 읽은 지 1분이 지난 화면으로 돌아오면 다시 읽는다. 오래된 기록으로 괜찮다고 말하지 않게 한다(V2-T19). */
+export function useReturn(run: () => unknown, at: number) {
+  const latest = useRef({ run, at });
+  useEffect(() => { latest.current = { run, at }; });
+  useEffect(() => {
+    const back = () => { if (document.visibilityState === "visible" && latest.current.at && Date.now() - latest.current.at > 60_000) void latest.current.run(); };
+    document.addEventListener("visibilitychange", back);
+    return () => document.removeEventListener("visibilitychange", back);
+  }, []);
+}
+
 /** 지금 인터넷에 연결돼 있는지. */
 export function useOnline() {
   const [online, setOnline] = useState(() => navigator.onLine !== false);

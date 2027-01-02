@@ -1,5 +1,5 @@
 import { errorKind, errorName, stepName } from "./normalize";
-import { useCallback, useContext, useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { useCallback, useContext, useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { Link, Navigate, useLocation, useNavigate, useParams } from "react-router-dom";
 import { Copy } from "./Connect";
 import { InstallBanner } from "./InstallGuide";
@@ -12,11 +12,15 @@ import { Chart } from "./Chart";
 import { MonitorToolbar, periodName } from "./MonitorToolbar";
 import { SpeedInsights } from "./SpeedInsights";
 import { ProfileSettings } from "./ProfileSettings";
-import { formatMetric, serverMetrics } from "./server-data";
-import { Card, Chips, EmptyState, ErrorState, Icon, InAppFrame, LoadingState, PageHead, StatCard, StatePill, StatRow } from "./ui";
+import { serverMetrics } from "./server-data";
+import { Card, Chips, EmptyState, ErrorState, Icon, InAppFrame, LoadingState, PageHead, StatePill } from "./ui";
 import "./styles/dashboard.css";
 import { displayText } from "./normalize";
 import { failureKind, failureText } from "./net";
+import { overviewBars, overviewScene, pastLine, serverFacts, urgentFirst } from "./home-scene";
+import { LateNote, SceneHero, StaleNote, WebScene } from "./HomeScene";
+import { useKeepFocus, useOnline } from "./issue-hooks";
+import { josa } from "./josa";
 import { WebIssue, WebIssueMissing, WebIssueScene } from "./WebIssue";
 import { buildIssuePrompt, displayVersion } from "./issue-prompt";
 import {
@@ -213,8 +217,8 @@ function MonitorPage({
   if (!data) {
     const wait = error
       ? <ErrorState title="기록을 불러오지 못했어요" detail={error} retry={retry}><Link to="/apps">내 앱</Link></ErrorState>
-      : <LoadingState title="기록을 불러오는 중이에요." />;
-    return issue ? <WebIssueScene>{wait}</WebIssueScene> : wait;
+      : <><LoadingState title="기록을 불러오는 중이에요." /><LateNote /></>;
+    return issue ? <WebIssueScene>{wait}</WebIssueScene> : view === "overview" && !feature ? <WebScene>{wait}</WebScene> : wait;
   }
   const incident = data.incidents.find((i) => i.id === issue);
   const selected = incident?.kind === "silent" ? heartbeat : data.features.find(
@@ -239,6 +243,8 @@ function MonitorPage({
         queued.current = pending.current; retry();
       }} />
     : <WebIssueMissing base={base} />;
+  if (!selected && view === "overview") return <Home app={app} data={data} base={base} days={days} toolbar={toolbar} loadPrompt={loadPrompt} error={error} updated={updated} retry={retry}
+    banner={<InstallBanner key={id} api={api} app={id}/>} chat={<ChatEntry api={api.chat} app={id} />} />;
   return (
     // 기능·서버 상태 목록은 B4대로 판 안 상자 없이 구역 제목으로 나눈다(T173, ui.css sp-flat)
     <div className={"monitor sp-page" + (!selected && (view === "features" || view === "server") ? " sp-flat" : "")}>
@@ -259,10 +265,7 @@ function MonitorPage({
       ) : view === "server" ? (
         <ServerPage app={app} base={base} data={data} days={days} toolbar={toolbar} stale={stale} profiles={api.profiles}
           focus={focus && focus.days === days ? focus : null} />
-      ) : (
-        <Home app={app} data={data} base={base} days={days} toolbar={toolbar} loadPrompt={loadPrompt} stale={stale}
-          banner={<InstallBanner key={id} api={api} app={id}/>} chat={<ChatEntry api={api.chat} app={id} />} />
-      )}
+      ) : null}
     </div>
   );
 }
@@ -288,7 +291,7 @@ function usual({ f, s }: FeatureRow) {
   return low != null && high != null ? time(low) + "~" + time(high) : "알아가는 중";
 }
 /** 기능 표: 글은 왼쪽, 숫자 열은 오른쪽·같은 자릿수 폭. 좁은 화면에서는 숫자 열을 한 줄 요약으로 바꾼다. */
-function FeatureTable({ rows, base, label, compact = false }: { rows: FeatureRow[]; base: string; label: string; compact?: boolean }) {
+function FeatureTable({ rows, base, label, compact = false, fresh = true }: { rows: FeatureRow[]; base: string; label: string; compact?: boolean; /** 새로 읽지 못했으면 지금 괜찮다고 하지 않는다 */ fresh?: boolean }) {
   const navigate = useNavigate();
   return <table className="sp-table sp-feature-table" aria-label={label}>
     <thead><tr>
@@ -308,7 +311,7 @@ function FeatureTable({ rows, base, label, compact = false }: { rows: FeatureRow
           <span className="sp-row-summary">사용 {count(s.total)}{deep ? "" : ", 실패 " + count(s.failures)}
             {s.total ? ", 보통 " + approximateDuration(s.median) : ""}</span>
         </th>
-        <td><StatePill state={state} /></td>
+        <td>{state === "ok" && !fresh ? <span className="sp-muted">지금은 몰라요</span> : <StatePill state={state} />}</td>
         <td className="sp-r sp-num">{count(s.total)}</td>
         <td className="sp-r sp-num">{deep ? <span className="sp-vh">아래 결과 참고</span> : count(s.failures)}</td>
         <td className="sp-r sp-num">{approximateDuration(s.median)}</td>
@@ -344,30 +347,26 @@ function IssueRows({ data, incidents, base, label, copy, past = false }: {
     </li>;
   })}</ul>;
 }
-/** 여러 문제가 같은 종류일 때 상태 문장. 종류가 섞이면 개수만 말한다. */
-function openTitle(data: Monitor, open: Incident[]) {
-  if (open.length === 1) return title(find(data, open[0]), open[0]);
-  const kind = open[0].kind;
-  if (kind === "silent" || open.some(i => i.kind !== kind)) return "문제 " + open.length + "개가 열려 있어요";
-  return "기능 " + open.length + "개" + { failure: "에서 실패가 늘었어요", slow: "가 느려졌어요", unconfirmed: "의 기록 전송이 끊겼을 수 있어요" }[kind];
-}
 type PageProps = { app: AppRef; base: string; data: Monitor; stale: ReactNode };
 
-function Home({ app, data, base, days, toolbar, loadPrompt, stale, banner, chat }: PageProps & {
-  days: number; toolbar: ReactNode; loadPrompt: (id: string) => Promise<string>; banner: ReactNode; chat?: ReactNode;
+/**
+ * 웹 개요(V2-T19). 맨 위는 양과 한 문장, 막대, 세 칸이고 나머지 기록은 그 아래에 얇은 선으로 나눠 둔다.
+ * 첫 문장과 막대는 앱 개요와 같은 계산(home-scene.ts)을 쓴다.
+ */
+function Home({ app, data, base, days, toolbar, loadPrompt, error, updated: readAt, retry, banner, chat }: Omit<PageProps, "stale"> & {
+  days: number; toolbar: ReactNode; loadPrompt: (id: string) => Promise<string>; error: string; updated: number; retry: () => void; banner: ReactNode; chat?: ReactNode;
 }) {
-  const open = data.incidents.filter((i) => i.status === "open");
+  const online = useOnline();
+  const heading = useRef<HTMLHeadingElement>(null);
+  const open = urgentFirst(data.incidents.filter((i) => i.status === "open"), i => i);
+  const scene = overviewScene(data, { base, days, at: readAt, fresh: online && !error });
+  // 안내 띠의 단추나 진한 단추가 새 기록과 함께 사라지면 초점을 첫 문장으로 옮긴다
+  useKeepFocus([error, online, scene.action?.to, open.length].join(), heading);
+  const chart = useMemo(() => overviewBars(data, days), [data, days]);
   const rows = featureRows(data);
   const updated = open.find((i) => i.id === data.verificationIncidentId && data.verification?.version != null);
   const latest = updated ? data.versions.find((v) => v.version === data.verification?.version) : data.versions[0];
   const bannerVersion = updated ? data.verification?.version : latest?.version;
-  const first = open[0];
-  const total = rows.reduce((sum, row) => sum + row.s.total, 0);
-  const hasRecords = total > 0;
-  const sparse = total < 4 && (hasRecords || !!latest);
-  const stateTitle = first ? title(find(data, first), first) : sparse ? "최근 사용 기록이 적어요"
-    : hasRecords ? "모두 괜찮아요" : "첫 기록을 기다리고 있어요";
-  const action = hasRecords ? {to:base + "/features", label:"기능별 상태 보기"} : {to:base + "/connect", label:"연결 확인하기"};
   const visible = new Map(rows.map(({f}) => [f.id, f]));
   const samples = new Map<string, Monitor["stats"]>();
   for (const row of data.stats) {
@@ -385,90 +384,54 @@ function Home({ app, data, base, days, toolbar, loadPrompt, stale, banner, chat 
   const slowest = earlier.sort((a,b) => (b.median ?? 0) - (a.median ?? 0))[0];
   const events = slowest ? [last, slowest] : recent.slice(0,1);
   const period = summarize(data.stats.filter(r => visible.has(r.feature_id)));
-  const kinds = (["failure", "slow", "unconfirmed", "silent"] as const).flatMap(kind => {
-    const n = open.filter(i => i.kind === kind).length;
-    return n ? [kindName[kind] + " " + n + "건"] : [];
-  });
-  const server = [...(data.serverSeries?.[days] ?? [])].sort((a, b) => b.slot - a.slot)
-    .find(slot => slot.peaks.system_cpu_pct != null || slot.peaks.process_cpu_pct != null);
-  const cpu = server?.peaks.system_cpu_pct ?? server?.peaks.process_cpu_pct;
-  const memory = server?.peaks.mem_used_pct;
-  const appMemory = server?.peaks.process_mem_mb;
-  const memoryNote = [memory != null && "메모리 " + formatMetric(memory, "%"),
-    appMemory != null && "앱 메모리 " + formatMetric(appMemory, "MB")].filter(Boolean).join(" · ");
-  const past = data.incidents.filter(i => i.status !== "open");
-  const since = open.reduce((at, i) => Math.min(at, Date.parse(i.opened_at)), Infinity);
-  // 원인 단서(새 버전)는 맨 아래 띠가 아니라 상태 문장 바로 아래 보조 줄에 둔다(M3).
-  const versionLine = bannerVersion != null && <p className="state-version">새 버전 {displayVersion(bannerVersion)} 감지
-    {latest && " (" + when(observedAt(latest, updated)) + ")"}{" "}
-    {updated && <Link to={base + "/issues/" + updated.id + "#verification"}>업데이트 후 확인</Link>}</p>;
-  // 지난 문제(해결·닫힘)만. 열린 문제는 위 목록에 이미 있다(M11).
-  const pastCard = <Card title="지난 문제" action={past.length > 0 && <Link className="sp-more" to={base + "/issues"}>문제 전체 보기</Link>}>
-    {past.length ? <IssueRows data={data} incidents={past.slice(0, 4)} base={base} label="지난 문제" past />
-      : <p className="sp-muted">지난 문제가 없어요.</p>}
-  </Card>;
-  return (
-    <>
-      <PageHead title={displayText(data.name)} app={app} tools={toolbar} />
-      {stale}
-      {/* 맨 위는 늘 같은 흰 상태 문장 카드(T120 H1 안 A). 문제가 생겨도 자리는 그대로이고 문장·주 단추만 바뀐다. */}
-      <section className="sp-stack status-overview" aria-label="앱 상태 요약">
-        <section className={"sp-card sp-state hero-card" + (first ? " is-bad" : "")}>
-          {first ? <StatusBadge state="open" /> : sparse ? <StatePill state="wait" className="status-badge waiting">기록 적음</StatePill> : <StatusBadge state={hasRecords ? "healthy" : "waiting"} />}
-          <h2>{first ? openTitle(data, open) : stateTitle}</h2>
-          <p role="status">{first ? [kinds.join(", "), when(new Date(since).toISOString()) + "부터", cpu != null && cpu >= 90 && "서버 CPU " + formatMetric(cpu, "%")].filter(Boolean).join(" · ")
-            : sparse ? "최근 " + periodName(days) + " 사용 " + total + "건 · 열린 문제가 없어요." : hasRecords ? "열린 문제가 없어요." : "연결한 앱을 한 번 사용하면 첫 기록을 확인할 수 있어요."}</p>
-          {versionLine}
-          {first ? <Link className="button" to={base + "/issues"}>{"문제 " + open.length + "개 보기"}</Link>
-            : <Link className="button secondary" to={action.to}>{action.label}</Link>}
-        </section>
-        {/* 문서 순서 = 보이는 순서 = 탭 이동 순서: 상태 → 열린 문제 → 숫자(M8). PC도 같은 순서라 주 단추 '문제 N개 보기' 흐름과 맞는다(T125). */}
-        {first && <div className="sp-grid sp-grid-21 open-issues">
-          <Card title={"열린 문제 " + open.length + "개"} action={<Link className="sp-more" to={base + "/issues"}>문제 전체 보기</Link>}>
-            <IssueRows data={data} incidents={open} base={base} label="열린 문제" copy={loadPrompt} />
-          </Card>
-          <div className="sp-stack">{pastCard}{banner}</div>
-        </div>}
-        {/* 열린 문제 수는 위 문장 카드가 말하므로 숫자 카드는 4개. */}
-        <StatRow>
-          <StatCard label="사용" value={count(period.total)}
-            note={"최근 " + periodName(days) + ", 기능 " + rows.length + "개"} to={base + "/features"} />
-          <StatCard label="실패율" tone={open.some(i => i.kind === "failure") ? "bad" : undefined}
-            value={period.eligible ? failureRate(period.failures, period.eligible) : "—"}
-            note={period.eligible ? count(period.eligible) + " 중 " + count(period.failures) + " 실패" : "판정할 사용 기록이 없어요"} to={base + "/features"} />
-          {/* 기록이 없으면 큰 글씨는 줄표, 까닭은 보조 줄에(서버 CPU 카드와 같은 방식, T120 L5·T125) */}
-          <StatCard label="보통 걸린 시간" value={period.median === null ? "—" : approximateDuration(period.median)}
-            tone={open.some(i => i.kind === "slow") ? "bad" : undefined}
-            note={period.median === null ? "걸린 시간 측정값이 없어요" : "성공한 사용의 가운데 값"} to={base + "/features"} />
-          <StatCard label={server && server.peaks.system_cpu_pct == null ? "프로세스 CPU" : "서버 CPU"}
-            value={cpu == null ? "—" : formatMetric(cpu, "%")} tone={cpu != null && cpu >= 90 ? "bad" : undefined}
-            note={cpu == null ? "서버 기록을 연결하면 볼 수 있어요" : memoryNote || "가장 최근 기록"} to={base + "/server"} />
-        </StatRow>
-      </section>
-      <DashboardPanels data={data} days={days} show="plots" />
-      <div className="sp-grid sp-grid-21">
-        <Card title="많이 쓰인 기능" sub={"최근 " + periodName(days)}
-          action={rows.length > 0 && <Link className="sp-more" to={base + "/features"}>기능 {rows.length}개 모두 보기</Link>}>
-          {rows.length ? <FeatureTable rows={rows.slice(0, 5)} base={base} label="많이 쓰인 기능" compact />
-            : <EmptyState title="아직 기록된 기능이 없어요" detail="연결한 앱을 한 번 사용하면 기능이 여기에 보여요."
-                action={<Link className="button secondary" to={base + "/connect"}>연결 확인하기</Link>} />}
+  const server = serverFacts(data, days), past = pastLine(data);
+  const most = [...rows].sort((a, b) => b.s.total - a.s.total)[0];
+  return <WebScene sky={scene.sky}>
+    <StaleNote online={online} error={error} at={readAt} retry={retry} />
+    <div className="ws-top">
+      <nav className="wi-crumb" aria-label="현재 위치"><Link to="/apps">내 앱</Link><span aria-current="page">{displayText(app.name)}</span></nav>
+      {toolbar}
+    </div>
+    {/* 원인 단서(새 버전)는 첫 문장 바로 아래 보조 줄에 둔다(M3). */}
+    <SceneHero web scene={scene} chart={chart} heading={heading} note={bannerVersion != null && <p className="state-version">새 버전 {displayVersion(bannerVersion)} 감지
+      {latest && " (" + when(observedAt(latest, updated)) + ")"}{" "}
+      {updated && <Link to={base + "/issues/" + updated.id + "#verification"}>업데이트 후 확인</Link>}</p>} />
+    {/* 문서 순서 = 보이는 순서 = 탭 이동 순서(M8) */}
+    {open.length > 0 && <Card className="ws-part open-issues" title={"열린 문제 " + open.length + "개"} action={<Link className="sp-more" to={base + "/issues"}>문제 전체 보기</Link>}>
+      <IssueRows data={data} incidents={open} base={base} label="열린 문제" copy={loadPrompt} />
+    </Card>}
+    <div className="ws-cols">
+      <section><h2><Link to={base + "/features"}>기능 {rows.length}개</Link></h2>
+        <p>{most?.s.total ? josa(displayText(most.f.name), "을/를") + " 가장 많이 썼어요." : "아직 쓴 기록이 없어요."}</p>
+        {period.eligible > 0 && <p>{count(period.eligible)} 중 {count(period.failures)} 실패, 실패율 {failureRate(period.failures, period.eligible)}</p>}
+        {/* 괜찮을 때는 첫 문장 아래에 이미 있다 */}
+        {scene.tone !== "ok" && period.median != null && <p>보통 {approximateDuration(period.median)} 걸려요.</p>}</section>
+      <section><h2><Link to={base + "/server"}>서버 상태</Link></h2>
+        <p>{!server ? "서버 기록을 연결하면 볼 수 있어요." : <>{server.busy && <strong>서버가 많이 바빠요. </strong>}{server.facts.join(", ")}</>}</p></section>
+      <section><h2><Link to={base + "/issues"}>지난 문제</Link></h2><p>{past.text}</p></section>
+    </div>
+    {/* 대화창을 쓸 수 있는지 묻는 요청은 예전처럼 열린 문제가 없을 때만 보낸다 */}
+    {!open.length && chat}{banner}
+    <DashboardPanels data={data} days={days} show="plots" />
+    <div className="ws-pair">
+      <Card title="많이 쓰인 기능" sub={"최근 " + periodName(days)}
+        action={rows.length > 0 && <Link className="sp-more" to={base + "/features"}>기능 {rows.length}개 모두 보기</Link>}>
+        {rows.length ? <FeatureTable rows={rows.slice(0, 5)} base={base} label="많이 쓰인 기능" compact fresh={online && !error} />
+          : <p className="sp-muted">연결한 앱을 한 번 사용하면 기능이 여기에 보여요.</p>}
+      </Card>
+      <div className="ws-stack">
+        {/* 지난 문제(해결·닫힘)만. 열린 문제는 위 목록에 이미 있다(M11). */}
+        {past.list.length > 0 && <Card title="최근 지난 문제" action={<Link className="sp-more" to={base + "/issues"}>문제 전체 보기</Link>}>
+          <IssueRows data={data} incidents={past.list.slice(0, 4)} base={base} label="지난 문제" past /></Card>}
+        <Card title="시간대별 눈에 띈 기록">
+          {events.length ? events.map(row => <div className="hour-row" key={row.at}>
+            <time dateTime={new Date(row.at).toISOString()}>{new Date(row.at).toLocaleTimeString("ko-KR",{hour:"2-digit",minute:"2-digit",hour12:false,timeZone:"Asia/Seoul"})}</time>
+            <div><strong>{displayText(visible.get(row.feature)?.name ?? "기능")} · {row.failures ? "실패 " + count(row.failures) : "사용 " + count(row.total)}</strong>
+            <p>{row.median === null ? "시간 측정값이 없어요." : "보통 " + approximateDuration(row.median)}</p></div></div>) : <p className="sp-muted">사용 기록이 도착하면 여기에 보여요.</p>}
         </Card>
-        <div className="sp-stack">
-          {!first && chat}
-          {!first && pastCard}
-          {!first && banner}
-          <Card title="시간대별 눈에 띈 기록">
-            {events.length ? events.map(row => <div className="hour-row" key={row.at}>
-              <time dateTime={new Date(row.at).toISOString()}>{new Date(row.at).toLocaleTimeString("ko-KR",{hour:"2-digit",minute:"2-digit",hour12:false,timeZone:"Asia/Seoul"})}</time>
-              <div><strong>{displayText(visible.get(row.feature)?.name ?? "기능")} · {row.failures ? "실패 " + count(row.failures) : "사용 " + count(row.total)}</strong>
-              <p>{row.median === null ? "시간 측정값이 없어요." : "보통 " + approximateDuration(row.median)}</p></div></div>) : <p className="sp-muted">사용 기록이 도착하면 여기에 보여요.</p>}
-          </Card>
-        </div>
       </div>
-      {latest && data.versions.every(v => Date.parse(v.last_seen_at) < data.now - day) &&
-        <p className="sp-note">하루 동안 기록이 없어요 — 사용자가 없었거나 연결이 끊겼을 수 있어요</p>}
-    </>
-  );
+    </div>
+  </WebScene>;
 }
 function IssueList({ app, base, data, stale }: PageProps) {
   const groups = {

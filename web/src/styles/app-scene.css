@@ -100,3 +100,38 @@
 }
 /* 상태가 바뀌며 초점을 옮겨 준 제목(V2-T18). 누르는 것이 아니라 다른 제목처럼 테두리를 그리지 않는다 */
 [data-app-mode] .ax-hero h2[tabindex="-1"]:focus { outline: none; }
+
+/* ---------- 홈과 앱 개요(V2-T19): 양, 한 문장, 단추 아래에 얇은 선으로 나눈 줄 목록 ---------- */
+/* 아래 탭이 있는 화면은 탭에 가리지 않을 만큼 비운다 */
+[data-app-mode] .ax.is-scene:has(> .ax-nav) .ax-body { padding-bottom: calc(var(--app-navbar) + env(safe-area-inset-bottom, 0px) + 16px); }
+/* 단추는 글 바로 아래에 있다. 문제 화면처럼 화면 아래에 붙이지 않는다 */
+[data-app-mode] .ax-hero .ax-cta { position: static; width: 100%; margin: 24px 0 0; }
+[data-app-mode] .ax.is-scene .ax-sec { padding: 32px 0 8px; }
+[data-app-mode] .ax-lines { list-style: none; margin: 0; padding: 0; }
+[data-app-mode] .ax-lines.is-menu { margin-top: 28px; }
+[data-app-mode] .ax-lines > li { border-top: 1px solid var(--scene-line); }
+[data-app-mode] .ax .ax-line {
+  display: flex; align-items: center; gap: 12px; min-height: 68px; padding: 10px 0; color: var(--scene-ink); text-decoration: none; border-radius: 12px;
+  transition: background-color 100ms linear, transform var(--sp-dur-press) var(--sp-ease-out);
+}
+/* 글자를 키워 둘이 나란히 들어가지 않으면 오른쪽 글이 이름 아래로 내려간다 */
+[data-app-mode] .ax .ax-line { flex-wrap: wrap; }
+[data-app-mode] .ax-line .ax-tx { flex: 1 1 7rem; }
+[data-app-mode] .is-menu .ax-line { min-height: 56px; }
+[data-app-mode] .ax .ax-line:active { background-color: var(--scene-line); transform: scale(.98); }
+[data-app-mode] .ax-line small.is-bad { font-weight: 600; color: var(--scene-bad); }
+[data-app-mode] .ax-line .ax-trail { max-width: 100%; font-size: var(--app-t6); line-height: var(--app-t6-lh); color: var(--scene-ink-3); }
+[data-app-mode] .ax .late-note { margin: 16px var(--app-edge) 0; font-size: var(--app-t6); line-height: var(--app-t6-lh); text-align: center; color: var(--app-ink-2); }
+[data-app-mode] .ax .late-note:empty { margin: 0; }
+[data-app-mode] .ax-wait { display: grid; justify-items: center; }
+[data-app-mode] .ax-wait .ax-skel { width: 60%; height: 28px; margin-top: 8px; }
+[data-app-mode] .ax-wait .ax-skel:first-child { width: 120px; height: 140px; margin: 8px 0 12px; border-radius: 40px; }
+[data-app-mode] .ax-wait .ax-skel:nth-child(3) { width: 45%; }
+[data-app-mode] .ax-wait .ax-skel:nth-child(n + 4) { width: 100%; height: 52px; margin-top: 16px; }
+[data-app-mode] .ax-wait .ax-skel:nth-child(4) { margin-top: 48px; }
+@media (prefers-reduced-motion: reduce) {
+  [data-app-mode] .ax .ax-line { transition: background-color 100ms linear; }
+  [data-app-mode] .ax .ax-line:active { transform: none; }
+}
+/* 주황은 문제에만 쓴다. 불러오기 실패의 제목은 본문색 */
+[data-app-mode] .ax.is-scene .ax-empty h2 { color: var(--scene-ink); }

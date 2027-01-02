@@ -77,7 +77,7 @@ it("진행 중 수동·자동 요청을 합치고 실패 후 같은 화면에서
   expect(monitor).toHaveBeenCalledTimes(2);
   await act(async () => {reject(Error("offline"));});
   expect(screen.getByRole("alert").textContent).toContain("마지막");
-  expect(screen.getByRole("heading",{name:"내 앱"})).toBeTruthy();
+  expect(screen.getByRole("heading",{level:1,name:"첫 기록을 기다리고 있어요"})).toBeTruthy();
   await act(async () => {fireEvent.click(refresh);});
   expect(screen.queryByRole("alert")).toBeNull();
 });

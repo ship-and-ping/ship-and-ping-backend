@@ -8,6 +8,7 @@ import type { Gateway } from "./data";
 import type { Incident, Monitor } from "./monitor-data";
 import sceneCss from "./styles/scene.css?raw";
 import webCss from "./styles/web-issue.css?raw";
+import webSceneCss from "./styles/web-scene.css?raw";
 
 const slot = 300_000, now = Math.floor(Date.now() / slot) * slot + slot - 1000;
 const at = (minutes: number) => new Date(now - minutes * 60000).toISOString();
@@ -349,11 +350,11 @@ describe("스타일의 범위", () => {
   /** 주석과 키프레임을 뺀 규칙의 선택자. 쉼표는 괄호 밖에서만 나눈다 */
   const selectors = (css: string) => [...css.replace(/\/\*[\s\S]*?\*\//g, "").replace(/@keyframes[^{]*\{(?:[^{}]*\{[^{}]*\})*\s*\}/g, "").matchAll(/([^{};]+)\{/g)]
     .map(([, text]) => text.trim()).filter(text => !text.startsWith("@")).flatMap(text => topLevel(text)).map(text => text.trim());
-  it("웹 배치는 .wi 안과 .wi가 있는 본문 판에만, 공용 색은 앱 모드와 .wi에만 걸린다", () => {
-    const web = selectors(webCss), scene = selectors(sceneCss);
+  it("웹 배치는 .wi와 .ws 안과 그 본문 판에만, 공용 색은 앱 모드와 .ws에만 걸린다", () => {
+    const web = [...selectors(webCss), ...selectors(webSceneCss)], scene = selectors(sceneCss);
     expect(web.length).toBeGreaterThan(50);
     expect(scene.length).toBeGreaterThan(20);
-    expect(web.filter(s => !/^\.sp-shell (\.wi\b|\.sp-main\.workspace:has\(\.wi\))/.test(s))).toEqual([]);
-    expect(scene.filter(s => !/\[data-app-mode\]/.test(s) && !/\.wi\b/.test(s))).toEqual([]);
+    expect(web.filter(s => !/^\.sp-shell (\.w[is]\b|\.sp-main\.workspace:has\(\.w[is]\))/.test(s))).toEqual([]);
+    expect(scene.filter(s => !/\[data-app-mode\]/.test(s) && !/\.ws\b/.test(s))).toEqual([]);
   });
 });
