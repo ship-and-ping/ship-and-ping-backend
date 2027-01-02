@@ -53,15 +53,18 @@ export function Copy({
   variant,
   label,
   startFailed = false,
+  onReset,
   onFail,
   look = false,
+  swap,
 }: {
   text: string | (() => Promise<string>);
   title: string;
   secret?: boolean;
   previewKey?: string;
   /** 복사가 성공했을 때 부른다. 자동 복사가 막혀 전문 칸에서 손으로 복사했을 때도 부른다. */
-  onCopy?: () => void;
+  /** byHand: 단추가 아니라 전문 칸에서 손으로 복사했다. 이때는 단추가 바뀌지 않아 onReset도 오지 않는다. */
+  onCopy?: (byHand?: boolean) => void;
   compact?: boolean;
   /** 다음 행동 안내가 따로 있을 때만 준다. 주면 복사 뒤 토스트로 알린다. */
   successMessage?: string;
@@ -71,10 +74,17 @@ export function Copy({
   label?: string;
   /** 다른 자리의 같은 단추에서 자동 복사가 막혔을 때, 막힌 상태(전문 칸 열림)로 시작한다. */
   startFailed?: boolean;
+  /** 복사했다는 표시가 원래 단추로 돌아올 때 부른다. */
+  onReset?: () => void;
   /** 자동 복사가 막혀 전문 칸을 열 때 부른다. */
   onFail?: () => void;
   /** 그 화면의 할 일 단추. 포인터가 없을 때 양이 이 단추 쪽을 본다(Sheep.tsx, data-sheep-look). */
   look?: boolean;
+  /**
+   * 앱 모드 문제 화면(V2-T16): 복사되면 단추 글자가 이 글과 체크로 바뀌었다 돌아온다. 두 글을 겹쳐 두고 CSS로 바꾸며,
+   * 바뀐 동안에도 다시 누르면 다시 복사한다.
+   */
+  swap?: string;
 }) {
   const [state, setState] = useState<"ready" | "busy" | "done" | "fail" | "revealed" | "unavailable">(
     startFailed ? "fail" : "ready",
@@ -84,7 +94,10 @@ export function Copy({
   const copyButton = useRef<HTMLButtonElement>(null);
   const fallbackOpen = state === "fail" || state === "revealed";
   const locked = useRef(false);
+  const [times, setTimes] = useState(0);
   // 막힌 상태로 시작하면 안내가 처음부터 글을 가진 status라 낭독기가 놓칠 수 있어, 초점을 받는 전문 칸의 설명으로 이어 읽힌다(T172 수정 2).
+  const reset = useRef(onReset);
+  useEffect(() => { reset.current = onReset; }, [onReset]);
   const noticeId = useId();
   const [loadedText, setLoadedText] = useState("");
   const content = typeof text === "string" ? text : loadedText;
@@ -96,9 +109,10 @@ export function Copy({
     const timer = setTimeout(() => {
       locked.current = false;
       setState("ready");
-    }, 1500);
+      reset.current?.();
+    }, swap ? 2400 : 1500);
     return () => clearTimeout(timer);
-  }, [state]);
+  }, [state, swap, times]);
   useEffect(() => {
     if (state === "revealed" || (state === "fail" && !previewKey)) {
       area.current?.focus();
@@ -108,7 +122,8 @@ export function Copy({
   async function copy() {
     if (locked.current) return;
     locked.current = true;
-    setState("busy");
+    // 이미 막힌 상태에서 다시 누르면 상태를 한 번 바꿔야 또 막혔을 때 전문 칸이 다시 초점을 받고 선택된다
+    if (!swap || state === "fail") setState("busy");
     let value: string;
     if (typeof text === "function") {
       try {
@@ -131,6 +146,7 @@ export function Copy({
       }
     }
     setState("done");
+    if (swap) { locked.current = false; setTimes(n => n + 1); }
     // 복사 완료는 단추 글자("복사했어요")로 알린다(패턴 31). 토스트는 키처럼 다음 행동이 다를 때만 띄워 같은 말을 두 번 하지 않는다.
     if (secret || successMessage) showToast({ kind: "success", title: "복사했어요", detail: successMessage ?? "배포 설정에 넣으세요." });
     onCopy?.();
@@ -144,11 +160,14 @@ export function Copy({
         data-state={state}
         data-sheep-look={look ? "" : undefined}
         aria-busy={state === "busy"}
-        aria-disabled={state === "busy" || state === "done"}
+        aria-disabled={state === "busy" || (state === "done" && !swap)}
         onClick={copy}
       >
         {/* 복사 완료는 체크가 그려지며 1.5초 '복사했어요'로 바뀌었다 돌아온다(T182). 같은 말의 토스트는 겹쳐 띄우지 않는다 */}
-        {state === "done"
+        {swap && !fallbackOpen ? <>
+          <span className="sp-swap-one" aria-hidden={state === "done" || undefined}>{title}</span>
+          <span className="sp-swap-two" aria-hidden={state !== "done" || undefined}><DrawCheck />{swap}</span>
+        </> : state === "done"
           ? <><DrawCheck />복사했어요</>
           : fallbackOpen
             ? "다시 복사"
@@ -191,7 +210,7 @@ export function Copy({
           }}
           onCopy={() => {
             // 자동 복사가 막혀 전문 칸에서 손으로 복사했다(T182 수정 2). 키가 가려진 미리 보기를 복사한 것은 치지 않는다.
-            if (state === "revealed" || (state === "fail" && !previewKey)) onCopy?.();
+            if (state === "revealed" || (state === "fail" && !previewKey)) onCopy?.(true);
           }}
         />
       )}

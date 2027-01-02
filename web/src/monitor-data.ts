@@ -26,6 +26,8 @@ export interface Stat {
   total: number;
   failures: number;
   client_errors?: number;
+  /** 4xx 가운데 문제로 세지 않는 401·403·429. 나누어 받지 못한 옛 기록은 null이다(docs/adr/2026-11-30-client-error-surge.md) */
+  excluded_client_errors?: number | null;
   hist: number[];
   success_durations?: Record<string, number>;
 }
@@ -326,7 +328,7 @@ export async function loadMonitor(
   const stats = pages<Stat>((a, b) => {
     let q = client
       .from("stats_5m")
-      .select("feature_id,version,bucket,total,failures,client_errors,hist,success_durations")
+      .select("feature_id,version,bucket,total,failures,client_errors,excluded_client_errors,hist,success_durations")
       .eq("app_id", app)
       .gte("bucket", cutoff);
     if (selected) q = q.eq("feature_id", selected);

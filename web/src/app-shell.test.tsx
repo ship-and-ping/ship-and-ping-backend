@@ -145,6 +145,24 @@ const tabs = () => within(screen.getByRole("navigation", { name: "아래 탭" })
 const current = () => document.querySelector(".ax-steps [aria-current='step']")?.textContent;
 // 웹 문제 상세 제목(T120에서 판정 문장으로 바뀜). 앱 상세는 이 제목을 h2로 쓰고 h1은 앱 이름이다.
 const webIssueTitle = "모임 신청에서 실패가 늘었어요";
+// V2-T16: 첫 화면 제목은 숫자가 든 한 문장이고, 예전에 바로 보이던 정보는 '더 알아보기' 판의 칸 안에 있다.
+const sceneTitle = "모임 신청이 40번 중 9번 실패했어요";
+/** 제목 이름. 시험 환경은 굵은 글(b)의 표시 방식을 몰라 이름을 셀 때 빈칸을 하나 넣는다. */
+const sceneName = /^모임 신청이 40번 중 9번 실패 ?했어요$/;
+/** 닫고 나면 서버가 닫힌 문제를 준다: 닫았다는 말은 새로 읽은 문제의 제목이 한다. */
+const dismissedData = () => monitor(d => { d.incidents[0] = { ...d.incidents[0], status: "dismissed", closed_at: at(0) }; });
+const solvedTitle = "모임 목록이 다시 빨라졌어요";
+const moreButton = () => screen.findByRole("button", { name: "더 알아보기" });
+/** 판을 열고(열려 있으면 첫 칸으로 돌아가) 한 칸으로 들어간다. */
+async function look(row?: "왜 이렇게 봤나요?" | "지금 상태" | "보낼 요청문") {
+  if (!screen.queryByRole("dialog")) fireEvent.click(await moreButton());
+  const tray = within(await screen.findByRole("dialog", { name: "더 알아보기" }));
+  const back = tray.queryByRole("button", { name: "뒤로" });
+  if (back) fireEvent.click(back);
+  if (row) fireEvent.click(tray.getByRole("button", { name: new RegExp("^" + row.replace("?", "\\?")) }));
+  return tray;
+}
+const clearSky = () => document.querySelector(".ax-sky.is-clear");
 const noContrast ={ rules: { "color-contrast": { enabled: false } } };
 
 beforeEach(() => localStorage.clear());
@@ -329,14 +347,15 @@ describe("아래 탭 이동", () => {
   });
   it("문제 상세에서 '문제 아님'으로 닫으면 배지를 바로 새로 읽는다", async () => {
     const { api } = open("/apps/a/issues/i");
-    fireEvent.click(await screen.findByRole("button", { name: "더 보기" }));
+    fireEvent.click(await screen.findByRole("button", { name: "더 알아보기" }));
+    api.dismiss.mockImplementation(async () => { api.monitor.mockResolvedValue(dismissedData()); });
     (api.apps as ReturnType<typeof vi.fn>).mockResolvedValue([{ ...moim, issues: 0 }, book]);
-    fireEvent.click(within(screen.getByRole("dialog", { name: "더 보기" })).getByRole("button", { name: "문제 아님으로 닫기" }));
+    fireEvent.click(within(screen.getByRole("dialog", { name: "더 알아보기" })).getByRole("button", { name: "문제 아님으로 닫기" }));
     fireEvent.click(within(screen.getByRole("alertdialog", { name: "문제 아님으로 닫을까요?" })).getByRole("button", { name: "문제 아님으로 닫기" }));
-    expect(await screen.findByText("문제 아님으로 닫았어요")).toBeTruthy();
+    expect(await screen.findByText("문제 아님으로 닫았어요", { selector: "h2 b" })).toBeTruthy();
     // 앱 개요는 배지를 스스로 고치지 않으므로(홈을 거치지 않고 바로 간다), 배지가 비었다면 닫을 때 새로 읽은 것이다.
-    fireEvent.click(screen.getByRole("button", { name: "더 보기" }));
-    fireEvent.click(within(screen.getByRole("dialog", { name: "더 보기" })).getByRole("link", { name: "앱 개요 보기" }));
+    fireEvent.click(screen.getByRole("button", { name: "더 알아보기" }));
+    fireEvent.click(within(screen.getByRole("dialog", { name: "더 알아보기" })).getByRole("link", { name: "앱 개요 보기" }));
     await screen.findByRole("list", { name: "이 앱 살펴보기" });
     expect(api.apps).toHaveBeenCalledTimes(2);
     expect(document.querySelector(".ax-badge")).toBeNull();
@@ -474,10 +493,12 @@ describe("당겨서 새로고침", () => {
 });
 
 describe("앱 모드 문제 상세", () => {
-  it("근거 → 해결까지 5단계 → 아래 조치 막대 하나, 아래 탭은 없다", async () => {
+  it("첫 화면은 제목 한 문장과 단추 둘, 숫자와 5단계는 지금 상태 칸, 아래 탭은 없다", async () => {
     open("/apps/a/issues/i");
-    expect(await screen.findByRole("heading", { level: 2, name: "모임 신청에서 실패가 늘었어요" })).toBeTruthy();
+    expect(await screen.findByRole("heading", { level: 2, name: sceneName })).toBeTruthy();
     expect(screen.getByRole("heading", { level: 1, name: "모임모아" })).toBeTruthy();
+    expect(screen.queryByText("40건")).toBeNull();
+    await look("지금 상태");
     expect(screen.getByText("40건").closest("dl")?.textContent).toBe("최근 30분 사용40건실패9건");
     const steps = within(screen.getByRole("list", { name: "해결까지 5단계" }));
     expect(steps.getAllByRole("listitem").map(li => li.textContent)).toEqual(
@@ -488,7 +509,7 @@ describe("앱 모드 문제 상세", () => {
   });
   it("뒤로 가기는 홈으로", async () => {
     open("/apps/a/issues/i");
-    await screen.findByRole("heading", { level: 2, name: "모임 신청에서 실패가 늘었어요" });
+    await screen.findByRole("heading", { level: 2, name: sceneName });
     fireEvent.click(screen.getByRole("button", { name: "뒤로 가기" }));
     expect(await screen.findByRole("heading", { level: 1, name: "쉽앤핑" })).toBeTruthy();
     expect(path()).toBe("/apps");
@@ -499,8 +520,9 @@ describe("앱 모드 문제 상세", () => {
     Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText } });
     Object.defineProperty(navigator, "vibrate", { configurable: true, value: vibrate });
     open("/apps/a/issues/i");
-    fireEvent.click(await screen.findByRole("button", { name: "AI에 보낼 요청문 복사" }));
+    fireEvent.click(await screen.findByRole("button", { name: "요청문 복사하기" }));
     await waitFor(() => expect(writeText).toHaveBeenCalled());
+    await look("지금 상태");
     await waitFor(() => expect(current()).toBe("배포 지금 단계"));
     expect(vibrate).toHaveBeenCalledWith(10);
     Reflect.deleteProperty(navigator, "vibrate");
@@ -509,44 +531,46 @@ describe("앱 모드 문제 상세", () => {
   it("새 버전이 보이면 '확인' 단계와 확인 진행 문장", async () => {
     const data = monitor(d => { d.verification = { version: "v2", consecutive_successes: 2, latest_duration_ms: 200, latest_success: true }; });
     open("/apps/a/issues/i", fake({ data }));
-    await screen.findByRole("list", { name: "해결까지 5단계" });
+    await look("지금 상태");
     expect(current()).toBe("확인 지금 단계");
     expect(screen.getByText("업데이트 후 2건 성공, 3건 더 확인할게요.")).toBeTruthy();
   });
   it("해결된 문제는 다섯 칸이 모두 끝나고 복사 단추가 없다", async () => {
     open("/apps/a/issues/old");
-    await screen.findByRole("heading", { level: 2, name: "모임 목록이 느려졌어요" });
+    await screen.findByRole("heading", { level: 2, name: solvedTitle });
+    await look("지금 상태");
     const steps = within(screen.getByRole("list", { name: "해결까지 5단계" }));
     expect(steps.getAllByText(/끝남/)).toHaveLength(5);
     expect(screen.queryByRole("button", { name: /요청문 복사/ })).toBeNull();
     expect(document.querySelector(".ax-cmp")?.textContent).toMatch(/^평소.+최근 30분.+/);
   });
-  it("더 보기에서 문제 아님으로 닫기", async () => {
+  it("더 알아보기에서 문제 아님으로 닫기", async () => {
     const { api } = open("/apps/a/issues/i");
-    fireEvent.click(await screen.findByRole("button", { name: "더 보기" }));
-    const sheet = within(screen.getByRole("dialog", { name: "더 보기" }));
+    api.dismiss.mockImplementation(async () => { api.monitor.mockResolvedValue(dismissedData()); });
+    fireEvent.click(await screen.findByRole("button", { name: "더 알아보기" }));
+    const sheet = within(screen.getByRole("dialog", { name: "더 알아보기" }));
     expect(sheet.getByRole("link", { name: "앱 개요 보기" }).getAttribute("href")).toBe("/apps/a");
     fireEvent.click(sheet.getByRole("button", { name: "문제 아님으로 닫기" }));
     // 바로 닫지 않고 시트 안에서 한 번 더 묻는다(T126). 취소가 먼저 오고 초점을 받는다.
     const ask = within(screen.getByRole("alertdialog", { name: "문제 아님으로 닫을까요?" }));
     expect(ask.getByText(/24시간 동안 다시 열리지 않아요/)).toBeTruthy();
-    expect(ask.getAllByRole("button").map(b => b.textContent)).toEqual(["취소", "문제 아님으로 닫기"]);
-    expect(document.activeElement?.textContent).toBe("취소");
+    expect(ask.getAllByRole("button").map(b => b.getAttribute("aria-label") ?? b.textContent)).toEqual(["닫기", "취소", "문제 아님으로 닫기"]);
+    await waitFor(() => expect(document.activeElement?.textContent).toBe("취소"));
     expect(api.dismiss).not.toHaveBeenCalled();
     fireEvent.click(ask.getByRole("button", { name: "문제 아님으로 닫기" }));
     await waitFor(() => expect(api.dismiss).toHaveBeenCalledWith("i"));
-    expect(await screen.findByText("문제 아님으로 닫았어요")).toBeTruthy();
+    expect(await screen.findByText("문제 아님으로 닫았어요", { selector: "h2 b" })).toBeTruthy();
     expect(screen.queryByRole("alertdialog")).toBeNull();
   });
   it("닫기 확인에서 취소하면 닫지 않고 시트도 닫힌다", async () => {
     const { api } = open("/apps/a/issues/i");
-    fireEvent.click(await screen.findByRole("button", { name: "더 보기" }));
-    fireEvent.click(within(screen.getByRole("dialog", { name: "더 보기" })).getByRole("button", { name: "문제 아님으로 닫기" }));
+    fireEvent.click(await screen.findByRole("button", { name: "더 알아보기" }));
+    fireEvent.click(within(screen.getByRole("dialog", { name: "더 알아보기" })).getByRole("button", { name: "문제 아님으로 닫기" }));
     fireEvent.click(within(screen.getByRole("alertdialog")).getByRole("button", { name: "취소" }));
     await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
     expect(screen.queryByRole("dialog")).toBeNull();
     expect(api.dismiss).not.toHaveBeenCalled();
-    expect(screen.getByRole("button", { name: "더 보기" }).getAttribute("aria-expanded")).toBe("false");
+    expect(screen.getByRole("button", { name: "더 알아보기" }).getAttribute("aria-expanded")).toBe("false");
   });
   it("살아 있음 신호 끊김은 5단계 대신 기다리는 신호를 말한다(단계·문장이 어긋나지 않게)", async () => {
     const data = monitor(d => {
@@ -554,19 +578,23 @@ describe("앱 모드 문제 상세", () => {
         opened_at: at(30), closed_at: null, metric_at_open: null, metric_worst: null, notifications: [] }];
     });
     open("/apps/a/issues/s", fake({ data }));
-    const card = within((await screen.findByRole("heading", { level: 3, name: "해결까지" })).closest("section")!);
+    await look("지금 상태");
+    const card = within(screen.getByRole("heading", { level: 3, name: "해결까지" }).closest("section")!);
     expect(screen.queryByRole("list", { name: "해결까지 5단계" })).toBeNull();
     expect(card.getByText(silentText("open"))).toBeTruthy();
     expect(silentText("open")).toBe("다음 살아 있음 신호를 기다리고 있어요. 같은 버전의 살아 있음 신호가 1회 도착하면 해결돼요.");
     expect(silentText("resolved")).toBe("살아 있음 신호가 다시 도착했어요.");
   });
-  it("접근성: 제목 구조(h1 앱 이름 → h2 문제 → h3 카드)와 위반 없음", async () => {
+  it("접근성: 제목 구조(h1 앱 이름 → h2 문제, 판은 h2 칸 → h3 카드)와 위반 없음", async () => {
     const { container } = open("/apps/a/issues/i");
-    await screen.findByRole("list", { name: "해결까지 5단계" });
-    expect(screen.getAllByRole("heading", { level: 1 })).toHaveLength(1);
-    // 카드는 원인 하나 + 해결까지 하나(T127 H1·H2: '코딩 AI에 맡기기' 카드는 해결까지 카드로 합쳤다).
-    expect(screen.getAllByRole("heading", { level: 3 }).map(h => h.textContent)).toEqual(["원인을 아직 가리지 못했어요", "해결까지"]);
+    await moreButton();
+    expect(screen.getAllByRole("heading").map(h => h.tagName + " " + h.textContent)).toEqual(["H1 모임모아", "H2 " + sceneTitle]);
     expect((await axe(container, noContrast)).violations).toEqual([]);
+    for (const [row, card] of [["왜 이렇게 봤나요?", "원인을 아직 가리지 못했어요"], ["지금 상태", "해결까지"]] as const) {
+      const tray = await look(row);
+      expect(tray.getAllByRole("heading").map(h => h.tagName + " " + h.textContent)).toEqual(["H2 " + row, "H3 " + card]);
+      expect((await axe(container, noContrast)).violations).toEqual([]);
+    }
   });
 });
 
@@ -618,7 +646,7 @@ describe("브라우저(웹) 화면은 그대로다", () => {
       const web = open(route, fake(), false);
       await screen.findAllByRole("heading", { level: 1 });
       await waitFor(() => expect(screen.queryByRole("status", { name: undefined, busy: true })).toBeNull());
-      expect(web.container.querySelector(".ax, .ax-top, .ax-nav, .ax-actbar")).toBeNull();
+      expect(web.container.querySelector(".ax, .ax-top, .ax-nav, .ax-sky, .ax-tray")).toBeNull();
       expect(screen.queryByRole("navigation", { name: "아래 탭" })).toBeNull();
       expect(web.container.querySelector(".sp-shell")).toBeTruthy();
       expect(document.documentElement.hasAttribute("data-app-mode")).toBe(false);
@@ -654,7 +682,7 @@ describe("브라우저(웹) 화면은 그대로다", () => {
       // 앱 CSS 규칙은 모두 [data-app-mode] 아래에만 있으므로(위 검사), 이 표시가 없으면 어느 규칙도 걸리지 않는다.
       expect(document.documentElement.hasAttribute("data-app-mode")).toBe(false);
       expect(document.querySelector("[data-app-mode]")).toBeNull();
-      expect(web.container.querySelector(".ax, .ax-top, .ax-nav, .ax-actbar, .ax-badge, .ax-web")).toBeNull();
+      expect(web.container.querySelector(".ax, .ax-top, .ax-nav, .ax-sky, .ax-tray, .ax-badge, .ax-web")).toBeNull();
     });
   it("웹 문제 상세는 예전처럼 본문 복사 + 아래 고정 복사, 위치 줄, 웹 머리말", async () => {
     open("/apps/a/issues/i", fake(), false);
@@ -780,7 +808,7 @@ describe("/apps 바로 아래 고정 경로(T126: 앱 모드에서 :id가 앱 ID
   });
 });
 
-describe("더 보기 시트와 뒤로 가기(T126)", () => {
+describe("더 알아보기 판과 뒤로 가기(T126, V2-T16)", () => {
   function openBrowser(route: string, api = fake()) {
     window.history.replaceState(null, "", route);
     render(<BrowserRouter><Probe /><App api={api} ingest="https://ingest.example.invalid" appMode /></BrowserRouter>);
@@ -789,37 +817,50 @@ describe("더 보기 시트와 뒤로 가기(T126)", () => {
   const idx = () => (window.history.state as { idx?: number } | null)?.idx;
   it("시트를 열면 기록을 한 칸 쌓고, 뒤로 가기는 화면을 떠나지 않고 시트만 닫는다", async () => {
     openBrowser("/apps/a/issues/i");
-    const more = await screen.findByRole("button", { name: "더 보기" });
+    const more = await screen.findByRole("button", { name: "더 알아보기" });
     await waitFor(() => expect(path()).toBe("/apps/a/issues/i"));
     const before = idx()!;
     fireEvent.click(more);
-    expect(await screen.findByRole("dialog", { name: "더 보기" })).toBeTruthy();
+    expect(await screen.findByRole("dialog", { name: "더 알아보기" })).toBeTruthy();
     expect(idx()).toBe(before + 1);
     window.history.back();
-    await waitFor(() => expect(screen.queryByRole("dialog", { name: "더 보기" })).toBeNull());
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "더 알아보기" })).toBeNull());
     expect(path()).toBe("/apps/a/issues/i");
     expect(idx()).toBe(before);
-    expect(screen.getByRole("heading", { level: 2, name: "모임 신청에서 실패가 늘었어요" })).toBeTruthy();
-    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("button", { name: "더 보기" })));
+    expect(screen.getByRole("heading", { level: 2, name: sceneName })).toBeTruthy();
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("button", { name: "더 알아보기" })));
   });
   it("시트의 닫기 단추도 쌓은 기록을 되돌린다(같은 화면이 두 번 쌓이지 않게)", async () => {
     openBrowser("/apps/a/issues/i");
-    fireEvent.click(await screen.findByRole("button", { name: "더 보기" }));
-    await screen.findByRole("dialog", { name: "더 보기" });
+    fireEvent.click(await screen.findByRole("button", { name: "더 알아보기" }));
+    await screen.findByRole("dialog", { name: "더 알아보기" });
     const opened = idx()!;
-    fireEvent.click(within(screen.getByRole("dialog", { name: "더 보기" })).getByRole("button", { name: "닫기" }));
-    await waitFor(() => expect(screen.queryByRole("dialog", { name: "더 보기" })).toBeNull());
+    fireEvent.click(within(screen.getByRole("dialog", { name: "더 알아보기" })).getByRole("button", { name: "닫기" }));
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "더 알아보기" })).toBeNull());
     expect(idx()).toBe(opened - 1);
+  });
+  it("닫기를 연달아 두 번 눌러도 판만 닫고 문제 화면에 남는다", async () => {
+    openBrowser("/apps");
+    act(() => { window.history.pushState({ idx: (idx() ?? 0) + 1, key: "issue", usr: null }, "", "/apps/a/issues/i"); window.dispatchEvent(new PopStateEvent("popstate", { state: window.history.state })); });
+    fireEvent.click(await screen.findByRole("button", { name: "더 알아보기" }));
+    const opened = idx()!;
+    const close = within(await screen.findByRole("dialog", { name: "더 알아보기" })).getByRole("button", { name: "닫기" });
+    fireEvent.click(close);
+    fireEvent.click(close);
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "더 알아보기" })).toBeNull());
+    await act(async () => { await new Promise(done => setTimeout(done, 50)); });
+    expect(idx()).toBe(opened - 1);
+    expect(path()).toBe("/apps/a/issues/i");
   });
   it("시트의 '앱 개요 보기'는 시트 자리를 바꿔 끼워, 앱 개요에서 뒤로 가면 시트 없는 문제 상세", async () => {
     openBrowser("/apps/a/issues/i");
-    fireEvent.click(await screen.findByRole("button", { name: "더 보기" }));
+    fireEvent.click(await screen.findByRole("button", { name: "더 알아보기" }));
     const opened = idx()!;
-    fireEvent.click(within(await screen.findByRole("dialog", { name: "더 보기" })).getByRole("link", { name: "앱 개요 보기" }));
+    fireEvent.click(within(await screen.findByRole("dialog", { name: "더 알아보기" })).getByRole("link", { name: "앱 개요 보기" }));
     await screen.findByRole("list", { name: "이 앱 살펴보기" });
     expect(idx()).toBe(opened);
     window.history.back();
-    await screen.findByRole("heading", { level: 2, name: "모임 신청에서 실패가 늘었어요" });
+    await screen.findByRole("heading", { level: 2, name: sceneName });
     expect(screen.queryByRole("dialog")).toBeNull();
   });
 });
@@ -881,7 +922,7 @@ describe("제목 줄 경계와 당겨서 새로고침 범위(T126)", () => {
   });
 });
 
-describe("T127 앱 모드 문제 상세: 원인 카드 하나·해결까지 하나·해결 확인", () => {
+describe("T127 앱 모드 문제 상세: 원인 카드 하나·해결까지 하나·해결 확인(V2-T16: 판 안)", () => {
   const done: AiReportState = {
     status: "done", reason: null, repo: "me/moim", files: [], notes: [], injection_suspected: false,
     created_at: null, called_at: null, finished_at: null, payload_expires_at: null,
@@ -899,36 +940,39 @@ describe("T127 앱 모드 문제 상세: 원인 카드 하나·해결까지 하�
 
   it("H1: AI 보고서가 있으면 원인 카드는 하나, AI 원인이 제목이고 쉽앤핑 판정은 맨 아래 보조 줄", async () => {
     open("/apps/a/issues/i", withAi(Promise.resolve(done)));
+    await look("왜 이렇게 봤나요?");
     const heading = await screen.findByRole("heading", { level: 3, name: "신청 저장 전에 정원 확인이 빠져 실패해요" });
     const card = heading.closest("section")!;
     expect(card.querySelector(".ax-src")?.textContent).toBe("AI가 찾은 원인 · 확신 높음 · 코드 고장");
     expect(card.lastElementChild?.textContent).toBe("쉽앤핑 판정: 원인을 아직 가리지 못했어요 · 아직 확실하지 않아요 · 근거 2개");
     // 원인 카드가 따로 두 개 생기지 않는다(판정 제목 카드 없음, 'AI가 찾은 원인' 이름의 두 번째 카드 없음).
     expect(screen.queryByRole("heading", { name: "원인을 아직 가리지 못했어요" })).toBeNull();
-    expect(cards()).toHaveLength(2);
+    expect(cards()).toHaveLength(1);
     // 영역 이름은 긴 AI 요약이 아니라 짧은 'AI가 찾은 원인'(웹과 같음), 하나뿐(T127 수정1)
     expect(screen.getAllByRole("region", { name: "AI가 찾은 원인" })).toEqual([card]);
   });
-  it("H1: 보고서 읽기에 실패하면 판정이 제목이고 같은 카드 안에 실패 안내, 카드는 둘", async () => {
+  it("H1: 보고서 읽기에 실패하면 판정이 제목이고 같은 카드 안에 실패 안내, 카드는 하나", async () => {
     const failing = Promise.reject(new Error("down"));
     failing.catch(() => {});
     open("/apps/a/issues/i", withAi(failing));
+    await look("왜 이렇게 봤나요?");
     const heading = await screen.findByRole("heading", { level: 3, name: "원인을 아직 가리지 못했어요" });
     const card = within(heading.closest("section")!);
     expect(card.getByRole("heading", { level: 4, name: "AI 조사" })).toBeTruthy();
     await waitFor(() => expect(card.queryByText("AI 보고서를 확인하는 중")).toBeNull());
     expect(card.getByText(/^AI 보고서를 불러오지 못했어요/)).toBeTruthy();
     expect(document.querySelector(".ax-ai, .ax-verdict")).toBeNull();
-    expect(cards()).toHaveLength(2);
+    expect(cards()).toHaveLength(1);
   });
-  it("H1: 보고서가 없으면(null) 판정이 제목이고 AI 조사 상태는 같은 카드 안, 카드는 둘", async () => {
+  it("H1: 보고서가 없으면(null) 판정이 제목이고 AI 조사 상태는 같은 카드 안, 카드는 하나", async () => {
     open("/apps/a/issues/i", withAi(Promise.resolve(null)));
+    await look("왜 이렇게 봤나요?");
     const heading = await screen.findByRole("heading", { level: 3, name: "원인을 아직 가리지 못했어요" });
     const card = within(heading.closest("section")!);
     expect(card.getByRole("heading", { level: 4, name: "AI 조사" })).toBeTruthy();
     await waitFor(() => expect(card.queryByText("AI 보고서를 확인하는 중")).toBeNull());
     expect(document.querySelector(".ax-ai, .ax-verdict")).toBeNull();
-    expect(cards()).toHaveLength(2);
+    expect(cards()).toHaveLength(1);
   });
   it("H1: 신호 끊김(silent)은 AI 보고서가 있어도 원인 조사를 하지 않고 판정 카드만", async () => {
     const api = withAi(Promise.resolve(done));
@@ -939,22 +983,22 @@ describe("T127 앱 모드 문제 상세: 원인 카드 하나·해결까지 하�
     });
     api.monitor.mockResolvedValue(data);
     open("/apps/a/issues/s", api);
-    await screen.findByRole("heading", { level: 3, name: "해결까지" });
+    await look("왜 이렇게 봤나요?");
     expect(screen.queryByRole("heading", { name: done.report!.summary })).toBeNull();
     expect(screen.queryByRole("heading", { level: 4, name: "AI 조사" })).toBeNull();
     expect(document.querySelector(".ax-ai")).toBeNull();
     expect(report).not.toHaveBeenCalled();
-    expect(cards()).toHaveLength(2);
+    expect(cards()).toHaveLength(1);
   });
-  it("T163: 문제 상세 머리 캐릭터는 AI 조사 중이면 조사 중 눈, 끝나면 문제 눈, 해결이면 웃는 눈을 글로도 읽어 준다", async () => {
-    const head = () => within(document.querySelector<HTMLElement>(".ax-dhead")!);
+  it("T163: 문제 화면 가운데 양은 AI 조사 중이면 조사 중 눈, 끝나면 문제 눈, 해결이면 웃는 눈을 글로도 읽어 준다", async () => {
+    const head = () => within(document.querySelector<HTMLElement>(".ax-hero")!);
     open("/apps/a/issues/i", withAi(Promise.resolve({ ...done, status: "calling", report: null })));
     const look = await waitFor(() => head().getByRole("img", { name: "AI가 원인을 조사하는 중이에요" }));
     // T172 양 크기 '라': 몸을 그림 안에서 1.3배 키우려고 PNG 대신 그림(<Sheep fill>)으로 그린다. 표정은 data-face로 본다
     expect(look.getAttribute("data-face")).toBe("look");
     cleanup();
     open("/apps/a/issues/i", withAi(Promise.resolve(done)));
-    await screen.findByRole("heading", { level: 3, name: done.report!.summary });
+    await screen.findByText("AI 추정: " + done.report!.summary + ".");
     const alert = head().getByRole("img", { name: "문제 있어요" });
     expect(alert.getAttribute("data-face")).toBe("alert");
     cleanup();
@@ -964,15 +1008,17 @@ describe("T127 앱 모드 문제 상세: 원인 카드 하나·해결까지 하�
   });
   it("H1: 보고서를 기다리는 동안·없을 때는 판정이 제목(쉬운 말)이고 AI 조사 상태는 같은 카드 안", async () => {
     open("/apps/a/issues/i", withAi(new Promise(() => {})));
+    await look("왜 이렇게 봤나요?");
     const heading = await screen.findByRole("heading", { level: 3, name: "원인을 아직 가리지 못했어요" });
     const card = within(heading.closest("section")!);
     expect(card.getByText("아직 확실하지 않아요 · 근거 2개")).toBeTruthy();
     expect(card.getByRole("heading", { level: 4, name: "AI 조사" })).toBeTruthy();
     expect(card.getByText("AI 보고서를 확인하는 중")).toBeTruthy();
-    expect(cards()).toHaveLength(2);
+    expect(cards()).toHaveLength(1);
     // 원문 '종류 불명'은 요청문(코딩 AI가 읽음)에만 남고 화면 카드에는 쓰지 않는다.
     expect(heading.closest("section")!.textContent).not.toMatch(/종류 불명/);
-    expect(document.querySelector(".ax-preview pre")?.textContent).toMatch(/종류 불명으로 보여요/);
+    await look("보낼 요청문");
+    expect(document.querySelector(".ax-tray pre")?.textContent).toMatch(/종류 불명으로 보여요/);
   });
   it("H1: appVerdict는 화면 문구만 바꾸고 다른 판정은 그대로 둔다", () => {
     expect(appVerdict({ type: "unknown", title: "종류 불명으로 보여요", confidence: "낮음", reasons: ["a"] }))
@@ -980,34 +1026,33 @@ describe("T127 앱 모드 문제 상세: 원인 카드 하나·해결까지 하�
     expect(appVerdict({ type: "release", title: "업데이트 후 고장으로 보여요", confidence: "높음", reasons: [] }))
       .toEqual({ title: "업데이트 후 고장으로 보여요", sure: "확신 높음", reasons: [] });
   });
-  it("H2: 열린 문제의 할 일 안내는 '해결까지' 카드 한 곳에만, 안전 한 줄과 줄 수가 보이는 미리 보기 줄", async () => {
+  it("H2: 열린 문제의 할 일 안내는 '지금 상태' 칸 한 곳에만, 안전 한 줄과 줄 수는 '보낼 요청문' 칸", async () => {
     open("/apps/a/issues/i");
-    const steps = within((await screen.findByRole("heading", { level: 3, name: "해결까지" })).closest("section")!);
+    await look("지금 상태");
     expect(screen.queryByRole("heading", { name: "코딩 AI에 맡기기" })).toBeNull();
     expect(screen.getAllByText(/요청문을 복사해 코딩 AI에 붙여 넣으세요/)).toHaveLength(1);
-    expect(steps.getByText(/비밀 키는 빠지고/)).toBeTruthy();
-    const summary = document.querySelector(".ax-preview summary")!;
-    // 화면 낭독기에는 '보낼 내용 미리 보기, 26줄'처럼 끊어 읽힌다(쉼표는 화면에서 숨김, T127 수정1)
-    expect(summary.textContent).toMatch(/^보낼 내용 미리 보기, \d+줄$/);
-    expect(summary.querySelector(".sp-vh")?.textContent).toBe(", ");
-    expect(summary.closest("section")).toBe(steps.getByText("해결까지").closest("section"));
+    const tray = await look();
+    expect(tray.getByRole("button", { name: /^보낼 요청문/ }).textContent).toMatch(/^보낼 요청문\d+줄$/);
+    await look("보낼 요청문");
+    expect(tray.getByText(/비밀 키는 빠지고/)).toBeTruthy();
+    expect(document.querySelector(".ax-tray pre")?.textContent).toMatch(/===== 데이터 시작 =====/);
   });
   // T132: 잠잠해짐은 끝난 시각과 '배포 없이 기준 아래라 닫음, 고쳐졌는지는 모름'을 쓴다.
   it.each([["dismissed", /^문제 아님으로 닫았어요$/],
     ["quiet", /^\d{1,2}월 \d{1,2}일 오[전후] \d{1,2}:\d{2}, 새 버전 없이 2시간 동안 기준을 넘지 않아 잠잠해짐으로 닫았어요\. 고쳐졌는지는 확인하지 못했어요\.$/]] as const)(
-    "H2: 닫힌(%s) 문제는 5단계 대신 상태 한 문장, 복사 안내를 걷고 아래 막대는 [앱 개요 보기] + 더 보기", async (state, text) => {
+    "H2: 닫힌(%s) 문제는 5단계 대신 상태 한 문장, 복사 단추와 요청문 칸을 걷고 아래는 확인했어요 + 더 알아보기", async (state, text) => {
       const data = monitor(d => { d.incidents[0] = { ...d.incidents[0], status: state, closed_at: at(2) }; });
       open("/apps/a/issues/i", fake({ data }));
-      const steps = within((await screen.findByRole("heading", { level: 3, name: "해결까지" })).closest("section")!);
-      expect(steps.queryByRole("list", { name: "해결까지 5단계" })).toBeNull();
+      const tray = await look();
+      expect(tray.getByRole("link", { name: "앱 개요 보기" }).getAttribute("href")).toBe("/apps/a");
+      expect(tray.queryByRole("button", { name: /보낼 요청문|문제 아님으로 닫기/ })).toBeNull();
+      await look("지금 상태");
+      expect(tray.queryByRole("list", { name: "해결까지 5단계" })).toBeNull();
       expect(document.querySelector(".ax-next")?.textContent).toMatch(text);
-      expect(screen.queryByText(/복사/)).toBeNull();
-      expect(document.querySelector(".ax-preview, .ax-safe, .ax-checked")).toBeNull();
-      const bar = within(document.querySelector<HTMLElement>(".ax-actbar")!);
-      expect(bar.getByRole("link", { name: "앱 개요 보기" }).getAttribute("href")).toBe("/apps/a");
-      expect(bar.getByRole("button", { name: "더 보기" })).toBeTruthy();
-      expect(cards()[0].querySelector("h3")?.textContent).toBe("해결까지");
+      expect(document.querySelector(".ax-safe, .ax-checked")).toBeNull();
       expect(document.querySelector(".ax-live.wait")).toBeTruthy();
+      expect(screen.queryByText(/복사/)).toBeNull();
+      expect(screen.getByRole("button", { name: "확인했어요" })).toBeTruthy();
     });
   // T132(T114 2차 찾은 문제 10): 회복 종류에 맞는 문장과 끝난 시각.
   // T134: '업데이트 후'는 배포가 고친 것처럼 읽혀 '새 버전(…)에서'로 바꿨다(T114 4차 ②가 다른 결함 배포와 겹쳐 닫힘).
@@ -1016,14 +1061,16 @@ describe("T127 앱 모드 문제 상세: 원인 카드 하나·해결까지 하�
       d.incidents[1] = { ...d.incidents[1], opened_version: "1759fad", resolved_version: "b01151f", closed_at: "2026-12-14T07:49:06Z" };
     });
     open("/apps/a/issues/old", fake({ data }));
-    await screen.findByRole("heading", { level: 2, name: "모임 목록이 느려졌어요" });
+    await screen.findByRole("heading", { level: 2, name: solvedTitle });
+    await look("지금 상태");
     expect(screen.getByRole("list", { name: "해결까지 5단계" })).toBeTruthy();
     expect(document.querySelector(".ax-next")?.textContent)
       .toBe("12월 14일 오후 4:49, 새 버전(b01151f)에서 모임 목록 최근 5건이 모두 평소 속도로 끝나 해결됐어요.");
   });
   it("해결: 버전 값이 형식에 맞지 않으면 문장에 버전을 넣지 않는다", async () => {
     open("/apps/a/issues/old");
-    await screen.findByRole("heading", { level: 2, name: "모임 목록이 느려졌어요" });
+    await screen.findByRole("heading", { level: 2, name: solvedTitle });
+    await look("지금 상태");
     expect(document.querySelector(".ax-next")?.textContent)
       .toMatch(/^\d{1,2}월 \d{1,2}일 오[전후] \d{1,2}:\d{2}, 새 버전에서 모임 목록 최근 5건이 모두 평소 속도로 끝나 해결됐어요\.$/);
   });
@@ -1033,7 +1080,8 @@ describe("T127 앱 모드 문제 상세: 원인 카드 하나·해결까지 하�
         metric_worst: { p50: 2510, resolution: "recovered" } };
     });
     open("/apps/a/issues/old", fake({ data }));
-    await screen.findByRole("heading", { level: 2, name: "모임 목록이 느려졌어요" });
+    await screen.findByRole("heading", { level: 2, name: solvedTitle });
+    await look("지금 상태");
     expect(screen.queryByRole("list", { name: "해결까지 5단계" })).toBeNull();
     expect(document.querySelector(".ax-next")?.textContent)
       .toBe("12월 14일 오후 5:45, 배포 없이 같은 버전(1759fad)에서 모임 목록이 평소 속도로 돌아와 해결됐어요.");
@@ -1043,35 +1091,38 @@ describe("T127 앱 모드 문제 상세: 원인 카드 하나·해결까지 하�
     const failed: AiReportState = { ...done, status: "failed", reason: "timeout", report: null,
       called_at: at(5), payload_expires_at: at(-60 * 24 * 14) };
     open("/apps/a/issues/i", withAi(Promise.resolve(failed)));
+    await look("왜 이렇게 봤나요?");
     const ai = within((await screen.findByRole("heading", { level: 4, name: "AI 조사" })).closest("div")!);
     expect(await ai.findByText("AI 응답이 늦어 기다리지 못했어요.")).toBeTruthy();
     expect(ai.getByRole("button", { name: "AI에게 보낸 내용 그대로 보기" })).toBeTruthy();
     expect(ai.getByText(promptHint("button"))).toBeTruthy();
-    expect(document.querySelector(".ax-actbar")?.textContent).toContain("요청문 복사");
+    expect(document.querySelector(".ax-cta")?.textContent).toContain("요청문 복사하기");
   });
   it("AI 조사: 끝난 문제에는 복사 단추가 없으니 요청문을 가리키지 않는다", async () => {
     const failed: AiReportState = { ...done, status: "failed", reason: "timeout", report: null, called_at: at(5), payload_expires_at: null };
     const api = withAi(Promise.resolve(failed));
     open("/apps/a/issues/old", api);
+    await look("왜 이렇게 봤나요?");
     const ai = within((await screen.findByRole("heading", { level: 4, name: "AI 조사" })).closest("div")!);
     expect(await ai.findByText("AI 응답이 늦어 기다리지 못했어요.")).toBeTruthy();
     expect(ai.getByRole("button", { name: "AI에게 보낸 내용 그대로 보기" })).toBeTruthy();
     expect(ai.queryByText(/요청문/)).toBeNull();
   });
-  it("H2: 해결된 문제는 복사 안내를 모두 걷고, 아래 막대는 [앱 개요 보기] + 더 보기", async () => {
+  it("H2: 해결된 문제는 복사 안내를 모두 걷고, 아래는 확인했어요 + 더 알아보기", async () => {
     open("/apps/a/issues/old");
-    await screen.findByRole("heading", { level: 2, name: "모임 목록이 느려졌어요" });
+    await screen.findByRole("heading", { level: 2, name: solvedTitle });
     expect(screen.queryByText(/복사/)).toBeNull();
-    expect(document.querySelector(".ax-preview, .ax-safe, .ax-checked")).toBeNull();
-    const bar = within(document.querySelector<HTMLElement>(".ax-actbar")!);
-    expect(bar.getByRole("link", { name: "앱 개요 보기" }).getAttribute("href")).toBe("/apps/a");
-    expect(bar.getByRole("button", { name: "더 보기" })).toBeTruthy();
-    // 끝난 문제는 결과(해결까지)가 먼저
-    expect(cards()[0].querySelector("h3")?.textContent).toBe("해결까지");
+    const tray = await look();
+    expect(tray.getByRole("link", { name: "앱 개요 보기" }).getAttribute("href")).toBe("/apps/a");
+    expect(tray.queryByRole("button", { name: /보낼 요청문|문제 아님으로 닫기/ })).toBeNull();
+    fireEvent.click(tray.getByRole("button", { name: "닫기" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    fireEvent.click(screen.getByRole("button", { name: "확인했어요" }));
+    expect(await screen.findByRole("heading", { level: 1, name: "쉽앤핑" })).toBeTruthy();
   });
   it("H4: 문제 상세도 당겨서 새로고침하면 다시 읽고 홈 배지도 새로 읽는다", async () => {
     const { api } = open("/apps/a/issues/i");
-    await screen.findByRole("list", { name: "해결까지 5단계" });
+    await moreButton();
     const monitorCalls = api.monitor.mock.calls.length;
     const appCalls = (api.apps as ReturnType<typeof vi.fn>).mock.calls.length;
     api.monitor.mockResolvedValue(monitor(d => { d.verification = { version: "v2", consecutive_successes: 1, latest_duration_ms: 200, latest_success: true }; }));
@@ -1081,13 +1132,15 @@ describe("T127 앱 모드 문제 상세: 원인 카드 하나·해결까지 하�
     touch("touchMove", 140);
     touch("touchMove", 260);
     touch("touchEnd", 260);
+    await waitFor(() => expect(api.monitor.mock.calls.length).toBeGreaterThan(monitorCalls));
+    await look("지금 상태");
     await waitFor(() => expect(current()).toBe("확인 지금 단계"));
     expect(api.monitor.mock.calls.length).toBeGreaterThan(monitorCalls);
     expect((api.apps as ReturnType<typeof vi.fn>).mock.calls.length).toBeGreaterThan(appCalls);
   });
   it("H4: 다른 앱에서 돌아오면(visibilitychange → visible) 다시 읽고, 숨겨질 때는 읽지 않는다", async () => {
     const { api } = open("/apps/a/issues/i");
-    await screen.findByRole("list", { name: "해결까지 5단계" });
+    await moreButton();
     const before = api.monitor.mock.calls.length;
     const state = vi.spyOn(document, "visibilityState", "get").mockReturnValue("hidden");
     fireEvent(document, new Event("visibilitychange"));
@@ -1096,23 +1149,23 @@ describe("T127 앱 모드 문제 상세: 원인 카드 하나·해결까지 하�
     state.mockReturnValue("visible");
     api.monitor.mockResolvedValue(monitor(d => { d.incidents[0] = { ...d.incidents[0], status: "resolved", closed_at: at(0) }; }));
     fireEvent(document, new Event("visibilitychange"));
-    await waitFor(() => expect(document.querySelector(".ax-live.ok")).toBeTruthy());
+    await waitFor(() => expect(clearSky()).toBeTruthy());
     expect(api.monitor.mock.calls.length).toBe(before + 1);
     state.mockRestore();
   });
   it("H4: '해결까지' 카드에 마지막으로 확인한 시각 한 줄", async () => {
     open("/apps/a/issues/i");
-    await screen.findByRole("list", { name: "해결까지 5단계" });
+    await look("지금 상태");
     expect(document.querySelector(".ax-checked")?.textContent).toMatch(/^(오전|오후) \d{1,2}:\d{2}에 확인했어요 · 당기면 다시 확인해요$/);
   });
   it("L4: 숫자 비교 칸의 건수는 천 단위 쉼표", async () => {
     open("/apps/a/issues/i", fake({ data: monitor(d => { d.incidents[0].metric_at_open = { total: 12345, failures: 1234 }; }) }));
-    await screen.findByRole("list", { name: "해결까지 5단계" });
+    await look("지금 상태");
     expect(document.querySelector(".ax-cmp")?.textContent).toBe("최근 30분 사용12,345건실패1,234건");
   });
   it("T153 수정3: 빠른 4xx 규칙(window 10)으로 연 실패는 웹 상세처럼 최근 10~15분으로 쓴다", async () => {
     open("/apps/a/issues/i", fake({ data: monitor(d => { d.incidents[0].metric_at_open = { total: 12, failures: 12, window: 10 }; }) }));
-    await screen.findByRole("list", { name: "해결까지 5단계" });
+    await look("지금 상태");
     expect(document.querySelector(".ax-cmp")?.textContent).toBe("최근 10~15분 사용12건실패12건");
   });
   it("닫기 확인 문구: 신호 끊김은 '같은 기능의'라고 하지 않는다(앱·웹 같은 말)", async () => {
@@ -1124,8 +1177,8 @@ describe("T127 앱 모드 문제 상세: 원인 카드 하나·해결까지 하�
         opened_at: at(30), closed_at: null, metric_at_open: null, metric_worst: null, notifications: [] }];
     });
     open("/apps/a/issues/s", fake({ data }));
-    fireEvent.click(await screen.findByRole("button", { name: "더 보기" }));
-    fireEvent.click(within(screen.getByRole("dialog", { name: "더 보기" })).getByRole("button", { name: "문제 아님으로 닫기" }));
+    fireEvent.click(await screen.findByRole("button", { name: "더 알아보기" }));
+    fireEvent.click(within(screen.getByRole("dialog", { name: "더 알아보기" })).getByRole("button", { name: "문제 아님으로 닫기" }));
     expect(within(screen.getByRole("alertdialog")).getByText(dismissWarn("silent"))).toBeTruthy();
     cleanup();
     open("/apps/a/issues/s", fake({ data }), false);
@@ -1158,16 +1211,16 @@ describe("T127 T126 검수 남은 것", () => {
   const idx = () => (window.history.state as { idx?: number } | null)?.idx;
   it("시트를 연 채 새로고침한 뒤 닫아도 같은 화면이 두 칸 쌓이지 않는다(뒤로 한 칸으로 닫음)", async () => {
     openBrowser("/apps/a/issues/i");
-    fireEvent.click(await screen.findByRole("button", { name: "더 보기" }));
-    await screen.findByRole("dialog", { name: "더 보기" });
+    fireEvent.click(await screen.findByRole("button", { name: "더 알아보기" }));
+    await screen.findByRole("dialog", { name: "더 알아보기" });
     const opened = idx()!;
     const length = window.history.length;
     // 새로고침: 화면을 새로 그린다. 기록(history.state)은 그대로 남는다.
     cleanup();
     openBrowserKeep();
-    await screen.findByRole("dialog", { name: "더 보기" });
-    fireEvent.click(within(screen.getByRole("dialog", { name: "더 보기" })).getByRole("button", { name: "닫기" }));
-    await waitFor(() => expect(screen.queryByRole("dialog", { name: "더 보기" })).toBeNull());
+    await screen.findByRole("dialog", { name: "더 알아보기" });
+    fireEvent.click(within(screen.getByRole("dialog", { name: "더 알아보기" })).getByRole("button", { name: "닫기" }));
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "더 알아보기" })).toBeNull());
     expect(idx()).toBe(opened - 1);
     expect(window.history.length).toBe(length);
   });
@@ -1177,10 +1230,10 @@ describe("T127 T126 검수 남은 것", () => {
   it("시트가 열린 채 처음 들어온 기록(stacked 없음)이면 닫기는 바꿔 끼운다", async () => {
     window.history.replaceState({ usr: { sheet: "more" }, key: "fresh", idx: 0 }, "", "/apps/a/issues/i");
     openBrowserKeep();
-    await screen.findByRole("dialog", { name: "더 보기" });
+    await screen.findByRole("dialog", { name: "더 알아보기" });
     const length = window.history.length;
-    fireEvent.click(within(screen.getByRole("dialog", { name: "더 보기" })).getByRole("button", { name: "닫기" }));
-    await waitFor(() => expect(screen.queryByRole("dialog", { name: "더 보기" })).toBeNull());
+    fireEvent.click(within(screen.getByRole("dialog", { name: "더 알아보기" })).getByRole("button", { name: "닫기" }));
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "더 알아보기" })).toBeNull());
     expect(path()).toBe("/apps/a/issues/i");
     expect(idx()).toBe(0);
     expect(window.history.length).toBe(length);
@@ -1256,7 +1309,7 @@ describe("T127 수정1(PR #112 검수)", () => {
   });
   it("useLoad: 먼저 보낸 읽기가 늦게 와도 나중 읽기의 답을 덮지 않는다", async () => {
     const { api } = open("/apps/a/issues/i");
-    await screen.findByRole("list", { name: "해결까지 5단계" });
+    await moreButton();
     const state = vi.spyOn(document, "visibilityState", "get").mockReturnValue("visible");
     let lateOld!: (data: Monitor) => void;
     api.monitor.mockImplementationOnce(() => new Promise<Monitor>(resolve => { lateOld = resolve; }));
@@ -1264,10 +1317,10 @@ describe("T127 수정1(PR #112 검수)", () => {
     await waitFor(() => expect(lateOld).toBeTypeOf("function"));
     api.monitor.mockResolvedValueOnce(monitor(d => { d.incidents[0] = { ...d.incidents[0], status: "resolved", closed_at: at(0) }; }));
     fireEvent(document, new Event("visibilitychange"));
-    await waitFor(() => expect(document.querySelector(".ax-live.ok")).toBeTruthy());
+    await waitFor(() => expect(clearSky()).toBeTruthy());
     await act(async () => { lateOld(monitor()); await new Promise(done => setTimeout(done, 10)); });
-    expect(document.querySelector(".ax-live.ok")).toBeTruthy();
-    expect(screen.queryByText("문제 있어요")).toBeNull();
+    expect(clearSky()).toBeTruthy();
+    expect(screen.queryByRole("heading", { name: sceneName })).toBeNull();
     state.mockRestore();
   });
 });
@@ -1315,15 +1368,19 @@ describe("T128 앱 재점검(에뮬레이터 3부)", () => {
     expect(row.querySelector(".ax-trail")?.textContent).toBe("12분째");
     expect(row.classList.contains("is-compact")).toBe(false);
   });
-  it("앱 CSS: 홈 줄 말줄임, 조치 막대 위쪽 맞춤, 거르기 단추 한 줄 가로 밀기(앱 틀 안에서만)", () => {
+  it("앱 CSS: 홈 줄 말줄임, 거르기 단추 한 줄 가로 밀기(앱 틀 안에서만)", () => {
     const css = stripComments(appCss["./styles/app-shell.css"]);
     expect(css).toMatch(/\.ax-row\.is-compact \.ax-tx b \{[^}]*-webkit-line-clamp: 2;[^}]*\}/);
     expect(css).toMatch(/\.ax-row\.is-compact \.ax-tx small \{[^}]*text-overflow: ellipsis;[^}]*\}/);
-    expect(css).toMatch(/\[data-app-mode\] \.ax-actbar \{ align-items: flex-start; \}/);
-    expect(css).toMatch(/\[data-app-mode\] \.ax-actbar \.sp-copy > \[role="status"\]:is\(:empty, [^{]*\{[^}]*position: absolute;/);
     expect(css).toMatch(/\[data-app-mode\] \.ax-web \.sp-chips \{[^}]*flex-wrap: nowrap;[^}]*overflow-x: auto;[^}]*\}/);
     expect(css).toMatch(/\[data-app-mode\] \.ax-web \.sp-chip \{ flex: none; white-space: nowrap; \}/);
   });
+});
+
+it("V2-T16: 제목 줄과 요약의 초점 색 규칙이 다른 규칙에 섞이지 않고, 판 스크롤은 pan-down을 모르는 브라우저에서도 된다", () => {
+  const css = stripComments(appCss["./styles/app-shell.css"]);
+  expect(css).toMatch(/\.ax-sum :focus-visible \{ outline-color: var\(--app-top-focus\); \}\s*\[data-app-mode\] \.ax a \{ color: inherit; \}/);
+  expect(appCss["./styles/app-scene.css"]).toMatch(/data-scroll="top"\] \{ touch-action: pan-y; touch-action: pan-down; \}/);
 });
 
 describe("T129 작은 개선(PR #113·#112 검수)", () => {
@@ -1412,7 +1469,7 @@ describe("T129 작은 개선(PR #113·#112 검수)", () => {
   });
   it("useLoad: 먼저 보낸 읽기가 새 답 뒤에 오류로 끝나도 '불러오지 못했어요' 띠를 띄우지 않는다", async () => {
     const { api } = open("/apps/a/issues/i");
-    await screen.findByRole("list", { name: "해결까지 5단계" });
+    await moreButton();
     const state = vi.spyOn(document, "visibilityState", "get").mockReturnValue("visible");
     let lateFail!: (error: Error) => void;
     api.monitor.mockImplementationOnce(() => new Promise<Monitor>((_, reject) => { lateFail = reject; }));
@@ -1420,15 +1477,15 @@ describe("T129 작은 개선(PR #113·#112 검수)", () => {
     await waitFor(() => expect(lateFail).toBeTypeOf("function"));
     api.monitor.mockResolvedValueOnce(monitor(d => { d.incidents[0] = { ...d.incidents[0], status: "resolved", closed_at: at(0) }; }));
     fireEvent(document, new Event("visibilitychange"));
-    await waitFor(() => expect(document.querySelector(".ax-live.ok")).toBeTruthy());
+    await waitFor(() => expect(clearSky()).toBeTruthy());
     await act(async () => { lateFail(Error("늦은 오류")); await new Promise(done => setTimeout(done, 10)); });
     expect(screen.queryByText(/새 기록을 불러오지 못했어요/)).toBeNull();
-    expect(document.querySelector(".ax-live.ok")).toBeTruthy();
+    expect(clearSky()).toBeTruthy();
     // 대조: 마지막 읽기가 실패하면 띠가 뜬다(위 검사가 빈 검사가 아님을 보인다).
     api.monitor.mockRejectedValueOnce(Error("새 오류"));
     fireEvent(document, new Event("visibilitychange"));
     expect(await screen.findByText(/새 기록을 불러오지 못했어요/)).toBeTruthy();
-    expect(document.querySelector(".ax-live.ok")).toBeTruthy();
+    expect(clearSky()).toBeTruthy();
     state.mockRestore();
   });
 });

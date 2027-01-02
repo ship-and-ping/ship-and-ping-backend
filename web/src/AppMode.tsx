@@ -11,12 +11,16 @@ import { approximateDuration, failurePeriod } from "./monitor-data";
 import { copyFeedback } from "./app-mode";
 import { buildLabel } from "./update-check";
 import { forgetHome, historyIdx, homeSpot, rememberHome } from "./app-history";
+import { Chat } from "./Chat";
+import type { ChatApi } from "./chat-api";
 import { Copy } from "./Connect";
+import { causeLine, hasOtherOpen, headline, issueBars, silentTitle, type SceneSky } from "./issue-scene";
+import { SceneBars, SceneSheep, SceneTray, TrayPane, TrayRow } from "./IssueScene";
 import { aiCategory, aiConfidence, AiPending, AiReportDetails, useAiReport } from "./AiReport";
-import { stripBidi, type AiReportApi } from "./ai-report-api";
+import { aiCommandNotice, aiInjectionWarning, looksLikeCommand, stripBidi, type AiReportApi } from "./ai-report-api";
 import { CurrentAppName } from "./Layout";
 import { LogoutButton } from "./LogoutButton";
-import { mascotFace, Sheep } from "./Sheep";
+import { faceLabel, mascotFace, Sheep } from "./Sheep";
 import { sheepSize, sheepVars } from "./sheep-size";
 import { status as statusName } from "./IncidentSummary";
 import { buildIssuePrompt, displayVersion, externalRecoveryRule, heartbeatResolution, saturationRecoveryRule, volumeUnverifiedMessage } from "./issue-prompt";
@@ -77,6 +81,8 @@ function useLoad<T>(load: () => Promise<T>) {
   const [error, setError] = useState(false);
   // 실패 이유 한 문장(net.ts). 세션 만료·권한·서버 오류마다 할 일이 달라 '인터넷 확인' 한 가지로 안내하지 않는다(T149).
   const [reason, setReason] = useState("");
+  // 지워졌거나 내 것이 아니어서 없는 기록인지. 다시 불러와도 나오지 않으므로 화면이 다르게 말할 수 있게 나눈다(V2-T16).
+  const [missing, setMissing] = useState(false);
   const [at, setAt] = useState(0);
   const active = useRef(true);
   // 요청 순번: 먼저 보낸 요청이 늦게 오면(당겨서 새로고침 뒤 이전 읽기가 늦게 도착 등) 새 답을 덮지 않게 마지막 요청의 답만 쓴다.
@@ -96,6 +102,7 @@ function useLoad<T>(load: () => Promise<T>) {
         // failureText를 늘 불러 종류를 모르는 실패도 콘솔에 단서(code·status)를 남긴다.
         const text = failureText(cause, undefined, "app-mode.load");
         setReason(failureKind(cause) === "unknown" ? "" : text);
+        setMissing(failureKind(cause) === "missing");
       }
     }
   }, [load]);
@@ -109,7 +116,7 @@ function useLoad<T>(load: () => Promise<T>) {
       window.removeEventListener("online", again);
     };
   }, [run]);
-  return { data, error, reason, at, run };
+  return { data, error, reason, missing, at, run };
 }
 function useOnline() {
   const [online, setOnline] = useState(() => navigator.onLine !== false);
@@ -162,7 +169,7 @@ function usePull(refresh?: () => Promise<unknown>) {
     function down(event: TouchEvent) {
       const target = event.target as Element | null;
       if (busy || event.touches.length !== 1 || window.scrollY > 0 ||
-        target?.closest?.("[data-no-pull], input, textarea, select, .ax-sheet")) { start = null; return; }
+        target?.closest?.("[data-no-pull], input, textarea, select, .ax-tray, .ax-dim")) { start = null; return; }
       start = { x: event.touches[0].clientX, y: event.touches[0].clientY };
       decided = false;
       pulled = 0;
@@ -318,9 +325,13 @@ function TabBar({ current }: { current?: Tab }) {
   </nav>;
 }
 
-export function AppFrame({ title: heading, back, asHeading = true, tab, actions, bottom, refresh, children }: {
+export function AppFrame({ title: heading, back, asHeading = true, tab, actions, bottom, refresh, sky, covered, children }: {
   title: string; back?: string; asHeading?: boolean; tab?: Tab; actions?: ReactNode;
-  bottom?: ReactNode; refresh?: () => Promise<unknown>; children: ReactNode;
+  bottom?: ReactNode; refresh?: () => Promise<unknown>;
+  /** 하늘 바탕 화면(V2-T16, app-scene.css). 상태를 아직 모르면 "none"이라 하늘을 칠하지 않는다. */
+  sky?: SceneSky | "none";
+  /** 판이 위에 떠 있는 동안 제목 줄과 본문을 누르거나 읽을 수 없게 한다. */
+  covered?: boolean; children: ReactNode;
 }) {
   const h1 = useRef<HTMLHeadingElement>(null);
   const navType = useNavigationType();
@@ -339,18 +350,19 @@ export function AppFrame({ title: heading, back, asHeading = true, tab, actions,
     document.addEventListener("contextmenu", stop);
     return () => document.removeEventListener("contextmenu", stop);
   }, []);
-  const layout = tab ? "" : bottom ? " has-actbar" : " no-tabs";
+  const layout = sky ? " is-scene" : tab ? "" : bottom ? " has-actbar" : " no-tabs";
   // 아래 탭 화면(홈·내 앱·설정)끼리는 내용을 바로 바꾼다. 미끄러져 들어오는 움직임은 목록 → 상세(뒤로 단추가 있는 화면)에만(T127 M4).
   const enter = tab && !back ? "" : " ax-enter" + (cameBack ? " is-back" : "");
   return <div className={"ax" + layout}>
-    <a className="skip" href="#main">본문으로 가기</a>
-    <header className={"ax-top" + (back ? " has-back" : "") + (scrolled ? " is-scrolled" : "")}>
+    {sky && <div className={"ax-sky is-" + sky} aria-hidden="true" />}
+    <a className="skip" href="#main" inert={covered}>본문으로 가기</a>
+    <header inert={covered} className={"ax-top" + (back ? " has-back" : "") + (scrolled ? " is-scrolled" : "")}>
       {back && <button type="button" className="ax-iconbtn" aria-label="뒤로 가기" onClick={goBack}><Icon name="back" size={24} /></button>}
       {asHeading ? <h1 ref={h1} tabIndex={-1}>{heading}</h1> : <span className="ax-title">{heading}</span>}
       {actions}
     </header>
     {pull.indicator}
-    <main id="main" className={"ax-body" + enter + (pull.settle ? " settle" : "")}
+    <main id="main" inert={covered} className={"ax-body" + enter + (pull.settle ? " settle" : "")}
       style={pull.style}>
       {children}
     </main>
@@ -715,43 +727,11 @@ function nextText(stage: number,i: Incident, ctx: ReturnType<typeof issueContext
   const { input, proof, streak, version } = ctx;
   if (input.externalIncident) return externalRecoveryRule + "인지 확인하고 있어요.";
   if (input.saturation) return saturationRecoveryRule;
-  if (stage === 2) return "아래 단추로 요청문을 복사해 코딩 AI에 붙여 넣으세요.";
+  if (stage === 2) return "판을 닫고 요청문을 복사해 코딩 AI에 붙여 넣으세요.";
   if (stage === 3) return "고친 버전을 배포해 주세요. 배포하면 여기서 확인해 드려요.";
   if (proof?.latest_success == null) return "버전 " + displayVersion(version ?? "") + " 배포를 봤어요. 업데이트 후 첫 사용을 기다리고 있어요.";
   if (!proof.latest_success) return "업데이트 후에도 최근 사용이 실패했어요. 요청문을 다시 보내 보세요.";
   return "업데이트 후 " + streak + "건 성공, " + (streak < 5 ? 5 - streak + "건 더 확인할게요." : "해결 판정을 기다리고 있어요.");
-}
-
-/**
- * 더 보기 시트. 열면 기록을 한 칸 쌓으므로(AppIssue) 휴대폰 뒤로 가기는 화면을 떠나지 않고 시트만 닫는다.
- * '문제 아님으로 닫기'는 바로 닫지 않고 시트 안에서 한 번 더 묻는다. 취소가 앞에 있어 두 번 눌러도 닫히지 않는다.
- */
-function MoreSheet({ base, open, kind, onDismiss, close }: {
-  base: string; open: boolean; kind: Incident["kind"]; onDismiss?: () => void; close: () => void;
-}) {
-  const first = useRef<HTMLAnchorElement & HTMLButtonElement>(null);
-  const [asking, setAsking] = useState(false);
-  useEffect(() => {
-    const key = (event: KeyboardEvent) => { if (event.key === "Escape") close(); };
-    document.addEventListener("keydown", key);
-    return () => document.removeEventListener("keydown", key);
-  }, [close]);
-  useEffect(() => { first.current?.focus(); }, [asking]);
-  return <>
-    <button type="button" className="ax-scrim" aria-label="더 보기 닫기" onClick={close} />
-    {asking ? <div className="ax-sheet" role="alertdialog" aria-modal="true" aria-labelledby="ax-more-title" aria-describedby="ax-more-warn">
-      <h2 id="ax-more-title" className="is-ask">{dismissAsk}</h2>
-      <p id="ax-more-warn">{dismissWarn(kind)}</p>
-      <button ref={first} type="button" onClick={close}><Icon name="x" size={24} />취소</button>
-      <button type="button" onClick={() => { close(); onDismiss?.(); }}><Icon name="minus" size={24} />문제 아님으로 닫기</button>
-    </div> : <div className="ax-sheet" role="dialog" aria-modal="true" aria-labelledby="ax-more-title">
-      <h2 id="ax-more-title">더 보기</h2>
-      {/* 시트 기록 자리를 앱 개요로 바꿔 끼운다: 앱 개요에서 뒤로 가면 시트가 다시 열리지 않고 문제 상세로 간다. */}
-      <Link ref={first} to={base} replace><Icon name="home" size={24} />앱 개요 보기</Link>
-      {open && onDismiss && <button type="button" onClick={() => setAsking(true)}><Icon name="minus" size={24} />문제 아님으로 닫기</button>}
-      <button type="button" onClick={close}><Icon name="x" size={24} />닫기</button>
-    </div>}
-  </>;
 }
 
 /* ---------- 원인 카드 하나(T127 H1 안 A, 웹 T120 H3과 같은 규칙) ---------- */
@@ -790,6 +770,7 @@ function AiCause({ api, app, incident, verdict, open, report: read }: { api: AiR
   return <section className="ax-card ax-ai" aria-label="AI가 찾은 원인">
     <p className="ax-src">AI가 찾은 원인 · {aiConfidence(report)} · {aiCategory(report)}</p>
     <h3 id="ax-why">{stripBidi(report.summary) || "원인 요약 없음"}</h3>
+    {looksLikeCommand(stripBidi(report.summary)) && <p className="ai-command"><small><span aria-hidden="true">⚠ </span>{aiCommandNotice}</small></p>}
     <AiReportDetails api={api} incident={incident} finished={finished} />
     <p className="ax-verdict">쉽앤핑 판정: {verdict.title} · {verdict.sure} · 근거 {verdict.reasons.length}개</p>
   </section>;
@@ -816,11 +797,106 @@ function useParentUnder(parent: string) {
   }, [navigate, location, parent]);
 }
 
+/* ---------- 문제 화면의 더 알아보기 판(V2-T16) ---------- */
+
+/** 대화창을 쓸 수 있을 때만 '물어보기' 줄을 보인다(웹 앱 개요의 ChatEntry와 같은 규칙). */
+function useChatReady(api: ChatApi | undefined, app: string, incident: string | undefined) {
+  const [ready, setReady] = useState(false);
+  useEffect(() => {
+    setReady(false);
+    if (!api || !incident) return;
+    let live = true;
+    api.thread(app, incident).then(t => { if (live) setReady(Boolean(t && (t.enabled || t.messages.length))); }, () => undefined);
+    return () => { live = false; };
+  }, [api, app, incident]);
+  return ready;
+}
+
+type TrayView = "home" | "why" | "now" | "message" | "ask" | "close";
+/**
+ * 첫 화면에서 걷은 정보와 기능이 모두 여기 있다. 열면 기록을 한 칸 쌓으므로(AppIssue) 휴대폰 뒤로 가기는 화면을 떠나지 않고 판만 닫는다.
+ * '문제 아님으로 닫기'는 바로 닫지 않고 한 번 더 묻는다. 취소가 앞에 있어 두 번 눌러도 닫히지 않는다.
+ */
+function IssueTray({ open, close, base, app, incident, feature, ctx, prompt, at, copied, api, report, verdict, onDismiss }: {
+  open: boolean; close: () => void; base: string; app: string; incident: Incident; feature: Feature;
+  ctx: ReturnType<typeof issueContext>; prompt: ReturnType<typeof buildIssuePrompt>; at: number; copied: boolean;
+  api: Gateway; report: AiRead; verdict: Verdict; onDismiss: () => void;
+}) {
+  const [view, setView] = useState<TrayView>("home");
+  const home = () => setView("home");
+  // 그린 뒤에 바꾸면 지난번에 보던 칸의 높이로 올라오다 줄어든다. 열리는 그 그리기에서 바로 첫 칸으로 둔다
+  const [wasOpen, setWasOpen] = useState(open);
+  if (wasOpen !== open) { setWasOpen(open); if (open) setView("home"); }
+  const chat = useChatReady(api.chat, app, incident.id);
+  const active = incident.status === "open";
+  const ended = incident.status === "resolved" || incident.status === "quiet";
+  // 살아 있음 신호 끊김은 요청문·배포로 고치는 문제가 아니라(웹은 '수집기 전송 재개'), 5단계 대신 기다리는 신호만 말한다(T126).
+  const stage = appStage(incident, ctx.version != null, copied);
+  const cmp = compare(incident);
+  const tone = active ? "" : incident.status === "resolved" ? " ok" : " wait";
+  const lines = prompt.text.split("\n").length;
+  const evidence = report.finished ? report.finished.report.evidence.length || verdict.reasons.length : verdict.reasons.length;
+  return <SceneTray open={open} view={view} alert={view === "close"} onClose={close}
+    label={view === "close" ? dismissAsk : "더 알아보기"}>
+    {view === "home" && <>
+      <TrayRow label="왜 이렇게 봤나요?" note={"근거 " + evidence + "개"} onClick={() => setView("why")} />
+      <TrayRow label="지금 상태" note={active ? elapsed(incident.opened_at) + "째" : undefined} onClick={() => setView("now")} />
+      {active && <TrayRow label="보낼 요청문" note={lines + "줄"} onClick={() => setView("message")} />}
+      {chat && <TrayRow label="AI에게 물어보기" onClick={() => setView("ask")} />}
+      {/* 판의 기록 자리를 앱 개요로 바꿔 끼운다: 앱 개요에서 뒤로 가면 판이 다시 열리지 않고 문제 화면으로 간다. */}
+      <Link className="ax-trow" to={base} replace><span>앱 개요 보기</span><small><Icon name="go" size={18} /></small></Link>
+      {active && <TrayRow label="문제 아님으로 닫기" onClick={() => setView("close")} />}
+    </>}
+    {view === "why" && <TrayPane title="왜 이렇게 봤나요?" back={home}>
+      <CauseCard ai={api.aiReport} app={app} incident={incident} verdict={verdict} report={report} />
+    </TrayPane>}
+    {view === "now" && <TrayPane title="지금 상태" back={home}>
+      <div className="ax-meta">
+        <span className={"ax-live" + tone}><Icon name={active ? "alert" : incident.status === "resolved" ? "ok" : "minus"} size={16} />{statusName[incident.status]}</span>
+        <span className="ax-num">{active ? elapsed(incident.opened_at) + "째 · " : ""}{clock(incident.opened_at)}부터</span>
+      </div>
+      <p className="ax-was">{incident.kind === "silent" ? silentTitle : title(feature, incident)}</p>
+      {cmp ? <dl className="ax-cmp"><div><dt>{cmp[0]}</dt><dd>{cmp[1]}</dd></div><div><dt>{cmp[2]}</dt><dd className="now">{cmp[3]}</dd></div></dl>
+        : <p>{appDetails(details(incident, incident.metric_worst ?? incident.metric_at_open, feature))}</p>}
+      <section className="ax-card" aria-labelledby="ax-steps-title">
+        <h3 id="ax-steps-title">해결까지</h3>
+        {stage == null ? <p className="ax-next">{incident.kind === "silent" ? silentText(incident.status)
+          : ended ? closedText(incident, feature.name, ctx) : statusName[incident.status]}</p> : <>
+          <ResolveSteps stage={stage} />
+          <p className="ax-next">{ended ? closedText(incident, feature.name, ctx) : nextText(stage, incident, ctx)}</p>
+        </>}
+        {active && <p className="ax-checked"><Icon name="refresh" size={16} />
+          <span><span className="ax-num">{clock(new Date(at).toISOString())}</span>에 확인했어요 · 당기면 다시 확인해요</span></p>}
+      </section>
+    </TrayPane>}
+    {view === "message" && <TrayPane title="보낼 요청문" back={home}>
+      <p className="ax-safe"><Icon name="lock" size={16} />비밀 키는 빠지고, 이메일·전화번호는 가린 뒤 복사돼요.</p>
+      <pre tabIndex={0} aria-label={"요청문 " + lines + "줄"}>{prompt.text}</pre>
+    </TrayPane>}
+    {view === "ask" && api.chat && <TrayPane title="AI에게 물어보기" back={home}>
+      <Chat api={api.chat} app={app} incident={incident.id} face={mascotFace({ incident: incident.status })} issuePrompt={prompt.text}
+        fallback={<p>지금은 물어볼 수 없어요. 잠시 뒤 다시 열어 주세요.</p>} />
+    </TrayPane>}
+    {view === "close" && <>
+      <h2>{dismissAsk}</h2>
+      <p>{dismissWarn(incident.kind)}</p>
+      <button type="button" className="ax-trow" onClick={close}><span>취소</span></button>
+      <button type="button" className="ax-trow" onClick={() => { close(); onDismiss(); }}><span>문제 아님으로 닫기</span></button>
+    </>}
+  </SceneTray>;
+}
+
+/* ---------- 문제 화면: 양, 제목 한 문장, 원인 한 문장, 막대, 요청문 복사하기, 더 알아보기(V2-T16) ---------- */
+
+/** 대화 답의 근거 링크로 다른 문제로 바로 옮겨 갈 수 있다. 문제마다 새로 그려 복사함 같은 앞 문제의 상태가 남지 않게 한다. */
 export function AppIssue({ api }: { api: Gateway }) {
   const { id = "", issue = "" } = useParams();
+  return <IssuePage key={id + "/" + issue} api={api} id={id} issue={issue} />;
+}
+function IssuePage({ api, id, issue }: { api: Gateway; id: string; issue: string }) {
   useParentUnder("/apps");
   const load = useCallback(() => api.monitor(id, undefined, issue), [api, id, issue]);
-  const { data, error, reason, at, run } = useLoad(load);
+  const { data, error, reason, missing, at, run } = useLoad(load);
   const { refresh: refreshBadge } = useContext(BadgeContext);
   // 해결 확인(T127 H4 안 A): 당겨서 새로고침하거나 다른 앱(코딩 AI)에서 돌아오면 이 문제와 홈 탭 배지를 다시 읽는다.
   // 알림을 눌러 이미 열린 창이 앞으로 올 때도 화면이 다시 보이므로(visibilitychange) 같은 길로 새로 읽힌다.
@@ -832,25 +908,36 @@ export function AppIssue({ api }: { api: Gateway }) {
   }, [refresh]);
   const online = useOnline();
   const [copied, setCopied] = useState(() => copiedIssues().includes(issue));
-  const [feedback, setFeedback] = useState("");
+  const [failure, setFailure] = useState("");
+  // 막대를 읽는 동안의 눈: 나쁜 칸이면 놀란 눈, 아니면 보통 눈. 놓으면 상태 표정으로 돌아온다.
+  const [reading, setReading] = useState<boolean | null>(null);
+  // 요청문을 복사하면 단추가 돌아올 때까지 눈만 웃고 한 번 뛴다. 상태가 바뀐 것이 아니라 표정 이름, 하늘, 제목은 그대로다.
+  const [smiling, setSmiling] = useState(false);
+  const [hops, setHops] = useState(0);
   const moreButton = useRef<HTMLButtonElement>(null);
-  // 더 보기 시트는 기록 한 칸(같은 주소 + state.sheet)으로 연다. 뒤로 가기(휴대폰 단추 포함)는 그 칸을 빼며 시트만 닫는다(T126).
+  // 더 알아보기 판은 기록 한 칸(같은 주소 + state.sheet)으로 연다. 뒤로 가기(휴대폰 단추 포함)는 그 칸을 빼며 판만 닫는다(T126).
   const navigate = useNavigate();
+  const goBack = useBack("/apps");
   const location = useLocation();
   const sheetState = location.state as { sheet?: string; stacked?: boolean } | null;
   const more = sheetState?.sheet === "more";
   const here = location.pathname + location.search + location.hash;
-  // 이 화면에서 연 시트는 기록에 stacked를 함께 남긴다: 바로 앞 기록이 시트 없는 이 화면이라 닫기는 뒤로 한 칸이다.
+  // 이 화면에서 연 판은 기록에 stacked를 함께 남긴다: 바로 앞 기록이 판 없는 이 화면이라 닫기는 뒤로 한 칸이다.
   // 기록(state)에 남기므로 새로고침한 뒤에도 그대로다(T127: 화면 안 기억만 쓰면 새로고침 뒤 닫을 때 같은 화면이 두 칸 쌓였다).
-  // stacked가 없으면(시트가 열린 채 처음 들어옴) 앞 기록을 모르니 시트 없는 칸으로 바꿔 끼운다.
+  // stacked가 없으면(판이 열린 채 처음 들어옴) 앞 기록을 모르니 판 없는 칸으로 바꿔 끼운다.
   const openMore = () => navigate(here, { state: { ...sheetState, sheet: "more", stacked: true } });
+  // 뒤로 가기는 늦게 끝난다. 그 사이 한 번 더 닫으면 화면까지 떠나므로 한 번만 보낸다.
+  const closing = useRef(false);
+  useEffect(() => { closing.current = false; }, [more]);
   const closeMore = useCallback(() => {
+    if (closing.current) return;
+    closing.current = true;
     if (sheetState?.stacked) navigate(-1);
     else navigate(here, { replace: true, state: { ...sheetState, sheet: undefined, stacked: undefined } });
   }, [navigate, here, sheetState]);
   const wasOpen = useRef(more);
   useEffect(() => {
-    if (wasOpen.current && !more) moreButton.current?.focus();
+    if (wasOpen.current && !more) moreButton.current?.focus({ preventScroll: true });
     wasOpen.current = more;
   }, [more]);
   const base = "/apps/" + encodeURIComponent(id);
@@ -858,87 +945,82 @@ export function AppIssue({ api }: { api: Gateway }) {
   const feature = data && incident ? featureOf(data, incident) : undefined;
   const ctx = useMemo(() => data && incident && feature ? issueContext(data, feature, incident) : undefined, [data, incident, feature]);
   const prompt = useMemo(() => ctx ? buildIssuePrompt(ctx.input) : undefined, [ctx]);
-  // 원인 카드와 머리의 캐릭터 표정이 같은 AI 조사 상태를 쓴다. 신호 끊김(silent)은 조사하지 않는다(ADR 2.3).
+  const chart = useMemo(() => data && incident && feature ? issueBars(data, feature, incident) : null, [data, incident, feature]);
+  // 첫 화면의 원인 문장, 판의 원인 카드, 양 표정이 같은 AI 조사 상태를 쓴다. 신호 끊김(silent)은 조사하지 않는다(ADR 2.3).
   const aiRead = useAiReport(incident && incident.kind !== "silent" ? api.aiReport : undefined, issue);
+  const status = incident?.status;
+  useEffect(() => { if (status !== "open") setSmiling(false); }, [status]);
   async function dismiss() {
     if (!incident) return;
+    setFailure("");
     try {
       await api.dismiss(incident.id);
-      setFeedback("문제 아님으로 닫았어요");
       // 상세와 함께 알림 탭 배지(모든 앱의 열린 문제 합계)도 바로 줄인다(T125).
       await Promise.all([run(), refreshBadge()]);
     } catch {
-      setFeedback("닫지 못했어요. 다시 시도해 주세요.");
+      setFailure("닫지 못했어요. 다시 시도해 주세요.");
     }
   }
-  let body: ReactNode, bottom: ReactNode;
-  if (!data) body = error ? <LoadFailed title="기록을 불러오지 못했어요" detail={reason} retry={() => void run()} /> : <Loading />;
-  else if (!incident || !feature || !ctx || !prompt) body = <div className="ax-empty">
-    <span className="ax-empty-icon" aria-hidden="true"><Icon name="alert" size={24} /></span>
-    <h2>문제 기록을 찾지 못했어요</h2><p>이미 정리된 문제일 수 있어요.</p>
-    <Link className="ax-btn inline" to={base}>앱 개요 보기</Link></div>;
-  else {
-    // 살아 있음 신호 끊김은 요청문·배포로 고치는 문제가 아니라(웹은 '수집기 전송 재개'), 5단계 대신 기다리는 신호만 말한다(T126).
-    const stage = appStage(incident, ctx.version != null, copied);
-    const ended = incident.status === "resolved" || incident.status === "quiet";
-    const cmp = compare(incident);
-    const open = incident.status === "open";
-    const tone = open ? "" : incident.status === "resolved" ? " ok" : " wait";
-    const copyTitle = prompt.strongCount ? "그 줄 빼고 요청문 복사" : ctx.again ? "다시 보낼 요청문 복사" : "AI에 보낼 요청문 복사";
-    const cause = <CauseCard ai={api.aiReport} app={id} incident={incident} verdict={appVerdict(prompt.diagnosis)} report={aiRead} />;
-    const face = mascotFace({ incident: incident.status, ai: aiRead.state?.status });
-    // 할 일 안내는 '해결까지' 카드 한 곳에만(T127 H2 안 A). 해결·닫힘이면 복사 관련 글을 모두 걷는다.
-    const steps = <section className="ax-card" aria-labelledby="ax-steps-title">
-      <h3 id="ax-steps-title">해결까지</h3>
-      {stage == null ? <p className="ax-next">{incident.kind === "silent" ? silentText(incident.status)
-        : ended ? closedText(incident, feature.name, ctx) : statusName[incident.status]}</p> : <>
-        <ResolveSteps stage={stage} />
-        <p className="ax-next">{ended ? closedText(incident, feature.name, ctx) : nextText(stage, incident, ctx)}</p>
-      </>}
-      {open && <>
-        <p className="ax-safe"><Icon name="lock" size={16} />비밀 키는 빠지고, 이메일·전화번호는 가린 뒤 복사돼요.</p>
-        {prompt.strongCount > 0 && <p role="alert">오류 기록에 지시처럼 보이는 문장이 {prompt.strongCount}줄 있어요. 그 줄은 빼고 복사해요.</p>}
-        <p className="ax-checked"><Icon name="refresh" size={16} />
-          <span><span className="ax-num">{clock(new Date(at).toISOString())}</span>에 확인했어요 · 당기면 다시 확인해요</span></p>
-        <details className="ax-preview">
-          {/* 화면 낭독기 이름이 '보낼 내용 미리 보기, 26줄'로 끊어 읽히게 */}
-          <summary>보낼 내용 미리 보기<span className="sp-vh">, </span><small>{prompt.text.split("\n").length}줄<Icon name="down" size={16} /></small></summary>
-          <pre tabIndex={0}>{prompt.text}</pre>
-        </details>
-      </>}
-    </section>;
+  let body: ReactNode, bottom: ReactNode, sky: SceneSky | "none" = "none", covered = false;
+  if (!data && !(error && missing)) body = error ? <LoadFailed title="기록을 불러오지 못했어요" detail={reason} retry={() => void run()} /> : <Loading />;
+  else if (!data || !incident || !feature || !ctx || !prompt) {
     body = <>
-      <section className="ax-dhead" aria-labelledby="ax-issue-title">
-        {/* 표정이 '조사 중'처럼 상태 표시에 없는 사실도 전하므로 장식이 아니라 대체 문구를 단다(T163). */}
-        {/* 양 크기 '라'(몸 1.3배)는 그림 안쪽을 키워야 해 PNG 대신 그림(한 화면에 한 번)으로 그린다(T172) */}
-        <span className="ax-dhead-sheep" style={sheepVars(sheepSize.issuePc, sheepSize.issuePhone)}><Sheep face={face} fill label /></span>
-        <div className="ax-meta">
-          <span className={"ax-live" + tone}><Icon name={open ? "alert" : incident.status === "resolved" ? "ok" : "minus"} size={16} />{statusName[incident.status]}</span>
-          <span className="ax-num">{open ? elapsed(incident.opened_at) + "째 · " : ""}{clock(incident.opened_at)}부터</span>
-        </div>
-        <h2 id="ax-issue-title">{title(feature, incident)}</h2>
-        {cmp ? <dl className="ax-cmp"><div><dt>{cmp[0]}</dt><dd>{cmp[1]}</dd></div><div><dt>{cmp[2]}</dt><dd className="now">{cmp[3]}</dd></div></dl>
-          : <p>{appDetails(details(incident, incident.metric_worst ?? incident.metric_at_open, feature))}</p>}
+      {data && <Stale online={online} error={error} at={at} retry={() => void run()} />}
+      <section className="ax-hero" aria-labelledby="ax-issue-title">
+        <span className="ax-hero-sheep" style={sheepVars(sheepSize.issueScene, sheepSize.issueScene)}><Sheep fill /></span>
+        <h2 id="ax-issue-title"><span>문제 기록을</span> <span>찾지 못했어요</span></h2>
+        <p className="ax-why">이미 정리된 문제일 수 있어요.</p>
       </section>
+    </>;
+    bottom = <div className="ax-act"><div className="ax-cta"><Link className="ax-btn" to={base}>앱 개요 보기</Link></div></div>;
+  } else {
+    const open = incident.status === "open";
+    const otherOpen = hasOtherOpen(incident, data.incidents);
+    const solved = incident.status === "resolved" && !otherOpen;
+    sky = solved ? "clear" : "dusk";
+    covered = more;
+    const verdict = appVerdict(prompt.diagnosis);
+    const head = headline(incident, feature, otherOpen);
+    const cause = causeLine({ incident, ctx, verdict: verdict.title, known: prompt.diagnosis.type !== "unknown",
+      low: prompt.diagnosis.confidence === "낮음", ai: api.aiReport && incident.kind !== "silent" ? aiRead : undefined, otherOpen });
+    const face = solved || open ? mascotFace({ incident: incident.status, ai: aiRead.state?.status }) : "normal";
+    body = <>
       <Stale online={online} error={error} at={at} retry={() => void run()} />
-      {/* 열린 문제는 원인 → 할 일, 끝난 문제는 결과(해결까지)가 먼저 */}
-      {open ? <>{cause}{steps}</> : <>{steps}{cause}</>}
-      <p role="status" className="ax-note">{feedback}</p>
+      <section className={"ax-hero" + (solved ? " is-ok" : open ? " is-bad" : "")} aria-labelledby="ax-issue-title">
+        {/* 표정이 '조사 중'처럼 글에 없는 사실도 전하므로 장식이 아니라 대체 문구를 단다(T163) */}
+        <SceneSheep face={face} eyes={reading != null ? reading ? "alert" : "normal" : open && smiling ? "happy" : face}
+          label={open ? faceLabel[face] : statusName[incident.status]} hops={hops} reading={reading != null} />
+        <h2 id="ax-issue-title"><span>{head.lead}</span> <span><b>{head.strong}</b>{head.tail}</span></h2>
+        <p className="ax-why">{cause.text}{cause.unsure && <>{cause.text && " "}<strong>{cause.unsure}</strong></>}</p>
+        {/* 접으면 안 되는 경고: 지시처럼 보이는 문장 */}
+        {open && prompt.strongCount > 0 && <p className="ax-warn" role="alert"><Icon name="alert" size={18} />
+          <span>오류 기록에 지시처럼 보이는 문장이 {prompt.strongCount}줄 있어요. 그 줄은 빼고 복사해요.</span></p>}
+        {open && aiRead.finished?.injection_suspected && <p className="ax-warn" role="alert"><Icon name="alert" size={18} /><span>{aiInjectionWarning}</span></p>}
+        {failure && <p className="ax-warn" role="alert"><Icon name="alert" size={18} /><span>{failure}</span></p>}
+        {chart && <SceneBars data={chart} onRead={setReading} />}
+      </section>
+      {/* 보고 있는 동안 상태가 바뀌면 화면 낭독기에도 알린다 */}
+      <p role="status" className="sp-vh">{open ? "" : statusName[incident.status]}</p>
     </>;
     bottom = <>
-      <div className="ax-actbar">
-        {open ? <Copy compact look text={prompt.text} title={copyTitle} onCopy={() => {
+      <div className="ax-act" inert={more}>
+        {/* 살아 있음 신호 끊김은 코드 요청문으로 고치는 문제가 아니라 단추를 두지 않는다 */}
+        {open ? incident.kind !== "silent" && <div className="ax-cta"><Copy compact look text={prompt.text} title="요청문 복사하기" swap="코딩 AI에 붙여 넣으세요" onCopy={byHand => {
           copyFeedback();
           rememberCopied(incident.id);
           setCopied(true);
-        }} /> : <Link className="ax-btn tonal" to={base}>앱 개요 보기</Link>}
-        <button ref={moreButton} type="button" className="ax-iconbtn" aria-label="더 보기" aria-haspopup="dialog" aria-expanded={more}
-          onClick={() => { if (!more) openMore(); }}><Icon name="more" size={24} /></button>
+          if (byHand) return;
+          setSmiling(true);
+          setHops(n => n + 1);
+        }} onReset={() => setSmiling(false)} onFail={() => setSmiling(false)} /></div> : <div className="ax-cta"><button type="button" className="ax-btn" onClick={goBack}>확인했어요</button></div>}
+        <button ref={moreButton} type="button" className="ax-more" aria-haspopup="dialog" aria-expanded={more}
+          onClick={() => { if (!more) openMore(); }}>더 알아보기</button>
       </div>
-      {more && <MoreSheet base={base} open={open} kind={incident.kind} onDismiss={() => void dismiss()} close={closeMore} />}
+      <IssueTray open={more} close={closeMore} base={base} app={id} incident={incident} feature={feature} ctx={ctx} prompt={prompt}
+        at={at} copied={copied} api={api} report={aiRead} verdict={verdict} onDismiss={() => void dismiss()} />
     </>;
   }
-  return <AppFrame title={data ? displayText(data.name) : "문제 상세"} back="/apps" bottom={bottom} refresh={refresh}>{body}</AppFrame>;
+  return <AppFrame title={data ? displayText(data.name) : "문제 상세"} back="/apps" bottom={bottom} refresh={refresh} sky={sky} covered={covered}>{body}</AppFrame>;
 }
 
 /* ---------- 앱 틀 안의 웹 페이지 ---------- */
