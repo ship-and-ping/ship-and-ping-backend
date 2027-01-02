@@ -126,8 +126,8 @@ select is(pg_temp.added('*'),null,'여러 주소를 묶은 기타에는 새 실�
 -- 10) 미루는 조건의 경계. 판정 시각이 중요한 것은 시계를 바꿔 끼운 사본으로 잰다.
 create function pg_temp.sample(r text,n int,age interval) returns void language sql as $$
  insert into error_samples(app_id,feature_id,version,at,http_status,message) select app_id,id,'v1',now()-age,500,'E' from features cross join generate_series(1,n) where route=r $$;
-create function pg_temp.held(r text,kind text,metric jsonb) returns boolean language sql as $$
- select private.hold_opening(app_id,id,kind,metric) from features where route=r $$;
+create function pg_temp.held(r text,signal_kind text,metric jsonb) returns boolean language sql as $$
+ select private.hold_opening(f.app_id,f.id,signal_kind,metric) from features f where f.route=r $$;
 select pg_temp.feature(r) from unnest(array['/still','/stopped','/two-buckets','/reopen-new','/reopen-old','/reopen-full']) r;
 select pg_temp.latest(r,array[true,true,true,true,true]) from unnest(array['/still','/stopped','/two-buckets']) r;
 select pg_temp.sample('/still',1,interval '119 seconds'),pg_temp.sample('/stopped',1,interval '121 seconds');

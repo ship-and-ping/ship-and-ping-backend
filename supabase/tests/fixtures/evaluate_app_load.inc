@@ -87,6 +87,18 @@ do $$ begin raise warning 'evaluate_app load: % apps, % features; cold max % ms,
  (select count(*) from times),(select count(*) from features where route like '/f/%'),(select max(cold) from times),(select max(warm) from times),
  (select sum(cold) from times),(select sum(warm) from times); end $$;
 select is((select count(*) from incidents),0::bigint,'healthy traffic stays quiet');
+-- 임시: 같은 기기에서 새 규칙이 있을 때와 없을 때
+do $$ declare a record; began timestamptz; old numeric; new numeric; x int; begin
+ set local jit=off; set local plan_cache_mode=force_custom_plan;
+ foreach x in array array[0,1] loop
+  if x=1 then update public.stats_5m set failures=1,server_errors=1 where bucket>=now()-interval '35 minutes'; end if;
+  old:=0; new:=0;
+  for a in select app from times loop
+   began:=clock_timestamp(); perform count(*) from private.signals_before_accuracy(a.app); old:=old+extract(epoch from clock_timestamp()-began)*1000;
+   began:=clock_timestamp(); perform count(*) from private.signals_for(a.app); new:=new+extract(epoch from clock_timestamp()-began)*1000;
+  end loop;
+  raise warning 'evaluate_app load: 비교 실패 섞음 % 새 규칙 없음 % ms 있음 % ms',x,round(old),round(new);
+ end loop; end $$;
 select * from finish();
 reset statement_timeout;
 reset lock_timeout;

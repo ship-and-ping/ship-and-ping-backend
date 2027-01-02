@@ -33,6 +33,7 @@ set local statement_timeout='300s';
 set local timezone='UTC';
 -- 판정을 수천 번 부르는 동안 작은 표를 매번 통째로 읽는다. 결과는 같고 시험 시간만 줄인다. 판정 속도는 evaluate_load.sql이 잰다.
 set local enable_seqscan=off;
+set local jit=off;
 set local client_min_messages=warning;
 select no_plan();
 \ir fixtures/alert_accuracy_scenarios.inc
@@ -323,21 +324,18 @@ begin
  end loop;
 end $$;
 select coalesce(pg_temp.play(:budget_s)::text,'') stopped \gset
--- 임시: 앱 번호만 받는 함수를 하나씩 불러 어디에 시간이 드는지 본다.
-do $$ declare f record; a record; began timestamptz; n int; begin
+-- 임시: 즉석 컴파일을 끄고 함수마다 시간을 잰다. 기능 0개는 없는 앱이라 계획을 세우는 시간만 남는다.
+do $$ declare f text; a record; began timestamptz; n int; begin
+ set local jit=off;
  perform pg_temp.set_clock(t0+interval '40 minutes') from anchor;
- for a in (select app,count(*) c from runs group by 1 order by 2 desc limit 1) union all (select app,count(*) from runs group by 1 order by 2,1 limit 1) loop
-  for f in select p.proname from pg_proc p join pg_namespace x on x.oid=p.pronamespace where x.nspname='private' and p.pronargs=1 and p.proargtypes[0]='uuid'::regtype
-    and p.provolatile='s' and (p.proname like '%signal%' or p.proname like '%baseline%' or p.proname like '%failure%' or p.proname like '%slow%' or p.proname like '%speed%' or p.proname like '%stall%' or p.proname like '%server%' or p.proname like '%heartbeat%' or p.proname like '%error%') loop
+ for a in (select app,count(*) c from runs group by 1 order by 2 desc limit 1) union all (select app,count(*) from runs group by 1 order by 2,1 limit 1) union all select gen_random_uuid(),0 loop
+  foreach f in array array['private.method_signals_for','private.base_signals_for','private.signals_before_flow_evidence','private.signals_before_saturation','private.signals_before_client_errors','private.signals_before_new_errors','private.signals_before_accuracy','private.persistent_failures','private.signals_for','private.client_error_surges','private.stalls_for','private.refresh_app_baselines','public.evaluate_app'] loop
    begin began := pg_catalog.clock_timestamp();
-    for n in 1..5 loop execute format('select count(*) from private.%I($1)',f.proname) using a.app; end loop;
-    raise warning '함수 시간 기능 %개 앱 %: % ms',a.c,f.proname,round(pg_temp.since(began)/5,1);
-   exception when others then null; end;
+    for n in 1..5 loop execute format('select count(*) from %s($1)',f) using a.app; end loop;
+    raise warning '함수 시간 기능 %개 앱 %: % ms',a.c,f,round(pg_temp.since(began)/5,1);
+   exception when others then raise warning '함수 시간 % %',f,sqlerrm; end;
   end loop;
- end loop; 
- began := pg_catalog.clock_timestamp(); perform private.snapshot_incident_rpm(); raise warning '함수 시간 snapshot %',pg_temp.since(began);
- began := pg_catalog.clock_timestamp(); perform private.evaluate_app_silence(); raise warning '함수 시간 app_silence %',pg_temp.since(began);
-end $$;
+ end loop; end $$;
 select pg_temp.phase('재생');
 select pg_temp.report_time(nullif(:'stopped','')::int);
 select ok(:'stopped'='','재생이 정한 시간 안에 끝난다');
