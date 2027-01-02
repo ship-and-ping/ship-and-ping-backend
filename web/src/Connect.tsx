@@ -1,7 +1,7 @@
 import { useContext, useEffect, useId, useLayoutEffect, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
 import { Link } from "react-router-dom";
 import type { Gateway, Label, Snapshot } from "./data";
-import { buildConnectPrompt, connectRestriction, keyWarning, publicKeyOriginNotice, validateApp } from "./domain";
+import { buildConnectPrompt, connectRestriction, keyNotice, publicKeyOriginNotice, validateApp } from "./domain";
 import { appStacks, type AppStack } from "./stack-prompt";
 import { displayText, sanitizeRoute } from "./normalize";
 import { Hero, CurrentAppName, LoadingRows } from "./Layout";
@@ -29,6 +29,17 @@ function copyWithEvent(text: string) {
   } finally {
     document.removeEventListener("copy", handler);
   }
+}
+
+/** 키가 든 요청문을 복사하기 전에 읽는 안내: 붙여 넣어도 되는 이유와 조심할 점. */
+export function KeyNotice() {
+  return (
+    <div className="key-notice">
+      <p><strong>{keyNotice.title}</strong></p>
+      <p>{keyNotice.reason}</p>
+      <p>{keyNotice.care}</p>
+    </div>
+  );
 }
 
 export function Copy({
@@ -586,7 +597,7 @@ export function Connect({
               </>}
               {!kind ? null : appKey ? (
                 <div className="key-instructions" key={stack}>
-                  <p className="key-notice">{keyWarning}</p>
+                  <KeyNotice />
                   {kind === "pub" && <p className="stack-help">{publicKeyOriginNotice}</p>}
                   <div className="connect-copy">
                     <Copy text={buildConnectPrompt(appKey, ingest, stack)} title="연결 요청문 복사(키 포함)"

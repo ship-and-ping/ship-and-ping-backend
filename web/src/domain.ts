@@ -64,7 +64,14 @@ export function parseAllowedOrigins(text: string): { origins: string[]; error?: 
   return { origins };
 }
 
-export const keyWarning ="이 요청문에는 앱의 키가 들어 있어요. 내 코딩 AI에만 붙여 넣고 다른 사람에게 보내지 마세요. 새어 나갔다면 앱 설정에서 [폐기] 후 [재발급]하세요.";
+// 키가 든 요청문(연결, 키 교체) 복사 단추 위의 안내. 두 화면이 KeyNotice(Connect.tsx)로 함께 쓴다.
+// sp_pub_·sp_srv_ 키는 Worker의 POST /v1/ingest·feature-map·profile에만 쓰이고 응답은 접수 건수뿐이라 읽기가 없다.
+// 가짜 기록을 보낼 수는 있으므로 '안전하다'고 넓혀 쓰지 않는다.
+export const keyNotice = {
+  title: "요청문에 앱 키가 들어 있어요",
+  reason: "이 키로는 기록을 보내기만 할 수 있어요. 쌓인 기록이나 내 코드는 볼 수 없어요.",
+  care: "내 코딩 AI에만 붙여 넣고 다른 사람에게는 보내지 마세요. 새어 나갔다면 앱 설정에서 폐기하고 다시 발급하면 돼요.",
+};
 
 const versionRule = "app_version에는 배포한 git 커밋 짧은 해시(없으면 배포 버전 번호)를 넣고, 서버 시작 시각이나 무작위 값은 쓰지 마세요 — 재시작만으로 새 버전이 되면 '해결' 판정이 틀어져요.";
 

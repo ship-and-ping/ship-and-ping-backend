@@ -846,7 +846,9 @@ h1[tabindex="-1"]:focus { outline: none; }
   border-radius: var(--sp-radius-md);
 }
 .request-info { color: var(--sp-ink-2); }
-.key-notice { border-inline-start: 3px solid var(--sp-line-strong); }
+.key-notice { display: grid; gap: var(--sp-space-1); border-inline-start: 3px solid var(--sp-line-strong); }
+.key-notice p { margin: 0; }
+.key-notice strong { font-weight: var(--sp-weight-bold); }
 .toast-region {
   position: fixed;
   display: grid;
