@@ -221,6 +221,13 @@ insert into server_minutes(app_id,bucket,last_received,version,resources)
  cross join lateral (select t0-g*interval '1 minute' b from generate_series(3,s.days*1440) g where g<=180 or g%60=0) x
  where s.beat and s.days>0
  on conflict(app_id,bucket) do update set resources=excluded.resources;
+-- 요청을 시간당 여섯 건으로 줄인 지난 기록은 바쁜 브라우저 앱을 실제보다 조용해 보이게 한다. 기록이 온 분은 줄이지 않는다.
+insert into server_minutes(app_id,bucket,last_received,version,resources)
+ select s.app,b,b+interval '20 seconds','v1',null from sim_apps s cross join anchor
+ cross join lateral (select t0-g*interval '1 minute' b from generate_series(61,s.days*1440) g) x
+ where not s.beat and s.days>0 and exists(select from runs r join scenarios c on c.id=r.sid where r.app=s.app and c.rpm>=1
+  and (not c.day_only or extract(hour from b) between 3 and 12))
+ on conflict(app_id,bucket) do nothing;
 analyze app_versions,features,stats_5m,server_minutes,incidents,ingest_batches,private.evaluation_buckets,private.latest_results,private.queue_success_5m;
 select pg_temp.phase('통계 갱신');
 
