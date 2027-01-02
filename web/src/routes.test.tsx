@@ -108,8 +108,8 @@ describe("페이지마다 주소가 따로 있다", () => {
     const row = await screen.findByRole("link", { name: /모임모아/ });
     expect(row.querySelector(".is-bad")).toBeNull();
     expect(row.textContent).not.toContain("문제");
-    expect(row.textContent).toContain("괜찮아요");
-    expect(row.getAttribute("aria-label")).toBe("모임모아, 괜찮아요, 마지막 기록 1분 전, 열린 문제 0개");
+    expect(row.textContent).toContain("기록이 오고 있어요");
+    expect(row.getAttribute("aria-label")).toBe("모임모아, 기록이 오고 있어요, 마지막 기록 1분 전, 열린 문제 0개");
   });
   it("첫 기록 전 앱 줄은 '기록을 기다려요 · 기록 없음'이고 낭독기 이름도 같은 말이며 연결하기로 간다(T172 검수 낮음, T173)", async () => {
     const api = fake();

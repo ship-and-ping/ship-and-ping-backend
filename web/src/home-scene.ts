@@ -6,7 +6,6 @@
 import type { AppSummary, OpenIssue } from "./data";
 import { day, heartbeat } from "./incident-view";
 import { headline, minRecorded, type Bar, type Bars, type Headline, type SceneSky } from "./issue-scene";
-import { josa } from "./josa";
 import { periodName } from "./MonitorToolbar";
 import { approximateDuration, summarize, type Feature, type Incident, type Monitor } from "./monitor-data";
 import { displayText } from "./normalize";
@@ -68,25 +67,36 @@ const sentence = (i: Incident, f?: Feature) => {
   return (h.lead + " " + h.strong + h.tail).trim() + ".";
 };
 /** 새로 읽지 못했을 때의 말. 그때는 괜찮았어도 지금도 괜찮다고는 하지 않는다. */
-const past = (at: number): Scene => ({ ...unsure, head: { lead: clock(at) + "에 확인했을 때는", strong: "괜찮았어요", tail: "" }, why: "지금은 어떤지 아직 몰라요." });
+const past = (at: number, strong = "괜찮았어요"): Scene => ({ ...unsure, head: { lead: clock(at) + "에 확인했을 때는", strong, tail: "" }, why: "지금은 어떤지 아직 몰라요." });
 
 /** bad: 열린 문제, wait: 첫 기록 전, stale: 하루 넘게 기록 없음, ok: 하루 안에 기록이 왔고 열린 문제 없음 */
 export type AppState = "bad" | "wait" | "stale" | "ok";
 export const appState = (app: AppSummary, now = Date.now()): AppState => app.issues ? "bad" : !app.first_record_at ? "wait"
   : !(now - Date.parse(app.last ?? app.first_record_at) < day) ? "stale" : "ok";
-/** 앱 한 줄의 작은 글. 새로 읽지 못했으면 지금 괜찮다고 하지 않는다 */
+/** 앱 한 줄의 작은 글. 목록은 실패 비율과 사용 수를 몰라 괜찮다고 하지 않고 기록이 온다고만 한다 */
 export function appLine(app: AppSummary, fresh = true, now = Date.now()) {
   const state = appState(app, now);
   const last = app.first_record_at ? "마지막 기록 " + ago(app.last ?? app.first_record_at, now) : "기록 없음";
-  return { state, text: { bad: "문제 " + app.issues + "개", wait: "기록을 기다려요", stale: "하루 넘게 기록이 없어요", ok: fresh ? "괜찮아요" : "지금은 몰라요" }[state], last };
+  return { state, text: { bad: "문제 " + app.issues + "개", wait: "기록을 기다려요", stale: "하루 넘게 기록이 없어요", ok: fresh ? "기록이 오고 있어요" : "지금은 몰라요" }[state], last };
 }
 /** 기록이 없는 앱은 연결 화면으로, 나머지는 개요로 */
 export const appTo = (app: AppSummary) => appPath(app.id) + (app.first_record_at ? "" : "/connect");
 
 export type AppIssueItem = OpenIssue & { app: AppSummary };
-/** 모든 앱의 열린 문제를 급한 순서로 */
+/** 모든 앱의 열린 문제를 급한 순서로. 기록 끊김은 DB에 기능이 없어 앱 전체의 일로 부른다 */
 export const openIssues = (apps: AppSummary[]): AppIssueItem[] =>
-  urgentFirst(apps.flatMap(app => (app.open ?? []).map(item => ({ app, ...item }))), item => item.incident);
+  urgentFirst(apps.flatMap(app => (app.open ?? []).map(item => ({ app, ...item, ...(item.incident.kind === "silent" && { feature: heartbeat }) }))), item => item.incident);
+// data.ts가 받는 순서(종류 이름순)
+const received: Incident["kind"][] = ["failure", "silent", "slow", "unconfirmed"];
+/**
+ * 받은 것만으로 그 앱의 가장 급한 문제를 정확히 고를 수 있는지. 덜 받았어도 가장 급한 종류를 끝까지 받았으면 안다.
+ * 열린 기록 끊김은 앱마다 하나뿐이라 받았으면 그것이 가장 급하다.
+ */
+function sureFirst({ issues, open = [] }: AppSummary) {
+  if (issues <= open.length) return true;
+  const first = urgentFirst(open, item => item.incident)[0]?.incident.kind;
+  return first === "silent" || (!!first && open.some(item => received.indexOf(item.incident.kind) > received.indexOf(first)));
+}
 
 /** 앱이 하나 이상일 때의 홈. fresh가 거짓이면 마지막으로 읽은 때(at)의 말로 바꾼다. */
 export function homeScene(apps: AppSummary[], { at, fresh, now = Date.now() }: { at: number; fresh: boolean; now?: number }): Scene {
@@ -96,19 +106,23 @@ export function homeScene(apps: AppSummary[], { at, fresh, now = Date.now() }: {
   if (troubled.length) {
     const total = troubled.reduce((sum, app) => sum + app.issues, 0);
     const first = openIssues(apps)[0];
-    return { ...bad, head: { lead: troubled.length === 1 ? name(troubled) + "에" : "앱 " + troubled.length + "개에", strong: total === 1 ? "문제가 생겼어요" : "문제 " + num(total) + "개가 생겼어요", tail: "" },
-      why: first ? (troubled.length > 1 ? displayText(first.app.name) + ": " : "") + sentence(first.incident, first.feature) + " " + lasting(first.incident.opened_at, now) : "",
-      action: { to: first ? appPath(first.app.id) + "/issues/" + encodeURIComponent(first.incident.id) : appPath(troubled[0].id) + "/issues", label: total === 1 ? "문제 보기" : "가장 급한 문제 보기" } };
+    const head = { lead: troubled.length === 1 ? name(troubled) + "에" : "앱 " + troubled.length + "개에", strong: total === 1 ? "문제가 생겼어요" : "문제 " + num(total) + "개가 생겼어요", tail: "" };
+    if (!first || !apps.every(sureFirst)) return { ...bad, head, why: "문제가 많아 가장 급한 것을 여기서 고르지 못했어요. 목록에서 확인해 주세요.",
+      action: { to: appPath((first?.app ?? troubled[0]).id) + "/issues", label: "문제 목록 보기" } };
+    return { ...bad, head,
+      why: (troubled.length > 1 ? displayText(first.app.name) + ": " : "") + sentence(first.incident, first.feature) + " " + lasting(first.incident.opened_at, now),
+      action: { to: appPath(first.app.id) + "/issues/" + encodeURIComponent(first.incident.id), label: total === 1 ? "문제 보기" : "가장 급한 문제 보기" } };
   }
-  const rest = fine.length && fresh ? " 다른 앱 " + fine.length + "개는 잘 돌아가요." : "";
+  const rest = fine.length && fresh ? " 다른 앱 " + fine.length + "개는 열린 문제가 없어요." : "";
   const check = (list: AppSummary[]) => ({ to: appPath(list[0].id) + "/connect", label: "연결 확인하기" });
   if (stale.length) return { ...unsure, head: { lead: stale.length === 1 ? name(stale) + "에" : "앱 " + stale.length + "개에", strong: "하루 넘게 기록이 없어요", tail: "" },
     why: "쓴 사람이 없었거나 연결이 끊겼을 수 있어요." + rest, action: check(stale) };
   if (waiting.length) return { ...unsure, label: "첫 기록을 기다려요", head: { lead: waiting.length === 1 ? name(waiting) + "의" : "앱 " + waiting.length + "개의", strong: "첫 기록을 기다려요", tail: "" },
     why: "연결한 앱을 한 번 써 보면 1분 안에 기록이 와요." + rest, action: check(waiting) };
-  if (!fresh) return past(at);
+  if (!fresh) return past(at, "열린 문제가 없었어요");
   const newest = apps.map(app => app.last ?? app.first_record_at ?? "").sort().at(-1)!;
-  return { ...good, head: { lead: apps.length === 1 ? josa(name(apps), "이/가") : "앱 " + apps.length + "개 모두", strong: "잘 돌아가요", tail: "" },
+  // 목록은 열린 문제와 마지막 기록만 안다. 실패 비율과 사용 수는 개요가 보므로 여기서 잘 돌아간다고 하지 않는다
+  return { ...good, label: "열린 문제가 없어요", head: { lead: apps.length === 1 ? name(apps) + "에" : "앱 " + apps.length + "개 모두", strong: "열린 문제가 없어요", tail: "" },
     why: "마지막 기록은 " + ago(newest, now) + "이에요. " + clock(at) + "에 확인했어요." };
 }
 

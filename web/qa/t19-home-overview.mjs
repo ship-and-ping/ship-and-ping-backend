@@ -41,22 +41,34 @@ const twelve = Array.from({ length: 12 }, (_, n) => incident("p" + n, n === 6 ? 
   : { kind: ["slow", "unconfirmed", "failure"][n % 3], feature_id: Object.keys(names)[n % 4], opened_at: min(5 + n * 7), metric_at_open: { total: 20, failures: n % 3 === 2 ? 5 : 0, p50: 3400, baseline_p50: 1100, unconfirmed: 3 } }));
 const broken = { incidents: [incident("example"), ...solved], stats: day([0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 6]) };
 /** 상태마다 목록(apps)과 개요(첫 앱)의 기대값. home, over가 없으면 그 화면은 열지 않는다 */
+const gone = incident("gone", { kind: "silent", feature_id: null, opened_at: min(40), metric_at_open: { silence_basis: "steady_heartbeat", last_received: min(50) } });
+const worst = incident("worst", { opened_at: hourly(15), metric_at_open: { total: 20, failures: 20 } });
+const crowd = kind => Array.from({ length: 60 }, (_, n) => incident(kind + n, { kind, feature_id: Object.keys(names)[n % 4], opened_at: min(5 + n), metric_at_open: { total: 20, failures: kind === "failure" ? 5 : 0, p50: 3400, baseline_p50: 1100 } }));
 const states = {
-  ok: { apps: [moim({ incidents: solved }), menu()], home: ["앱 2개 모두 잘 돌아가요", "clear"], over: ["최근 24시간 320번 중 모두 성공했어요", "clear"], bars: 12 },
+  ok: { apps: [moim({ incidents: solved }), menu()], home: ["앱 2개 모두 열린 문제가 없어요", "clear"], over: ["최근 24시간 320번 중 모두 성공했어요", "clear"], bars: 12 },
   one: { apps: [moim(broken), menu()], home: ["모임모아에 문제가 생겼어요", "dusk", "문제 보기", "example"], text: "모임 신청이 20번 중 6번 실패했어요.",
     over: ["모임 신청이 20번 중 6번 실패했어요", "dusk", "문제 보기", "example"], bars: 12, bad: 2 },
   many: { apps: [moim({ incidents: twelve, stats: broken.stats }), menu({ incidents: [incident("m1", { kind: "slow", metric_at_open: { total: 9, p50: 3000, baseline_p50: 900 } })] }), app("book", "독서노트")],
     home: ["앱 2개에 문제 13개가 생겼어요", "dusk", "가장 급한 문제 보기", "p6"], text: "모임 신청이 20번 중 18번 실패했어요.", over: ["열린 문제가 12개 있어요", "dusk", "가장 급한 문제 보기", "p6"], bars: 12 },
-  few: { apps: [moim({ stats: day([0, 0, 1, 0, 0, 1]) })], home: ["모임모아가 잘 돌아가요", "clear"], over: ["최근 24시간 320번 중 318번 성공했어요", "clear"], bars: 12, bad: 0 },
+  few: { apps: [moim({ stats: day([0, 0, 1, 0, 0, 1]) })], home: ["모임모아에 열린 문제가 없어요", "clear"], over: ["최근 24시간 320번 중 318번 성공했어요", "clear"], bars: 12, bad: 0 },
   wait: { apps: [moim({ first_record_at: null, last: null, stats: [], features: [] })], home: ["모임모아의 첫 기록을 기다려요", "none", "연결 확인하기", "connect"], over: ["첫 기록을 기다리고 있어요", "none", "연결 확인하기", "connect"], bars: 0 },
-  mixed: { apps: [moim(), menu({ first_record_at: null, last: null })], home: ["오늘의메뉴의 첫 기록을 기다려요", "none", "연결 확인하기", "connect"], text: "다른 앱 1개는 잘 돌아가요." },
+  mixed: { apps: [moim(), menu({ first_record_at: null, last: null })], home: ["오늘의메뉴의 첫 기록을 기다려요", "none", "연결 확인하기", "connect"], text: "다른 앱 1개는 열린 문제가 없어요." },
   stale: { apps: [moim({ last: hourly(50), stats: [] }), menu()], home: ["모임모아에 하루 넘게 기록이 없어요", "none", "연결 확인하기", "connect"], text: "연결이 끊겼을 수 있어요.", over: ["하루 넘게 기록이 없어요", "none", "연결 확인하기", "connect"], bars: 0 },
-  sparse: { apps: [moim({ stats: day([], [0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 1]) })], over: ["최근 24시간 기록이 2번뿐이에요", "none"], bars: 0 },
-  hot: { apps: [moim({ stats: day([2, 9, 12, 13, 10, 12, 11, 9, 12, 8, 9, 9]) })], over: ["최근 24시간 320번 중 116번 실패했어요", "none", "기능 보기", "features"], bars: 12 },
+  sparse: { apps: [moim({ stats: day([], [0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 1]) })], home: ["모임모아에 열린 문제가 없어요", "clear"], over: ["최근 24시간 기록이 2번뿐이에요", "none"], bars: 0 },
+  hot: { apps: [moim({ stats: day([2, 9, 12, 13, 10, 12, 11, 9, 12, 8, 9, 9]) })], home: ["모임모아에 열린 문제가 없어요", "clear"], over: ["최근 24시간 320번 중 116번 실패했어요", "none", "기능 보기", "features"], bars: 12 },
   halted: { apps: [moim({ ...broken, last: hourly(50) })], over: ["모임 신청이 20번 중 6번 실패했어요", "dusk", "문제 보기", "example"], text: "하루 넘게 기록이 없어요.", bars: 12 },
+  // 기록 끊김은 DB에서 늘 기능이 없다(feature_id null)
+  silent: { apps: [moim({ incidents: [...broken.incidents, gone], stats: broken.stats }), menu()], home: ["모임모아에 문제 2개가 생겼어요", "dusk", "가장 급한 문제 보기", "gone"], text: "앱에서 소식이 끊겼어요.",
+    over: ["열린 문제가 2개 있어요", "dusk", "가장 급한 문제 보기", "gone"], bars: 12 },
+  // 50개까지만 받아도 오래된 큰 실패가 빠지지 않는다
+  flood: { apps: [moim({ incidents: [...crowd("slow"), worst], stats: broken.stats })], home: ["모임모아에 문제 61개가 생겼어요", "dusk", "가장 급한 문제 보기", "worst"], text: "모임 신청이 20번 중 20번 실패했어요.",
+    over: ["열린 문제가 61개 있어요", "dusk", "가장 급한 문제 보기", "worst"], bars: 12 },
+  // 실패만 50개를 넘으면 홈은 가장 급한 것을 알 수 없다. 모두 받는 개요는 안다
+  torrent: { apps: [moim({ incidents: [...crowd("failure"), worst], stats: broken.stats })], home: ["모임모아에 문제 61개가 생겼어요", "dusk", "문제 목록 보기", "demo/issues"], text: "여기서 고르지 못했어요.",
+    over: ["열린 문제가 61개 있어요", "dusk", "가장 급한 문제 보기", "worst"], bars: 12 },
   empty: { apps: [], home: ["아직 등록한 앱이 없어요", "none", "앱 등록하기", "new"] },
-  offline: { apps: [moim(), menu()], offline: true, home: ["오후 6:10에 확인했을 때는 괜찮았어요", "none"], text: "인터넷이 끊겼어요.", over: ["오후 6:10에 확인했을 때는 괜찮았어요", "none"], bars: 12 },
-  unread: { apps: [moim(), menu()], unread: true, home: ["오후 6:10에 확인했을 때는 괜찮았어요", "none"], text: "새 기록을 불러오지 못했어요.", over: ["오후 6:10에 확인했을 때는 괜찮았어요", "none"], bars: 12 },
+  offline: { apps: [moim(), menu()], offline: true, home: ["오후 6:10에 확인했을 때는 열린 문제가 없었어요", "none"], text: "인터넷이 끊겼어요.", over: ["오후 6:10에 확인했을 때는 괜찮았어요", "none"], bars: 12 },
+  unread: { apps: [moim(), menu()], unread: true, home: ["오후 6:10에 확인했을 때는 열린 문제가 없었어요", "none"], text: "새 기록을 불러오지 못했어요.", over: ["오후 6:10에 확인했을 때는 괜찮았어요", "none"], bars: 12 },
   error: { apps: [], fail: true, home: ["앱 목록을 불러오지 못했어요", "none"], over: ["기록을 불러오지 못했어요", "none"], text: "다시 불러오기", bars: 0 },
   loading: { apps: [], hang: true, home: ["", "none"], over: ["", "none"], text: "평소보다 오래 걸리고 있어요.", bars: 0 },
 };
@@ -87,6 +99,14 @@ async function serve(root, dist) {
   const server = await preview({ ...common, build: { outDir: dist }, preview: { host: "127.0.0.1", port: 0 } });
   return { server, origin: "http://127.0.0.1:" + server.httpServer.address().port };
 }
+/** 실제 서버(PostgREST)처럼 거르고, order대로 늘어놓고, offset과 limit만큼만 준다. total은 자르기 전 개수다. */
+function select(list, q) {
+  const order = (q.get("order") ?? "").split(",").filter(Boolean).map(part => part.split("."));
+  const all = list.filter(row => ["status", "id"].every(key => !q.get(key)?.startsWith("eq.") || row[key] === q.get(key).slice(3)))
+    .sort((a, b) => { for (const [key, way] of order) if (a[key] !== b[key]) return (a[key] < b[key] ? -1 : 1) * (way === "desc" ? -1 : 1); return 0; });
+  const from = Number(q.get("offset") ?? 0);
+  return { rows: all.slice(from, from + Number(q.get("limit") ?? 1000)), total: all.length };
+}
 /** 한 화면을 연다. live의 값을 바꾸면 다음 읽기부터 새 답을 준다. delay는 답마다 기다리는 시간(ms). */
 async function open(origin, screen, state, { width = 390, height = tall(width), colorScheme = "light", large = false, calm = false, delay = 0, ready = true } = {}) {
   const { path, app: appMode } = screens[screen], phone = width < 700;
@@ -109,10 +129,9 @@ async function open(origin, screen, state, { width = 390, height = tall(width), 
     const row = a => ({ id: a.id, name: a.name, url: null, created_at: a.created_at, first_record_at: a.first_record_at });
     if (table === "apps") return route.fulfill({ json: route.request().headers().accept?.includes("vnd.pgrst.object") ? row(one) : live.apps.map(row) });
     if (table === "incidents") {
-      const list = one.incidents.filter(i => q.get("status") !== "eq.open" || i.status === "open");
-      const own = one.features ?? features;
-      return route.fulfill({ json: list.map(i => q.get("select")?.includes("features(") ? { ...i, features: own.find(f => f.id === i.feature_id) ?? null } : i),
-        headers: { "content-range": "*/" + list.length, "access-control-expose-headers": "content-range" } });
+      const own = one.features ?? features, { rows, total } = select(one.incidents, q);
+      return route.fulfill({ json: rows.map(i => q.get("select")?.includes("features(") ? { ...i, features: own.find(f => f.id === i.feature_id) ?? null } : i),
+        headers: { "content-range": (rows.length ? "0-" + (rows.length - 1) : "*") + "/" + total, "access-control-expose-headers": "content-range" } });
     }
     const own = { ai_report: null, features: one?.features ?? features, stats_5m: one?.stats, app_versions: one?.last ? [{ version: "v1.0", first_seen_at: hourly(300), last_seen_at: one.last }] : [],
       server_series: one?.last ? [{ slot: 0, peaks: { system_cpu_pct: 28, mem_used_pct: 62, process_mem_mb: 210 } }] : [] }[table];
@@ -211,9 +230,10 @@ for (const [screen, { part }] of Object.entries(screens)) for (const [name, want
       check(id + " 막대", bars[0] === want.bars && (want.bad == null || bars[1] === want.bad), bars.join());
     }
     // 문제나 모르는 것이 있으면 첫 문장이 괜찮다고 하지 않는다. 새로 읽지 못했으면 앱 줄도 그렇다
-    const claims = (await page.locator(".ax-hero, .wi-hero").allTextContents()).join().match(/모두 잘 돌아가요|이 잘 돌아가요|가 잘 돌아가요|괜찮아요|모두 성공/g) ?? [];
-    if (["offline", "unread"].includes(name)) claims.push(...((await page.locator("main").textContent()).match(/괜찮아요|잘 돌아가요/g) ?? []));
-    if (wantSky !== "clear") check(id + " 괜찮다고 하지 않음", !claims.length, claims.join());
+    const claims = (await page.locator(".ax-hero, .wi-hero").allTextContents()).join().match(/잘 돌아가|괜찮아요|모두 성공/g) ?? [];
+    if (["offline", "unread"].includes(name) || part === "home") claims.push(...((await page.locator("main").textContent()).match(/괜찮아요|잘 돌아가/g) ?? []));
+    // 홈은 실패 비율과 사용 수를 모르므로 맑은 하늘에서도 열린 문제가 없다고만 한다
+    if (wantSky !== "clear" || part === "home") check(id + " 괜찮다고 하지 않음", !claims.length, claims.join());
     const found = await problems(page);
     check(id + " 넘침, 겹침 없음", !found.length, found.slice(0, 4).join(", "));
     const low = await contrast(page);
@@ -254,6 +274,12 @@ job("급한 순서 목록", async id => {
   check(id + " 모두 펼침", (await rows()).length === 13);
   await context.close();
 });
+for (const screen of ["app-home", "app-overview", "web-overview"]) job("기록 끊김 목록 " + screen, async id => {
+  const { page, context } = await open(after.origin, screen, "silent", { width: screen.startsWith("app") ? 390 : 1280 });
+  const rows = (await page.locator("#ax-open-list a, .open-issues a").allTextContents()).join(" / ");
+  check(id + " 앱 전체의 일로 부름", rows.includes("앱의 살아 있음 신호가 끊겼어요") && !rows.includes("기능의"), rows);
+  await context.close();
+});
 for (const screen of four) job("상태 바뀜 " + screen, async id => {
   const { page, context, live } = await open(after.origin, screen, "one", { width: screen.startsWith("app") ? 390 : 1280 });
   await settle(page);
@@ -263,7 +289,7 @@ for (const screen of four) job("상태 바뀜 " + screen, async id => {
   await page.evaluate(() => window.dispatchEvent(new Event("online")));
   check(id + " 하늘이 바뀜", await until(async () => await sky(page) === "clear"));
   check(id + " 사라진 단추의 초점", await until(() => page.evaluate(() => document.activeElement !== document.body && document.activeElement?.tagName !== "BODY")), await page.evaluate(() => document.activeElement?.tagName));
-  check(id + " 낭독기에 알림", await until(() => page.evaluate(() => [...document.querySelectorAll("[role=status]")].some(el => /잘 돌아가요|모두 성공했어요/.test(el.textContent)))));
+  check(id + " 낭독기에 알림", await until(() => page.evaluate(() => [...document.querySelectorAll("[role=status]")].some(el => /열린 문제가 없어요|모두 성공했어요/.test(el.textContent)))));
   await context.close();
 });
 job("막대 읽기와 양 누르기", async id => {

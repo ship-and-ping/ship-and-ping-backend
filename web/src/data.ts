@@ -649,8 +649,11 @@ export function gateway(client: SupabaseClient, origin?: string): Gateway {
               .select("id,feature_id,kind,status,opened_at,closed_at,opened_version,resolved_version,metric_at_open,metric_worst,features(id,name,method,route,slow_threshold_ms)", { count: "exact" })
               .eq("app_id", app.id)
               .eq("status", "open")
+              // 개수는 count가 세므로 아주 많아도 첫 화면이 무거워지지 않게 50개만 받는다.
+              // 종류 이름순이면 실패, 기록 끊김, 느림, 미확인이라 급한 종류가 잘리지 않는다(home-scene.ts의 sureFirst)
+              .order("kind")
               .order("opened_at", { ascending: false })
-              // 개수는 count가 세므로 아주 많아도 첫 화면이 무거워지지 않게 최근 것만 받는다
+              .order("id")
               .limit(50)
               .returns<(Omit<Incident, "notifications"> & { features: Omit<Feature, "baselines"> | null })[]>(),
             client

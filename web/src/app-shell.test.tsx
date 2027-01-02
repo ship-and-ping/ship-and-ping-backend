@@ -185,7 +185,7 @@ describe("앱 모드 홈(첫 탭)", () => {
     // 문제가 하나면 첫 문장과 단추가 그 문제라 목록을 되풀이하지 않는다(V2-T19)
     expect(screen.queryByRole("list", { name: "열린 문제" })).toBeNull();
     const mine = within(screen.getByRole("list", { name: "내 앱" }));
-    expect(mine.getByRole("link", { name: /독서노트.*괜찮아요/ }).getAttribute("href")).toBe("/apps/b");
+    expect(mine.getByRole("link", { name: /독서노트.*기록이 오고 있어요/ }).getAttribute("href")).toBe("/apps/b");
     // 열린 문제는 앱 목록의 답에 들어 있어 앱마다 기록(monitor)을 따로 읽지 않는다(V2-T19)
     expect(api.monitor).not.toHaveBeenCalled();
   });
@@ -209,7 +209,7 @@ describe("앱 모드 홈(첫 탭)", () => {
   });
   it("홈 보조 문장은 마지막 기록과 확인한 때이고, 홈 구역 단추 이름은 '앱 등록하기'(T127 10장·L2)", async () => {
     open("/apps", fake({ apps: [{ ...moim, issues: 0 }, book] }));
-    await screen.findByRole("heading", { level: 2, name: "앱 2개 모두 잘 돌아가요" });
+    await screen.findByRole("heading", { level: 2, name: "앱 2개 모두 열린 문제가 없어요" });
     expect(document.querySelector(".ax-why")?.textContent).toMatch(/^마지막 기록은 1분 전이에요\. (오전|오후)\u00a0\d+:\d\d에 확인했어요\.$/);
     expect(screen.getByRole("link", { name: "앱 등록하기" }).getAttribute("href")).toBe("/apps/new");
   });
@@ -255,9 +255,9 @@ describe("앱 모드 홈(첫 탭)", () => {
     expect(settingsTab).toMatch(/^M9\.93 4\.79/);
     expect(appSettings).toBe("M4 7h9 M17 7h3 M4 17h3 M11 17h9 M15 5v4 M9 15v4");
   });
-  it("열린 문제가 없으면 웃는 양과 '잘 돌아가요'", async () => {
+  it("열린 문제가 없으면 웃는 양과 '열린 문제가 없어요'", async () => {
     open("/apps", fake({ apps: [{ ...moim, issues: 0 }, book] }));
-    expect(await screen.findByRole("heading", { level: 2, name: "앱 2개 모두 잘 돌아가요" })).toBeTruthy();
+    expect(await screen.findByRole("heading", { level: 2, name: "앱 2개 모두 열린 문제가 없어요" })).toBeTruthy();
     expect(document.querySelector(".ax-sky.is-clear")).toBeTruthy();
     expect(screen.queryByRole("list", { name: "열린 문제" })).toBeNull();
   });

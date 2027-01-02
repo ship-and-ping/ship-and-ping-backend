@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { MemoryRouter } from "react-router-dom";
 import { App } from "./App";
 import { gateway, type AppSummary, type Gateway } from "./data";
+import { title } from "./incident-view";
 import { appLine, appTo, homeScene, openIssues, overviewBars, overviewScene, pastLine, serverFacts, urgentFirst } from "./home-scene";
 import { LateNote } from "./HomeScene";
 import { useReturn } from "./issue-hooks";
@@ -37,12 +38,34 @@ describe("가장 급한 문제", () => {
   it("여러 앱의 문제를 한 줄로 모은다", () => {
     expect(openIssues([bad("a", "가", [incident("1", { kind: "slow" })]), bad("b", "나", [incident("2")])]).map(i => [i.app.id, i.incident.id])).toEqual([["b", "2"], ["a", "1"]]);
   });
+  it("기록 끊김은 기능이 없이 와도 앱 전체의 일로 부른다", () => {
+    const silent = incident("s", { kind: "silent", feature_id: null });
+    const item = openIssues([{ ...app("a", "가"), issues: 1, open: [{ incident: silent }] }])[0];
+    expect(title(item.feature, item.incident)).toBe("앱의 살아 있음 신호가 끊겼어요");
+  });
+  describe("50개보다 많아 덜 받았을 때", () => {
+    const many = (kind: Incident["kind"], count: number) => Array.from({ length: count }, (_, n) => incident(kind + n, { kind, metric_at_open: { total: 20, failures: kind === "failure" ? 1 : 0 } }));
+    const go = (open: Incident[], issues = 61) => home([{ ...bad("a", "가", open), issues }]).action;
+    const list = { to: "/apps/a/issues", label: "문제 목록 보기" };
+    it("급한 종류를 끝까지 받았으면 그 문제로 간다", () => {
+      expect(go([incident("old", { opened_at: ago(900), metric_at_open: { total: 20, failures: 20 } }), ...many("slow", 49)])).toEqual({ to: "/apps/a/issues/old", label: "가장 급한 문제 보기" });
+      expect(go([...many("failure", 49), incident("s", { kind: "silent", feature_id: null })])?.to).toBe("/apps/a/issues/s");
+      expect(go([...many("slow", 49), ...many("unconfirmed", 1)])?.to).toBe("/apps/a/issues/slow0");
+    });
+    it("급한 종류가 잘렸거나 내용을 받지 못했으면 가장 급하다고 하지 않고 목록으로 간다", () => {
+      expect([go(many("failure", 50)), go(many("slow", 50)), go([])]).toEqual([list, list, list]);
+      expect(home([{ ...bad("a", "가", many("failure", 50)), issues: 61 }]).why).toContain("고르지 못했어요");
+    });
+    it("모두 받았으면 많아도 고른다", () => { expect(go(many("failure", 50), 50)?.label).toBe("가장 급한 문제 보기"); });
+  });
 });
 
 describe("홈의 첫 문장", () => {
   it("모두 괜찮을 때만 파란 하늘이다", () => {
     expect(home([app("a", "모임모아"), app("b", "메뉴")])).toMatchObject({ sky: "clear", tone: "ok" });
-    expect(say(home([app("a", "모임모아")]))).toBe("모임모아가 잘 돌아가요");
+    expect(say(home([app("a", "모임모아")]))).toBe("모임모아에 열린 문제가 없어요");
+    // 홈은 실패 비율과 사용 수를 모르므로 어디서도 잘 돌아간다거나 괜찮다고 하지 않는다
+    expect(JSON.stringify([home([app("a", "가"), app("b", "나")]), appLine(app("a", "가"), true, now)])).not.toMatch(/잘 돌아가|괜찮/);
   });
   it("문제가 있으면 노을이고 단추가 바로 그 문제로 간다", () => {
     const scene = home([bad("a b", "모임모아", [incident("i/1")]), app("b", "메뉴")]);
@@ -53,13 +76,13 @@ describe("홈의 첫 문장", () => {
     expect(home([app("a", "가", { issues: 2, open: [] })]).action?.to).toBe("/apps/a/issues");
   });
   it.each([
-    ["첫 기록 전", [app("a", "가", { first_record_at: null, last: null }), app("b", "나")], "가의 첫 기록을 기다려요", "다른 앱 1개는 잘 돌아가요."],
-    ["하루 넘게 끊김", [app("a", "가", { last: ago(1441) }), app("b", "나")], "가에 하루 넘게 기록이 없어요", "다른 앱 1개는 잘 돌아가요."],
+    ["첫 기록 전", [app("a", "가", { first_record_at: null, last: null }), app("b", "나")], "가의 첫 기록을 기다려요", "다른 앱 1개는 열린 문제가 없어요."],
+    ["하루 넘게 끊김", [app("a", "가", { last: ago(1441) }), app("b", "나")], "가에 하루 넘게 기록이 없어요", "다른 앱 1개는 열린 문제가 없어요."],
   ])("%s: 하늘을 칠하지 않고 연결 확인으로 안내한다", (_, apps, text, rest) => {
     const scene = home(apps);
     expect([scene.sky, scene.tone, say(scene), scene.action]).toEqual(["none", "plain", text, { to: "/apps/a/connect", label: "연결 확인하기" }]);
     expect(scene.why).toContain(rest);
-    expect(home(apps, false).why).not.toContain("잘 돌아가요");
+    expect(home(apps, false).why).not.toContain("다른 앱");
   });
   it("정확히 하루까지는 괜찮고 그 뒤로는 아니다", () => {
     expect(home([app("a", "가", { last: ago(1439) })]).sky).toBe("clear");
@@ -67,8 +90,8 @@ describe("홈의 첫 문장", () => {
   });
   it("새로 읽지 못했으면 그때의 말로 바꾸고, 줄도 괜찮다고 하지 않는다", () => {
     const scene = home([app("a", "가")], false);
-    expect([scene.sky, say(scene)]).toEqual(["none", "오후\u00a06:10에 확인했을 때는 괜찮았어요"]);
-    expect([appLine(app("a", "가"), true, now).text, appLine(app("a", "가"), false, now).text, appLine(bad("a", "가", [incident("1")]), false, now).text]).toEqual(["괜찮아요", "지금은 몰라요", "문제 1개"]);
+    expect([scene.sky, say(scene)]).toEqual(["none", "오후\u00a06:10에 확인했을 때는 열린 문제가 없었어요"]);
+    expect([appLine(app("a", "가"), true, now).text, appLine(app("a", "가"), false, now).text, appLine(bad("a", "가", [incident("1")]), false, now).text]).toEqual(["기록이 오고 있어요", "지금은 몰라요", "문제 1개"]);
   });
   it("기록이 없는 앱은 연결 화면으로 간다", () => {
     expect([appTo(app("a", "가")), appTo(app("a", "가", { first_record_at: null }))]).toEqual(["/apps/a", "/apps/a/connect"]);
@@ -137,6 +160,8 @@ it("앱 목록은 앱마다 두 번만 묻고, 열린 문제의 내용과 전체
   expect(new Set(methods)).toEqual(new Set(["GET"]));
   const query = calls.find(url => url.pathname.endsWith("/incidents"))!.searchParams;
   expect([query.get("status"), query.get("limit"), query.get("app_id")]).toEqual(["eq.open", "50", "eq.a"]);
+  // 종류순으로 받아야 50개를 넘어도 급한 종류가 잘리지 않는다
+  expect(query.get("order")).toBe("kind.asc,opened_at.desc,id.asc");
   expect(list[0]).toMatchObject({ issues: 73, last: ago(1), open: [{ incident: { id: "i", notifications: [] }, feature: { id: "f", name: "모임 신청", baselines: null } }] });
 });
 
@@ -208,12 +233,12 @@ function open(path: string, appMode: boolean, apps: AppSummary[] = [live()]) {
   render(<MemoryRouter initialEntries={[path]}><App api={api as unknown as Gateway} ingest="https://ingest.example.invalid" appMode={appMode} /></MemoryRouter>);
   return api;
 }
-const title = () => document.getElementById("scene-title")?.textContent ?? "";
+const heroTitle = () => document.getElementById("scene-title")?.textContent ?? "";
 const sky = () => document.querySelector(".ax-sky")?.className;
 const four: [string, string, boolean, "apps" | "monitor"][] = [["앱 홈", "/apps", true, "apps"], ["앱 개요", "/apps/a", true, "monitor"], ["웹 첫 화면", "/apps", false, "apps"], ["웹 개요", "/apps/a", false, "monitor"]];
 describe("오래된 기록으로 괜찮다고 하지 않는다", () => {
   const later = (ms: number) => { const at = Date.now() + ms; vi.spyOn(Date, "now").mockReturnValue(at); };
-  const good = () => waitFor(() => expect(title()).toMatch(/잘 돌아가요|성공했어요/));
+  const good = () => waitFor(() => expect(heroTitle()).toMatch(/열린 문제가 없어요|성공했어요/));
   it.each(four.slice(0, 3))("%s: 1분 넘게 지난 뒤 돌아오면 다시 읽어 새로 열린 문제를 말한다", async (_, path, appMode, kind) => {
     const api = open(path, appMode);
     await good();
@@ -231,7 +256,7 @@ describe("오래된 기록으로 괜찮다고 하지 않는다", () => {
     (api[kind] as ReturnType<typeof vi.fn>).mockImplementation(() => new Promise(() => {}));
     later(61_000);
     fireEvent(document, new Event("visibilitychange"));
-    await waitFor(() => expect(title()).toMatch(/확인했을 때는 괜찮았어요/), { timeout: 3000 });
+    await waitFor(() => expect(heroTitle()).toMatch(/확인했을 때는 (괜찮았어요|열린 문제가 없었어요)/), { timeout: 3000 });
   });
   it.each(four)("%s: 끊겼다 다시 연결돼도 새로 읽기 전에는 괜찮다고 하지 않는다", async (_, path, appMode, kind) => {
     const api = open(path, appMode);
@@ -247,7 +272,7 @@ describe("오래된 기록으로 괜찮다고 하지 않는다", () => {
     later(9_000);
     fireEvent(window, new Event("online"));
     await waitFor(() => expect(answer).toBeTypeOf("function"));
-    expect(title()).toMatch(/확인했을 때는 괜찮았어요/);
+    expect(heroTitle()).toMatch(/확인했을 때는 (괜찮았어요|열린 문제가 없었어요)/);
     await act(async () => { answer(); });
     await good();
   });
@@ -261,14 +286,14 @@ describe("오래된 기록으로 괜찮다고 하지 않는다", () => {
     api.apps.mockImplementationOnce(() => new Promise(done => { answer = done; }));
     fireEvent.click(screen.getByRole("button", { name: "다시 불러오기" }));
     await waitFor(() => expect(answer).toBeTypeOf("function"));
-    expect(title()).toMatch(/괜찮았어요/);
+    expect(heroTitle()).toMatch(/열린 문제가 없었어요/);
     await act(async () => { answer([live()]); });
     await good();
     expect(screen.queryByText(/새 기록을 불러오지 못했어요/)).toBeNull();
   });
   it("내 앱 탭: 끊기면 괜찮은 앱도 지금은 모른다고 하고, 하루 넘게 끊긴 앱은 그렇게 말한다", async () => {
     open("/apps/mine", true, [live(), { ...app("b", "메뉴"), last: ago(9000) }]);
-    await screen.findByText("괜찮아요");
+    await screen.findByText("기록이 오고 있어요");
     expect(screen.getByText("하루 넘게 기록이 없어요")).toBeTruthy();
     vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
     fireEvent(window, new Event("offline"));
@@ -277,8 +302,15 @@ describe("오래된 기록으로 괜찮다고 하지 않는다", () => {
 });
 it("앱 홈: 받은 것보다 문제가 많으면 전체 개수로 말하고, 펼치면 나머지로 가는 줄이 있다", async () => {
   open("/apps", true, [{ ...live(73), open: Array.from({ length: 50 }, (_, n) => ({ incident: incident("i" + n, { opened_at: real() }), feature })) }]);
-  await waitFor(() => expect(title()).toContain("문제 73개"));
+  await waitFor(() => expect(heroTitle()).toContain("문제 73개"));
   fireEvent.click(screen.getByRole("button", { name: "모두 보기 73" }));
   expect(document.querySelectorAll("#ax-open-list > li")).toHaveLength(51);
   expect(screen.getByRole("link", { name: /모임모아의 나머지 문제 보기/ }).getAttribute("href")).toBe("/apps/a/issues");
+});
+
+it("앱 홈 목록: 기록 끊김이 다른 문제와 함께 열려도 앱 전체의 일로 쓴다", async () => {
+  open("/apps", true, [{ ...live(2), open: [{ incident: incident("i", { opened_at: real() }), feature }, { incident: incident("s", { kind: "silent", feature_id: null, opened_at: real() }) }] }]);
+  const row = await screen.findByRole("link", { name: /살아 있음 신호가 끊겼어요/ });
+  expect(row.textContent).toContain("앱의 살아 있음 신호가 끊겼어요");
+  expect(row.getAttribute("href")).toBe("/apps/a/issues/s");
 });

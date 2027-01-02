@@ -2,7 +2,7 @@
   "captured_with": "qa/t19-home-overview.mjs",
   "baseCommit": "62cd682",
   "fixed_time": "2026-11-25T09:10:00Z",
-  "checks": 3548,
+  "checks": 4671,
   "failed": [],
   "measured": {
     "web-home ok": {
@@ -16,9 +16,9 @@
       "after": {
         "requests": 5,
         "calls": "app_versions app_versions apps incidents incidents",
-        "chars": 97,
+        "chars": 108,
         "targets": 4,
-        "firstContentMs": 289
+        "firstContentMs": 292
       }
     },
     "web-overview ok": {
@@ -27,14 +27,14 @@
         "calls": "app_versions apps chat_thread demo_insights features incidents notification_settings server_series stats_5m",
         "chars": 261,
         "targets": 16,
-        "firstContentMs": 291
+        "firstContentMs": 316
       },
       "after": {
         "requests": 9,
         "calls": "app_versions apps chat_thread demo_insights features incidents notification_settings server_series stats_5m",
         "chars": 189,
         "targets": 14,
-        "firstContentMs": 307
+        "firstContentMs": 320
       }
     },
     "app-home ok": {
@@ -43,12 +43,12 @@
         "calls": "app_versions app_versions apps incidents incidents",
         "chars": 51,
         "targets": 3,
-        "firstContentMs": 339
+        "firstContentMs": 353
       },
       "after": {
         "requests": 5,
         "calls": "app_versions app_versions apps incidents incidents",
-        "chars": 76,
+        "chars": 87,
         "targets": 4,
         "firstContentMs": 338
       }
@@ -59,14 +59,14 @@
         "calls": "app_versions app_versions app_versions apps apps demo_insights features incidents incidents incidents server_series stats_5m",
         "chars": 79,
         "targets": 5,
-        "firstContentMs": 338
+        "firstContentMs": 354
       },
       "after": {
         "requests": 12,
         "calls": "app_versions app_versions app_versions apps apps demo_insights features incidents incidents incidents server_series stats_5m",
         "chars": 95,
         "targets": 7,
-        "firstContentMs": 338
+        "firstContentMs": 339
       }
     },
     "web-home one": {
@@ -75,14 +75,14 @@
         "calls": "app_versions app_versions apps incidents incidents",
         "chars": 84,
         "targets": 3,
-        "firstContentMs": 304
+        "firstContentMs": 288
       },
       "after": {
         "requests": 5,
         "calls": "app_versions app_versions apps incidents incidents",
-        "chars": 101,
+        "chars": 105,
         "targets": 5,
-        "firstContentMs": 291
+        "firstContentMs": 289
       }
     },
     "samples": 7,
@@ -92,14 +92,14 @@
         "calls": "app_versions apps demo_insights features incident_verification incidents notification_settings server_series stats_5m",
         "chars": 310,
         "targets": 16,
-        "firstContentMs": 298
+        "firstContentMs": 299
       },
       "after": {
         "requests": 9,
         "calls": "app_versions apps demo_insights features incident_verification incidents notification_settings server_series stats_5m",
         "chars": 159,
         "targets": 15,
-        "firstContentMs": 290
+        "firstContentMs": 297
       }
     },
     "app-overview one": {
@@ -115,7 +115,7 @@
         "calls": "app_versions app_versions app_versions apps apps demo_insights features incident_verification incidents incidents incidents server_series stats_5m",
         "chars": 88,
         "targets": 8,
-        "firstContentMs": 337
+        "firstContentMs": 322
       }
     },
     "app-home one": {
@@ -124,12 +124,12 @@
         "calls": "app_versions app_versions app_versions apps apps demo_insights features incident_verification incidents incidents incidents server_series stats_5m",
         "chars": 69,
         "targets": 4,
-        "firstContentMs": 481
+        "firstContentMs": 513
       },
       "after": {
         "requests": 5,
         "calls": "app_versions app_versions apps incidents incidents",
-        "chars": 80,
+        "chars": 84,
         "targets": 5,
         "firstContentMs": 305
       }
@@ -143,12 +143,12 @@
         "before": 51,
         "after": 0
       },
-      "1280x720 → 1000": {
-        "before": 131,
-        "after": 0
-      },
       "1280x800 → 900": {
         "before": 51,
+        "after": 0
+      },
+      "1280x720 → 1000": {
+        "before": 131,
         "after": 0
       }
     }
