@@ -194,6 +194,15 @@ const notificationIconProblems = (xml: string): string[] => {
   if (/[^MACZ\d.,\s]/.test(data)) problems.push("pathData는 절대 좌표 M, A, C, Z만 쓴다");
   const shapes = data.split("Z").filter((part) => part.trim());
   if (shapes.length !== 3) problems.push(`윤곽 하나와 눈 두 개여야 한다: ${shapes.length}개`);
+  // 두 눈이 겹치면 evenOdd가 그 자리를 다시 칠한다
+  const [left, right] = shapes.slice(1).map((eye) => [...eye.matchAll(/([\d.]+),[\d.]+(?=\s*(?:A|$))/g)].map((m) => Number(m[1])));
+  if (!left?.length || !right?.length || Math.max(...left) >= Math.min(...right)) problems.push("두 눈이 떨어져 있지 않다");
+  // 아래 곡선은 양 끝과 제어점 높이로 가장 낮은 곳을 재어 판 밖으로 잘리지 않게 한다
+  for (const [, y0, y1, y2, y3] of data.matchAll(/,([\d.]+)\s*C[\d.]+,([\d.]+)\s+[\d.]+,([\d.]+)\s+[\d.]+,([\d.]+)/g)) {
+    const [a, b, c, d] = [y0, y1, y2, y3].map(Number);
+    const lowest = Math.max(...Array.from({ length: 101 }, (_, i) => i / 100).map((t) => (1 - t) ** 3 * a + 3 * (1 - t) ** 2 * t * b + 3 * (1 - t) * t ** 2 * c + t ** 3 * d));
+    if (lowest > 22.5) problems.push(`아래 곡선이 너무 낮다: ${lowest.toFixed(1)}`);
+  }
   // 호는 끝점만 본다. 굽은 부분의 여백은 docs/design/notification-icon-2027-01의 그림으로 확인했다
   for (const [, command, args] of data.matchAll(/([MAC])([^MACZ]*)/g)) {
     const numbers = (args.match(/[\d.]+/g) ?? []).map(Number);
@@ -219,6 +228,9 @@ it.skipIf(!inRepo)("알림 아이콘에 다른 색이나 불투명 바탕이 들
     ["흰 네모 바탕 path", good.replace("<path", `${square}\n    <path`), /path 하나만/],
     ["같은 path 안의 네모 바탕", good.replace('pathData="', 'pathData="M0,0h24v24h-24z '), /절대 좌표/],
     ["눈이 메워진 윤곽", good.replace('fillType="evenOdd"', 'fillType="nonZero"'), /evenOdd/],
+    ["같은 자리에 겹쳐 메워진 두 눈", good.replace("M13,12.5A1.5,2.5 0 1 0 16,12.5A1.5,2.5 0 1 0 13,12.5Z", "M8,12.5A1.5,2.5 0 1 0 11,12.5A1.5,2.5 0 1 0 8,12.5Z"), /두 눈/],
+    ["판 밖으로 잘리는 아래 곡선", good.replace("C19,23.6 5,23.6", "C19,30 5,30"), /아래 곡선/],
+    ["가장자리에 붙은 점", good.replaceAll("9.3,3.9", "9.3,0.5"), /가장자리 여백/],
     ["색을 덮는 tint", good.replace("<vector", '<vector android:tint="#FF000000"'), /쓰지 않는 속성: tint/],
   ];
   for (const [name, xml, reason] of broken) {
