@@ -121,8 +121,8 @@ async function open(origin, name, { width = 1280, height = tall(width), colorSch
       const list = live.incident ? [live.incident] : [];
       return route.fulfill({ json: list, headers: { "content-range": "*/" + list.length, "access-control-expose-headers": "content-range" } });
     }
-    // 지워졌거나 내 것이 아닌 문제: 실제 DB 함수가 주는 오류(20261221000100, 'incident unavailable')
-    if (table === "incident_prompt_context" && !live.incident) return route.fulfill({ status: 403, json: { code: "42501", message: "incident unavailable" } });
+    // 지워졌거나 내 것이 아닌 문제: 실제 DB 함수가 주는 오류(20261128005201)
+    if (table === "incident_prompt_context" && !live.incident) return route.fulfill({ status: 403, json: { code: "42501", message: "incident access denied" } });
     if (table === "features" && live.feature) return route.fulfill({ json: [{ id: "apply", name: live.feature, method: "POST", route: "/api/apply", slow_threshold_ms: 5000, hidden: false, kind: "auto", baselines: null }] });
     if (table === "dismiss_incident") live.incident = { ...live.incident, status: "dismissed", closed_at: min(0) };
     const own = { stats_5m: live.stats, error_samples: live.samples ?? [], ai_report: live.ai ?? null, chat_thread: live.thread ?? thread,
@@ -514,9 +514,13 @@ for (const [width, large] of [[768, true], [390, true], [1280, false]]) job(`S4 
   // 화면을 열면 초점이 제목에 있어 그다음부터 센다
   const started = await page.evaluate(() => document.activeElement.id);
   const order = [];
-  for (let n = 0; n < 7; n++) { await page.keyboard.press("Tab"); order.push(await where()); }
-  const want = [copyName, ask, "문제 있어요", "최근 1시간 사용 기록, 5분씩", "근거 2개 보기", "서버 기록 보기", "확인 과정 보기"];
+  for (let n = 0; n < 6; n++) { await page.keyboard.press("Tab"); order.push(await where()); }
+  const want = [copyName, ask, "최근 1시간 사용 기록, 5분씩", "근거 2개 보기", "서버 기록 보기", "확인 과정 보기"];
   check(id + " 순서", started === "wi-title" && order.join() === want.join(), started + ": " + order.join(" → "));
+  // 양은 한 줄 배치에서 제목 위에 있어 HTML에서도 제목 앞이다
+  await page.evaluate(() => document.querySelector("#wi-title").focus());
+  await page.keyboard.press("Shift+Tab");
+  check(id + " 양은 제목 바로 앞", await where() === "문제 있어요", await where());
   const slider = page.getByRole("slider");
   await slider.focus();
   await page.keyboard.press("ArrowLeft");

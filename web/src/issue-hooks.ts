@@ -17,15 +17,18 @@ export function useOnline() {
   return online;
 }
 
-/** 대화창을 쓸 수 있을 때만 '물어보기' 줄을 보인다(웹 앱 개요의 ChatEntry와 같은 규칙). */
-export function useChatReady(api: ChatApi | undefined, app: string, incident: string | undefined) {
+/**
+ * 대화창을 쓸 수 있을 때만 '물어보기' 줄을 보인다(웹 앱 개요의 ChatEntry와 같은 규칙).
+ * onFail은 읽지 못했을 때의 값이다. 웹은 true를 주어 단추를 남기고, 펼친 대화창이 실패와 다시 불러오기를 보여 준다.
+ */
+export function useChatReady(api: ChatApi | undefined, app: string, incident: string | undefined, onFail = false) {
   const [ready, setReady] = useState(false);
   useEffect(() => {
     setReady(false);
     if (!api || !incident) return;
     let live = true;
-    api.thread(app, incident).then(t => { if (live) setReady(Boolean(t && (t.enabled || t.messages.length))); }, () => undefined);
+    api.thread(app, incident).then(t => { if (live) setReady(Boolean(t && (t.enabled || t.messages.length))); }, () => { if (live) setReady(onFail); });
     return () => { live = false; };
-  }, [api, app, incident]);
+  }, [api, app, incident, onFail]);
   return ready;
 }

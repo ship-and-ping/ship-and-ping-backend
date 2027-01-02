@@ -69,6 +69,8 @@ export function MonitorRoute({ api, view = "overview" }: { api: Gateway; view?: 
     />
   );
 }
+/** 문제 내용을 읽는 DB 함수(20261128005201)는 없거나 내 것이 아닌 문제에 이 글을 준다. 다시 불러와도 나오지 않는다. */
+const incidentGone = (cause: unknown) => (cause as { message?: unknown } | null)?.message === "incident access denied";
 function MonitorPage({
   api,
   id,
@@ -96,12 +98,15 @@ function MonitorPage({
   const currentDays = useRef(focus?.days ?? 1);
   const pending = useRef(false);
   const mounted = useRef(false);
+  // 읽는 도중에 문제를 닫으면 그 읽기는 닫기 전 기록이라, 끝나고 한 번 더 읽는다
+  const queued = useRef(false), latest = useRef<(() => Promise<void>) | undefined>(undefined);
   const heading = useContext(CurrentAppName);
   const { hash } = useLocation();
   const reload = useCallback(async (range = currentDays.current) => {
     if (pending.current) return;
     pending.current = true;
     setBusy(true);
+    queued.current = false;
     try {
       const result = await api.monitor(id, feature, issue, range);
       if (!mounted.current) return;
@@ -114,15 +119,17 @@ function MonitorPage({
     } catch (cause) {
       if (mounted.current) {
         setError(failureText(cause, undefined, "monitor.load"));
-        setMissing(failureKind(cause) === "missing");
+        setMissing(failureKind(cause) === "missing" || incidentGone(cause));
       }
     } finally {
       pending.current = false;
       if (mounted.current) setBusy(false);
+      if (mounted.current && queued.current) void latest.current?.();
     }
   }, [api,id,feature,issue,heading]);
   useEffect(() => {
     mounted.current = true;
+    latest.current = reload;
     void reload();
     // 인터넷이 다시 연결되면 다음 주기(최대 1분)를 기다리지 않고 바로 다시 읽는다(T149).
     const again = () => void reload();
@@ -220,7 +227,7 @@ function MonitorPage({
   // 주소의 문제가 기록에 없으면 앱 개요가 아니라 찾지 못했다고 말한다(V2-T17).
   if (issue) return selected && incident
     ? <WebIssue app={id} base={base} data={data} feature={selected} issue={incident} ai={api.aiReport} chat={api.chat}
-      error={error} updated={updated} retry={retry} dismiss={async () => { await api.dismiss(incident.id); retry(); }} />
+      error={error} updated={updated} retry={retry} dismiss={async () => { await api.dismiss(incident.id); queued.current = pending.current; retry(); }} />
     : <WebIssueMissing base={base} />;
   return (
     // 기능·서버 상태 목록은 B4대로 판 안 상자 없이 구역 제목으로 나눈다(T173, ui.css sp-flat)

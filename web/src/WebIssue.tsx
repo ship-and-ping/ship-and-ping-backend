@@ -39,12 +39,12 @@ export function WebIssueScene({ sky = "none", children }: { sky?: SceneSky | "no
 export function WebIssueMissing({ base }: { base: string }) {
   return <WebIssueScene>
     <section className="wi-hero" aria-labelledby="wi-title">
+      <span className="ax-hero-sheep" style={sheepVars(sheepSize.issueWeb, sheepSize.issueWeb)}><Sheep fill /></span>
       <div className="wi-say">
         <h1 id="wi-title" tabIndex={-1}><span>문제 기록을</span> <span>찾지 못했어요</span></h1>
         <p className="wi-why">이미 정리된 문제일 수 있어요.</p>
         <div className="wi-go"><div className="ax-cta"><Link className="ax-btn" to={base + "/issues"}>문제 목록 보기</Link></div></div>
       </div>
-      <span className="ax-hero-sheep" style={sheepVars(sheepSize.issueWeb, sheepSize.issueWeb)}><Sheep fill /></span>
     </section>
   </WebIssueScene>;
 }
@@ -72,7 +72,9 @@ const clockOf = (at: string | number) => new Date(at).toLocaleTimeString("ko-KR"
 function sinceLine(i: Incident) {
   const from = dateOf(i.opened_at) + " " + clockOf(i.opened_at) + "부터";
   if (!i.closed_at) return from + "예요.";
-  return from + " " + (dateOf(i.closed_at) === dateOf(i.opened_at) ? "" : dateOf(i.closed_at) + " ") + clockOf(i.closed_at) + "까지였어요.";
+  const to = (dateOf(i.closed_at) === dateOf(i.opened_at) ? "" : dateOf(i.closed_at) + " ") + clockOf(i.closed_at);
+  // 해결이 아니면 닫은 때가 문제가 끝난 때는 아니다
+  return i.status === "resolved" ? from + " " + to + "까지였어요." : from + "예요. " + to + "에 닫았어요.";
 }
 
 export function WebIssue({ app, base, data, feature: f, issue: i, ai, chat, error, updated, retry, dismiss }: {
@@ -110,7 +112,7 @@ export function WebIssue({ app, base, data, feature: f, issue: i, ai, chat, erro
   // 원인 문장, 원인 카드, 양 표정이 같은 조사 상태를 쓴다. 앱 전체 수신 끊김(silent)은 코드 조사를 하지 않는다(ADR 2.3).
   const reports = i.kind === "silent" ? undefined : ai;
   const read = useAiReport(reports, i.id);
-  const chatReady = useChatReady(chat, app, i.id);
+  const chatReady = useChatReady(chat, app, i.id, true);
   const open = i.status === "open";
   useEffect(() => { if (!open) setSmiling(false); }, [open]);
 
@@ -146,11 +148,12 @@ export function WebIssue({ app, base, data, feature: f, issue: i, ai, chat, erro
   /** '고쳐졌나요?' 칸의 굵은 한 줄과 보조 한 줄. */
   function fixedLine(): [now: string, note: string] {
     if (i.status === "resolved") return otherOpen ? ["이 문제는 해결됐어요", "다른 문제가 아직 열려 있어요."] : [head.strong, cause.text];
-    if (i.status === "quiet") return ["확인하지 못했어요", "새 버전 없이 잠잠해졌어요."];
+    if (i.status === "quiet") return ["확인하지 못했어요", proof?.volume_unverified ? "요청량이 돌아오지 않았어요." : "새 버전 없이 잠잠해졌어요."];
     if (i.status === "dismissed") return ["더 확인하지 않아요", "문제 아님으로 닫은 문제예요."];
     if (i.kind === "silent") return ["다음 신호를 기다리는 중이에요", "신호가 다시 오면 해결로 바꿔 드려요."];
     if (input.externalIncident) return ["바깥 응답을 확인하는 중이에요", "다시 응답하면 해결로 바꿔 드려요."];
-    if (proof?.volume_quiet || proof?.volume_recovering || proof?.volume_unverified) return ["아직 확인하지 못했어요", "이용이 줄어 조금 더 지켜봐야 해요."];
+    if (proof?.volume_recovering) return ["새 버전에서 확인하는 중이에요", "요청량이 돌아와 다시 세고 있어요."];
+    if (proof?.volume_quiet || proof?.volume_unverified) return ["아직 확인하지 못했어요", "이용이 줄어 조금 더 지켜봐야 해요."];
     if (input.saturation) return ["과부하가 풀리는지 보는 중이에요", "풀리면 해결로 바꿔 드려요."];
     if (input.stall) return ["완료 흐름을 보는 중이에요", "흐름이 돌아오면 해결로 바꿔 드려요."];
     if (version == null) return ["새 버전을 기다리는 중이에요", "배포하면 쉽앤핑이 확인해 드려요."];
@@ -233,10 +236,10 @@ export function WebIssue({ app, base, data, feature: f, issue: i, ai, chat, erro
         ? "새 버전에서 5번 연속 정상인지와 요청량을 함께 확인" : "새 버전에서 5번 연속 정상이면 해결" },
   ];
   const volume = !input.externalIncident && !input.saturation && input.openingRpm != null ? volumeComparison(input.openingRpm, input.currentRpm) : "";
-  const evidence = read.finished?.report.evidence.length || verdict.reasons.length;
   // AI가 원인을 찾았는데 규칙 판정의 '원인을 가릴 수 없어요'를 곁에 두면 서로 어긋난다. 보고서가 있으면 무엇을 보고 추정했는지 말한다
   const seen = read.finished?.report.evidence.length;
   const whyLine = seen == null ? verdict.reasons[0] : seen ? "AI가 코드 " + seen + "곳을 보고 추정했어요." : "AI가 근거로 든 코드 줄은 없어요.";
+  const evidence = seen ?? verdict.reasons.length;
   const [fixNow, fixNote] = fixedLine();
   const copied = (byHand?: boolean) => { if (byHand) return; setSmiling(true); setHops(n => n + 1); };
   const calmDown = () => setSmiling(false);
@@ -247,13 +250,16 @@ export function WebIssue({ app, base, data, feature: f, issue: i, ai, chat, erro
       {online && <button type="button" className="wi-link" onClick={retry}>다시 불러오기</button>}</div>}
     <nav className="wi-crumb" aria-label="현재 위치"><Link to={base + "/issues"}>문제</Link></nav>
     <section className={"wi-hero" + (solved ? " is-ok" : open ? " is-bad" : "")} aria-labelledby="wi-title">
+      {/* 표정이 '조사 중'처럼 글에 없는 사실도 전하므로 장식이 아니라 대체 문구를 단다(T163) */}
+      <SceneSheep face={face} eyes={reading != null ? reading ? "alert" : "normal" : open && smiling ? "happy" : face}
+        label={open ? faceLabel[face] : statusName[i.status]} hops={hops} reading={reading != null} size={sheepSize.issueWeb} />
       <div className="wi-say">
         <h1 id="wi-title" tabIndex={-1}><span>{head.lead}</span> <span><b>{head.strong}</b>{head.tail}</span></h1>
         <p className="wi-why">{cause.text}{cause.unsure && <>{cause.text && " "}<strong>{cause.unsure}</strong></>}</p>
         {/* 접으면 안 되는 경고: 지시처럼 보이는 문장 */}
-        {open && prompt.strongCount > 0 && <p className="ax-warn" role="alert"><Icon name="alert" size={18} />
+        {prompt.strongCount > 0 && <p className="ax-warn" role="alert"><Icon name="alert" size={18} />
           <span>오류 기록에 지시처럼 보이는 문장이 {prompt.strongCount}줄 있어요. 그 줄은 빼고 복사해요.</span></p>}
-        {open && read.finished?.injection_suspected && <p className="ax-warn" role="alert"><Icon name="alert" size={18} /><span>{aiInjectionWarning}</span></p>}
+        {read.finished?.injection_suspected && <p className="ax-warn" role="alert"><Icon name="alert" size={18} /><span>{aiInjectionWarning}</span></p>}
         <div className="wi-go">
           <div className="ax-cta">{open
             ? <Copy compact look text={prompt.text} title="요청문 복사하기" swap="코딩 AI에 붙여 넣으세요" onCopy={copied} onReset={calmDown} onFail={calmDown} />
@@ -262,9 +268,6 @@ export function WebIssue({ app, base, data, feature: f, issue: i, ai, chat, erro
           {chat && chatReady && <FoldButton fold={ask} id="wi-ask" show="AI에게 물어보기" hide="대화 접기" className="wi-ask" />}
         </div>
       </div>
-      {/* 표정이 '조사 중'처럼 글에 없는 사실도 전하므로 장식이 아니라 대체 문구를 단다(T163) */}
-      <SceneSheep face={face} eyes={reading != null ? reading ? "alert" : "normal" : open && smiling ? "happy" : face}
-        label={open ? faceLabel[face] : statusName[i.status]} hops={hops} reading={reading != null} size={sheepSize.issueWeb} />
     </section>
     {chat && chatReady && <Fold fold={ask} id="wi-ask">{talking && <Chat api={chat} app={app} incident={i.id} face={mascotFace({ incident: i.status })} issuePrompt={prompt.text} />}</Fold>}
     {chart && <SceneBars data={chart} onRead={setReading} hover />}
@@ -274,7 +277,7 @@ export function WebIssue({ app, base, data, feature: f, issue: i, ai, chat, erro
       <section aria-labelledby="wi-why-title">
         <h2 id="wi-why-title">왜 이렇게 봤나요?</h2>
         <p>{whyLine}</p>
-        <FoldButton fold={why} id="wi-why" show={"근거 " + evidence + "개 보기"} hide="근거 접기" />
+        <FoldButton fold={why} id="wi-why" show={evidence ? "근거 " + evidence + "개 보기" : "조사 내용 보기"} hide={evidence ? "근거 접기" : "조사 내용 접기"} />
         <Fold fold={why} id="wi-why">
           {/* 보고서가 없어도 요청문은 그대로다. */}
           {reports ? <AiReport api={reports} app={app} incident={i.id} verdict={verdict} read={read} /> : <VerdictCard verdict={verdict} />}
