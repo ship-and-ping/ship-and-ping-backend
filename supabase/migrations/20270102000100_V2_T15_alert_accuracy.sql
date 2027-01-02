@@ -83,7 +83,7 @@ language sql stable set search_path='' as $$
     where e.n between 1 and 19 and e.first_at>now()-interval '3 minutes')
   when 'slow' then metric->>'slow_rule'='relative' and (
    (select count(*)=5 and bool_and(l.success and l.ms<=(metric->>'baseline_p95')::numeric) from last_five l)
-   or now()<date_bin('5 minutes',now(),timestamptz 'epoch')+interval '5 minutes'
+   or now()<date_bin('5 minutes',now(),timestamptz 'epoch')+interval '2 minutes'
     and exists(select from (
      select date_bin('5 minutes',now(),timestamptz 'epoch')-s.bucket age,sum(s.total) total,sum(s.duration_sum_ms) spent,min(e.min_ms) fastest
      from public.stats_5m s left join private.evaluation_buckets e using(app_id,feature_id,version,bucket)

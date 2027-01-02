@@ -26,6 +26,8 @@ create extension if not exists pgtap with schema extensions;
 set search_path=public,extensions;
 -- 어느 문장도 끝없이 돌지 않는다. 재생은 budget_s를 넘기면 느린 상황의 이름을 찍고 멈춘다.
 set local statement_timeout='300s';
+-- 즉석 컴파일은 결과와 상관없고, 짧은 호출을 수천 번 하는 시험에서는 시간만 쓴다. evaluate_app은 운영에서도 꺼 둔다.
+set local jit=off;
 set local timezone='UTC';
 set local client_min_messages=warning;
 select no_plan();
@@ -76,13 +78,13 @@ select pg_temp.phase('시계 바꾸기');
 -- 같은 글자에는 늘 같은 수가 나오는 0 이상 1 미만의 수. 시나리오와 씨앗값이 같으면 결과도 같다.
 create function pg_temp.u(k text) returns float8 language sql immutable as $$
  select (hashtextextended(k,15) & 2147483647)/2147483648.0 $$;
--- 배포나 멈춤처럼 앱 전체에 걸린 상황은 앱을 따로 쓴다. 나머지는 여덟 상황씩 한 앱의 기능으로 묶는다.
+-- 배포나 멈춤처럼 앱 전체에 걸린 상황은 앱을 따로 쓴다. 나머지는 열 상황씩 한 앱의 기능으로 묶는다.
 -- 판정은 앱마다 한 번이라 상황마다 앱을 두면 부르는 횟수만 늘어난다.
 create temp table runs as
  select row_number() over(order by sid,seed)::int n,x.*,
   -- 응답 멈춤 판정은 1분에 30건이 넘는 기능에서만 결과를 낸다. 그보다 적은 기능의 초 단위 기록은 시간만 쓰므로 뺀다.
   (select max(v) from (select s.rpm v from scenarios s where s.id=sid union all select g.rpm from segments g where g.sid=x.sid) y)*rate>=25 busy,
-  md5('accuracy app '||seed||case when shared then 'shared '||(row_number() over(partition by seed,shared order by end_min,sid)-1)/8 else sid end)::uuid app,
+  md5('accuracy app '||seed||case when shared then 'shared '||(row_number() over(partition by seed,shared order by end_min,sid)-1)/10 else sid end)::uuid app,
   md5('accuracy feature '||sid||seed)::uuid feature
  from (
   select s.id sid,seed,s.end_min,
