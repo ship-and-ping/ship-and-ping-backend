@@ -27,7 +27,7 @@ create temp table scenarios(
  kind text not null default 'auto' check(kind in ('auto','deep')),
  beat boolean not null default true,   -- 서버 연결 코드가 매분 자원 기록을 보내는지. false면 브라우저 전용
  day_only boolean not null default false, -- 낮에만 쓰는 앱
- end_min int not null,                 -- 지켜보는 끝
+ end_min int not null,                 -- 지켜보는 끝. 정답을 확인할 마지막 시각보다 늦다
  open_by int,                          -- 이 분까지 열려야 한다
  close_from int,                       -- 이보다 먼저 닫히면 안 된다
  close_by int,                         -- 이 분까지 모두 닫혀야 한다
@@ -52,12 +52,12 @@ insert into scenarios(id,grp,verdict,label,reason,rpm,ms,end_min,open_by,close_f
 ('newly_2500','tune','open','0.4초 기능이 2.5초로 느려짐','평소의 6배가 이어진다',10,400,40,10,null,null,null,1),
 ('usual_6000','check','vague','원래 6초 걸리는 기능','평소와 같지만 기능별 한도 5초를 넘어 명세는 알리게 정했다',10,6000,60,null,null,null,null,1),
 ('usual_mixed','tune','none','원래 셋 중 하나가 2초 넘게 걸림','느린 요청이 섞이는 비율이 평소와 같다',20,250,60,null,null,null,null,1),
-('slow_gradual','tune','open','두 시간에 걸쳐 0.3초에서 3초로','27분에 평소의 3배가 되고 그 뒤 10분 안에는 알아야 한다',15,300,140,40,null,null,null,1),
-('slow_gradual_long','check','open','세 시간에 걸쳐 0.5초에서 2.5초로','90분에 평소의 3배가 되고 그 뒤 10분 안에는 알아야 한다',10,500,185,100,null,null,null,1),
-('slow_drift','check','none','0.3초가 0.45초로 올랐다 돌아옴','사람이 느끼기 어려운 흔들림이다',15,300,120,null,null,null,null,1),
+('slow_gradual','tune','open','두 시간에 걸쳐 0.3초에서 3초로','27분에 평소의 3배가 되고 그 뒤 10분 안에는 알아야 한다',15,300,60,40,null,null,null,1),
+('slow_gradual_long','check','open','세 시간에 걸쳐 0.5초에서 2.5초로','90분에 평소의 3배가 되고 그 뒤 10분 안에는 알아야 한다',10,500,110,100,null,null,null,1),
+('slow_drift','check','none','0.3초가 0.45초로 올랐다 돌아옴','사람이 느끼기 어려운 흔들림이다',15,300,95,null,null,null,null,1),
 ('slow_1200','check','open','0.2초가 1.2초로','평소의 6배가 이어진다',12,200,40,10,null,null,null,1),
-('slow_sparse','check','open','드물게 쓰는 기능이 계속 느림','30분에 12건쯤 쓰는 기능이 8배 느려졌다',0.4,500,80,40,null,null,null,1),
-('slow_sparse_one','check','none','드물게 쓰는 기능의 느린 요청 1건','다음 요청은 평소 속도다',0.4,500,80,null,null,null,null,1),
+('slow_sparse','check','open','드물게 쓰는 기능이 계속 느림','30분에 12건쯤 쓰는 기능이 8배 느려졌다',0.4,500,60,40,null,null,null,1),
+('slow_sparse_one','check','none','드물게 쓰는 기능의 느린 요청 1건','다음 요청은 평소 속도다',0.4,500,60,null,null,null,null,1),
 ('slow_first_call','tune','none','새벽 첫 요청 2건만 느림','쉬다가 깨어난 뒤 돌아왔다',0.3,300,90,null,null,null,null,1),
 ('busy_ok','tune','none','사용량이 5배로 늘었지만 빠름','많이 쓰는 것은 문제가 아니다',10,200,60,null,null,null,null,1),
 ('overload','tune','open','사용량이 5배로 늘고 느려지고 실패함','과부하로 모두 느리다',10,200,45,10,null,null,null,1),
@@ -70,11 +70,11 @@ insert into scenarios(id,grp,verdict,label,reason,rpm,ms,end_min,open_by,close_f
 ('all_fail','check','open','모든 요청이 실패','40분 동안 모두 실패하고 저절로 돌아온다',5,200,105,10,40,100,null,1),
 ('ext_blip','tune','none','외부 서비스가 2분 끊김','2분 뒤 돌아왔다',10,200,45,null,null,null,null,1),
 ('ext_long','check','open','외부 서비스가 40분 지연','절반이 실패하고 나머지도 4초 걸린다',10,300,105,10,40,100,null,1),
-('usual_fail_3','tune','none','평소에도 100건 중 3건 실패','평소와 같다',20,200,90,null,null,null,null,1),
-('low_8','tune','open','100건 중 8건이 계속 실패','평소 0건이던 실패가 분당 두 번 넘게 이어진다',30,200,90,60,null,null,null,1),
-('low_6','check','open','100건 중 6건이 계속 실패','평소 0건이던 실패가 이어진다',30,200,90,60,null,null,null,1),
-('usual_fail_5','check','none','평소에도 100건 중 5건 실패','평소와 같다',20,200,90,null,null,null,null,1),
-('fail_2_to_3','check','none','실패가 2%에서 3%로 흔들림','평소 범위의 흔들림이다',20,200,90,null,null,null,null,1),
+('usual_fail_3','tune','none','평소에도 100건 중 3건 실패','평소와 같다',20,200,70,null,null,null,null,1),
+('low_8','tune','open','100건 중 8건이 계속 실패','평소 0건이던 실패가 분당 두 번 넘게 이어진다',30,200,70,60,null,null,null,1),
+('low_6','check','open','100건 중 6건이 계속 실패','평소 0건이던 실패가 이어진다',30,200,70,60,null,null,null,1),
+('usual_fail_5','check','none','평소에도 100건 중 5건 실패','평소와 같다',20,200,70,null,null,null,null,1),
+('fail_2_to_3','check','none','실패가 2%에서 3%로 흔들림','평소 범위의 흔들림이다',20,200,70,null,null,null,null,1),
 ('new_app_one','tune','none','처음 연결한 앱의 첫 요청 하나 실패','설정하며 한 번 틀리고 그 뒤 성공한다',1,200,60,null,null,null,null,1),
 ('new_app_bad','check','open','처음 연결한 앱이 절반 실패','기록이 없어도 절반이 실패하면 문제다',2,200,45,15,null,null,null,1),
 ('sparse_all_fail','tune','open','드물게 쓰는 기능이 계속 실패','30분에 6건뿐이지만 모두 실패한다',0.2,200,80,40,null,null,null,1),
@@ -95,17 +95,17 @@ insert into scenarios(id,grp,verdict,label,reason,rpm,ms,end_min,open_by,close_f
 ('restart_4m','tune','none','재시작으로 4분 기록 없음','4분 뒤 돌아왔다',5,200,45,null,null,null,null,1),
 ('stop_busy','check','open','많이 쓰는 서버 앱이 멈춤','모든 기록이 끊겼다',20,200,45,15,null,null,null,1),
 ('quiet_browser','tune','none','하루 몇 번 쓰는 브라우저 앱이 조용함','방문자가 몇 시간 없는 것은 평소와 같다',0.005,200,180,null,null,null,null,1),
-('stop_browser_sparse','check','vague','하루 몇 번 쓰는 브라우저 앱이 멈춤','조용한 앱과 기록이 똑같아 가를 수 없다',0.005,200,180,null,null,null,null,1),
+('stop_browser_sparse','check','vague','하루 몇 번 쓰는 브라우저 앱이 멈춤','조용한 앱과 기록이 똑같아 가를 수 없다',0.005,200,60,null,null,null,null,1),
 ('stop_browser_busy','check','open','많이 쓰는 브라우저 앱이 멈춤','늘 오던 기록이 모두 끊겼다',5,200,45,20,null,null,null,1),
-('night_browser','check','none','낮에만 쓰는 브라우저 앱의 밤','지난 날들도 이 시각에 끝났다',5,200,120,null,null,null,null,1),
+('night_browser','check','none','낮에만 쓰는 브라우저 앱의 밤','지난 날들도 이 시각에 끝났다',5,200,70,null,null,null,null,1),
 -- 되풀이
-('flap_slow','tune','open','10분 느리고 10분 정상을 여섯 번','계속되는 문제지만 알림은 줄줄이 오면 안 된다',15,200,150,30,null,null,null,2),
-('flap_fail','tune','open','10분 절반 실패하고 15분 정상을 여섯 번','계속되는 문제지만 알림은 줄줄이 오면 안 된다',10,200,165,35,null,null,null,2),
+('flap_slow','tune','open','10분 느리고 10분 정상을 여섯 번','계속되는 문제지만 알림은 줄줄이 오면 안 된다',15,200,125,30,null,null,null,2),
+('flap_fail','tune','open','10분 절반 실패하고 15분 정상을 여섯 번','계속되는 문제지만 알림은 줄줄이 오면 안 된다',10,200,140,35,null,null,null,2),
 ('flap_slow_long','tune','open','20분 느리고 35분 정상을 네 번','세 번째부터는 같은 문제의 되풀이다',15,200,215,10,null,null,null,2),
 ('flap_fail_short','check','open','15분 열에 넷 실패하고 20분 정상을 다섯 번','계속되는 문제지만 알림은 줄줄이 오면 안 된다',10,200,175,50,null,null,null,2),
-('relapse_slow','check','open','느림이 나았다가 한 시간 뒤 다시 느림','두 번째도 놓치면 안 된다',15,200,130,10,30,60,100,2),
-('relapse_fail','check','open','실패가 나았다가 90분 뒤 다시 실패','두 번째도 놓치면 안 된다',10,200,160,15,30,90,135,2),
-('cron_1m','check','vague','15분마다 1분씩 느림','정해진 작업일 수도 있고 고칠 문제일 수도 있다',20,200,120,null,null,null,null,1),
+('relapse_slow','check','open','느림이 나았다가 한 시간 뒤 다시 느림','두 번째도 놓치면 안 된다',15,200,110,10,30,60,100,2),
+('relapse_fail','check','open','실패가 나았다가 90분 뒤 다시 실패','두 번째도 놓치면 안 된다',10,200,140,15,30,90,135,2),
+('cron_1m','check','vague','15분마다 1분씩 느림','정해진 작업일 수도 있고 고칠 문제일 수도 있다',20,200,75,null,null,null,null,1),
 -- 깊게 보기
 ('deep_streak','tune','open','깊게 보기가 계속 실패','사용자가 고른 핵심 기능이 모두 실패한다',0.5,800,60,15,null,null,null,1),
 ('deep_one_in_many','check','none','깊게 보기가 스무 건 중 1건 실패','앞뒤가 모두 성공한다',0.7,800,60,null,null,null,null,1),

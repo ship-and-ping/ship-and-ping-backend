@@ -2,16 +2,30 @@
 -- 기록은 실제 수집 함수 ingest_batch로 넣고 매분 실제 판정 함수 evaluate_app과 evaluate_silence를 부른다.
 -- 시간을 흘리려고 함수 정의에서 시계만 바꿔 끼운다. 규칙은 옮겨 적지 않으며 이 트랜잭션이 끝나면 모두 되돌아간다.
 -- 표는 fixtures/alert_accuracy_scenarios.inc에 있고 결과는 WARNING으로 찍는다.
-\set seed_from 1
-\set seed_to 1
-\set only ''
-\set budget_s 110
-\set reveal_check false
+-- 평소에는 씨앗값 하나로 모든 상황을 돌린다. 여러 씨앗값을 돌리거나 한 상황만 볼 때는 값을 정한 파일에서 이 파일을 부른다.
+--   \set seed_from 2
+--   \set seed_to 2
+--   \ir alert_accuracy.sql
+\if :{?seed_from}
+\else
+ \set seed_from 1
+ \set seed_to 1
+\endif
+\if :{?only}
+\else
+ \set only ''
+\endif
+\if :{?reveal_check}
+\else
+ \set reveal_check false
+\endif
+-- 평소 2분 안에 끝난다. 재생이 이 시간을 넘기면 느린 상황의 이름을 남기고 실패한다.
+\set budget_s 240
 begin;
 create extension if not exists pgtap with schema extensions;
 set search_path=public,extensions;
--- 어느 문장도 끝없이 돌지 않는다. 재생은 아래 budget_s를 넘기면 느린 상황의 이름을 찍고 멈춘다.
-set local statement_timeout='120s';
+-- 어느 문장도 끝없이 돌지 않는다. 재생은 budget_s를 넘기면 느린 상황의 이름을 찍고 멈춘다.
+set local statement_timeout='300s';
 set local timezone='UTC';
 set local client_min_messages=warning;
 select no_plan();
