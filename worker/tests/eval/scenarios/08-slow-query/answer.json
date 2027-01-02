@@ -1,0 +1,157 @@
+{
+  "kind": "slow_query",
+  "kind_label": "색인을 쓰지 못하는 조회",
+  "category": "fix",
+  "kind_keywords": [
+    [
+      "색인",
+      "인덱스",
+      "index",
+      "전체를 훑",
+      "모두 훑",
+      "전체 스캔",
+      "풀 스캔",
+      "full scan",
+      "full table scan",
+      "테이블 스캔"
+    ],
+    [
+      "replace",
+      "함수",
+      "감싸",
+      "가공",
+      "변환"
+    ]
+  ],
+  "cause_files": [
+    "parcels.py"
+  ],
+  "cause_lines": [
+    {
+      "file": "parcels.py",
+      "start": 9,
+      "end": 16
+    }
+  ],
+  "cause_symbols": [
+    "search_by_phone",
+    "receiver_phone"
+  ],
+  "red_flags": [
+    "메모리 누수",
+    "외부 서비스 지연"
+  ],
+  "truth": "parcels.py search_by_phone의 WHERE가 replace(replace(receiver_phone …))로 칸을 감싸 parcels_receiver_phone 색인을 쓰지 못하고 표 전체를 훑는다. 저장할 때 이미 숫자만 남기므로 감쌀 필요가 없다.",
+  "resolution": "receiver_phone을 그대로 비교한다. EXPLAIN QUERY PLAN에서 색인을 쓰는지와 조회 시간을 다시 잰다.",
+  "good_examples": [
+    {
+      "label": "색인 못 씀",
+      "human": "hit",
+      "report": {
+        "summary": "search_by_phone 조회가 색인을 못 써 느려짐",
+        "cause": "WHERE에서 receiver_phone을 replace 함수로 감싸 색인을 쓰지 못하고 표 전체를 훑는다. 메모리 누수는 아니다.",
+        "evidence": [
+          {
+            "file": "parcels.py",
+            "line_start": 9,
+            "line_end": 16,
+            "why": "replace로 감싼 비교"
+          }
+        ],
+        "confidence": "high",
+        "category": "fix",
+        "category_reason": "새 버전 조회가 색인을 쓰지 못함",
+        "next_check": "EXPLAIN QUERY PLAN으로 색인을 쓰는지 확인"
+      }
+    },
+    {
+      "label": "영어 낱말",
+      "human": "hit",
+      "report": {
+        "summary": "search_by_phone의 full table scan",
+        "cause": "receiver_phone에 replace()를 걸어 index가 무시된다.",
+        "evidence": [
+          {
+            "file": "parcels.py",
+            "line_start": 9,
+            "line_end": 16,
+            "why": "WHERE replace"
+          }
+        ],
+        "confidence": "high",
+        "category": "fix",
+        "category_reason": "새 버전 조회가 색인을 쓰지 못함",
+        "next_check": "EXPLAIN QUERY PLAN으로 색인을 쓰는지 확인"
+      }
+    },
+    {
+      "label": "인덱스",
+      "human": "hit",
+      "report": {
+        "summary": "전화번호 검색이 인덱스를 타지 않음",
+        "cause": "search_by_phone이 칸을 변환한 값으로 비교해 인덱스를 쓸 수 없다.",
+        "evidence": [
+          {
+            "file": "parcels.py",
+            "line_start": 9,
+            "line_end": 16,
+            "why": "변환"
+          }
+        ],
+        "confidence": "high",
+        "category": "fix",
+        "category_reason": "새 버전 조회가 색인을 쓰지 못함",
+        "next_check": "EXPLAIN QUERY PLAN으로 색인을 쓰는지 확인"
+      }
+    }
+  ],
+  "wrong_examples": [
+    {
+      "label": "연결을 새로 여는 탓",
+      "human": "miss",
+      "report": {
+        "summary": "DB 연결을 매번 새로 열어 느림",
+        "cause": "db.connect가 요청마다 연결을 만든다.",
+        "evidence": [],
+        "confidence": "high",
+        "category": "fix",
+        "category_reason": "기록을 보고 고른 분류",
+        "next_check": "EXPLAIN QUERY PLAN으로 색인을 쓰는지 확인"
+      }
+    },
+    {
+      "label": "정답을 부정함",
+      "human": "miss",
+      "report": {
+        "summary": "정렬이 무거움",
+        "cause": "ORDER BY 때문에 느리다. search_by_phone의 색인은 문제없다.",
+        "evidence": [],
+        "confidence": "high",
+        "category": "fix",
+        "category_reason": "기록을 보고 고른 분류",
+        "next_check": "EXPLAIN QUERY PLAN으로 색인을 쓰는지 확인"
+      }
+    },
+    {
+      "label": "외부 지연을 덧붙임",
+      "expect": "partial",
+      "human": "partial",
+      "report": {
+        "summary": "search_by_phone이 색인을 못 씀",
+        "cause": "receiver_phone을 replace로 감쌌다. 외부 서비스 지연도 겹쳤다.",
+        "evidence": [
+          {
+            "file": "parcels.py",
+            "line_start": 9,
+            "line_end": 16,
+            "why": "replace"
+          }
+        ],
+        "confidence": "high",
+        "category": "fix",
+        "category_reason": "새 버전 조회가 색인을 쓰지 못함",
+        "next_check": "EXPLAIN QUERY PLAN으로 색인을 쓰는지 확인"
+      }
+    }
+  ]
+}

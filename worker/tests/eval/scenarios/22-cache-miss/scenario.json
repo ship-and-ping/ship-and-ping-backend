@@ -1,0 +1,145 @@
+{
+  "title": "㉒ 캐시가 맞지 않음",
+  "description": "화면이 주소에 붙이는 ts까지 캐시 열쇠에 넣어 캐시가 한 번도 맞지 않고 시세를 매번 다시 계산한다.",
+  "split": "tune",
+  "shared": "_shared_py",
+  "sources": [
+    {
+      "what": "앱 코드와 결함",
+      "from": "V2-T14에서 만든 작은 예제 앱(files/). 이 기기에서 repro/ 시험으로 재현했다",
+      "measured": true
+    },
+    {
+      "what": "거래 1,000만 줄에서 되풀이 요청 12건이 모두 다시 계산(계산 15번), 중간값 233.2ms, 고친 뒤 계산 3번 0.2ms",
+      "from": "2027-01-02 repro/ 시험 출력(REPRO_ROWS=10000000)",
+      "measured": true
+    }
+  ],
+  "reconstructed": [
+    "만든 상황이다. 운영에서 일어난 일이 아니고 운영 기록을 쓰지 않았다(실측 아님).",
+    "시각, 버전 이름, 분당 요청 수: 재현한 요청을 실제 앱의 속도로 늘어놓은 값(실측 아님)."
+  ],
+  "noise": [
+    "_shared_py의 httpkit.py·text_utils.py·scripts/load.py: 결함과 관계없는 파일",
+    "품목 목록 보기는 정상"
+  ],
+  "repro": {
+    "mode": "code",
+    "run": "repro.py"
+  },
+  "detection": {
+    "caught": true,
+    "rule": "느려짐 경보",
+    "why": "중간값 233ms가 바닥 기준 200ms를 넘는다. 계산이 200ms보다 가벼우면 캐시가 전혀 안 맞아도 열리지 않는다"
+  },
+  "context": {
+    "previous_version": "cd7082e",
+    "opened_version": "1fa6e9b",
+    "incident": {
+      "kind": "slow",
+      "feature": "시세 보기",
+      "route": "/api/prices",
+      "versions": [
+        "1fa6e9b",
+        "cd7082e"
+      ],
+      "errors": []
+    },
+    "profile": {
+      "language": "Python",
+      "framework": "http.server",
+      "database": "none"
+    }
+  },
+  "github": {
+    "compare": [
+      "cache.py"
+    ],
+    "search": [
+      "README.md",
+      "app.py",
+      "cache.py",
+      "httpkit.py",
+      "prices.py",
+      "scripts/load.py",
+      "static/chart.js",
+      "text_utils.py"
+    ]
+  },
+  "record": {
+    "now": "2026-12-30T11:30:00",
+    "kind": "slow",
+    "feature": "시세 보기",
+    "method": "GET",
+    "route": "/api/prices",
+    "opened_at": "2026-12-30T11:16:02",
+    "opened_version": "1fa6e9b",
+    "versions": [
+      [
+        "1fa6e9b",
+        "2026-12-30T11:03:30"
+      ],
+      [
+        "cd7082e",
+        "2026-12-23T09:00:00"
+      ]
+    ],
+    "metric": {
+      "total": 61,
+      "window": 10,
+      "p50": 233,
+      "baseline_p50": 1,
+      "baseline_p95": 4
+    },
+    "worst": {
+      "p50": 239
+    },
+    "rpm": [
+      6,
+      6
+    ],
+    "context": {
+      "slow_start": "2026-12-30T11:05:00",
+      "incident_start": "2026-12-30T11:05:00",
+      "usual_rpm": 14,
+      "incident_rpm": 14
+    },
+    "flow": [
+      [
+        "11:02",
+        14,
+        1,
+        0,
+        44
+      ],
+      [
+        "11:05",
+        14,
+        5,
+        0,
+        44
+      ],
+      [
+        "11:08",
+        14,
+        5,
+        0,
+        44
+      ],
+      [
+        "11:11",
+        14,
+        6,
+        0,
+        44
+      ],
+      [
+        "11:14",
+        14,
+        5,
+        0,
+        44
+      ]
+    ]
+  }
+}

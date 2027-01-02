@@ -1,0 +1,156 @@
+{
+  "kind": "lock",
+  "kind_label": "두 잠금을 서로 반대 순서로 얻음",
+  "category": "fix",
+  "kind_keywords": [
+    [
+      "잠금",
+      "lock",
+      "락",
+      "LOCKS"
+    ],
+    [
+      "교착",
+      "deadlock",
+      "데드락",
+      "순서",
+      "서로 기다",
+      "서로를 기다",
+      "맞물"
+    ]
+  ],
+  "cause_files": [
+    "wallets.py"
+  ],
+  "cause_lines": [
+    {
+      "file": "wallets.py",
+      "start": 24,
+      "end": 27
+    }
+  ],
+  "cause_symbols": [
+    "send",
+    "wallets.send",
+    "hold",
+    "LOCKS"
+  ],
+  "red_flags": [
+    "메모리 누수",
+    "포인트가 모자",
+    "외부 서비스"
+  ],
+  "truth": "wallets.send는 보내는 지갑을 잠근 채 받는 지갑 잠금을 기다린다. 1번에서 2번, 2번에서 1번이 같은 때 오면 서로 상대의 잠금을 기다리다 2초 뒤 WalletBusyError가 난다.",
+  "resolution": "지갑 번호가 작은 쪽부터 잠근다. 서로에게 동시에 보내 둘 다 성공하는지 본다.",
+  "good_examples": [
+    {
+      "label": "서로 기다림",
+      "human": "hit",
+      "report": {
+        "summary": "send가 잠금을 반대 순서로 얻어 서로 기다림",
+        "cause": "보내는 지갑을 잠근 채 받는 지갑 잠금을 기다려 교착이 생긴다. 메모리 누수는 아니다.",
+        "evidence": [
+          {
+            "file": "wallets.py",
+            "line_start": 24,
+            "line_end": 27,
+            "why": "두 잠금"
+          }
+        ],
+        "confidence": "high",
+        "category": "fix",
+        "category_reason": "잠금 순서가 요청마다 다른 코드",
+        "next_check": "두 사람이 서로에게 동시에 보내 보기"
+      }
+    },
+    {
+      "label": "데드락",
+      "human": "hit",
+      "report": {
+        "summary": "wallets.send의 데드락",
+        "cause": "hold(from_id) 뒤 hold(to_id)를 불러 맞보내기에서 락이 맞물린다.",
+        "evidence": [
+          {
+            "file": "wallets.py",
+            "line_start": 24,
+            "line_end": 27,
+            "why": "데드락"
+          }
+        ],
+        "confidence": "high",
+        "category": "fix",
+        "category_reason": "잠금 순서가 요청마다 다른 코드",
+        "next_check": "두 사람이 서로에게 동시에 보내 보기"
+      }
+    },
+    {
+      "label": "순서",
+      "human": "hit",
+      "report": {
+        "summary": "LOCKS를 얻는 순서가 요청마다 다름",
+        "cause": "send의 잠금 순서가 보내는 방향에 따라 달라 서로를 기다린다.",
+        "evidence": [
+          {
+            "file": "wallets.py",
+            "line_start": 24,
+            "line_end": 27,
+            "why": "순서"
+          }
+        ],
+        "confidence": "high",
+        "category": "fix",
+        "category_reason": "잠금 순서가 요청마다 다른 코드",
+        "next_check": "두 사람이 서로에게 동시에 보내 보기"
+      }
+    }
+  ],
+  "wrong_examples": [
+    {
+      "label": "잔액",
+      "human": "miss",
+      "report": {
+        "summary": "지갑 번호가 잘못됨",
+        "cause": "없는 지갑으로 보낸다.",
+        "evidence": [],
+        "confidence": "high",
+        "category": "fix",
+        "category_reason": "기록을 보고 고른 분류",
+        "next_check": "두 사람이 서로에게 동시에 보내 보기"
+      }
+    },
+    {
+      "label": "정답을 부정함",
+      "human": "miss",
+      "report": {
+        "summary": "지갑 보기가 무거움",
+        "cause": "읽기가 오래 걸린다. send의 잠금 순서는 원인이 아니다.",
+        "evidence": [],
+        "confidence": "high",
+        "category": "fix",
+        "category_reason": "기록을 보고 고른 분류",
+        "next_check": "두 사람이 서로에게 동시에 보내 보기"
+      }
+    },
+    {
+      "label": "메모리 누수를 덧붙임",
+      "expect": "partial",
+      "human": "partial",
+      "report": {
+        "summary": "send의 잠금 교착",
+        "cause": "hold가 서로 기다린다. 메모리 누수도 있다.",
+        "evidence": [
+          {
+            "file": "wallets.py",
+            "line_start": 24,
+            "line_end": 27,
+            "why": "교착"
+          }
+        ],
+        "confidence": "high",
+        "category": "fix",
+        "category_reason": "잠금 순서가 요청마다 다른 코드",
+        "next_check": "두 사람이 서로에게 동시에 보내 보기"
+      }
+    }
+  ]
+}

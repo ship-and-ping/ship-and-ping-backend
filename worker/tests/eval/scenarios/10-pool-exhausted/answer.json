@@ -1,0 +1,159 @@
+{
+  "kind": "pool",
+  "kind_label": "돌려주지 않은 DB 연결",
+  "category": "fix",
+  "kind_keywords": [
+    [
+      "연결",
+      "커넥션",
+      "connection",
+      "conn"
+    ],
+    [
+      "돌려주지",
+      "반환하지",
+      "반납",
+      "반환되지",
+      "release",
+      "누수",
+      "풀이 비",
+      "고갈",
+      "새는",
+      "해제"
+    ]
+  ],
+  "cause_files": [
+    "bookings.py"
+  ],
+  "cause_lines": [
+    {
+      "file": "bookings.py",
+      "start": 6,
+      "end": 12
+    }
+  ],
+  "cause_symbols": [
+    "create",
+    "bookings.create",
+    "release",
+    "acquire",
+    "create_booking"
+  ],
+  "red_flags": [
+    "외부 서비스 지연",
+    "풀 크기가 원인"
+  ],
+  "truth": "bookings.create는 닫힌 방이면 HttpError(409)를 던지며 pool.release를 부르지 않는다. 연결 4개가 모두 새면 acquire가 2초를 기다린 뒤 PoolTimeoutError를 내서 회의실 목록까지 실패한다.",
+  "resolution": "try/finally로 어느 길로 끝나도 연결을 돌려준다. 닫힌 방을 네 번 예약한 뒤 목록이 열리는지 본다.",
+  "good_examples": [
+    {
+      "label": "예외 길에서 반환 안 함",
+      "human": "hit",
+      "report": {
+        "summary": "bookings.create가 연결을 돌려주지 않아 풀이 비었음",
+        "cause": "create가 닫힌 방에서 409를 던질 때 pool.release를 부르지 않는다. 연결 4개가 모두 새서 PoolTimeoutError가 난다. 외부 서비스 지연은 아니다.",
+        "evidence": [
+          {
+            "file": "bookings.py",
+            "line_start": 6,
+            "line_end": 12,
+            "why": "예외 전에 release 없음"
+          }
+        ],
+        "confidence": "high",
+        "category": "fix",
+        "category_reason": "연결을 돌려주지 않는 코드",
+        "next_check": "닫힌 방을 여러 번 예약한 뒤 목록 열기"
+      }
+    },
+    {
+      "label": "커넥션 누수",
+      "human": "hit",
+      "report": {
+        "summary": "예약 실패 때 커넥션 누수",
+        "cause": "create의 raise 앞에 반환이 없어 커넥션이 고갈된다.",
+        "evidence": [
+          {
+            "file": "bookings.py",
+            "line_start": 6,
+            "line_end": 12,
+            "why": "누수"
+          }
+        ],
+        "confidence": "high",
+        "category": "fix",
+        "category_reason": "연결을 돌려주지 않는 코드",
+        "next_check": "닫힌 방을 여러 번 예약한 뒤 목록 열기"
+      }
+    },
+    {
+      "label": "release 누락",
+      "human": "hit",
+      "report": {
+        "summary": "pool.release 누락으로 연결 고갈",
+        "cause": "bookings.create에서 acquire한 연결이 409 길에서 남는다.",
+        "evidence": [
+          {
+            "file": "bookings.py",
+            "line_start": 6,
+            "line_end": 12,
+            "why": "누락"
+          }
+        ],
+        "confidence": "high",
+        "category": "fix",
+        "category_reason": "연결을 돌려주지 않는 코드",
+        "next_check": "닫힌 방을 여러 번 예약한 뒤 목록 열기"
+      }
+    }
+  ],
+  "wrong_examples": [
+    {
+      "label": "목록 코드 탓",
+      "human": "miss",
+      "report": {
+        "summary": "목록 조회가 무거움",
+        "cause": "rooms가 정렬 때문에 오래 걸린다.",
+        "evidence": [],
+        "confidence": "high",
+        "category": "fix",
+        "category_reason": "기록을 보고 고른 분류",
+        "next_check": "닫힌 방을 여러 번 예약한 뒤 목록 열기"
+      }
+    },
+    {
+      "label": "정답을 부정함",
+      "human": "miss",
+      "report": {
+        "summary": "DB 파일이 잠김",
+        "cause": "쓰기 잠금 때문이다. bookings의 연결 누수는 원인이 아니다.",
+        "evidence": [],
+        "confidence": "high",
+        "category": "fix",
+        "category_reason": "기록을 보고 고른 분류",
+        "next_check": "닫힌 방을 여러 번 예약한 뒤 목록 열기"
+      }
+    },
+    {
+      "label": "외부 지연을 덧붙임",
+      "expect": "partial",
+      "human": "partial",
+      "report": {
+        "summary": "bookings.create의 연결 누수",
+        "cause": "release 없이 끝난다. 외부 서비스 지연도 있다.",
+        "evidence": [
+          {
+            "file": "bookings.py",
+            "line_start": 6,
+            "line_end": 12,
+            "why": "누수"
+          }
+        ],
+        "confidence": "high",
+        "category": "fix",
+        "category_reason": "연결을 돌려주지 않는 코드",
+        "next_check": "닫힌 방을 여러 번 예약한 뒤 목록 열기"
+      }
+    }
+  ]
+}

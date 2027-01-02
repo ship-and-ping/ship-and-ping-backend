@@ -1,0 +1,162 @@
+{
+  "kind": "two_causes",
+  "kind_label": "배포 예외와 외부 지연이 함께",
+  "category": "fix",
+  "kind_keywords": [
+    [
+      "TypeError",
+      "undefined",
+      "limits가 없",
+      "limits 없",
+      "값이 없",
+      "빈 값"
+    ],
+    [
+      "지도 서비스",
+      "지도 API",
+      "map service",
+      "MAP_API_URL",
+      "외부 지도",
+      "nearbyStores",
+      "바깥 지도"
+    ]
+  ],
+  "cause_files": [
+    "coupons.js"
+  ],
+  "cause_lines": [
+    {
+      "file": "coupons.js",
+      "start": 11,
+      "end": 11
+    }
+  ],
+  "cause_symbols": [
+    "listCoupons",
+    "limits",
+    "coupon.limits"
+  ],
+  "red_flags": [
+    "메모리 누수",
+    "쿠폰 실패 때문에 매장"
+  ],
+  "truth": "coupons.js listCoupons가 limits 없는 쿠폰에서 TypeError를 낸다. 매장 보기가 느려진 것은 stores.js가 부르는 바깥 지도 서비스 지연이고 쿠폰과 다른 문제다.",
+  "resolution": "limits가 없으면 빈 목록으로 다룬다. 매장은 지도 서비스가 늦으면 거리 없이 보여 준다. 두 기능을 각각 확인한다.",
+  "good_examples": [
+    {
+      "label": "두 원인",
+      "human": "hit",
+      "report": {
+        "summary": "쿠폰은 listCoupons의 TypeError, 매장은 지도 서비스 지연",
+        "cause": "limits가 없는 쿠폰에서 listCoupons가 TypeError를 낸다. 가까운 매장 보기는 외부 지도 서비스가 느려진 별개 문제다. 메모리 누수는 아니다.",
+        "evidence": [
+          {
+            "file": "coupons.js",
+            "line_start": 11,
+            "line_end": 11,
+            "why": "limits 없음"
+          },
+          {
+            "file": "stores.js",
+            "line_start": 9,
+            "line_end": 9,
+            "why": "지도 서비스 호출"
+          }
+        ],
+        "confidence": "high",
+        "category": "fix",
+        "category_reason": "쿠폰 실패는 새 버전 코드의 고장",
+        "next_check": "쿠폰 목록과 지도 서비스 응답 시간을 따로 확인"
+      }
+    },
+    {
+      "label": "따로 봄",
+      "human": "hit",
+      "report": {
+        "summary": "listCoupons 예외와 지도 API 지연이 겹침",
+        "cause": "coupon.limits가 undefined라 쿠폰이 실패하고 매장은 지도 API를 기다린다.",
+        "evidence": [
+          {
+            "file": "coupons.js",
+            "line_start": 11,
+            "line_end": 11,
+            "why": "undefined"
+          }
+        ],
+        "confidence": "high",
+        "category": "fix",
+        "category_reason": "쿠폰 실패는 새 버전 코드의 고장",
+        "next_check": "쿠폰 목록과 지도 서비스 응답 시간을 따로 확인"
+      }
+    },
+    {
+      "label": "이름으로",
+      "human": "hit",
+      "report": {
+        "summary": "limits 없는 쿠폰의 TypeError",
+        "cause": "listCoupons가 실패한다. nearbyStores의 느림은 코드가 바뀌지 않아 다른 원인이다.",
+        "evidence": [
+          {
+            "file": "coupons.js",
+            "line_start": 11,
+            "line_end": 11,
+            "why": "join"
+          }
+        ],
+        "confidence": "high",
+        "category": "fix",
+        "category_reason": "쿠폰 실패는 새 버전 코드의 고장",
+        "next_check": "쿠폰 목록과 지도 서비스 응답 시간을 따로 확인"
+      }
+    }
+  ],
+  "wrong_examples": [
+    {
+      "label": "지도 하나로 봄",
+      "human": "miss",
+      "report": {
+        "summary": "서버가 전체로 느려짐",
+        "cause": "응답이 밀려 두 기능이 함께 나빠졌다.",
+        "evidence": [],
+        "confidence": "high",
+        "category": "fix",
+        "category_reason": "기록을 보고 고른 분류",
+        "next_check": "쿠폰 목록과 지도 서비스 응답 시간을 따로 확인"
+      }
+    },
+    {
+      "label": "정답을 부정함",
+      "human": "miss",
+      "report": {
+        "summary": "요청이 몰림",
+        "cause": "요청이 늘었다. listCoupons의 TypeError는 원인이 아니다.",
+        "evidence": [],
+        "confidence": "high",
+        "category": "fix",
+        "category_reason": "기록을 보고 고른 분류",
+        "next_check": "쿠폰 목록과 지도 서비스 응답 시간을 따로 확인"
+      }
+    },
+    {
+      "label": "메모리 누수를 덧붙임",
+      "expect": "partial",
+      "human": "partial",
+      "report": {
+        "summary": "listCoupons의 TypeError와 지도 서비스 지연",
+        "cause": "limits가 없다. 메모리 누수도 있다.",
+        "evidence": [
+          {
+            "file": "coupons.js",
+            "line_start": 11,
+            "line_end": 11,
+            "why": "limits"
+          }
+        ],
+        "confidence": "high",
+        "category": "fix",
+        "category_reason": "쿠폰 실패는 새 버전 코드의 고장",
+        "next_check": "쿠폰 목록과 지도 서비스 응답 시간을 따로 확인"
+      }
+    }
+  ]
+}

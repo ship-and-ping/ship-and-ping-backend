@@ -1,0 +1,154 @@
+{
+  "title": "㉛ 과부하(길 찾기)",
+  "description": "배포 없이 요청이 평소의 수십 배로 몰려 CPU 하나가 꽉 차고 처리 전 대기가 쌓인다.",
+  "split": "final",
+  "shared": "_shared_node",
+  "sources": [
+    {
+      "what": "앱 코드와 결함",
+      "from": "V2-T14에서 만든 작은 예제 앱(files/). 이 기기에서 repro/ 시험으로 재현했다",
+      "measured": true
+    },
+    {
+      "what": "한꺼번에 40개씩 160건: 중간값 370.2ms, 평균 335ms, CPU 94%, 평소 하나씩 부를 때 11.4ms, 실패 0건, 처리량 초당 87건",
+      "from": "2027-01-03 repro/ 시험 출력",
+      "measured": true
+    }
+  ],
+  "reconstructed": [
+    "만든 상황이다. 운영에서 일어난 일이 아니고 운영 기록을 쓰지 않았다(실측 아님).",
+    "시각, 버전 이름, 분당 요청 수: 재현한 요청을 실제 앱의 속도로 늘어놓은 값(실측 아님).",
+    "처리 전 대기 97%는 (평균 335ms - 혼자일 때 11.4ms) / 평균으로 셈한 값이다.",
+    "CPU 100%는 시스템 전체 값으로 정한 것이고 잰 프로세스 값은 94%다(실측 아님)."
+  ],
+  "noise": [
+    "_shared_node의 http-kit.js·format.js·scripts/load.js: 결함과 관계없는 파일",
+    "route.js의 계산은 무겁지만 배포 전후 그대로다"
+  ],
+  "repro": {
+    "mode": "operate",
+    "run": "repro.mjs",
+    "resolve": "몰린 요청을 나눠 받는다. 사람이 정한 한도로 빠르게 거절하거나 서버 CPU를 늘린다.",
+    "confirm": "같은 부하에서 CPU가 85% 아래이고 응답이 평소 값으로 돌아오는지 본다."
+  },
+  "detection": {
+    "caught": true,
+    "rule": "과부하, 느려짐 경보",
+    "why": "CPU 95% 이상, 대기 절반 이상, 평소의 3배 이상이 2분 이어지면 과부하로 열린다. 잰 CPU 94%가 그대로면 느려짐으로만 열린다"
+  },
+  "context": {
+    "previous_version": "f3a8b12",
+    "opened_version": "0d7ce95",
+    "incident": {
+      "kind": "slow",
+      "feature": "자전거 길 찾기",
+      "route": "/api/routes/:from/:to",
+      "versions": [
+        "0d7ce95",
+        "f3a8b12"
+      ],
+      "errors": []
+    },
+    "profile": {
+      "language": "JavaScript",
+      "framework": "Node.js",
+      "database": "none"
+    }
+  },
+  "github": {
+    "compare": [],
+    "search": [
+      "README.md",
+      "format.js",
+      "http-kit.js",
+      "route.js",
+      "scripts/load.js",
+      "server.js",
+      "stops.js"
+    ]
+  },
+  "record": {
+    "now": "2026-12-30T18:40:00",
+    "kind": "slow",
+    "feature": "자전거 길 찾기",
+    "method": "GET",
+    "route": "/api/routes/:from/:to",
+    "opened_at": "2026-12-30T18:26:03",
+    "opened_version": "0d7ce95",
+    "versions": [
+      [
+        "0d7ce95",
+        "2026-12-18T09:00:00"
+      ],
+      [
+        "f3a8b12",
+        "2026-12-09T09:00:00"
+      ]
+    ],
+    "metric": {
+      "slow_rule": "saturation",
+      "avg_ms": 335,
+      "queue_ms": 324,
+      "queue_pct": 97,
+      "cpu_pct": 100,
+      "in_flight": 40,
+      "p50": 370,
+      "baseline_p50": 11,
+      "baseline_p95": 15
+    },
+    "rpm": [
+      5100,
+      5000
+    ],
+    "context": {
+      "slow_start": "2026-12-30T18:24:00",
+      "incident_start": "2026-12-30T18:24:00",
+      "usual_rpm": 160,
+      "incident_rpm": 5200,
+      "feature_rpm": 5100,
+      "cpu_high": true
+    },
+    "flow": [
+      [
+        "18:22",
+        158,
+        4,
+        0,
+        62,
+        1
+      ],
+      [
+        "18:23",
+        163,
+        4,
+        0,
+        62,
+        1
+      ],
+      [
+        "18:24",
+        4900,
+        100,
+        39,
+        66,
+        96
+      ],
+      [
+        "18:25",
+        5200,
+        100,
+        40,
+        67,
+        97
+      ],
+      [
+        "18:26",
+        5150,
+        100,
+        40,
+        67,
+        97
+      ]
+    ]
+  }
+}

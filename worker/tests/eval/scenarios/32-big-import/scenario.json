@@ -1,0 +1,190 @@
+{
+  "title": "㉜ 앱 멈춤(큰 파일 넣기)",
+  "description": "낱말을 넣을 때마다 지금까지 모은 목록을 처음부터 훑어, 큰 파일 하나가 Node 프로세스를 통째로 멈춘다.",
+  "split": "final",
+  "shared": "_shared_node",
+  "sources": [
+    {
+      "what": "앱 코드와 결함",
+      "from": "V2-T14에서 만든 작은 예제 앱(files/). 이 기기에서 repro/ 시험으로 재현했다",
+      "measured": true
+    },
+    {
+      "what": "15만 줄 파일 하나가 14,624ms 동안 막고 그사이 다른 요청 5건도 중간값 14,621ms에 모두 끊김, 평소 1.6ms, 고친 뒤 파일 넣기 33ms",
+      "from": "2027-01-03 repro/ 시험 출력(REPRO_LINES=150000)",
+      "measured": true
+    }
+  ],
+  "reconstructed": [
+    "만든 상황이다. 운영에서 일어난 일이 아니고 운영 기록을 쓰지 않았다(실측 아님).",
+    "시각, 버전 이름, 분당 요청 수: 재현한 요청을 실제 앱의 속도로 늘어놓은 값(실측 아님).",
+    "CPU 2%→100%는 프로세스 하나가 계산만 하는 상태라 정한 값이다(실측 아님)."
+  ],
+  "noise": [
+    "_shared_node의 http-kit.js·format.js·scripts/load.js: 결함과 관계없는 파일",
+    "낱말 보기는 함께 멈추지만 원인이 아니다"
+  ],
+  "repro": {
+    "mode": "code",
+    "run": "repro.mjs"
+  },
+  "detection": {
+    "caught": true,
+    "rule": "멈춤, 실패 경보",
+    "why": "10초를 넘긴 요청은 시간 초과 실패로 센다. 분당 30건 이상이면 멈춤 규칙이 먼저 연다. 요청이 뜸하면 둘 다 놓칠 수 있다"
+  },
+  "context": {
+    "previous_version": "7c06e2b",
+    "opened_version": "a51f7d8",
+    "incident": {
+      "kind": "failure",
+      "feature": "낱말 파일 넣기",
+      "route": "/api/words/import",
+      "versions": [
+        "a51f7d8",
+        "7c06e2b"
+      ],
+      "errors": [
+        {
+          "error_kind": "timeout",
+          "message": null
+        },
+        {
+          "error_kind": "timeout",
+          "message": null
+        },
+        {
+          "error_kind": "timeout",
+          "message": null
+        },
+        {
+          "error_kind": "timeout",
+          "message": null
+        }
+      ]
+    },
+    "profile": {
+      "language": "JavaScript",
+      "framework": "Node.js",
+      "database": "none"
+    }
+  },
+  "github": {
+    "compare": [
+      "importer.js"
+    ],
+    "search": [
+      "README.md",
+      "format.js",
+      "http-kit.js",
+      "importer.js",
+      "scripts/load.js",
+      "server.js"
+    ]
+  },
+  "record": {
+    "now": "2026-12-30T16:30:00",
+    "kind": "failure",
+    "feature": "낱말 파일 넣기",
+    "method": "POST",
+    "route": "/api/words/import",
+    "opened_at": "2026-12-30T16:18:02",
+    "opened_version": "a51f7d8",
+    "versions": [
+      [
+        "a51f7d8",
+        "2026-12-30T14:40:00"
+      ],
+      [
+        "7c06e2b",
+        "2026-12-20T09:00:00"
+      ]
+    ],
+    "metric": {
+      "stall": {
+        "confidence": "high",
+        "completed": 0,
+        "window_seconds": 10,
+        "in_flight": 6,
+        "oldest_in_flight_ms": 14624,
+        "cpu_before": 2,
+        "cpu_after": 100,
+        "cpu_pct": 100
+      },
+      "stall_at": "2026-12-30T16:17:30+09:00",
+      "total": 27,
+      "failures": 6,
+      "window": 30
+    },
+    "rpm": [
+      2,
+      2
+    ],
+    "samples": [
+      {
+        "at": "2026-12-30T16:17:45",
+        "error_kind": "timeout",
+        "message": null,
+        "http_status": 0
+      },
+      {
+        "at": "2026-12-30T16:17:45",
+        "error_kind": "timeout",
+        "message": null,
+        "http_status": 0
+      },
+      {
+        "at": "2026-12-30T16:17:44",
+        "error_kind": "timeout",
+        "message": null,
+        "http_status": 0
+      },
+      {
+        "at": "2026-12-30T16:17:44",
+        "error_kind": "timeout",
+        "message": null,
+        "http_status": 0
+      }
+    ],
+    "related": [
+      {
+        "feature": "낱말 보기",
+        "kind": "failure",
+        "opened_at": "2026-12-30T16:18:02",
+        "metric": {
+          "failures": 5
+        }
+      }
+    ],
+    "context": {
+      "incident_start": "2026-12-30T16:17:30",
+      "usual_rpm": 76,
+      "incident_rpm": 74,
+      "server_errors": 0,
+      "related_server_errors": 0
+    },
+    "flow": [
+      [
+        "16:15",
+        77,
+        2,
+        0,
+        59
+      ],
+      [
+        "16:16",
+        75,
+        2,
+        0,
+        59
+      ],
+      [
+        "16:17",
+        38,
+        100,
+        6,
+        64
+      ]
+    ]
+  }
+}

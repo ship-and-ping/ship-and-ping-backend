@@ -1,0 +1,21 @@
+{
+  "note": "가짜 모델 고정 응답. 정답과 맞는 보고서 하나라 CI에서 맞음이 나와야 한다. 실제 모델 응답이 아니다.",
+  "responses": [
+    {
+      "summary": "30일이 지난 환불에서 fee_rate가 IndexError",
+      "cause": "days가 30을 넘으면 steps가 빈 목록이라 steps[0]이 실패한다. 네트워크 문제는 아니다.",
+      "evidence": [
+        {
+          "file": "refunds.py",
+          "line_start": 8,
+          "line_end": 10,
+          "why": "빈 목록의 첫 값"
+        }
+      ],
+      "confidence": "high",
+      "category": "fix",
+      "category_reason": "30일이 지난 환불을 다루지 못하는 코드",
+      "next_check": "31일이 지난 환불 계산해 보기"
+    }
+  ]
+}

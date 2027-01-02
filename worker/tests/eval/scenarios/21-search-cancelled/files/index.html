@@ -1,0 +1,11 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>식물 도감</title>
+<input id="q" placeholder="식물 이름">
+<ul id="results"></ul>
+<script type="module">
+  import { createSearchBox } from "./src/search-box.js";
+  import { render } from "./src/results.js";
+  const box = createSearchBox({ onResult: render });
+  document.querySelector("#q").addEventListener("input", event => box.input(event.target.value));
+</script>

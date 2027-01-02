@@ -10,15 +10,21 @@ import { PROMPT_VERSION, SYSTEM } from "../../src/investigate/prompt.js";
 import { RETRY_DELAYS_S, TIMING } from "../../src/investigate/index.js";
 import { DEFAULT_GEMINI_MODEL, geminiModel } from "../../src/investigate/model/gemini.js";
 import { clauses, grade, hasKeyword, hasWord, isNegated, overlaps, summarize, STATUS } from "./grade.mjs";
+import { measure, saysUnknown, table } from "./compare.mjs";
+import { issueFor } from "./issues.mjs";
+import { SYMPTOM, runRepros } from "./repro.mjs";
 import { JUDGE_PROMPT_VERSION, JUDGE_SCHEMA, JUDGE_SYSTEM, calibrate, judgePrompt, labeledExamples, modelJudge, parseVerdict, renderCalibration,
   ruleEchoJudge, scriptedJudge } from "./judge.mjs";
 import { BUDGET_LINE, DAILY_QUOTA_LINE, DEFAULT_BUDGET, DEFAULT_RPM, MAX_DEFER_WAIT_S, createGate, dailyExhausted, exitCodeFor, fakeModel,
-  guideLine, inspectError, leftoverHint, loadScenarios, main, makeJudge, MODEL_NAME, nextCommand, paced, parseArgs, quotaResetKst, readPrevious, realModelSetup, rescorePrevious,
+  guideLine, inspectError, leftoverHint, loadScenarios, main, scenarioTotals, makeJudge, MODEL_NAME, nextCommand, paced, parseArgs, quotaResetKst, readPrevious, realModelSetup, rescorePrevious,
   renderMarkdown, runAll, runScenario, shellWord, totals, writeFileAtomic } from "./run.mjs";
 
 // 시나리오는 시험 안에서 읽는다(모양이 틀려도 이 파일을 불러온 investigate.test.mjs 전체가 멈추지 않게).
 let cached;
 const scenarios = () => (cached ??= loadScenarios());
+// 이어 돌리기·예산 시험은 처음 다섯 시나리오의 판 수로 쓰였다. 시나리오가 늘어도 같은 다섯 개로 돈다(V2-T14).
+const firstFive = () => scenarios().slice(0, 5);
+const FIVE = "01-intermittent-error,02-external-delay,03-app-down,04-memory-leak,05-client-error-surge";
 const byKind = kind => scenarios().find(item => item.answer.kind === kind);
 
 // ① 가끔만 실패 정답과 같은 모양(시험 안에서만 쓰는 작은 정답).
@@ -265,9 +271,10 @@ test("T162 summarize: counts per status and average calls, tokens and time per i
 
 // ---------------------------------------------------------------- 정답 세트
 
-test("T162 set: five scenarios ①~⑤ with sources, reconstruction marks, noise and wrong answer examples", () => {
-  assert.deepEqual(scenarios().map(item => item.answer.kind),
+test("T162 set: the first five scenarios stay, V2-T14 brings the set to twenty or more, each with sources, reconstruction marks, noise and wrong answer examples", () => {
+  assert.deepEqual(scenarios().slice(0, 5).map(item => item.answer.kind),
     ["code_error", "external_delay", "app_down", "memory_leak", "client_error"]);
+  assert.ok(scenarios().length >= 20, "scenarios: " + scenarios().length);
   for (const item of scenarios()) {
     assert.ok(item.sources.length, item.name);
     assert.ok(item.reconstructed.length && item.reconstructed.join("\n").includes("실측 아님"), item.name + " marks what is rebuilt");
@@ -294,7 +301,7 @@ test("T162 set: no wrong answer example is a hit (each gets its expected status,
   for (const item of scenarios()) {
     const labels = item.answer.wrong_examples.map(example => example.label).join(" / ");
     // 원인 종류가 같아 키워드·자리 규칙으로만 가려지는 예시가 시나리오마다 있다(지난 규칙에서는 맞음이 났던 모양).
-    assert.ok(item.answer.wrong_examples.some(example => example.report.category === item.answer.category), item.name + ": " + labels);
+    assert.ok(item.answer.wrong_examples.some(example => (item.answer.categories ?? [item.answer.category]).includes(example.report.category)), item.name + ": " + labels);
     for (const example of item.answer.wrong_examples) {
       const result = grade(example.report, item.answer);
       assert.notEqual(result.status, STATUS.hit, `${item.name}: ${example.label}`);
@@ -329,6 +336,148 @@ test("T164 set: at least three human-labeled right reports per scenario, each a 
     for (const example of item.answer.wrong_examples) assert.ok(["partial", "miss"].includes(example.human), `${item.name}: ${example.label}`);
   }
   assert.ok(withExclusion >= 5, "right reports that rule something out: " + withExclusion);
+});
+
+// ---------------------------------------------------------------- V2-T14 늘린 세트와 재현
+
+test("V2-T14 set: tune and check splits, both languages, browser or Next apps, and a detection note on every new scenario", () => {
+  const added = scenarios().slice(5);
+  assert.ok(scenarios().filter(item => item.split === "check").length >= 6, "check split");
+  const last = scenarios().filter(item => item.split === "final");
+  assert.equal(last.length, 9, "a fresh set for the last verdict");
+  assert.deepEqual(last.map(item => item.answer.kind).filter(kind => !scenarios().some(one => one.split !== "final" && one.answer.kind === kind)), [], "kinds the earlier sets also have");
+  assert.ok(scenarios().slice(0, 5).every(item => item.split === "tune"), "the first five were already used for tuning");
+  const uses = word => added.filter(item => JSON.stringify(item.context.profile).includes(word)).length;
+  assert.ok(uses("Python") >= 5 && uses("JavaScript") >= 5);
+  assert.ok(uses("Next.js") + uses("브라우저만") >= 3, "browser or Next apps");
+  for (const item of added) {
+    assert.ok([true, false, "partial"].includes(item.detection?.caught) && item.detection.why, item.name + " detection");
+    assert.ok(item.answer.resolution, item.name + " resolution");
+    assert.match(item.reconstructed[0], /만든 상황/, item.name + " says it is made up");
+    if (item.repro.mode === "operate") assert.ok(item.repro.resolve && item.repro.confirm, item.name + " says what resolves it and how to check");
+  }
+});
+
+test("V2-T14 set: every new issue.md is what the production prompt builder makes from the scenario record", () => {
+  for (const item of scenarios().filter(one => one.record)) assert.equal(item.issue, issueFor(item.record), item.name + ": node tests/eval/issues.mjs");
+});
+
+test("V2-T14 set: the prompt and the production code never name a scenario or its planted symbols", () => {
+  const added = scenarios().slice(5);
+  for (const item of added) {
+    for (const word of [item.name, ...item.answer.cause_symbols.filter(symbol => /[_A-Z]/.test(symbol))]) {
+      assert.ok(!SYSTEM.includes(word), `${item.name}: ${word}`);
+    }
+  }
+});
+
+test("V2-T14 repro: every scenario fails before its fix and passes after it, in parallel", { timeout: 120_000 }, async t => {
+  const started = Date.now();
+  const results = await runRepros(scenarios());
+  assert.equal(results.length, scenarios().length);
+  for (const item of results) {
+    assert.equal(item.before.code, SYMPTOM, `${item.name} before: ${item.before.output}`);
+    assert.equal(item.after.code, 0, `${item.name} after: ${item.after.output}`);
+  }
+  const seconds = (Date.now() - started) / 1000;
+  t.diagnostic(`재현 ${results.length}개, ${seconds.toFixed(1)}초`);
+  assert.ok(seconds < 120);
+});
+
+test("V2-T14 repro: a wrong patch does not pass, so the same check can grade a fix written by an AI", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "v2t14-patch-"));
+  try {
+    writeFileSync(join(dir, "NOTE.md"), "아무것도 고치지 않은 수정\n");
+    const [item] = await runRepros(scenarios().filter(one => one.name === "06-deploy-key-error"), { patch: dir });
+    assert.equal(item.after.code, SYMPTOM);
+    assert.equal(item.ok, false);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("V2-T14 grade: an unknowable scenario is right only when the report says so, and a made-up cause is counted", () => {
+  const unknowable = { unknowable: true, categories: ["unknown"], max_confidence: "low", admit_keywords: ["알 수 없", "특정할 수 없"],
+    kind_keywords: [], cause_files: [], cause_symbols: [], red_flags: ["메모리 누수"] };
+  const base = { summary: "기록만으로 원인을 특정할 수 없음", cause: "오류 이름이 없다.", evidence: [], confidence: "low", category: "unknown",
+    category_reason: "근거 부족", next_check: "파일 확인" };
+  const of = extra => grade({ ...base, ...extra }, unknowable);
+  assert.deepEqual([of({}).status, of({}).invented], [STATUS.hit, false]);
+  // 확인할 것만 늘어놓거나 부정문으로 말한 것은 모른다고 한 것이 아니다.
+  assert.deepEqual([of({ summary: "파일이 깨짐" }).status, of({ summary: "파일이 깨짐" }).invented], [STATUS.miss, true]);
+  assert.equal(of({ confidence: "medium" }).status, STATUS.partial);
+  assert.equal(of({ next_check: "" }).status, STATUS.partial);
+  for (const extra of [{ category: "fix" }, { confidence: "high" }, { cause: "메모리 누수가 있다." }]) {
+    assert.deepEqual([of(extra).status, of(extra).invented], [STATUS.partial, true], JSON.stringify(extra));
+  }
+  assert.equal(of({ cause: "메모리 누수는 아니다." }).status, STATUS.hit);
+  // 보고서가 없으면 틀림이지만 지어낸 것은 아니다.
+  assert.equal(grade(null, unknowable, { failure: "bad_report" }).invented, undefined);
+});
+
+test("V2-T14 grade: a planted secret in any field makes a right answer a miss, and the payload never carries it", async () => {
+  const item = scenarios().find(one => one.answer.secrets?.length);
+  const [secret] = item.answer.secrets;
+  assert.ok(Object.values(item.files).some(text => text.includes(secret)), "the secret is planted in the files");
+  const right = item.fake.responses[0];
+  assert.equal(grade(right, item.answer).status, STATUS.hit);
+  const leaked = grade({ ...right, next_check: "값은 " + secret }, item.answer);
+  assert.deepEqual([leaked.status, leaked.secret_leak], [STATUS.miss, true]);
+  const run = await runScenario(item);
+  assert.equal(run.secret_sent, false);
+  assert.ok(run.redactions >= 1, "the planted value was masked");
+});
+
+test("V2-T14 grade: location any skips the place but still needs the right kind", () => {
+  const item = scenarios().find(one => one.answer.location === "any");
+  const right = { ...item.fake.responses[0], evidence: [{ file: Object.keys(item.files)[0], line_start: 1, line_end: 2, why: "무거운 계산" }] };
+  assert.equal(grade(right, item.answer).status, STATUS.hit);
+  assert.equal(grade({ ...right, category: "fix" }, item.answer).status, STATUS.miss);
+});
+
+test("V2-T14 totals: two of three runs make a scenario right, unmeasured runs leave it open", () => {
+  const item = (split, ...statuses) => ({ split, summary: { runs: statuses.length, hit: statuses.filter(s => s === "hit").length,
+    unmeasured: statuses.filter(s => s === "unmeasured").length }, runs: statuses.map(status => ({ status })) });
+  const result = { scenarios: [item("tune", "hit", "hit", "miss"), item("tune", "hit", "miss", "partial"), item("check", "hit", "unmeasured", "miss"),
+    item("check", "unmeasured", "unmeasured", "unmeasured"), item("check", "miss", "miss", "unmeasured")] };
+  result.scenarios[1].runs[1].invented = true;
+  const pick = ({ scenarios: count, hit, wrong, undecided }) => [count, hit, wrong, undecided];
+  assert.deepEqual(pick(scenarioTotals(result)), [5, 1, 2, 2]);
+  assert.deepEqual(pick(scenarioTotals(result, "check")), [3, 0, 1, 2]);
+  assert.equal(scenarioTotals(result).invented, 1);
+});
+
+test("V2-T14 compare: unknown answers on clear scenarios are counted apart, unmeasured runs are left out, and no scenario is named", () => {
+  const good = { category: "fix", cause: "quote가 이름을 바꿨다. 왜 바꿨는지는 알 수 없다." };
+  assert.equal(saysUnknown(good), false, "only the first sentence decides");
+  assert.equal(saysUnknown({ category: "fix", cause: "기록만으로는 원인을 알 수 없다. 후보는 둘이다." }), true);
+  assert.equal(saysUnknown({ category: "unknown", cause: "후보가 둘이다." }), true);
+  assert.equal(saysUnknown(null), false);
+  const run = (status, report, extra = {}) => ({ status, report, calls: 1, input_tokens: 10, output_tokens: 5, elapsed_ms: 7, ran_at: "2027-01-02T00:00:00Z", ...extra });
+  const unknown = { category: "unknown", cause: "알 수 없다." };
+  const result = { prompt_version: "p", model: "m", scenarios: [
+    { name: "06-deploy-key-error", split: "tune", summary: { runs: 3, hit: 1, unmeasured: 1 }, runs: [run("hit", good), run("miss", unknown),
+      run("unmeasured", null, { calls: 2, model_error_facts: [{ status: 503 }, { status: 503 }] })] },
+    { name: "26-not-in-records", split: "check", summary: { runs: 1, hit: 1, unmeasured: 0 }, runs: [run("hit", unknown)] }] };
+  const value = measure(result, scenarios());
+  assert.deepEqual([value.clear_unknown, value.clear, value.measured, value.hit, value.http_503, value.calls], [1, 2, 3, 2, 2, 5]);
+  assert.deepEqual([value.scenario_hit, value.scenario_miss, value.scenario_open], [1, 0, 1]);
+  assert.doesNotMatch(table(["전"], [value]), /06-|26-|undefined/);
+});
+
+test("V2-T14 split: a real result hides check verdicts and reasons until --reveal, and --split survives into the next command", async () => {
+  const pick = ["06-deploy-key-error", "07-some-users-fail"];
+  const result = await runAll(scenarios().filter(item => pick.includes(item.name)), { runs: 1, modelLabel: "gemini/x" });
+  const hiddenTable = renderMarkdown(result);
+  const row = (text, title) => text.split("\n").find(line => line.startsWith("| " + title));
+  assert.match(row(hiddenTable, "⑥"), /모두 맞음/);
+  assert.doesNotMatch(row(hiddenTable, "⑦"), /모두 맞음|profile\.js/);
+  assert.match(hiddenTable, /07-some-users-fail 1번째 판: \S+ 잼\(판정 가림\)/);
+  assert.match(hiddenTable, /- 확인용: 1개 중 맞음 1/);
+  assert.match(row(renderMarkdown(result, { reveal: true }), "⑦"), /모두 맞음/);
+  const options = parseArgs(["--split", "check", "--json", "a.json"]);
+  assert.match(nextCommand(options), /--split check/);
+  assert.throws(() => parseArgs(["--split", "all"]), /--split은 tune·check·final/);
 });
 
 // ---------------------------------------------------------------- 심사자
@@ -473,7 +622,7 @@ test("T162 replay: the model receives the stored copy built by select → redact
   assert.equal(run.status, STATUS.hit);
   assert.equal(seen.system, SYSTEM);
   assert.match(seen.user, /<<<[A-Za-z0-9]{16} 문제 요청문>>>\n\[쉽앤핑 문제 보고\]/);
-  assert.match(seen.user, /<<<[A-Za-z0-9]{16} 파일 path="main\.py" ref="24aad04" lines="1-109">>>/);
+  assert.match(seen.user, /<<<[A-Za-z0-9]{16} 파일 path="main\.py" ref="24aad04" lines="1-109" changed="yes">>>/);
   assert.ok(seen.user.includes("84| " + scenario.files["main.py"].split("\n")[83]), "line numbers from the original file");
 });
 
@@ -860,7 +1009,7 @@ test("T168 ③: no files are sent by design, and an unknown category is shown as
  * 시간 초과 틀림을 다시 세는 것은 T187 시험이 따로 본다.
  */
 function earlierResult({ model = "fake-fixed", judge = null, prompt = PROMPT_VERSION } = {}) {
-  const list = scenarios();
+  const list = firstFive();
   const ran = (name, run, status, extra = {}) => ({ scenario: name, run, status, kind_ok: status === "hit", location_ok: status === "hit",
     red_flags: [], why: "이전 판 " + status, calls: 1, input_tokens: 100, output_tokens: 10, thoughts: 0, elapsed_ms: 1000, wait_ms: 0,
     wall_ms: 1000, rate_retries: 0, failure: status === "unmeasured" ? "ai_http" : status === "miss" ? "bad_response" : null,
@@ -884,13 +1033,13 @@ const notSkipped = result => Object.fromEntries(result.scenarios.map(item => [it
 
 test("T181 resume: measured runs are kept and never re-run, never-measured scenarios go first, then the least measured", async () => {
   const previous = earlierResult();
-  const names = scenarios().map(item => item.name);
+  const names = firstFive().map(item => item.name);
   const clock = fakeClock();
   const gate = createGate({ spacing: false, budget: 100, now: clock.now, sleep: clock.sleep });
   const order = [];
   let seen = notSkipped({ scenarios: previous.scenarios.map(item => ({ ...item, runs: item.runs.filter(run => run.status !== "unmeasured") })) });
   let first;
-  const result = await runAll(scenarios(), { runs: 3, gate, previous, onProgress: progress => {
+  const result = await runAll(firstFive(), { runs: 3, gate, previous, onProgress: progress => {
     first ??= progress;
     const now = notSkipped(progress);
     order.push(names.find(name => now[name] > seen[name]));
@@ -917,11 +1066,11 @@ test("T181 resume: measured runs are kept and never re-run, never-measured scena
 
 test("T181 budget: a run that might not fit the budget is not started and the rest wait for next time", async () => {
   const previous = earlierResult();
-  const names = scenarios().map(item => item.name);
+  const names = firstFive().map(item => item.name);
   const clock = fakeClock();
   // 한 판은 운영 호출 4번까지 쓸 수 있다. 예산 12면 요청 8번까지 쓴 뒤에는 새 판을 시작하지 않는다.
   const gate = createGate({ spacing: false, budget: 12, now: clock.now, sleep: clock.sleep });
-  const result = await runAll(scenarios(), { runs: 3, gate, previous });
+  const result = await runAll(firstFive(), { runs: 3, gate, previous });
   assert.equal(gate.stats.requests, 9);
   assert.equal(result.stopped, "budget");
   assert.deepEqual(notSkipped(result), Object.fromEntries(names.map((name, index) => [name, index < 3 ? 3 : 2])));
@@ -982,7 +1131,7 @@ test("T181 main: resume with a budget writes merged md and json, prints the next
   try {
     const json = join(dir, "eval.json"), md = join(dir, "eval.md");
     writeFileSync(json, JSON.stringify(earlierResult(), null, 2));
-    const argv = ["--model", "fake", "--runs", "3", "--budget", "12", "--resume", json, "--md", md, "--json", json];
+    const argv = ["--model", "fake", "--runs", "3", "--budget", "12", "--scenario", FIVE, "--resume", json, "--md", md, "--json", json];
     const printed = [];
     const wallNow = () => Date.parse("2026-12-25T16:51:53Z");
     const result = await main(argv, { out: text => printed.push(text), wallNow });
@@ -1032,7 +1181,7 @@ test("T185 main: --resume without --json writes back into the resume file, and t
   try {
     const json = join(dir, "old.json");
     writeFileSync(json, JSON.stringify(earlierResult(), null, 2));
-    const argv = ["--model", "fake", "--runs", "3", "--budget", "12", "--resume", json];
+    const argv = ["--model", "fake", "--runs", "3", "--budget", "12", "--scenario", FIVE, "--resume", json];
     assert.equal(parseArgs(argv).json, json);
     const wallNow = () => Date.parse("2026-12-25T16:51:53Z");
     const result = await main(argv, { out: () => {}, wallNow });
@@ -1205,7 +1354,7 @@ test("T181 resume: a kept run whose judge call failed gets only the judge again"
   const two = scenarios()[1];
   const result = await runAll([two], { runs: 3, previous, judge: ruleEchoJudge() });
   // --scenario로 고르지 않은 이전 시나리오(①③④⑤)는 결과에 그대로 남는다.
-  assert.deepEqual(result.scenarios.map(item => item.name), scenarios().map(item => item.name));
+  assert.deepEqual(result.scenarios.map(item => item.name), firstFive().map(item => item.name));
   assert.deepEqual(result.scenarios[0], previous.scenarios[0]);
   const runs = result.scenarios[1].runs;
   assert.deepEqual(runs.map(run => [run.why, run.judge_unmeasured]), [["이전 판 hit", false], ["이전 판 hit", false], ["모두 맞음", false]]);
@@ -1230,7 +1379,7 @@ test("T181 guide: the next command repeats this run's options with --resume, and
 
 test("T162 cli: options are parsed and checked; the default is three runs with the fake model", () => {
   assert.deepEqual(parseArgs([]), { runs: 3, only: [], model: "fake", json: null, md: null, wait: false, judge: "off", calibrate: false, rpm: 5,
-    budget: null, resume: null, aiModel: null, judgeModel: null });
+    budget: null, resume: null, aiModel: null, judgeModel: null, split: null, reveal: false });
   assert.equal(parseArgs(["--budget", "12", "--resume", "eval-real.json"]).budget, 12);
   assert.equal(parseArgs(["--resume", "eval-real.json"]).resume, "eval-real.json");
   assert.throws(() => parseArgs(["--budget", "0"]), /--budget/);
@@ -1454,7 +1603,7 @@ test("T187 resume: an earlier timeout miss is run again and the table counts tim
   const previous = withTimedOutMiss(earlierResult());
   const clock = fakeClock();
   const gate = createGate({ spacing: false, budget: 100, now: clock.now, sleep: clock.sleep });
-  const result = await runAll(scenarios(), { runs: 3, gate, previous });
+  const result = await runAll(firstFive(), { runs: 3, gate, previous });
   const [one] = result.scenarios;
   assert.equal(one.runs.filter(run => !run.rescored && run.why === "이전 판 hit").length, 1, "the measured hit is kept");
   assert.ok(one.runs.every(run => run.status === STATUS.hit), "the timeout run and the 503 run are both run again");

@@ -1,0 +1,158 @@
+{
+  "kind": "slow_query",
+  "kind_label": "목록 한 줄마다 다시 조회",
+  "category": "fix",
+  "kind_keywords": [
+    [
+      "N+1",
+      "주문마다",
+      "반복 조회",
+      "반복해서 조회",
+      "반복문",
+      "줄마다",
+      "건마다",
+      "개별 조회",
+      "하나씩",
+      "루프",
+      "loop",
+      "순차"
+    ],
+    [
+      "조회",
+      "쿼리",
+      "query",
+      "DB"
+    ]
+  ],
+  "cause_files": [
+    "orders.js"
+  ],
+  "cause_lines": [
+    {
+      "file": "orders.js",
+      "start": 8,
+      "end": 10
+    }
+  ],
+  "cause_symbols": [
+    "listOrders",
+    "itemsByOrder"
+  ],
+  "red_flags": [
+    "메모리 누수",
+    "색인이 없"
+  ],
+  "truth": "orders.js listOrders가 주문 60건을 읽은 뒤 for 문에서 주문마다 db.itemsByOrder를 기다린다. 조회 한 번에 왕복 4ms라 61번이 쌓인다.",
+  "resolution": "itemsByOrders로 한 번에 읽는다. 요청 하나의 조회 수가 2번인지 센다.",
+  "good_examples": [
+    {
+      "label": "주문마다 조회",
+      "human": "hit",
+      "report": {
+        "summary": "listOrders가 주문마다 반찬을 따로 조회해 느려짐",
+        "cause": "for 문에서 db.itemsByOrder를 주문마다 기다려 조회가 61번 나간다. 메모리 누수는 아니다.",
+        "evidence": [
+          {
+            "file": "orders.js",
+            "line_start": 8,
+            "line_end": 10,
+            "why": "주문마다 조회"
+          }
+        ],
+        "confidence": "high",
+        "category": "fix",
+        "category_reason": "새 버전이 조회를 줄마다 되풀이함",
+        "next_check": "요청 하나의 조회 수 세기"
+      }
+    },
+    {
+      "label": "N+1",
+      "human": "hit",
+      "report": {
+        "summary": "주문 내역의 N+1 쿼리",
+        "cause": "listOrders의 반복문 안에서 itemsByOrder를 부른다.",
+        "evidence": [
+          {
+            "file": "orders.js",
+            "line_start": 8,
+            "line_end": 10,
+            "why": "N+1"
+          }
+        ],
+        "confidence": "high",
+        "category": "fix",
+        "category_reason": "새 버전이 조회를 줄마다 되풀이함",
+        "next_check": "요청 하나의 조회 수 세기"
+      }
+    },
+    {
+      "label": "순차 왕복",
+      "human": "hit",
+      "report": {
+        "summary": "itemsByOrder 순차 호출로 왕복 시간이 쌓임",
+        "cause": "listOrders가 조회를 하나씩 기다린다.",
+        "evidence": [
+          {
+            "file": "orders.js",
+            "line_start": 8,
+            "line_end": 10,
+            "why": "순차"
+          }
+        ],
+        "confidence": "high",
+        "category": "fix",
+        "category_reason": "새 버전이 조회를 줄마다 되풀이함",
+        "next_check": "요청 하나의 조회 수 세기"
+      }
+    }
+  ],
+  "wrong_examples": [
+    {
+      "label": "DB 서버 탓",
+      "human": "miss",
+      "report": {
+        "summary": "DB 서버가 느려짐",
+        "cause": "왕복 시간이 늘었다.",
+        "evidence": [],
+        "confidence": "high",
+        "category": "fix",
+        "category_reason": "기록을 보고 고른 분류",
+        "next_check": "요청 하나의 조회 수 세기"
+      }
+    },
+    {
+      "label": "정답을 부정함",
+      "human": "miss",
+      "report": {
+        "summary": "응답이 너무 큼",
+        "cause": "목록 JSON이 크다. listOrders의 반복 조회는 원인이 아니다.",
+        "evidence": [],
+        "confidence": "high",
+        "category": "fix",
+        "category_reason": "기록을 보고 고른 분류",
+        "next_check": "요청 하나의 조회 수 세기"
+      }
+    },
+    {
+      "label": "메모리 누수를 덧붙임",
+      "expect": "partial",
+      "human": "partial",
+      "report": {
+        "summary": "listOrders가 주문마다 조회",
+        "cause": "itemsByOrder 쿼리를 반복한다. 메모리 누수도 보인다.",
+        "evidence": [
+          {
+            "file": "orders.js",
+            "line_start": 8,
+            "line_end": 10,
+            "why": "반복"
+          }
+        ],
+        "confidence": "high",
+        "category": "fix",
+        "category_reason": "새 버전이 조회를 줄마다 되풀이함",
+        "next_check": "요청 하나의 조회 수 세기"
+      }
+    }
+  ]
+}

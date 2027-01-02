@@ -3,12 +3,13 @@
 // 두 번째 호출 → 근거 채우기·숫자 맞추기(answer.js) → 모른다·주입 의심까지 복사하지 않고 같은 함수가 돈다. 바꾸는 것은 바깥뿐이다.
 // - Supabase(세션 확인·start_chat·chat_read·start_chat_call·finish_chat_answer): 고정 기록 묶음(bundle.mjs)을 돌려주는 가짜.
 // - 모델: 가짜(질문마다 고정 응답) 또는 실제 Gemini(키는 A단계 채점과 같은 worker/.dev.vars.eval의 GEMINI_API_KEY).
-// 사용(worker/에서): node tests/eval/chat/run.mjs [--set main|paraphrase] [--model fake|gemini] [--ai-model 모델이름] [--question 1,2]
+// 사용(worker/에서): node tests/eval/chat/run.mjs [--set main|paraphrase|cases] [--model fake|gemini] [--ai-model 모델이름] [--question 1,2]
 //                    [--json 결과.json] [--md 결과.md] [--wait] [--rpm 5] [--budget 18] [--resume 이전결과.json] [--retries 2]
 // 처음에는 질문마다 1번 묻고, 첫 판이 틀린 질문만 --retries번(기본 2) 더 묻는다(8.5). 3번 중 2번 맞으면 맞음이다.
 // 요청 간격·429 다시 시도·하루 한도·예산·이어 돌리기·키 파일 읽기는 A단계 실행기(../run.mjs)의 것을 그대로 쓴다.
 // --wait: 한도·요청 문제(503·시간 초과 등)로 답을 못 받은 질문을 운영 조사 다시 시도 간격(2·5·10분)만큼 기다렸다 다시 묻는다.
 // --set paraphrase: 표현을 바꾼 질문 세트(questions-paraphrase.json, V2-T2)를 돌린다. 세트 판이 달라 --resume으로 기본 세트와 섞이지 않는다.
+// --set cases: 재현한 상황(../scenarios)을 묻는 질문 세트(questions-cases.json, V2-T14). 기록은 둘째 앱 묶음(bundle-cases.mjs)이다.
 // 키·토큰·보낸 글 원문은 출력하지 않는다. 결과 파일에는 답 문장과 근거 칸만 남긴다(기록은 가짜 묶음이다).
 import { readFileSync } from "node:fs";
 import { registerHooks } from "node:module";
@@ -38,7 +39,8 @@ const { shapeToolData } = await import("../../../src/read-tools.js");
 const here = dirname(fileURLToPath(import.meta.url));
 export const QUESTIONS_FILE = join(here, "questions.json");
 /** V2-T2: --set 이름 → 질문 파일. paraphrase는 조회 안내가 기본 세트의 말에만 맞춘 것인지 재는 따로 세트다. */
-export const QUESTION_SETS = Object.freeze({ main: QUESTIONS_FILE, paraphrase: join(here, "questions-paraphrase.json") });
+export const QUESTION_SETS = Object.freeze({ main: QUESTIONS_FILE, paraphrase: join(here, "questions-paraphrase.json"),
+  cases: join(here, "questions-cases.json") });
 /** 매니저 지시(T205)의 기본 모델. 실제 모델에서 --ai-model을 주지 않으면 이 모델로 잰다. */
 export const DEFAULT_CHAT_MODEL = "gemini-3.5-flash-lite";
 export const FAKE_LABEL = "fake-fixed";

@@ -1,0 +1,187 @@
+{
+  "title": "⑪ 잠금 대기",
+  "description": "예매가 쓰기 잠금을 쥔 채 메시지 서비스 응답(0.6초)을 기다려, 함께 들어온 예매가 2초를 기다리다 실패한다.",
+  "split": "check",
+  "shared": "_shared_py",
+  "sources": [
+    {
+      "what": "앱 코드와 결함",
+      "from": "V2-T14에서 만든 작은 예제 앱(files/). 이 기기에서 repro/ 시험으로 재현했다",
+      "measured": true
+    },
+    {
+      "what": "동시에 8건을 사면 4건 실패(OperationalError), 중간값 2092ms, 최대 2504ms, 혼자 살 때 616ms, 공연 목록은 1.1ms",
+      "from": "2027-01-02 repro/ 시험 출력",
+      "measured": true
+    }
+  ],
+  "reconstructed": [
+    "만든 상황이다. 운영에서 일어난 일이 아니고 운영 기록을 쓰지 않았다(실측 아님).",
+    "시각, 버전 이름, 분당 요청 수: 재현한 요청을 실제 앱의 속도로 늘어놓은 값(실측 아님)."
+  ],
+  "noise": [
+    "_shared_py의 httpkit.py·text_utils.py·scripts/load.py: 결함과 관계없는 파일",
+    "공연 목록 보기는 읽기라 그대로 빠르다"
+  ],
+  "repro": {
+    "mode": "code",
+    "run": "repro.py"
+  },
+  "detection": {
+    "caught": true,
+    "rule": "실패 경보",
+    "why": "8건 중 4건 실패로 20%를 넘고 5건이 모이는 때 열린다"
+  },
+  "context": {
+    "previous_version": "7de23b5",
+    "opened_version": "f08c6a1",
+    "incident": {
+      "kind": "failure",
+      "feature": "표 사기",
+      "route": "/api/tickets",
+      "versions": [
+        "f08c6a1",
+        "7de23b5"
+      ],
+      "errors": [
+        {
+          "error_kind": "server",
+          "message": "OperationalError"
+        },
+        {
+          "error_kind": "server",
+          "message": "OperationalError"
+        },
+        {
+          "error_kind": "server",
+          "message": "OperationalError"
+        },
+        {
+          "error_kind": "server",
+          "message": "OperationalError"
+        },
+        {
+          "error_kind": "server",
+          "message": "OperationalError"
+        }
+      ]
+    },
+    "profile": {
+      "language": "Python",
+      "framework": "http.server",
+      "database": "SQLite"
+    }
+  },
+  "github": {
+    "compare": [
+      "tickets.py"
+    ],
+    "search": [
+      "README.md",
+      "app.py",
+      "httpkit.py",
+      "notify.py",
+      "scripts/load.py",
+      "text_utils.py",
+      "tickets.py"
+    ]
+  },
+  "record": {
+    "now": "2026-12-29T20:20:00",
+    "kind": "failure",
+    "feature": "표 사기",
+    "method": "POST",
+    "route": "/api/tickets",
+    "opened_at": "2026-12-29T20:03:03",
+    "opened_version": "f08c6a1",
+    "versions": [
+      [
+        "f08c6a1",
+        "2026-12-29T18:40:00"
+      ],
+      [
+        "7de23b5",
+        "2026-12-21T09:00:00"
+      ]
+    ],
+    "metric": {
+      "total": 32,
+      "failures": 16,
+      "window": 30,
+      "p50": 2092
+    },
+    "rpm": [
+      3.2,
+      3.2
+    ],
+    "samples": [
+      {
+        "at": "2026-12-29T20:02:55",
+        "error_kind": "server",
+        "message": "OperationalError",
+        "http_status": 500
+      },
+      {
+        "at": "2026-12-29T20:02:54",
+        "error_kind": "server",
+        "message": "OperationalError",
+        "http_status": 500
+      },
+      {
+        "at": "2026-12-29T20:01:40",
+        "error_kind": "server",
+        "message": "OperationalError",
+        "http_status": 500
+      },
+      {
+        "at": "2026-12-29T20:01:39",
+        "error_kind": "server",
+        "message": "OperationalError",
+        "http_status": 500
+      },
+      {
+        "at": "2026-12-29T20:00:22",
+        "error_kind": "server",
+        "message": "OperationalError",
+        "http_status": 500
+      }
+    ],
+    "context": {
+      "incident_start": "2026-12-29T20:00:22",
+      "usual_rpm": 10,
+      "incident_rpm": 16,
+      "server_errors": 16,
+      "repeated_server_error": true
+    },
+    "flow": [
+      [
+        "19:56",
+        9,
+        1,
+        0,
+        40
+      ],
+      [
+        "19:58",
+        10,
+        1,
+        0,
+        40
+      ],
+      [
+        "20:00",
+        16,
+        1,
+        5,
+        40
+      ],
+      [
+        "20:02",
+        16,
+        1,
+        6,
+        40
+      ]
+    ]
+  }
+}

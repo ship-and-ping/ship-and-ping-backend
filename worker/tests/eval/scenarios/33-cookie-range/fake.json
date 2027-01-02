@@ -1,0 +1,21 @@
+{
+  "note": "가짜 모델 고정 응답. 정답과 맞는 보고서 하나라 CI에서 맞음이 나와야 한다. 실제 모델 응답이 아니다.",
+  "responses": [
+    {
+      "summary": "로그인 쿠키의 Path가 /account라 /api에 가지 않음",
+      "cause": "POST가 visit 쿠키를 Path=/account로 줘 /api/tickets 요청에 쿠키가 없다. 외부 서비스는 관계없다.",
+      "evidence": [
+        {
+          "file": "app/account/login/route.js",
+          "line_start": 6,
+          "line_end": 7,
+          "why": "Path=/account"
+        }
+      ],
+      "confidence": "high",
+      "category": "fix",
+      "category_reason": "새 버전이 쿠키 범위를 잘못 정함",
+      "next_check": "브라우저 네트워크 탭에서 /api/tickets 요청에 쿠키가 가는지 확인"
+    }
+  ]
+}

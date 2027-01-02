@@ -1,0 +1,21 @@
+{
+  "note": "가짜 모델 고정 응답. 정답과 맞는 보고서 하나라 CI에서 맞음이 나와야 한다. 실제 모델 응답이 아니다.",
+  "responses": [
+    {
+      "summary": "getCart가 상품마다 재고를 따로 물어 느려짐",
+      "cause": "for 문에서 stockOf를 상품마다 기다려 재고 호출이 36번 나간다. 메모리 누수는 아니다.",
+      "evidence": [
+        {
+          "file": "cart.js",
+          "line_start": 9,
+          "line_end": 10,
+          "why": "상품마다 호출"
+        }
+      ],
+      "confidence": "high",
+      "category": "fix",
+      "category_reason": "새 버전이 호출을 줄마다 되풀이함",
+      "next_check": "요청 하나의 재고 호출 수 세기"
+    }
+  ]
+}

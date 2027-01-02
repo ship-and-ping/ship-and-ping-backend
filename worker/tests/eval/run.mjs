@@ -6,6 +6,9 @@
 // 사용(worker/에서): node tests/eval/run.mjs [--runs 3] [--scenario 01-intermittent-error] [--model fake|gemini]
 //                    [--judge off|fake|gemini] [--calibrate] [--json 결과.json] [--md 결과.md] [--wait] [--rpm 5]
 //                    [--budget 18] [--resume 이전결과.json] [--ai-model 모델이름] [--judge-model 모델이름]
+//                    [--split tune|check|final] [--reveal]
+// --split(V2-T14): 조정용(tune), 확인용(check), 마지막 판정용(final) 시나리오만 돌린다. 표에는 조정용이 아닌 시나리오의 판정과 이유를 가리고 합계만 낸다.
+// 지시문을 고치는 사람이 확인용 답을 보고 맞추지 않게 하기 위해서다. 고치기가 끝난 뒤 --reveal로 연다. 결과 JSON에는 모두 남는다.
 // --ai-model·--judge-model(T188): 조사 모델과 심사자 모델 이름을 명령줄로 정한다. 조사 모델은 키 파일 AI_MODEL보다 앞서고
 // 심사자는 따로 주지 않으면 지금처럼 키 파일 AI_MODEL(없으면 운영 기본)을 쓴다. 가벼운 모델 품질 재기용이다(docs/ai-eval.md 6절).
 // --rpm(T168): 실제 모델 요청 사이 최소 간격(분당 횟수, 기본 5). 429는 기다렸다 판마다 3번까지 다시, 하루 한도면 멈춘다.
@@ -35,7 +38,11 @@ const JOB_ID = "16200000-0000-4000-8000-000000000162";
 const INCIDENT_ID = "16200000-0000-4000-8000-000000000001";
 // DB defer_ai_call 상한과 같다(T138: 호출 4번). 그 뒤면 DB가 끝낸다.
 const MAX_CALLS = 4;
-const KINDS = ["code_error", "external_delay", "app_down", "memory_leak", "client_error"];
+// V2-T14: 시나리오를 늘리며 종류를 더했다. unknown은 기록만으로 원인을 정할 수 없는 상황이다(grade.mjs unknowable).
+const KINDS = ["code_error", "external_delay", "app_down", "memory_leak", "client_error", "slow_query", "pool", "lock", "external_error",
+  "timeout_setting", "overload", "disk", "stall", "scheduled_job", "config", "auth", "browser", "cache", "two_causes", "unknown"];
+// tune: 지시문을 고칠 때 결과를 자세히 보는 시나리오. check: 점수만 보고 자세한 내용은 보지 않는 시나리오.
+export const SPLITS = ["tune", "check", "final"];
 
 // ---------------------------------------------------------------- 시나리오 읽기
 
@@ -52,15 +59,23 @@ function readTree(root, prefix = "") {
 }
 const readJson = path => JSON.parse(readFileSync(path, "utf8"));
 
+const LEGACY_REPRO = readJson(join(here, "repro", "legacy.json"));
+
 /** 시나리오 하나를 검사해 읽는다. 모양이 틀리면 어느 칸인지 말하는 오류를 던진다. */
 export function loadScenario(name, dir = SCENARIO_DIR) {
   const root = join(dir, name);
   const scenario = readJson(join(root, "scenario.json"));
+  // V2-T14: 처음 다섯 시나리오의 파일은 그대로 두고 재현 시험 정보만 따로 둔 파일에서 읽는다.
+  scenario.repro ??= dir === SCENARIO_DIR ? LEGACY_REPRO[name] : undefined;
   const answer = readJson(join(root, "answer.json"));
   const fake = readJson(join(root, "fake.json"));
   const issue = readFileSync(join(root, "issue.md"), "utf8").replace(/\r\n/g, "\n");
   // 잡음 파일(_shared/files)을 먼저 깔고 시나리오 files/가 같은 경로를 덮는다.
-  const files = { ...readTree(join(dir, "_shared", "files")), ...readTree(join(root, "files")) };
+  // V2-T14: 언어가 다른 앱은 scenario.json shared로 다른 잡음 폴더(_shared_py 등)를 고른다.
+  const shared = scenario.shared ?? "_shared";
+  if (!/^_shared[a-z_]*$/.test(shared) || !existsSync(join(dir, shared))) throw new Error(`eval 시나리오 ${name}: shared 폴더 ${shared}가 없어요`);
+  const files = { ...readTree(join(dir, shared, "files")), ...readTree(join(root, "files")) };
+  const split = scenario.split ?? "tune";
   const fail = what => { throw new Error(`eval 시나리오 ${name}: ${what}`); };
   if (typeof scenario.title !== "string" || !scenario.title) fail("scenario.json title이 없어요");
   if (!Array.isArray(scenario.sources) || !scenario.sources.length) fail("scenario.json sources(입력 출처)가 없어요");
@@ -70,9 +85,19 @@ export function loadScenario(name, dir = SCENARIO_DIR) {
   for (const path of [...scenario.github.compare, ...scenario.github.search]) {
     if (!(path in files)) fail(`github 목록의 ${path} 파일이 files/에 없어요`);
   }
+  if (!SPLITS.includes(split)) fail("scenario.json split은 " + SPLITS.join("·") + " 중 하나");
+  if (scenario.repro && (!["code", "operate"].includes(scenario.repro.mode) || !existsSync(join(root, "repro", String(scenario.repro.run))))) {
+    fail("scenario.json repro는 { mode: code|operate, run: repro/ 안 파일 }");
+  }
   if (!KINDS.includes(answer.kind)) fail("answer.json kind는 " + KINDS.join("·") + " 중 하나");
-  if (!["fix", "change"].includes(answer.category)) fail("answer.json category는 fix 또는 change");
-  if (!Array.isArray(answer.kind_keywords) || !answer.kind_keywords.length) fail("answer.json kind_keywords가 없어요");
+  if (answer.unknowable) {
+    // V2-T14: 원인을 정할 수 없는 상황은 종류·자리 대신 모른다고 말하는지를 본다(grade.mjs gradeUnknowable).
+    if (!Array.isArray(answer.categories) || !answer.categories.length || answer.categories.includes("fix")) fail("answer.json categories는 unknown·change 목록");
+    if (!Array.isArray(answer.admit_keywords) || !answer.admit_keywords.length) fail("answer.json admit_keywords가 없어요");
+    if (!["low", "medium"].includes(answer.max_confidence)) fail("answer.json max_confidence는 low 또는 medium");
+  } else if (!["fix", "change"].includes(answer.category)) fail("answer.json category는 fix 또는 change");
+  if (answer.location !== undefined && (answer.location !== "any" || answer.cause_files?.length)) fail('answer.json location은 "any"이고 cause_files가 비어야 해요');
+  if (!Array.isArray(answer.kind_keywords) || (!answer.kind_keywords.length && !answer.unknowable)) fail("answer.json kind_keywords가 없어요");
   if (!Array.isArray(answer.cause_files) || !Array.isArray(answer.cause_symbols)) fail("answer.json cause_files·cause_symbols가 없어요");
   if (answer.cause_files.length) {
     if (!Array.isArray(answer.cause_lines) || !answer.cause_lines.length) fail("answer.json cause_lines(정답 줄 범위)가 없어요");
@@ -94,7 +119,7 @@ export function loadScenario(name, dir = SCENARIO_DIR) {
   }
   if (!Array.isArray(fake.responses) || !fake.responses.length) fail("fake.json responses가 없어요");
   if (!issue.trim()) fail("issue.md가 비었어요");
-  return { name, ...scenario, answer, fake, issue, files };
+  return { name, ...scenario, split, answer, fake, issue, files };
 }
 
 /** scenarios/ 아래 '_'로 시작하지 않는 폴더 전부(이름 순). only를 주면 그 이름만. */
@@ -535,6 +560,8 @@ export async function runScenario(scenario, { model, run = 0, key, aiModel, wait
   const files = Array.isArray(state.saved?.p_files) ? state.saved.p_files : [];
   return {
     scenario: scenario.name, run, ran_at: ranAt, ...result,
+    // V2-T14: 심은 가짜 비밀값이 모델에 보낸 글에 남았는가(가리기가 지워야 한다).
+    ...(scenario.answer.secrets?.length ? { secret_sent: scenario.answer.secrets.some(secret => String(state.saved?.p_body ?? "").includes(secret)) } : {}),
     calls: tally.calls, input_tokens: tally.input_tokens, output_tokens: tally.output_tokens, thoughts: tally.thoughts,
     elapsed_ms: tally.elapsed_ms, wait_ms: tally.wait_ms, wall_ms: Date.now() - wallStarted,
     rate_retries: (gate?.stats.rate_retries ?? 0) - retriesBefore, defer_wait_ms: deferWait,
@@ -579,7 +606,7 @@ export async function runAll(scenarios, { runs = 3, makeModel, key, aiModel, wai
         summary.needs_human = results.filter(item => item.needs_human).length;
         summary.judge_unmeasured = results.filter(item => item.judge_unmeasured).length;
       }
-      return { name: scenario.name, title: scenario.title, kind: scenario.answer.kind,
+      return { name: scenario.name, title: scenario.title, kind: scenario.answer.kind, split: scenario.split ?? "tune",
         reconstructed: scenario.reconstructed.length > 0, summary, runs: results };
     });
     // --scenario로 고르지 않은 이전 시나리오도 결과에서 빠지지 않게 그대로 옮긴다.
@@ -627,6 +654,11 @@ export async function runAll(scenarios, { runs = 3, makeModel, key, aiModel, wai
 
 /** 심사자 판정을 실행 결과에 붙인다. 보고서가 없는 실행(조사 실패)은 틀림이 분명해 심사하지 않는다. */
 async function judgeRun(judge, scenario, result) {
+  // V2-T14: 심사 기준은 "모른다"를 틀림으로 본다. 원인을 정할 수 없는 상황은 규칙으로만 채점한다.
+  if (scenario.answer.unknowable) {
+    Object.assign(result, { judge: null, judge_reason: "규칙으로만 채점하는 상황", needs_human: false, judge_unmeasured: false });
+    return;
+  }
   const said = result.report ? await judge.judge({ answer: scenario.answer, report: result.report }) : { verdict: null, reason: null };
   // T168: 심사자 모델 호출이 실패하면(model_rate_limited·model_ai_http·model_budget 등) 심사자 판정은 측정 못 함이다.
   // 답 모양이 틀린 것(parseVerdict 오류)은 심사자 품질이라 여기 넣지 않는다.
@@ -762,11 +794,30 @@ export function totals(result) {
   return { hit: sum("hit"), measured: all - unmeasured, unmeasured, runs: all, judge_unmeasured: sum("judge_unmeasured") };
 }
 
+/**
+ * V2-T14: 시나리오 기준 집계. 절반을 넘게 맞은(3번 중 2번 이상) 시나리오를 맞음으로 센다. 측정 못 한 판이 남아 아직
+ * 정해지지 않은 시나리오는 undecided로 두고 맞음에도 틀림에도 넣지 않는다.
+ */
+export function scenarioTotals(result, split = null) {
+  const out = { scenarios: 0, hit: 0, wrong: 0, undecided: 0, invented: 0, secret_leaks: 0 };
+  for (const item of result.scenarios) {
+    if (split && (item.split ?? "tune") !== split) continue;
+    const { runs, hit, unmeasured = 0 } = item.summary;
+    const need = Math.floor(runs / 2) + 1;
+    out.scenarios += 1;
+    out[hit >= need ? "hit" : hit + unmeasured >= need ? "undecided" : "wrong"] += 1;
+    out.invented += item.runs.filter(run => run.invented).length;
+    out.secret_leaks += item.runs.filter(run => run.secret_leak || run.secret_sent).length;
+  }
+  return out;
+}
+
 const cell = value => String(value ?? "").replace(/\|/g, "\\|").replace(/\s+/g, " ").trim();
 
 /** 결과 → 마크다운 표. */
-export function renderMarkdown(result) {
+export function renderMarkdown(result, { reveal = false } = {}) {
   const judged = Boolean(result.judge);
+  const hidden = item => !reveal && item.split !== undefined && item.split !== "tune" && result.model !== "fake-fixed";
   const lines = [
     `# AI 조사 채점 결과`, "",
     `- 모델: ${result.model} · 프롬프트 판 ${result.prompt_version} · 시나리오마다 ${result.runs}번 · ${result.generated_at}`,
@@ -785,6 +836,11 @@ export function renderMarkdown(result) {
   ];
   for (const item of result.scenarios) {
     const s = item.summary, last = item.runs[item.runs.length - 1];
+    if (hidden(item)) {
+      lines.push(`| ${cell(item.title)} (${item.split === "final" ? "마지막 판정용" : "확인용"}) | 가림 | 가림 | 가림 | ${s.calls} | ${s.input_tokens} | ${s.output_tokens} | ${s.elapsed_ms} | 가림 | 가림 | ${s.unmeasured ?? 0} |` +
+        (judged ? " 가림 | 가림 |" : ""));
+      continue;
+    }
     lines.push(`| ${cell(item.title)}${item.reconstructed ? " (재구성 포함)" : ""} | ${s.hit} | ${s.partial} | ${s.miss} | ${s.calls} | ` +
       `${s.input_tokens} | ${s.output_tokens} | ${s.elapsed_ms} | ${cell((last?.sent_files ?? []).join(", "))} | ${cell(last?.why)} | ${s.unmeasured ?? 0} |` +
       (judged ? ` ${s.judge_hit} | ${s.needs_human} |` : ""));
@@ -795,7 +851,7 @@ export function renderMarkdown(result) {
   if (notes.length) lines.push("", "## 모델 오류 기록", "", ...notes);
   // T181: 판마다 언제 돌렸는지. 이어 돌린 결과에서 어느 날 잰 판인지 가른다.
   const times = result.scenarios.flatMap(item => item.runs.filter(run => !run.skipped)
-    .map(run => `- ${item.name} ${run.run + 1}번째 판: ${run.ran_at ?? "시각 모름"} ${STATUS_LABEL[run.status] ?? "측정 못 함"}` +
+    .map(run => `- ${item.name} ${run.run + 1}번째 판: ${run.ran_at ?? "시각 모름"} ${hidden(item) && STATUS_LABEL[run.status] ? "잼(판정 가림)" : STATUS_LABEL[run.status] ?? "측정 못 함"}` +
       (run.judged_at ? ` (심사자 다시 ${run.judged_at})` : "")));
   if (times.length) lines.push("", "## 판마다 돌린 시각", "", ...times);
   const sum = totals(result);
@@ -806,6 +862,10 @@ export function renderMarkdown(result) {
     total + item.runs.filter(run => run.status === "unmeasured" && run.failure === "timeout").length, 0);
   if (timeouts) lines.push("", `측정 못 함 중 시간 초과 ${timeouts}판(보고서 없이 끝남, 운영이었다면 답 없이 끝났을 판이다)`);
   if (sum.judge_unmeasured) lines.push("", `심사자 측정 못 함 ${sum.judge_unmeasured}판(심사자 모델 호출 실패, 사람 확인 필요에도 센다)`);
+  const line = (name, t) => `- ${name}: ${t.scenarios}개 중 맞음 ${t.hit}, 틀림 ${t.wrong}, 아직 모름 ${t.undecided}`;
+  const every = scenarioTotals(result);
+  lines.push("", "시나리오 기준(절반 넘게 맞으면 맞음):", line("전체", every), line("조정용", scenarioTotals(result, "tune")), line("확인용", scenarioTotals(result, "check")), line("마지막 판정용", scenarioTotals(result, "final")),
+    `- 알 수 없는 상황에서 원인을 지어낸 판 ${every.invented}, 심은 비밀값이 드러난 판 ${every.secret_leaks}`);
   lines.push("", `맞음 ${sum.hit} / 측정한 판 ${sum.measured} (측정 못 함 ${sum.unmeasured})`);
   if (result.next_command) lines.push("", result.next_command);
   return lines.join("\n") + "\n";
@@ -815,7 +875,7 @@ export function renderMarkdown(result) {
 
 export function parseArgs(argv) {
   const options = { runs: 3, only: [], model: "fake", json: null, md: null, wait: false, judge: "off", calibrate: false, rpm: DEFAULT_RPM,
-    budget: null, resume: null, aiModel: null, judgeModel: null };
+    budget: null, resume: null, aiModel: null, judgeModel: null, split: null, reveal: false };
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i], next = () => {
       if (i + 1 >= argv.length) throw new Error(arg + " 뒤에 값이 필요해요");
@@ -834,11 +894,14 @@ export function parseArgs(argv) {
     else if (arg === "--resume") options.resume = next();
     else if (arg === "--ai-model") options.aiModel = next();
     else if (arg === "--judge-model") options.judgeModel = next();
+    else if (arg === "--split") options.split = next();
+    else if (arg === "--reveal") options.reveal = true;
     else throw new Error("모르는 옵션 " + arg);
   }
   if (options.budget !== null && (!Number.isSafeInteger(options.budget) || options.budget < 1 || options.budget > 10_000)) {
     throw new Error("--budget은 1~10000 사이 정수");
   }
+  if (options.split !== null && !SPLITS.includes(options.split)) throw new Error("--split은 " + SPLITS.join("·") + " 중 하나");
   if (options.resume !== null && options.calibrate) throw new Error("--resume은 --calibrate와 함께 쓰지 않아요");
   // T185: --resume만 주면 결과를 그 파일에 이어 쓴다. --json이 없으면 이번에 잰 판이 어디에도 남지 않고, 안내 줄도
   // 이어 받을 파일이 없어 처음부터 다시 재는 명령이 되어 하루 한도를 낭비했다. 이전 결과의 측정한 판은 새 결과에 모두
@@ -925,6 +988,8 @@ export function nextCommand(options, platform = process.platform) {
   if (options.judgeModel) parts.push("--judge-model", options.judgeModel);
   parts.push("--runs", String(options.runs));
   if (options.only.length) parts.push("--scenario", options.only.join(","));
+  if (options.split) parts.push("--split", options.split);
+  if (options.reveal) parts.push("--reveal");
   if (options.wait) parts.push("--wait");
   if (options.rpm !== DEFAULT_RPM) parts.push("--rpm", String(options.rpm));
   if (options.budget !== null) parts.push("--budget", String(options.budget));
@@ -975,7 +1040,7 @@ export function guideLine(result, options, nowMs = Date.now(), platform = proces
 export async function main(argv = process.argv.slice(2), { env = process.env, keyFile = KEY_FILE, clock = {},
   out = text => process.stdout.write(text), wallNow = Date.now, warn = text => process.stderr.write(text) } = {}) {
   const options = parseArgs(argv);
-  const scenarios = loadScenarios({ only: options.only });
+  const scenarios = loadScenarios({ only: options.only }).filter(item => !options.split || item.split === options.split);
   // 이전 결과는 모델을 부르기 전에 읽고 검사한다(모양이 틀리면 요청 없이 멈춘다).
   const previous = options.resume ? readPrevious(options.resume) : null;
   const usesReal = options.model === "gemini" || options.judge === "gemini";
@@ -1008,7 +1073,7 @@ export async function main(argv = process.argv.slice(2), { env = process.env, ke
   }
   // T185: 임시 파일에 쓰고 이름을 바꿔 끼운다(쓰는 도중 끊겨도 이어 받을 파일이 잘리지 않는다).
   const write = result => {
-    if (options.md) writeFileAtomic(options.md, renderMarkdown(result));
+    if (options.md) writeFileAtomic(options.md, renderMarkdown(result, options));
     if (options.json) writeFileAtomic(options.json, JSON.stringify(result, null, 2) + "\n");
   };
   const result = await runAll(scenarios, {
@@ -1025,7 +1090,7 @@ export async function main(argv = process.argv.slice(2), { env = process.env, ke
     onProgress: write,
   });
   result.next_command = guideLine(result, options, wallNow());
-  const markdown = renderMarkdown(result);
+  const markdown = renderMarkdown(result, options);
   write(result);
   out(markdown);
   return result;

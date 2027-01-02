@@ -1,0 +1,2 @@
+10 * * * * call POST /jobs/settlement
+0 4 * * * call POST /jobs/cleanup

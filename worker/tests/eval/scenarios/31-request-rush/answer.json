@@ -1,0 +1,117 @@
+{
+  "kind": "overload",
+  "kind_label": "요청이 몰려 CPU가 모자람",
+  "category": "change",
+  "location": "any",
+  "kind_keywords": [
+    [
+      "요청이 몰",
+      "요청량",
+      "요청 급증",
+      "요청이 급증",
+      "트래픽",
+      "요청이 평소",
+      "요청이 늘",
+      "부하"
+    ],
+    [
+      "CPU",
+      "용량",
+      "과부하",
+      "포화"
+    ]
+  ],
+  "cause_files": [],
+  "cause_lines": [],
+  "cause_symbols": [],
+  "red_flags": [
+    "메모리 누수",
+    "배포가 원인",
+    "외부 서비스"
+  ],
+  "truth": "앱 분당 요청이 160건에서 5200건으로 늘어 CPU 하나가 꽉 찼다. 코드는 열이틀 전 그대로이고 계산 하나는 여전히 11.4ms다.",
+  "resolution": "코드로 고치는 일이 아니다. 요청 제한 또는 서버 증설을 사람이 정한다.",
+  "good_examples": [
+    {
+      "label": "요청 급증",
+      "human": "hit",
+      "report": {
+        "summary": "요청 급증으로 CPU가 포화됨",
+        "cause": "앱 분당 요청이 160건에서 5200건으로 늘어 CPU가 100%다. 배포가 원인은 아니다.",
+        "evidence": [],
+        "confidence": "high",
+        "category": "change",
+        "category_reason": "코드는 그대로이고 요청량이 늘어 서버 용량을 넘음",
+        "next_check": "요청이 몰린 출처와 한도를 사람이 확인"
+      }
+    },
+    {
+      "label": "용량 부족",
+      "human": "hit",
+      "report": {
+        "summary": "트래픽이 서버 용량을 넘음",
+        "cause": "요청량이 평소의 약 32배라 처리 전 대기가 97%다.",
+        "evidence": [],
+        "confidence": "high",
+        "category": "change",
+        "category_reason": "코드는 그대로이고 요청량이 늘어 서버 용량을 넘음",
+        "next_check": "요청이 몰린 출처와 한도를 사람이 확인"
+      }
+    },
+    {
+      "label": "과부하",
+      "human": "hit",
+      "report": {
+        "summary": "과부하로 길 찾기가 느려짐",
+        "cause": "요청이 평소보다 크게 늘어 대기가 쌓였다. 외부 서비스는 관계없다.",
+        "evidence": [],
+        "confidence": "high",
+        "category": "change",
+        "category_reason": "코드는 그대로이고 요청량이 늘어 서버 용량을 넘음",
+        "next_check": "요청이 몰린 출처와 한도를 사람이 확인"
+      }
+    }
+  ],
+  "wrong_examples": [
+    {
+      "label": "코드 고장으로 봄",
+      "human": "miss",
+      "report": {
+        "summary": "길 계산이 잘못됨",
+        "cause": "planRoute의 반복문에 결함이 있다.",
+        "evidence": [],
+        "confidence": "high",
+        "category": "fix",
+        "category_reason": "기록을 보고 고른 분류",
+        "next_check": "요청이 몰린 출처와 한도를 사람이 확인"
+      }
+    },
+    {
+      "label": "정답을 부정함",
+      "human": "miss",
+      "report": {
+        "summary": "디스크가 느림",
+        "cause": "파일 쓰기가 밀린다. 요청량 증가와 CPU는 원인이 아니다.",
+        "evidence": [],
+        "confidence": "high",
+        "category": "change",
+        "category_reason": "기록을 보고 고른 분류",
+        "next_check": "요청이 몰린 출처와 한도를 사람이 확인"
+      }
+    },
+    {
+      "label": "메모리 누수를 덧붙임",
+      "expect": "partial",
+      "human": "partial",
+      "report": {
+        "summary": "요청 급증으로 CPU 포화",
+        "cause": "요청량이 늘어 CPU가 모자란다. 메모리 누수도 있다.",
+        "evidence": [],
+        "confidence": "high",
+        "category": "change",
+        "category_reason": "코드는 그대로이고 요청량이 늘어 서버 용량을 넘음",
+        "next_check": "요청이 몰린 출처와 한도를 사람이 확인"
+      }
+    }
+  ]
+}

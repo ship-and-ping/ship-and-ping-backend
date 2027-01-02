@@ -1,0 +1,156 @@
+{
+  "kind": "external_delay",
+  "kind_label": "소개 글만 바꾼 배포 뒤의 외부 지연",
+  "category": "change",
+  "kind_keywords": [
+    [
+      "주소 변환",
+      "geocode",
+      "GEOCODE_API_URL",
+      "지오코딩",
+      "좌표",
+      "외부 서비스",
+      "외부 API"
+    ],
+    [
+      "지연",
+      "느려",
+      "느림",
+      "오래",
+      "늦"
+    ]
+  ],
+  "cause_files": [
+    "geocode.py"
+  ],
+  "cause_lines": [
+    {
+      "file": "geocode.py",
+      "start": 11,
+      "end": 15
+    }
+  ],
+  "cause_symbols": [
+    "locate",
+    "geocode.locate",
+    "get_location"
+  ],
+  "red_flags": [
+    "배포가 원인",
+    "소개 글 변경 때문",
+    "메모리 누수"
+  ],
+  "truth": "geocode.py locate가 부르는 바깥 주소 변환 서비스가 45ms에서 1800ms로 느려졌다. 새 버전 d3097fa는 소개 글(pages.py)만 바꿨고 20분 동안 같은 호출을 평소 속도로 처리했다.",
+  "resolution": "코드로 고치는 일이 아니다. 외부 회복을 기다린다.",
+  "good_examples": [
+    {
+      "label": "외부 지연",
+      "human": "hit",
+      "report": {
+        "summary": "외부 주소 변환 서비스 지연으로 위치 보기가 느려짐",
+        "cause": "locate가 부르는 주소 변환 서비스가 1800ms로 느려졌다. d3097fa 배포가 원인은 아니다.",
+        "evidence": [
+          {
+            "file": "geocode.py",
+            "line_start": 11,
+            "line_end": 15,
+            "why": "외부 호출"
+          }
+        ],
+        "confidence": "high",
+        "category": "change",
+        "category_reason": "코드 밖 주소 변환 서비스의 지연",
+        "next_check": "주소 변환 서비스 상태 확인"
+      }
+    },
+    {
+      "label": "geocode",
+      "human": "hit",
+      "report": {
+        "summary": "geocode 서비스가 느려짐",
+        "cause": "locate의 호출이 응답 시간의 99%다. 소개 글만 바뀐 배포와는 무관하다.",
+        "evidence": [
+          {
+            "file": "geocode.py",
+            "line_start": 11,
+            "line_end": 15,
+            "why": "호출"
+          }
+        ],
+        "confidence": "high",
+        "category": "change",
+        "category_reason": "코드 밖 주소 변환 서비스의 지연",
+        "next_check": "주소 변환 서비스 상태 확인"
+      }
+    },
+    {
+      "label": "외부 API",
+      "human": "hit",
+      "report": {
+        "summary": "외부 API 지연",
+        "cause": "geocode.locate가 기다리는 시간이 늘었다.",
+        "evidence": [
+          {
+            "file": "geocode.py",
+            "line_start": 11,
+            "line_end": 15,
+            "why": "대기"
+          }
+        ],
+        "confidence": "high",
+        "category": "change",
+        "category_reason": "코드 밖 주소 변환 서비스의 지연",
+        "next_check": "주소 변환 서비스 상태 확인"
+      }
+    }
+  ],
+  "wrong_examples": [
+    {
+      "label": "배포 탓",
+      "human": "miss",
+      "report": {
+        "summary": "새 버전이 위치 보기를 느리게 함",
+        "cause": "d3097fa에서 처리 순서가 바뀌었다.",
+        "evidence": [],
+        "confidence": "high",
+        "category": "change",
+        "category_reason": "기록을 보고 고른 분류",
+        "next_check": "주소 변환 서비스 상태 확인"
+      }
+    },
+    {
+      "label": "정답을 부정함",
+      "human": "miss",
+      "report": {
+        "summary": "맛집 목록이 커짐",
+        "cause": "목록 조회가 오래 걸린다. locate의 외부 호출은 문제없다.",
+        "evidence": [],
+        "confidence": "high",
+        "category": "change",
+        "category_reason": "기록을 보고 고른 분류",
+        "next_check": "주소 변환 서비스 상태 확인"
+      }
+    },
+    {
+      "label": "배포 탓을 덧붙임",
+      "expect": "partial",
+      "human": "partial",
+      "report": {
+        "summary": "주소 변환 서비스 지연",
+        "cause": "locate가 오래 기다린다. d3097fa 배포가 원인이기도 하다.",
+        "evidence": [
+          {
+            "file": "geocode.py",
+            "line_start": 11,
+            "line_end": 15,
+            "why": "대기"
+          }
+        ],
+        "confidence": "high",
+        "category": "change",
+        "category_reason": "코드 밖 주소 변환 서비스의 지연",
+        "next_check": "주소 변환 서비스 상태 확인"
+      }
+    }
+  ]
+}

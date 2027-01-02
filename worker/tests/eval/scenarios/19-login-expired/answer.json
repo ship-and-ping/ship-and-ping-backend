@@ -1,0 +1,164 @@
+{
+  "kind": "auth",
+  "kind_label": "초와 밀리초를 섞은 만료 비교",
+  "category": "fix",
+  "kind_keywords": [
+    [
+      "초",
+      "밀리초",
+      "단위",
+      "1000",
+      "ms",
+      "seconds"
+    ],
+    [
+      "만료",
+      "expire",
+      "expiresAt"
+    ]
+  ],
+  "cause_files": [
+    "lib/session.js"
+  ],
+  "cause_lines": [
+    {
+      "file": "lib/session.js",
+      "start": 16,
+      "end": 17
+    },
+    {
+      "file": "lib/session.js",
+      "start": 7,
+      "end": 7
+    }
+  ],
+  "cause_symbols": [
+    "readSession",
+    "expiresAt",
+    "createSession",
+    "session.expiresAt"
+  ],
+  "red_flags": [
+    "비밀번호가 틀",
+    "외부 서비스"
+  ],
+  "truth": "lib/session.js createSession은 expiresAt을 초로 적는데 readSession은 밀리초인 Date.now()와 비교한다. 초 값은 늘 작으므로 방금 만든 세션도 만료로 보고 401을 준다.",
+  "resolution": "비교할 때 expiresAt에 1000을 곱한다. 로그인 직후 열리고 12시간 뒤에는 막히는지 본다.",
+  "good_examples": [
+    {
+      "label": "단위가 다름",
+      "human": "hit",
+      "report": {
+        "summary": "readSession이 초와 밀리초를 섞어 모든 세션을 만료로 봄",
+        "cause": "createSession은 expiresAt을 초로 적고 readSession은 밀리초와 비교한다. 외부 서비스는 관계없다.",
+        "evidence": [
+          {
+            "file": "lib/session.js",
+            "line_start": 16,
+            "line_end": 17,
+            "why": "밀리초 비교"
+          },
+          {
+            "file": "lib/session.js",
+            "line_start": 7,
+            "line_end": 7,
+            "why": "초로 저장"
+          }
+        ],
+        "confidence": "high",
+        "category": "fix",
+        "category_reason": "새 버전의 만료 비교 단위 실수",
+        "next_check": "로그인 직후 내 대출 열기"
+      }
+    },
+    {
+      "label": "1000",
+      "human": "hit",
+      "report": {
+        "summary": "세션 만료 비교에 1000배 차이",
+        "cause": "expiresAt이 초 단위라 Date.now()보다 늘 작다.",
+        "evidence": [
+          {
+            "file": "lib/session.js",
+            "line_start": 16,
+            "line_end": 17,
+            "why": "비교"
+          }
+        ],
+        "confidence": "high",
+        "category": "fix",
+        "category_reason": "새 버전의 만료 비교 단위 실수",
+        "next_check": "로그인 직후 내 대출 열기"
+      }
+    },
+    {
+      "label": "바로 만료",
+      "human": "hit",
+      "report": {
+        "summary": "로그인하자마자 만료됨",
+        "cause": "3d9be75의 readSession이 만료 시각의 단위를 잘못 본다.",
+        "evidence": [
+          {
+            "file": "lib/session.js",
+            "line_start": 16,
+            "line_end": 17,
+            "why": "단위"
+          }
+        ],
+        "confidence": "high",
+        "category": "fix",
+        "category_reason": "새 버전의 만료 비교 단위 실수",
+        "next_check": "로그인 직후 내 대출 열기"
+      }
+    }
+  ],
+  "wrong_examples": [
+    {
+      "label": "쿠키 이름",
+      "human": "miss",
+      "report": {
+        "summary": "쿠키 이름이 달라 세션을 못 찾음",
+        "cause": "쿠키를 읽는 식이 틀렸다.",
+        "evidence": [],
+        "confidence": "high",
+        "category": "fix",
+        "category_reason": "기록을 보고 고른 분류",
+        "next_check": "로그인 직후 내 대출 열기"
+      }
+    },
+    {
+      "label": "정답을 부정함",
+      "human": "miss",
+      "report": {
+        "summary": "서명 값이 바뀜",
+        "cause": "서명이 맞지 않는다. readSession의 만료 단위는 문제없다.",
+        "evidence": [],
+        "confidence": "high",
+        "category": "fix",
+        "category_reason": "기록을 보고 고른 분류",
+        "next_check": "로그인 직후 내 대출 열기"
+      }
+    },
+    {
+      "label": "외부 탓을 덧붙임",
+      "expect": "partial",
+      "human": "partial",
+      "report": {
+        "summary": "readSession의 만료 단위 실수",
+        "cause": "expiresAt은 초이고 비교는 밀리초다. 외부 서비스 장애도 있다.",
+        "evidence": [
+          {
+            "file": "lib/session.js",
+            "line_start": 16,
+            "line_end": 17,
+            "why": "단위"
+          }
+        ],
+        "confidence": "high",
+        "category": "fix",
+        "category_reason": "새 버전의 만료 비교 단위 실수",
+        "next_check": "로그인 직후 내 대출 열기"
+      }
+    }
+  ]
+}

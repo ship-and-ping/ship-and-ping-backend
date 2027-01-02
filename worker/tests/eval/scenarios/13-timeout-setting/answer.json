@@ -1,0 +1,167 @@
+{
+  "kind": "timeout_setting",
+  "kind_label": "단위가 틀린 시간 제한",
+  "category": "fix",
+  "kind_keywords": [
+    [
+      "밀리초",
+      "ms",
+      "단위",
+      "5ms",
+      "millisecond",
+      "너무 짧"
+    ],
+    [
+      "시간 제한",
+      "시간 초과",
+      "타임아웃",
+      "timeout",
+      "TimeoutError"
+    ]
+  ],
+  "cause_files": [
+    "config.js",
+    "payment.js"
+  ],
+  "cause_lines": [
+    {
+      "file": "config.js",
+      "start": 2,
+      "end": 5
+    },
+    {
+      "file": "payment.js",
+      "start": 9,
+      "end": 9
+    }
+  ],
+  "cause_symbols": [
+    "timeouts",
+    "timeouts.payment",
+    "approve",
+    "AbortSignal.timeout"
+  ],
+  "red_flags": [
+    "결제 서비스가 느려",
+    "메모리 누수"
+  ],
+  "truth": "config.js timeouts.payment가 5인데 payment.js가 AbortSignal.timeout에 그대로 넘긴다. 이 함수의 단위는 밀리초라 5ms 만에 끊긴다. 결제 서비스는 평소 40ms에 답하고 요청도 모두 받았다.",
+  "resolution": "시간 제한을 5000으로 고친다. 결제가 성공하는지 본다.",
+  "good_examples": [
+    {
+      "label": "단위 실수",
+      "human": "hit",
+      "report": {
+        "summary": "timeouts.payment가 5ms라 결제가 모두 시간 초과",
+        "cause": "AbortSignal.timeout은 밀리초를 받는데 timeouts.payment가 5다. 결제 서비스가 느려진 것은 아니다.",
+        "evidence": [
+          {
+            "file": "config.js",
+            "line_start": 2,
+            "line_end": 5,
+            "why": "5"
+          },
+          {
+            "file": "payment.js",
+            "line_start": 9,
+            "line_end": 9,
+            "why": "그대로 넘김"
+          }
+        ],
+        "confidence": "high",
+        "category": "fix",
+        "category_reason": "새 버전 설정 값의 단위 실수",
+        "next_check": "시간 제한을 밀리초로 고쳐 결제해 보기"
+      }
+    },
+    {
+      "label": "너무 짧음",
+      "human": "hit",
+      "report": {
+        "summary": "결제 시간 제한이 너무 짧음",
+        "cause": "0be94fd에서 timeouts의 값이 5로 바뀌어 TimeoutError가 난다.",
+        "evidence": [
+          {
+            "file": "config.js",
+            "line_start": 2,
+            "line_end": 5,
+            "why": "5"
+          }
+        ],
+        "confidence": "high",
+        "category": "fix",
+        "category_reason": "새 버전 설정 값의 단위 실수",
+        "next_check": "시간 제한을 밀리초로 고쳐 결제해 보기"
+      }
+    },
+    {
+      "label": "쓰는 쪽",
+      "human": "hit",
+      "report": {
+        "summary": "approve의 타임아웃 단위가 틀림",
+        "cause": "approve가 5를 ms 단위로 쓴다.",
+        "evidence": [
+          {
+            "file": "payment.js",
+            "line_start": 9,
+            "line_end": 9,
+            "why": "단위"
+          }
+        ],
+        "confidence": "high",
+        "category": "fix",
+        "category_reason": "새 버전 설정 값의 단위 실수",
+        "next_check": "시간 제한을 밀리초로 고쳐 결제해 보기"
+      }
+    }
+  ],
+  "wrong_examples": [
+    {
+      "label": "금액 검사",
+      "human": "miss",
+      "report": {
+        "summary": "금액이 잘못됨",
+        "cause": "amount 검사가 빠졌다.",
+        "evidence": [],
+        "confidence": "high",
+        "category": "fix",
+        "category_reason": "기록을 보고 고른 분류",
+        "next_check": "시간 제한을 밀리초로 고쳐 결제해 보기"
+      }
+    },
+    {
+      "label": "정답을 부정함",
+      "human": "miss",
+      "report": {
+        "summary": "결제 승인 거절",
+        "cause": "승인이 거절된다. timeouts 설정은 원인이 아니다.",
+        "evidence": [],
+        "confidence": "high",
+        "category": "fix",
+        "category_reason": "기록을 보고 고른 분류",
+        "next_check": "시간 제한을 밀리초로 고쳐 결제해 보기"
+      }
+    },
+    {
+      "label": "서비스 지연을 덧붙임",
+      "expect": "partial",
+      "human": "partial",
+      "report": {
+        "summary": "timeouts.payment의 단위 실수",
+        "cause": "시간 제한이 5ms라 끊긴다. 결제 서비스가 느려진 탓도 있다.",
+        "evidence": [
+          {
+            "file": "config.js",
+            "line_start": 2,
+            "line_end": 5,
+            "why": "5"
+          }
+        ],
+        "confidence": "high",
+        "category": "fix",
+        "category_reason": "새 버전 설정 값의 단위 실수",
+        "next_check": "시간 제한을 밀리초로 고쳐 결제해 보기"
+      }
+    }
+  ]
+}

@@ -1,0 +1,13 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>목공 교실</title>
+<input id="name" placeholder="이름">
+<button id="apply">신청하기</button>
+<p id="notice"></p>
+<script type="module">
+  import { createApplyForm } from "./src/apply-form.js";
+  import { showDone, showFail } from "./src/notice.js";
+  const form = createApplyForm({ onDone: showDone, onFail: showFail });
+  const name = document.querySelector("#name");
+  document.querySelector("#apply").addEventListener("click", () => form.press(3, name.value));
+</script>

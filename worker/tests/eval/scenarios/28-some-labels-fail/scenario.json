@@ -1,0 +1,187 @@
+{
+  "title": "㉘ 일부 사용자만 실패(이름표)",
+  "description": "별명에 그림 글자가 든 회원의 이름표에서만 CP949로 바꾸다가 UnicodeEncodeError가 난다.",
+  "split": "final",
+  "shared": "_shared_py",
+  "sources": [
+    {
+      "what": "앱 코드와 결함",
+      "from": "V2-T14에서 만든 작은 예제 앱(files/). 이 기기에서 repro/ 시험으로 재현했다",
+      "measured": true
+    },
+    {
+      "what": "회원 40명의 이름표 40건 중 5건 실패, 오류 이름 UnicodeEncodeError, 보통 0.3ms",
+      "from": "2027-01-03 repro/ 시험 출력",
+      "measured": true
+    }
+  ],
+  "reconstructed": [
+    "만든 상황이다. 운영에서 일어난 일이 아니고 운영 기록을 쓰지 않았다(실측 아님).",
+    "시각, 버전 이름, 분당 요청 수: 재현한 요청을 실제 앱의 속도로 늘어놓은 값(실측 아님)."
+  ],
+  "noise": [
+    "_shared_py의 httpkit.py·text_utils.py·scripts/load.py: 결함과 관계없는 파일",
+    "회원 목록 보기는 정상"
+  ],
+  "repro": {
+    "mode": "code",
+    "run": "repro.py"
+  },
+  "detection": {
+    "caught": true,
+    "rule": "배포 뒤 새 오류",
+    "why": "40건 중 5건(12.5%)이라 실패 경보 20%에는 못 미치고, 새 버전에만 있는 오류 이름이 서로 다른 분에 3번 이상 나와 열린다"
+  },
+  "context": {
+    "previous_version": "18f5e39",
+    "opened_version": "b70c2ad",
+    "incident": {
+      "kind": "failure",
+      "feature": "이름표 만들기",
+      "route": "/api/members/:member_id/label",
+      "versions": [
+        "b70c2ad",
+        "18f5e39"
+      ],
+      "errors": [
+        {
+          "error_kind": "server",
+          "message": "UnicodeEncodeError"
+        },
+        {
+          "error_kind": "server",
+          "message": "UnicodeEncodeError"
+        },
+        {
+          "error_kind": "server",
+          "message": "UnicodeEncodeError"
+        },
+        {
+          "error_kind": "server",
+          "message": "UnicodeEncodeError"
+        },
+        {
+          "error_kind": "server",
+          "message": "UnicodeEncodeError"
+        }
+      ]
+    },
+    "profile": {
+      "language": "Python",
+      "framework": "http.server",
+      "database": "none"
+    }
+  },
+  "github": {
+    "compare": [
+      "labels.py"
+    ],
+    "search": [
+      "README.md",
+      "app.py",
+      "httpkit.py",
+      "labels.py",
+      "members.py",
+      "scripts/load.py",
+      "text_utils.py"
+    ]
+  },
+  "record": {
+    "now": "2026-12-30T15:20:00",
+    "kind": "failure",
+    "feature": "이름표 만들기",
+    "method": "GET",
+    "route": "/api/members/:member_id/label",
+    "opened_at": "2026-12-30T15:02:03",
+    "opened_version": "b70c2ad",
+    "versions": [
+      [
+        "b70c2ad",
+        "2026-12-30T14:55:10"
+      ],
+      [
+        "18f5e39",
+        "2026-12-23T09:00:00"
+      ]
+    ],
+    "metric": {
+      "total": 40,
+      "failures": 5,
+      "window": 30,
+      "failure_rule": "new_error",
+      "p50": 1
+    },
+    "rpm": [
+      6,
+      6
+    ],
+    "samples": [
+      {
+        "at": "2026-12-30T15:01:44",
+        "error_kind": "server",
+        "message": "UnicodeEncodeError",
+        "http_status": 500
+      },
+      {
+        "at": "2026-12-30T15:00:31",
+        "error_kind": "server",
+        "message": "UnicodeEncodeError",
+        "http_status": 500
+      },
+      {
+        "at": "2026-12-30T14:59:20",
+        "error_kind": "server",
+        "message": "UnicodeEncodeError",
+        "http_status": 500
+      },
+      {
+        "at": "2026-12-30T14:57:52",
+        "error_kind": "server",
+        "message": "UnicodeEncodeError",
+        "http_status": 500
+      },
+      {
+        "at": "2026-12-30T14:56:30",
+        "error_kind": "server",
+        "message": "UnicodeEncodeError",
+        "http_status": 500
+      }
+    ],
+    "context": {
+      "incident_start": "2026-12-30T14:56:30",
+      "usual_rpm": 13,
+      "incident_rpm": 13,
+      "server_errors": 5
+    },
+    "flow": [
+      [
+        "14:54",
+        13,
+        1,
+        0,
+        39
+      ],
+      [
+        "14:56",
+        13,
+        1,
+        0,
+        39
+      ],
+      [
+        "14:58",
+        13,
+        1,
+        0,
+        39
+      ],
+      [
+        "15:00",
+        13,
+        1,
+        0,
+        39
+      ]
+    ]
+  }
+}

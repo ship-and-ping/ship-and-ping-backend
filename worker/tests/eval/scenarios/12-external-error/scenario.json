@@ -1,0 +1,177 @@
+{
+  "title": "⑫ 외부 서비스 오류",
+  "description": "환율 서비스가 네 번 중 세 번 503을 주어 가격 보기가 502로 실패한다. 배포는 없었다.",
+  "split": "tune",
+  "shared": "_shared_node",
+  "sources": [
+    {
+      "what": "앱 코드와 결함",
+      "from": "V2-T14에서 만든 작은 예제 앱(files/). 이 기기에서 repro/ 시험으로 재현했다",
+      "measured": true
+    },
+    {
+      "what": "장애 구간 가격 보기 20건 중 15건이 502, 그 전 20건은 실패 0건, 보통 2.8ms, 상품 목록은 정상",
+      "from": "2027-01-02 repro/ 시험 출력",
+      "measured": true
+    }
+  ],
+  "reconstructed": [
+    "만든 상황이다. 운영에서 일어난 일이 아니고 운영 기록을 쓰지 않았다(실측 아님).",
+    "시각, 버전 이름, 분당 요청 수: 재현한 요청을 실제 앱의 속도로 늘어놓은 값(실측 아님)."
+  ],
+  "noise": [
+    "_shared_node의 http-kit.js·format.js·scripts/load.js: 결함과 관계없는 파일",
+    "상품 목록 보기는 환율을 쓰지 않아 정상"
+  ],
+  "repro": {
+    "mode": "code",
+    "run": "repro.mjs"
+  },
+  "detection": {
+    "caught": true,
+    "rule": "실패 경보",
+    "why": "20건 중 15건 실패. 다만 오류 표본은 HTTP 상태만 남아 어느 바깥 서비스인지는 코드로만 안다"
+  },
+  "context": {
+    "previous_version": "d1097ce",
+    "opened_version": "6ad3f72",
+    "incident": {
+      "kind": "failure",
+      "feature": "상품 가격 보기",
+      "route": "/api/products/:id/price",
+      "versions": [
+        "6ad3f72",
+        "d1097ce"
+      ],
+      "errors": [
+        {
+          "error_kind": "http_502",
+          "message": null
+        },
+        {
+          "error_kind": "http_502",
+          "message": null
+        },
+        {
+          "error_kind": "http_502",
+          "message": null
+        },
+        {
+          "error_kind": "http_502",
+          "message": null
+        },
+        {
+          "error_kind": "http_502",
+          "message": null
+        }
+      ]
+    },
+    "profile": {
+      "language": "JavaScript",
+      "framework": "Node.js",
+      "database": "none"
+    }
+  },
+  "github": {
+    "compare": [],
+    "search": [
+      "README.md",
+      "format.js",
+      "http-kit.js",
+      "products.js",
+      "rates.js",
+      "scripts/load.js",
+      "server.js"
+    ]
+  },
+  "record": {
+    "now": "2026-12-29T15:30:00",
+    "kind": "failure",
+    "feature": "상품 가격 보기",
+    "method": "GET",
+    "route": "/api/products/:id/price",
+    "opened_at": "2026-12-29T15:08:02",
+    "opened_version": "6ad3f72",
+    "versions": [
+      [
+        "6ad3f72",
+        "2026-12-23T11:00:00"
+      ],
+      [
+        "d1097ce",
+        "2026-12-15T09:00:00"
+      ]
+    ],
+    "metric": {
+      "total": 20,
+      "failures": 15,
+      "window": 30,
+      "p50": 3
+    },
+    "rpm": [
+      4,
+      4
+    ],
+    "samples": [
+      {
+        "at": "2026-12-29T15:07:50",
+        "error_kind": "http_502",
+        "message": null,
+        "http_status": 502
+      },
+      {
+        "at": "2026-12-29T15:07:33",
+        "error_kind": "http_502",
+        "message": null,
+        "http_status": 502
+      },
+      {
+        "at": "2026-12-29T15:06:58",
+        "error_kind": "http_502",
+        "message": null,
+        "http_status": 502
+      },
+      {
+        "at": "2026-12-29T15:06:12",
+        "error_kind": "http_502",
+        "message": null,
+        "http_status": 502
+      },
+      {
+        "at": "2026-12-29T15:05:40",
+        "error_kind": "http_502",
+        "message": null,
+        "http_status": 502
+      }
+    ],
+    "context": {
+      "incident_start": "2026-12-29T15:05:40",
+      "usual_rpm": 14,
+      "incident_rpm": 13,
+      "server_errors": 15
+    },
+    "flow": [
+      [
+        "15:03",
+        13,
+        1,
+        0,
+        60
+      ],
+      [
+        "15:05",
+        13,
+        1,
+        0,
+        60
+      ],
+      [
+        "15:07",
+        13,
+        1,
+        0,
+        60
+      ]
+    ]
+  }
+}

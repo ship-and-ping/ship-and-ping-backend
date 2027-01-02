@@ -1,0 +1,145 @@
+{
+  "title": "⑨ 반복 조회",
+  "description": "주문 60건을 읽은 뒤 주문마다 반찬을 따로 조회해 요청 하나에 조회가 61번 나간다.",
+  "split": "check",
+  "shared": "_shared_node",
+  "sources": [
+    {
+      "what": "앱 코드와 결함",
+      "from": "V2-T14에서 만든 작은 예제 앱(files/). 이 기기에서 repro/ 시험으로 재현했다",
+      "measured": true
+    },
+    {
+      "what": "요청 하나에 조회 61번, 중간값 279.3ms, 고친 뒤 조회 2번 10.8ms, 주문 하나 보기 6.2ms",
+      "from": "2027-01-02 repro/ 시험 출력",
+      "measured": true
+    }
+  ],
+  "reconstructed": [
+    "만든 상황이다. 운영에서 일어난 일이 아니고 운영 기록을 쓰지 않았다(실측 아님).",
+    "시각, 버전 이름, 분당 요청 수: 재현한 요청을 실제 앱의 속도로 늘어놓은 값(실측 아님).",
+    "평소 값 6ms는 조회 한 번짜리 요청(주문 하나 보기)을 잰 값이다. 이전 버전의 목록은 조회 한 번이라고 정했다(실측 아님)."
+  ],
+  "noise": [
+    "_shared_node의 http-kit.js·format.js·scripts/load.js: 결함과 관계없는 파일",
+    "주문 하나 보기는 그대로 빠르다"
+  ],
+  "repro": {
+    "mode": "code",
+    "run": "repro.mjs"
+  },
+  "detection": {
+    "caught": true,
+    "rule": "느려짐 경보",
+    "why": "중간값 279ms가 200ms와 평소 6ms의 10배를 넘는다"
+  },
+  "context": {
+    "previous_version": "3be71f0",
+    "opened_version": "a90e5c7",
+    "incident": {
+      "kind": "slow",
+      "feature": "주문 내역 보기",
+      "route": "/api/buyers/:buyer/orders",
+      "versions": [
+        "a90e5c7",
+        "3be71f0"
+      ],
+      "errors": []
+    },
+    "profile": {
+      "language": "JavaScript",
+      "framework": "Node.js",
+      "database": "PostgreSQL"
+    }
+  },
+  "github": {
+    "compare": [
+      "orders.js"
+    ],
+    "search": [
+      "README.md",
+      "db.js",
+      "format.js",
+      "http-kit.js",
+      "orders.js",
+      "scripts/load.js",
+      "server.js"
+    ]
+  },
+  "record": {
+    "now": "2026-12-29T13:40:00",
+    "kind": "slow",
+    "feature": "주문 내역 보기",
+    "method": "GET",
+    "route": "/api/buyers/:buyer/orders",
+    "opened_at": "2026-12-29T13:22:05",
+    "opened_version": "a90e5c7",
+    "versions": [
+      [
+        "a90e5c7",
+        "2026-12-29T13:11:40"
+      ],
+      [
+        "3be71f0",
+        "2026-12-22T09:00:00"
+      ]
+    ],
+    "metric": {
+      "total": 44,
+      "window": 10,
+      "p50": 279,
+      "baseline_p50": 6,
+      "baseline_p95": 9
+    },
+    "worst": {
+      "p50": 284
+    },
+    "rpm": [
+      4,
+      4
+    ],
+    "context": {
+      "slow_start": "2026-12-29T13:15:00",
+      "incident_start": "2026-12-29T13:15:00",
+      "usual_rpm": 12,
+      "incident_rpm": 12
+    },
+    "flow": [
+      [
+        "13:10",
+        12,
+        2,
+        0,
+        63
+      ],
+      [
+        "13:13",
+        12,
+        2,
+        0,
+        63
+      ],
+      [
+        "13:16",
+        12,
+        2,
+        0,
+        63
+      ],
+      [
+        "13:19",
+        12,
+        2,
+        0,
+        63
+      ],
+      [
+        "13:21",
+        12,
+        2,
+        0,
+        63
+      ]
+    ]
+  }
+}

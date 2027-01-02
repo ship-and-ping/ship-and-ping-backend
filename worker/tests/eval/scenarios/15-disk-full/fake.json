@@ -1,0 +1,21 @@
+{
+  "note": "가짜 모델 고정 응답. 정답과 맞는 보고서 하나라 CI에서 맞음이 나와야 한다. 실제 모델 응답이 아니다.",
+  "responses": [
+    {
+      "summary": "export_month가 임시 파일을 지우지 않아 디스크가 참",
+      "cause": "NamedTemporaryFile을 delete=False로 만들고 지우지 않는다. 저장 공간이 차면 OSError가 난다. 외부 서비스 지연은 아니다.",
+      "evidence": [
+        {
+          "file": "exporter.py",
+          "line_start": 12,
+          "line_end": 19,
+          "why": "delete=False"
+        }
+      ],
+      "confidence": "high",
+      "category": "fix",
+      "category_reason": "임시 파일을 지우지 않는 코드",
+      "next_check": "EXPORT_DIR의 남은 공간과 csv 파일 수 확인"
+    }
+  ]
+}

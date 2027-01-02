@@ -1,0 +1,146 @@
+{
+  "title": "⑧ 느린 DB 조회",
+  "description": "전화번호 칸을 replace로 감싸 비교해 색인을 못 쓰고 200만 줄을 모두 훑는다.",
+  "split": "tune",
+  "shared": "_shared_py",
+  "sources": [
+    {
+      "what": "앱 코드와 결함",
+      "from": "V2-T14에서 만든 작은 예제 앱(files/). 이 기기에서 repro/ 시험으로 재현했다",
+      "measured": true
+    },
+    {
+      "what": "200만 줄에서 조회 15건의 중간값 212.9ms, 고친 뒤 0.3ms, 한 줄 조회 0.3ms, 실패 0건",
+      "from": "2027-01-02 repro/ 시험 출력(REPRO_ROWS=2000000)",
+      "measured": true
+    }
+  ],
+  "reconstructed": [
+    "만든 상황이다. 운영에서 일어난 일이 아니고 운영 기록을 쓰지 않았다(실측 아님).",
+    "시각, 버전 이름, 분당 요청 수: 재현한 요청을 실제 앱의 속도로 늘어놓은 값(실측 아님)."
+  ],
+  "noise": [
+    "_shared_py의 httpkit.py·text_utils.py·scripts/load.py: 결함과 관계없는 파일",
+    "schema.sql의 created_at 색인은 이 조회와 관계없다"
+  ],
+  "repro": {
+    "mode": "code",
+    "run": "repro.py"
+  },
+  "detection": {
+    "caught": true,
+    "rule": "느려짐 경보",
+    "why": "중간값 213ms가 바닥 기준 200ms와 평소 0.3ms의 10배를 넘는다. 줄 수가 이보다 조금만 적어도 200ms에 못 미쳐 열리지 않는다"
+  },
+  "context": {
+    "previous_version": "5da9c36",
+    "opened_version": "b7e20f1",
+    "incident": {
+      "kind": "slow",
+      "feature": "전화번호로 택배 찾기",
+      "route": "/api/parcels/search",
+      "versions": [
+        "b7e20f1",
+        "5da9c36"
+      ],
+      "errors": []
+    },
+    "profile": {
+      "language": "Python",
+      "framework": "http.server",
+      "database": "SQLite"
+    }
+  },
+  "github": {
+    "compare": [
+      "parcels.py"
+    ],
+    "search": [
+      "README.md",
+      "app.py",
+      "db.py",
+      "httpkit.py",
+      "parcels.py",
+      "schema.sql",
+      "scripts/load.py",
+      "text_utils.py"
+    ]
+  },
+  "record": {
+    "now": "2026-12-29T16:30:00",
+    "kind": "slow",
+    "feature": "전화번호로 택배 찾기",
+    "method": "GET",
+    "route": "/api/parcels/search",
+    "opened_at": "2026-12-29T16:16:03",
+    "opened_version": "b7e20f1",
+    "versions": [
+      [
+        "b7e20f1",
+        "2026-12-29T16:04:30"
+      ],
+      [
+        "5da9c36",
+        "2026-12-20T09:00:00"
+      ]
+    ],
+    "metric": {
+      "total": 58,
+      "window": 10,
+      "p50": 213,
+      "baseline_p50": 1,
+      "baseline_p95": 2
+    },
+    "worst": {
+      "p50": 216
+    },
+    "rpm": [
+      6,
+      6
+    ],
+    "context": {
+      "slow_start": "2026-12-29T16:05:00",
+      "incident_start": "2026-12-29T16:05:00",
+      "usual_rpm": 18,
+      "incident_rpm": 18,
+      "db_slow": true
+    },
+    "flow": [
+      [
+        "16:03",
+        18,
+        1,
+        0,
+        47
+      ],
+      [
+        "16:06",
+        18,
+        9,
+        0,
+        47
+      ],
+      [
+        "16:09",
+        18,
+        9,
+        0,
+        47
+      ],
+      [
+        "16:12",
+        18,
+        10,
+        0,
+        47
+      ],
+      [
+        "16:15",
+        18,
+        9,
+        0,
+        47
+      ]
+    ]
+  }
+}

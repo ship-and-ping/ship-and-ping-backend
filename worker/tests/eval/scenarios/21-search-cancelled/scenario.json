@@ -1,0 +1,159 @@
+{
+  "title": "㉑ 브라우저가 요청을 취소함",
+  "description": "글자를 칠 때마다 검색을 보내고 앞 요청을 취소해 취소된 요청이 실패로 쌓인다. 마지막 결과는 제대로 보인다.",
+  "split": "check",
+  "shared": "_shared_node",
+  "sources": [
+    {
+      "what": "앱 코드와 결함",
+      "from": "V2-T14에서 만든 작은 예제 앱(files/). 이 기기에서 repro/ 시험으로 재현했다",
+      "measured": true
+    },
+    {
+      "what": "여섯 글자를 네 번 치면 요청 24건 중 20건 취소, 결과는 4번 모두 표시, 고친 뒤 요청 4건 취소 0건",
+      "from": "2027-01-02 repro/ 시험 출력",
+      "measured": true
+    }
+  ],
+  "reconstructed": [
+    "만든 상황이다. 운영에서 일어난 일이 아니고 운영 기록을 쓰지 않았다(실측 아님).",
+    "시각, 버전 이름, 분당 요청 수: 재현한 요청을 실제 앱의 속도로 늘어놓은 값(실측 아님)."
+  ],
+  "noise": [
+    "_shared_node의 http-kit.js·format.js·scripts/load.js: 결함과 관계없는 파일",
+    "결과 그리기(results.js)는 그대로다"
+  ],
+  "repro": {
+    "mode": "code",
+    "run": "repro.mjs"
+  },
+  "detection": {
+    "caught": true,
+    "rule": "실패 경보",
+    "why": "취소된 요청(aborted)을 실패로 세어 24건 중 20건으로 열린다. 사용자는 결과를 보므로 실제 피해는 요청이 여섯 배로 는 것이다"
+  },
+  "context": {
+    "previous_version": "b16f92a",
+    "opened_version": "5e8d0c3",
+    "incident": {
+      "kind": "failure",
+      "feature": "식물 검색",
+      "route": "/api/plants",
+      "versions": [
+        "5e8d0c3",
+        "b16f92a"
+      ],
+      "errors": [
+        {
+          "error_kind": "aborted",
+          "message": null
+        },
+        {
+          "error_kind": "aborted",
+          "message": null
+        },
+        {
+          "error_kind": "aborted",
+          "message": null
+        },
+        {
+          "error_kind": "aborted",
+          "message": null
+        },
+        {
+          "error_kind": "aborted",
+          "message": null
+        }
+      ]
+    },
+    "profile": {
+      "language": "JavaScript",
+      "framework": "브라우저만 쓰는 앱",
+      "database": "none"
+    }
+  },
+  "github": {
+    "compare": [
+      "src/search-box.js"
+    ],
+    "search": [
+      "README.md",
+      "format.js",
+      "http-kit.js",
+      "index.html",
+      "scripts/load.js",
+      "src/results.js",
+      "src/search-box.js"
+    ]
+  },
+  "record": {
+    "now": "2026-12-30T13:20:00",
+    "kind": "failure",
+    "feature": "식물 검색",
+    "method": "GET",
+    "route": "/api/plants",
+    "opened_at": "2026-12-30T13:07:02",
+    "opened_version": "5e8d0c3",
+    "versions": [
+      [
+        "5e8d0c3",
+        "2026-12-30T13:01:10"
+      ],
+      [
+        "b16f92a",
+        "2026-12-22T09:00:00"
+      ]
+    ],
+    "metric": {
+      "total": 24,
+      "failures": 20,
+      "window": 30
+    },
+    "rpm": [
+      24,
+      24
+    ],
+    "samples": [
+      {
+        "at": "2026-12-30T13:06:31",
+        "error_kind": "aborted",
+        "message": null,
+        "http_status": 0
+      },
+      {
+        "at": "2026-12-30T13:06:31",
+        "error_kind": "aborted",
+        "message": null,
+        "http_status": 0
+      },
+      {
+        "at": "2026-12-30T13:06:30",
+        "error_kind": "aborted",
+        "message": null,
+        "http_status": 0
+      },
+      {
+        "at": "2026-12-30T13:05:12",
+        "error_kind": "aborted",
+        "message": null,
+        "http_status": 0
+      },
+      {
+        "at": "2026-12-30T13:05:12",
+        "error_kind": "aborted",
+        "message": null,
+        "http_status": 0
+      }
+    ],
+    "context": {
+      "incident_start": "2026-12-30T13:02:04",
+      "usual_rpm": 4,
+      "incident_rpm": 24,
+      "feature_rpm": 24,
+      "server_errors": 0,
+      "server_connected": false,
+      "single_feature_spike": true
+    },
+    "flow": []
+  }
+}

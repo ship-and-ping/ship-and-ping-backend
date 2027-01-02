@@ -1,0 +1,158 @@
+{
+  "kind": "lock",
+  "kind_label": "쓰기 잠금을 쥔 채 바깥 호출",
+  "category": "fix",
+  "kind_keywords": [
+    [
+      "잠금",
+      "lock",
+      "잠긴",
+      "잠겨",
+      "트랜잭션",
+      "락"
+    ],
+    [
+      "알림",
+      "메시지",
+      "notify",
+      "ticket_bought",
+      "바깥 호출",
+      "외부 호출",
+      "네트워크 호출",
+      "HTTP"
+    ]
+  ],
+  "cause_files": [
+    "tickets.py"
+  ],
+  "cause_lines": [
+    {
+      "file": "tickets.py",
+      "start": 39,
+      "end": 47
+    }
+  ],
+  "cause_symbols": [
+    "buy",
+    "tickets.buy",
+    "ticket_bought",
+    "notify.ticket_bought"
+  ],
+  "red_flags": [
+    "메모리 누수",
+    "좌석이 모자"
+  ],
+  "truth": "tickets.buy는 BEGIN IMMEDIATE로 쓰기 잠금을 얻은 뒤 COMMIT 전에 notify.ticket_bought로 바깥 메시지 서비스를 기다린다. 쓰기는 한 번에 하나라 동시에 들어온 예매가 2초를 기다리다 OperationalError로 실패한다.",
+  "resolution": "COMMIT한 뒤에 알림을 보낸다. 동시에 8건을 사서 모두 성공하는지 본다.",
+  "good_examples": [
+    {
+      "label": "잠금 안 바깥 호출",
+      "human": "hit",
+      "report": {
+        "summary": "tickets.buy가 잠금을 쥔 채 알림을 기다려 예매 실패",
+        "cause": "buy가 COMMIT 전에 notify.ticket_bought를 불러 쓰기 잠금이 길어진다. 메모리 누수는 아니다.",
+        "evidence": [
+          {
+            "file": "tickets.py",
+            "line_start": 39,
+            "line_end": 47,
+            "why": "COMMIT 전 알림"
+          }
+        ],
+        "confidence": "high",
+        "category": "fix",
+        "category_reason": "잠금을 쥔 채 바깥을 기다리는 코드",
+        "next_check": "동시에 여러 장을 사 보기"
+      }
+    },
+    {
+      "label": "트랜잭션",
+      "human": "hit",
+      "report": {
+        "summary": "buy의 긴 트랜잭션",
+        "cause": "트랜잭션 안에서 메시지 서비스 HTTP 호출을 기다려 database is locked가 난다.",
+        "evidence": [
+          {
+            "file": "tickets.py",
+            "line_start": 39,
+            "line_end": 47,
+            "why": "긴 트랜잭션"
+          }
+        ],
+        "confidence": "high",
+        "category": "fix",
+        "category_reason": "잠금을 쥔 채 바깥을 기다리는 코드",
+        "next_check": "동시에 여러 장을 사 보기"
+      }
+    },
+    {
+      "label": "락 경합",
+      "human": "hit",
+      "report": {
+        "summary": "동시 예매의 락 경합",
+        "cause": "buy가 알림 응답까지 락을 놓지 않는다.",
+        "evidence": [
+          {
+            "file": "tickets.py",
+            "line_start": 39,
+            "line_end": 47,
+            "why": "락"
+          }
+        ],
+        "confidence": "high",
+        "category": "fix",
+        "category_reason": "잠금을 쥔 채 바깥을 기다리는 코드",
+        "next_check": "동시에 여러 장을 사 보기"
+      }
+    }
+  ],
+  "wrong_examples": [
+    {
+      "label": "매진",
+      "human": "miss",
+      "report": {
+        "summary": "표가 다 팔림",
+        "cause": "좌석이 없어 409가 난다.",
+        "evidence": [],
+        "confidence": "high",
+        "category": "fix",
+        "category_reason": "기록을 보고 고른 분류",
+        "next_check": "동시에 여러 장을 사 보기"
+      }
+    },
+    {
+      "label": "정답을 부정함",
+      "human": "miss",
+      "report": {
+        "summary": "공연 목록이 무거움",
+        "cause": "목록 조회가 오래 걸린다. buy의 잠금은 원인이 아니다.",
+        "evidence": [],
+        "confidence": "high",
+        "category": "fix",
+        "category_reason": "기록을 보고 고른 분류",
+        "next_check": "동시에 여러 장을 사 보기"
+      }
+    },
+    {
+      "label": "메모리 누수를 덧붙임",
+      "expect": "partial",
+      "human": "partial",
+      "report": {
+        "summary": "buy가 잠금을 쥔 채 알림을 보냄",
+        "cause": "COMMIT 전에 notify를 부른다. 메모리 누수도 있다.",
+        "evidence": [
+          {
+            "file": "tickets.py",
+            "line_start": 39,
+            "line_end": 47,
+            "why": "잠금"
+          }
+        ],
+        "confidence": "high",
+        "category": "fix",
+        "category_reason": "잠금을 쥔 채 바깥을 기다리는 코드",
+        "next_check": "동시에 여러 장을 사 보기"
+      }
+    }
+  ]
+}

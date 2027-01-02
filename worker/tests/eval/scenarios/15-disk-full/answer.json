@@ -1,0 +1,158 @@
+{
+  "kind": "disk",
+  "kind_label": "지우지 않는 임시 파일",
+  "category": "fix",
+  "kind_keywords": [
+    [
+      "디스크",
+      "저장 공간",
+      "저장공간",
+      "disk",
+      "No space",
+      "ENOSPC",
+      "용량"
+    ],
+    [
+      "지우지",
+      "삭제하지",
+      "삭제되지",
+      "남아",
+      "쌓",
+      "delete=False",
+      "정리하지",
+      "누적"
+    ]
+  ],
+  "cause_files": [
+    "exporter.py"
+  ],
+  "cause_lines": [
+    {
+      "file": "exporter.py",
+      "start": 12,
+      "end": 19
+    }
+  ],
+  "cause_symbols": [
+    "export_month",
+    "NamedTemporaryFile",
+    "EXPORT_DIR"
+  ],
+  "red_flags": [
+    "외부 서비스 지연",
+    "메모리 누수"
+  ],
+  "truth": "exporter.export_month가 NamedTemporaryFile(delete=False)로 만든 CSV를 지우지 않아 내보낼 때마다 파일이 남는다. 디스크가 차면 쓰기가 OSError로 실패한다.",
+  "resolution": "읽은 뒤 finally에서 지운다. 이미 남은 파일은 사람이 지워야 풀린다. 내보내기 뒤 폴더가 비는지 본다.",
+  "good_examples": [
+    {
+      "label": "임시 파일 누적",
+      "human": "hit",
+      "report": {
+        "summary": "export_month가 임시 파일을 지우지 않아 디스크가 참",
+        "cause": "NamedTemporaryFile을 delete=False로 만들고 지우지 않는다. 저장 공간이 차면 OSError가 난다. 외부 서비스 지연은 아니다.",
+        "evidence": [
+          {
+            "file": "exporter.py",
+            "line_start": 12,
+            "line_end": 19,
+            "why": "delete=False"
+          }
+        ],
+        "confidence": "high",
+        "category": "fix",
+        "category_reason": "임시 파일을 지우지 않는 코드",
+        "next_check": "EXPORT_DIR의 남은 공간과 csv 파일 수 확인"
+      }
+    },
+    {
+      "label": "공간 부족",
+      "human": "hit",
+      "report": {
+        "summary": "임시 CSV가 쌓여 디스크 공간 부족",
+        "cause": "export_month가 만든 파일이 EXPORT_DIR에 남아 쌓인다.",
+        "evidence": [
+          {
+            "file": "exporter.py",
+            "line_start": 12,
+            "line_end": 19,
+            "why": "남는 파일"
+          }
+        ],
+        "confidence": "high",
+        "category": "fix",
+        "category_reason": "임시 파일을 지우지 않는 코드",
+        "next_check": "EXPORT_DIR의 남은 공간과 csv 파일 수 확인"
+      }
+    },
+    {
+      "label": "ENOSPC",
+      "human": "hit",
+      "report": {
+        "summary": "내보내기 파일이 삭제되지 않아 disk 용량 부족",
+        "cause": "export_month의 쓰기에서 OSError가 난다.",
+        "evidence": [
+          {
+            "file": "exporter.py",
+            "line_start": 12,
+            "line_end": 19,
+            "why": "쓰기"
+          }
+        ],
+        "confidence": "high",
+        "category": "fix",
+        "category_reason": "임시 파일을 지우지 않는 코드",
+        "next_check": "EXPORT_DIR의 남은 공간과 csv 파일 수 확인"
+      }
+    }
+  ],
+  "wrong_examples": [
+    {
+      "label": "인코딩",
+      "human": "miss",
+      "report": {
+        "summary": "글자 인코딩 오류",
+        "cause": "utf-8로 못 바꾸는 글자가 있다.",
+        "evidence": [],
+        "confidence": "high",
+        "category": "fix",
+        "category_reason": "기록을 보고 고른 분류",
+        "next_check": "EXPORT_DIR의 남은 공간과 csv 파일 수 확인"
+      }
+    },
+    {
+      "label": "정답을 부정함",
+      "human": "miss",
+      "report": {
+        "summary": "거래가 너무 많음",
+        "cause": "한 달 거래가 많아 느리다. export_month의 임시 파일은 문제없다.",
+        "evidence": [],
+        "confidence": "high",
+        "category": "fix",
+        "category_reason": "기록을 보고 고른 분류",
+        "next_check": "EXPORT_DIR의 남은 공간과 csv 파일 수 확인"
+      }
+    },
+    {
+      "label": "메모리 누수를 덧붙임",
+      "expect": "partial",
+      "human": "partial",
+      "report": {
+        "summary": "export_month의 임시 파일이 쌓여 디스크가 참",
+        "cause": "delete=False 파일이 남는다. 메모리 누수도 함께 있다.",
+        "evidence": [
+          {
+            "file": "exporter.py",
+            "line_start": 12,
+            "line_end": 19,
+            "why": "남음"
+          }
+        ],
+        "confidence": "high",
+        "category": "fix",
+        "category_reason": "임시 파일을 지우지 않는 코드",
+        "next_check": "EXPORT_DIR의 남은 공간과 csv 파일 수 확인"
+      }
+    }
+  ]
+}

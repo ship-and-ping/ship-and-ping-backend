@@ -1,0 +1,21 @@
+{
+  "note": "가짜 모델 고정 응답. 정답과 맞는 보고서 하나라 CI에서 맞음이 나와야 한다. 실제 모델 응답이 아니다.",
+  "responses": [
+    {
+      "summary": "tickets.buy가 잠금을 쥔 채 알림을 기다려 예매 실패",
+      "cause": "buy가 COMMIT 전에 notify.ticket_bought를 불러 쓰기 잠금이 길어진다. 메모리 누수는 아니다.",
+      "evidence": [
+        {
+          "file": "tickets.py",
+          "line_start": 39,
+          "line_end": 47,
+          "why": "COMMIT 전 알림"
+        }
+      ],
+      "confidence": "high",
+      "category": "fix",
+      "category_reason": "잠금을 쥔 채 바깥을 기다리는 코드",
+      "next_check": "동시에 여러 장을 사 보기"
+    }
+  ]
+}

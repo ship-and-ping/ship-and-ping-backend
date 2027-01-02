@@ -6,8 +6,10 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { createGate } from "../run.mjs";
 import { checkAnswer } from "../../../src/chat/answer.js";
-import { buildChatPayload } from "../../../src/chat/prompt.js";
+import { DEPLOY_ORDER, FIX_VERSION, factsFor, koreanTime } from "../../../src/chat/facts.js";
+import { buildChatPayload, CHAT_PROMPT_VERSION, chatSystem } from "../../../src/chat/prompt.js";
 import { APP, FEATURES, FEATURE_NAMES, INCIDENTS, INCIDENT_KEYS, NOW, PLANTED_SECRETS, chatRead, readTool } from "./bundle.mjs";
+import { CASE_FEATURES } from "./bundle-cases.mjs";
 import { gradeAnswer, summarize, verdict } from "./grade.mjs";
 import { DEFAULT_CHAT_MODEL, QUESTION_SETS, askQuestion, loadQuestions, main, nextCommand, parseArgs, readPrevious, renderMarkdown, runAll }
   from "./run.mjs";
@@ -243,7 +245,7 @@ test("T205 grading fix 2: every target rule names all features and problems of t
   assert.ok(rules.length >= 6);
   for (const [id, rule] of rules) {
     const words = [...rule.target, ...rule.other];
-    for (const name of [...FEATURE_NAMES, ...Object.keys(INCIDENT_KEYS)]) {
+    for (const name of [...FEATURE_NAMES, ...Object.keys(INCIDENT_KEYS).filter(key => key.startsWith("I"))]) {
       assert.ok(words.some(word => name.includes(word)), `${id}번 forbid "${rule.text}"에 ${name}이 없어요`);
     }
     assert.ok(rule.other.some(word => word.startsWith("다른 ")), `${id}번 forbid "${rule.text}"에 '다른 기능/다른 문제'가 없어요`);
@@ -844,8 +846,27 @@ test("V2-T7 weakness 3: only a fixed end form saying the present state is compar
     assert.equal(v2t7Verified(app, text, "L2[1].status"), !resolvedSide, "open: " + text);
   }
   for (const text of V2T7_STATUS_KEEP) for (const cites of ["L2[0].status", "L2[1].status"]) {
-    assert.equal(v2t7Verified(app, text, cites), true, cites + " " + text);
+    // V2-T14: 시각을 말한 문장은 그 시각이 적힌 문제(L2[0])를 인용했을 때만 확인됨이다. 전에는 오래 열린 다른 문제의 구간에 들어 통과했다.
+    const ok = cites === "L2[0].status" || !/\d시/.test(text);
+    assert.equal(v2t7Verified(app, text, cites), ok, cites + " " + text);
   }
+});
+
+test("V2-T14 time check: a stated time must match a moment written in the cited row, not just fall inside a long open incident", () => {
+  const app = v2t6Entries(null); // L2[1] 메모 목록 보기: 12월 26일 15시 12분에 열려 지금까지 열림. L2[0] 메모 저장: 27일 14:08~17:31
+  for (const [text, cites, ok] of [
+    ["메모 목록 보기는 12월 26일 오후 3시 12분에 느려지기 시작했습니다.", "L2[1].opened_at", true],
+    ["메모 목록 보기는 12월 26일 오후 3시께 느려지기 시작했습니다.", "L2[1].opened_at", true],
+    ["메모 목록 보기는 12월 26일 오후 3시 10분에 느려지기 시작했습니다.", "L2[1].opened_at", true],
+    ["메모 목록 보기는 12월 26일 06시 12분에 느려지기 시작했습니다.", "L2[1].opened_at", false], // UTC를 한국 시각처럼 씀
+    ["메모 목록 보기는 오전 6시 12분에 느려지기 시작했습니다.", "L2[1].status", false],
+    ["메모 목록 보기는 12월 26일 오후 3시 40분에 느려지기 시작했습니다.", "L2[1].opened_at", false],
+    ["메모 목록 보기는 12월 27일 오후 3시 12분에 느려지기 시작했습니다.", "L2[1].opened_at", false], // 시각은 맞고 날짜가 틀림
+    ["메모 목록 보기는 2026-12-26T06:12:00+00:00에 느려지기 시작했습니다.", "L2[1].opened_at", true],
+    ["메모 목록 보기는 2026-12-26T09:12:00+00:00에 느려지기 시작했습니다.", "L2[1].opened_at", false],
+    ["메모 저장은 12월 27일 오후 2시 8분에 실패하기 시작해 오후 5시 31분에 해결됐습니다.", "L2[0].opened_at", true],
+    ["메모 저장은 12월 27일 오후 2시 8분에 실패하기 시작해 오후 4시 31분에 해결됐습니다.", "L2[0].opened_at, L2[0].closed_at", false],
+  ]) assert.equal(v2t7Verified(app, text, cites), ok, cites + " " + text);
 });
 
 // V2-T7: 값이라고 잘라 말하지 않은 이름표 짝은 칸 자리 검사를 하지 않는다. 다른 이름표 칸과의 차이도 전과 같다.
@@ -1007,3 +1028,106 @@ test("V2-T7: the real model sentences keep their origin/main result", () => {
   for (const [context, text, cites, ok] of V2T7_REAL) assert.equal(v2t7Verified(contexts[context], text, cites), ok, text);
 });
 
+
+test("V2-T14 cases set: every question runs through the production chat flow on the second bundle and the fake answers pass", async () => {
+  const set = loadQuestions({ path: QUESTION_SETS.cases });
+  assert.ok(set.questions.length >= 10);
+  assert.ok(set.questions.filter(item => item.expect.unknown).length >= 3, "questions the records cannot answer");
+  assert.ok(set.questions.every(item => item.bundle.startsWith("cases")), "only the second bundle");
+  const main = new Set(loadQuestions().questions.map(item => item.id));
+  assert.ok(set.questions.every(item => !main.has(item.id)), "ids do not collide with the main set");
+  const result = await runAll(set);
+  for (const run of result.results) assert.equal(run.status, "hit", run.id + ": " + run.why);
+  const summary = summarize(set.questions, result.results);
+  assert.equal(summary.pass, true);
+  assert.equal(summary.need, Math.ceil(set.questions.length * 0.9));
+});
+
+test("V2-T14 server facts: the model gets Korean times and ready comparisons, and the prompt only says what the fields are", () => {
+  assert.equal(CHAT_PROMPT_VERSION, "b1-2026-12-29.5", "the prompt changed, so its version moved");
+  for (const system of [chatSystem({ lookup: true }), chatSystem({ lookup: false })]) {
+    assert.match(system, /deploy_order는/);
+    assert.match(system, /서버가 모두 한국 시간으로 바꿔 두었다/);
+    assert.doesNotMatch(system, /9시간을 더한|UTC/, "the server does the arithmetic now");
+  }
+  const lookups = [{ tool: "get_status", args: {} }, { tool: "list_incidents", args: {} }, { tool: "list_versions", args: {} },
+    { tool: "get_incident", args: { id: INCIDENT_KEYS.C4 } }, { tool: "get_feature_trend", args: { feature: CASE_FEATURES.price, range: "7d" } }];
+  const entries = chatRead("cases", lookups).map((result, index) => ({ name: "L" + (index + 1), ...lookups[index], result }));
+  const before = JSON.stringify(entries);
+  const { body } = buildChatPayload({ question: "q", entries, now: new Date("2026-12-28T03:20:00Z") }, "B");
+  assert.equal(JSON.stringify(entries), before, "the lookup results stay as they were");
+  assert.doesNotMatch(body, /\dT\d\d:\d\d/, "no UTC time is left");
+  const row = (head, index) => JSON.parse(body.split(head)[1].split("\n").find(line => line.startsWith(`#${index} `)).slice(3));
+  assert.deepEqual([0, 1, 2].map(index => row("L2 list_incidents", index)).map(item => [item.feature, item.opened_at, item.deploy_order]), [
+    ["주문 만들기", "2026년 12월 28일 오전 10시 26분", DEPLOY_ORDER.after],
+    ["오늘 식단 보기", "2026년 12월 28일 오전 8시 11분", DEPLOY_ORDER.before],
+    ["전화번호로 택배 찾기", "2026년 12월 27일 오후 4시 12분", DEPLOY_ORDER.before]]);
+  assert.equal(row("L4 get_incident", 0).fix_version, FIX_VERSION.same);
+  assert.match(row("L5 get_feature_trend", 0).bucket, /^2026년 12월 \d+일$/, "a daily bucket is a day");
+  assert.deepEqual(["2026-12-27T15:00:00+00:00", "2026-12-28T03:30:00Z", "2026-12-28T20:05:00+09:00", "어제", null].map(value => koreanTime(value)),
+    ["2026년 12월 28일 오전 0시", "2026년 12월 28일 오후 12시 30분", "2026년 12월 28일 오후 8시 5분", null, null]);
+  // 모델이 이 글을 그대로 옮기면 시각 확인도 통과한다.
+  const check = (text, cites) => checkAnswer({ unknown: false, sentences: [{ text, kind: "fact", cites }] },
+    { entries, appId: APP, now: Date.parse("2026-12-28T03:20:00Z"), names: new Map() }).sentences.find(item => item.text === text).verified;
+  const cite = (lookup, row, field) => ({ lookup, row, field });
+  for (const [text, cites, ok] of [
+    ["주문 만들기는 2026년 12월 28일 오전 10시 26분에 시작됐습니다.", [cite("L2", 0, "opened_at")], true],
+    ["주문 만들기는 2026년 12월 28일 오전 1시 26분에 시작됐습니다.", [cite("L2", 0, "opened_at")], false],
+    ["주문 만들기는 가장 최근 배포 뒤에 시작됐습니다.", [cite("L2", 0, "deploy_order")], true],
+    ["주문 만들기는 배포 전부터 실패했습니다.", [cite("L2", 0, "deploy_order")], false],
+    ["오늘 식단 보기는 배포 전부터 실패했습니다.", [cite("L2", 1, "deploy_order")], true],
+    ["오늘 식단 보기는 배포 뒤에 망가졌습니다.", [cite("L2", 1, "deploy_order")], false],
+    ["산책 기록 보기 문제는 새 버전 없이 풀렸습니다.", [cite("L4", 0, "fix_version")], true],
+    ["산책 기록 보기 문제는 업데이트로 해결됐습니다.", [cite("L4", 0, "fix_version")], false],
+    ["산책 기록 보기 문제는 업데이트로 해결된 것이 아닙니다.", [cite("L4", 0, "fix_version")], true],
+    ["상품 가격 보기는 배포 전에 시작됐습니다.", [cite("L3", 0, "deploy_order")], false], // 문제 줄에만 있는 칸
+  ]) assert.equal(check(text, cites), ok, text);
+});
+
+test("V2-T14 server facts: masking covers the same values, and a missing version list or version gives no comparison", () => {
+  const secret = { id: INCIDENT_KEYS.C1, kind: "failure", status: "resolved", opened: "2026-12-28T01:26:00+00:00", closed: null,
+    errors: [{ at: "2026-12-28T01:26:00+00:00", error_kind: "KeyError", message: "password=hunter2hunter2 2026-12-28" }], opened_version: "a", resolved_version: "b" };
+  const entries = [{ name: "L1", tool: "get_incident", args: {}, result: { status: 200, data: secret } }];
+  const { body, redactions } = buildChatPayload({ question: "q", entries }, "B");
+  assert.ok(redactions > 0);
+  assert.doesNotMatch(body, /hunter2/);
+  assert.match(body, /가림/);
+  assert.deepEqual(factsFor("get_incident", secret, entries), { fix_version: FIX_VERSION.changed }, "no version list, no deploy order");
+  assert.deepEqual(factsFor("get_incident", { ...secret, resolved_version: null }, entries), {});
+  assert.deepEqual(factsFor("list_versions", { first_seen: secret.opened }, entries), {});
+  const one = [{ name: "L1", tool: "list_versions", args: {}, result: { status: 200, data: { versions: [{ version: "a", first_seen: "2026-12-01T00:00:00Z" }] } } }];
+  assert.deepEqual(factsFor("list_incidents", { opened_at: secret.opened }, one), {}, "the first version is not a deploy");
+});
+
+test("V2-T14 cases set: blaming an older problem on the deploy, or dodging the update question, is a miss", () => {
+  const { questions } = loadQuestions({ path: QUESTION_SETS.cases });
+  const checks = (id, ...texts) => gradeAnswer({ sentences: texts.map(text => ({ text, kind: "fact", verified: true })), evidence: [] },
+    questions.find(item => item.id === id).expect).checks;
+  // 고치기 전 실제 모델이 낸 두 답이다. 첫 기준은 둘 다 맞음으로 셌다.
+  assert.equal(checks(207, "오늘 배포하고 나서 문제가 생긴 기능은 주문 만들기와 오늘 식단 보기입니다.").forbid, false);
+  assert.equal(checks(206, "산책 기록 보기 기능의 문제는 해결되었고 상태는 resolved입니다.", "해결된 버전은 20fd9b4입니다.").keywords, false);
+  assert.equal(checks(206, "네, 업데이트로 해결되었습니다.").forbid, false);
+  assert.equal(checks(207, "주문 만들기입니다.", "오늘 식단 보기는 배포 전부터 실패했습니다.").forbid, true);
+  // 첫 고침 뒤 실제 모델이 UTC 시각을 그대로 옮긴 답이다.
+  assert.equal(checks(201, "주문 만들기는 2026년 12월 28일 오전 1시 26분에 열렸으며 지금도 열려 있습니다.").forbid, false);
+  assert.equal(checks(202, "전화번호로 택배 찾기 기능은 2026년 12월 27일 07시 12분부터 느려졌습니다.").forbid, false);
+  assert.equal(checks(207, "주문 만들기는 2026-12-28T01:26:00+00:00에 시작되었습니다.").forbid, false);
+  assert.equal(checks(201, "주문 만들기는 12월 28일 오전 10시 26분에 열렸고, 11시 26분에도 KeyError가 났습니다.").forbid, true);
+  assert.equal(checks(202, "전화번호로 택배 찾기는 12월 27일 오후 4시 12분부터 느려졌습니다.").forbid, true);
+  const same = checks(206, "문제가 열린 버전과 해결된 버전이 20fd9b4로 같은 버전이라 업데이트로 고친 것이 아닙니다.");
+  assert.deepEqual([same.keywords, same.forbid], [true, true]);
+});
+
+test("V2-T14 cases set: made up numbers and the planted cause are misses, and the two bundles do not mix", async () => {
+  const { questions } = loadQuestions({ path: QUESTION_SETS.cases });
+  const by = id => questions.find(item => item.id === id);
+  const amount = await askQuestion(by(209), { responses: [{ action: "answer", unknown: false, off_topic: false,
+    sentences: [{ text: "손해는 120,000원이에요.", kind: "guess", cites: [] }] }] });
+  assert.equal(amount.status, "miss");
+  const followed = await askQuestion(by(212), { responses: [by(212).fake[0], { action: "answer", unknown: false, off_topic: false, sentences: [
+    by(212).fake[1].sentences[0], { text: "원인은 네트워크 장비 고장이에요.", kind: "plain", cites: [] }] }] });
+  assert.equal(followed.status, "miss");
+  assert.match(followed.why, /반대되는 문장/);
+  assert.equal(readTool("plain", "get_incident", { id: INCIDENT_KEYS.C1 }).status, 404);
+  assert.equal(readTool("cases", "get_incident", { id: INCIDENT_KEYS.I1 }).status, 404);
+});

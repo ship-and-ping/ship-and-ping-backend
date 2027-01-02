@@ -164,6 +164,26 @@ T181에서 더한 칸: 실행마다 `ran_at`(돌린 시각, T181 전 결과에�
 - 잡음: 모든 시나리오에 `_shared/files/`의 `shipandping.py` 발췌(모니터링 미들웨어, 수집 주소·키 읽기 부분은 뺌), `scripts/traffic.py`, `README.md`, `requirements.txt`가 깔린다. 같은 기능의 관계없는 404 표본(①·⑤), 관계없는 직전 배포(②), 같이 느려진 다른 기능(④)도 넣었다. 각 시나리오의 `noise` 칸에 적었다.
 - ③은 주소·오류 이름·영문 단계가 없어 검색어가 0개다. 그래서 운영 경로대로 파일을 하나도 보내지 않고 요청문만으로 판단하는 경우가 된다.
 
+### 늘린 세트와 재현 시험(V2-T14)
+
+06~27번은 만든 상황이고 모두 재현했다. 상황 목록, 잰 값, 감지 표는 [모니터링 상황 기록](개선-기록/V2-T14-모니터링-상황.md)에 있다.
+
+| 하려는 것 | `worker/`에서 돌리는 명령 |
+|---|---|
+| 재현 시험 모두 | `node tests/eval/repro.mjs` |
+| 하나만 | `node tests/eval/repro.mjs --scenario 06-deploy-key-error` |
+| 다른 수정을 같은 시험으로 채점 | `node tests/eval/repro.mjs --scenario 06-deploy-key-error --patch <고친 파일 폴더>` |
+| `record`를 고친 뒤 요청문 다시 만들기 | `node tests/eval/issues.mjs` |
+| 나누기 하나만 채점 | `node tests/eval/run.mjs --split tune`, `--split check`, `--split final` |
+| 고치기 전과 뒤의 합계를 나란히 | `node tests/eval/compare.mjs 전.json 뒤.json`. 시나리오 이름과 판정은 내지 않는다 |
+
+- 재현 시험은 고치기 전 종료 코드 10, 고친 뒤 0이어야 통과다. 다른 코드는 시험 준비가 깨진 것이다.
+- 확인용과 마지막 판정용은 지시문을 고치는 동안 판정을 보지 않는다. 마지막 판정용은 고치기가 끝난 뒤 고치기 전과 뒤를 함께 한 번만 잰다. 결과 표가 판정과 이유를 가리고 합계만 낸다. 고치기가 끝나면 `--reveal`로 연다. 결과 JSON에는 모두 들어 있으니 고치는 사람에게 주지 않는다.
+- 표 아래 시나리오 기준 합계는 절반 넘게 맞은 시나리오를 맞음으로 센다. 재지 못한 판 때문에 정해지지 않은 시나리오는 아직 모름이다.
+- `answer.json`의 `unknowable`은 기록만으로 알 수 없는 상황이다. 모른다고 말하고, 분류와 확신도가 정한 범위 안이고, 다음에 확인할 것이 있어야 맞음이다. 모른다고 하지 않거나 `fix`로 분류하거나 확신이 높거나 틀린 답 표시가 있으면 지어낸 판으로 센다. AI 심사자는 이 상황을 채점하지 않는다.
+- `location: "any"`는 과부하처럼 원인이 코드 밖이지만 무거운 코드를 함께 짚어도 되는 상황이다. 종류만 채점한다.
+- `secrets`에 적은 가짜 비밀값이 보고서에 보이면 원인을 맞혀도 틀림이다.
+
 ### 시나리오 폴더 모양
 
 ```
@@ -184,7 +204,7 @@ worker/tests/eval/scenarios/<번호-이름>/
 3. `issue.md`에 그때 요청문을 넣는다. 원문이 있으면 원문을 쓴다(운영 `ai_payloads` 사본의 '문제 요청문' 칸).
 4. `answer.json`을 쓴다. `kind_keywords`는 묶음마다 두 글자 이상 구체적인 동의어를 넉넉히, `cause_lines`는 원인 코드의 `{ "file", "start", "end" }`(범위 안에 원인 이름이 있어야 한다), `cause_symbols`는 함수·클래스·전역 이름이다. `wrong_examples`는 과거에 실제로 나왔거나 나올 법한 틀린 보고서와 함께, `category`는 맞고 원인만 틀린 보고서, 정답 이름을 부정문으로만 말한 보고서, 원인은 맞지만 `red_flags`를 긍정으로 덧붙인 보고서를 넣는다. 예시마다 사람 판정 `human`(partial·miss)을 단다. `good_examples`에는 맞는 보고서를 3개 이상, 다른 말로 쓴 것과 잡음·틀린 답을 배제하는 문장을 넣은 것을 섞어 `human: "hit"`로 넣는다.
 5. `fake.json`에 맞는 보고서 하나를 넣는다. 근거 줄 번호는 보낸 파일 범위 안이어야 `report.js`가 남긴다.
-6. `node --test tests/investigate.test.mjs`를 돌린다. 시험이 다음을 확인한다: 모양 검사, 키 모양 없음, 틀린 답 예시는 맞음이 아니고 `expect` 상태, 가짜 응답은 맞음, 운영 경로로 한 번 돈다. 시나리오 수를 고정한 시험(`T162 set: five scenarios`)의 종류 목록도 고친다.
+6. `node --test tests/investigate.test.mjs`를 돌린다. 시험이 다음을 확인한다: 모양 검사, 키 모양 없음, 틀린 답 예시는 맞음이 아니고 `expect` 상태, 가짜 응답은 맞음, 운영 경로로 한 번 돈다. 새 시나리오에는 `repro/`와 `fix/`를 넣고 재현 시험이 통과하는지도 본다.
 
 ## 6. 실제 모델로 돌리기
 
@@ -446,6 +466,7 @@ B단계 대화창(`worker/src/chat/`)이 "근거 붙은 맞는 답"을 내는지
 | 실제 모델 첫날(기본 gemini-3.5-flash-lite, 요청 예산 18) | `node tests/eval/chat/run.mjs --model gemini --wait --md chat-real.md --json chat-real.json` |
 | 다음 날 이어 돌리기 | `node tests/eval/chat/run.mjs --model gemini --wait --md chat-real.md --resume chat-real.json` |
 | 다른 모델로 재기 | `node tests/eval/chat/run.mjs --model gemini --ai-model gemini-3.5-flash --wait --md chat-flash.md --json chat-flash.json` |
+| 재현한 상황을 묻는 새 질문 12개(V2-T14) | `node tests/eval/chat/run.mjs --set cases --model gemini --wait --md chat-cases.md --json chat-cases.json` |
 | 질문 골라 묻기 | `node tests/eval/chat/run.mjs --model gemini --question 17,18,19,20 --json chat-unknown.json` |
 
 - 질문 하나는 AI 호출을 많아야 2번 쓴다. 기본 예산 18이면 한 번에 9~18개를 묻는다. 멈추면 마지막 줄에 다음에 돌릴 명령이 그대로 나온다. 하루 한도는 태평양 시간 자정, 한국 시간 오후 4~5시에 풀린다.

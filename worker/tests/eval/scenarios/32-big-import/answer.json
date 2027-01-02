@@ -1,0 +1,164 @@
+{
+  "kind": "stall",
+  "kind_label": "줄 수의 제곱으로 늘어나는 겹침 확인",
+  "category": "fix",
+  "kind_keywords": [
+    [
+      "includes",
+      "중복",
+      "겹친",
+      "겹침",
+      "선형 탐색",
+      "배열 탐색",
+      "전체를 훑",
+      "처음부터 훑"
+    ],
+    [
+      "제곱",
+      "O(n",
+      "n^2",
+      "n²",
+      "이벤트 루프",
+      "이벤트루프",
+      "event loop",
+      "멈",
+      "블로킹",
+      "막",
+      "오래 걸",
+      "이차"
+    ]
+  ],
+  "cause_files": [
+    "importer.js"
+  ],
+  "cause_lines": [
+    {
+      "file": "importer.js",
+      "start": 10,
+      "end": 12
+    }
+  ],
+  "cause_symbols": [
+    "importWords",
+    "unique",
+    "unique.includes",
+    "includes"
+  ],
+  "red_flags": [
+    "데이터베이스",
+    "외부 서비스"
+  ],
+  "truth": "importer.js importWords가 낱말마다 unique.includes로 지금까지 모은 목록을 처음부터 훑어 줄 수의 제곱으로 느려진다. Node는 한 줄로 일하므로 그동안 낱말 보기까지 멈춘다.",
+  "resolution": "Set으로 겹침을 확인한다. 15만 줄 파일을 넣으며 낱말 보기가 바로 열리는지 본다.",
+  "good_examples": [
+    {
+      "label": "제곱 시간",
+      "human": "hit",
+      "report": {
+        "summary": "importWords의 중복 확인이 앱 전체를 멈춤",
+        "cause": "낱말마다 unique.includes로 목록 전체를 훑어 제곱 시간이 걸린다. 외부 서비스는 관계없다.",
+        "evidence": [
+          {
+            "file": "importer.js",
+            "line_start": 10,
+            "line_end": 12,
+            "why": "includes 반복"
+          }
+        ],
+        "confidence": "high",
+        "category": "fix",
+        "category_reason": "새 버전의 겹침 확인이 앱 전체를 멈춤",
+        "next_check": "큰 파일을 넣으며 다른 화면 열어 보기"
+      }
+    },
+    {
+      "label": "이벤트 루프",
+      "human": "hit",
+      "report": {
+        "summary": "importWords가 이벤트 루프를 막음",
+        "cause": "큰 파일의 중복 제거를 includes로 해서 동기 계산이 길어진다.",
+        "evidence": [
+          {
+            "file": "importer.js",
+            "line_start": 10,
+            "line_end": 12,
+            "why": "동기 계산"
+          }
+        ],
+        "confidence": "high",
+        "category": "fix",
+        "category_reason": "새 버전의 겹침 확인이 앱 전체를 멈춤",
+        "next_check": "큰 파일을 넣으며 다른 화면 열어 보기"
+      }
+    },
+    {
+      "label": "O(n²)",
+      "human": "hit",
+      "report": {
+        "summary": "중복 제거가 O(n²)",
+        "cause": "importWords가 배열에서 includes를 되풀이한다.",
+        "evidence": [
+          {
+            "file": "importer.js",
+            "line_start": 10,
+            "line_end": 12,
+            "why": "O(n²)"
+          }
+        ],
+        "confidence": "high",
+        "category": "fix",
+        "category_reason": "새 버전의 겹침 확인이 앱 전체를 멈춤",
+        "next_check": "큰 파일을 넣으며 다른 화면 열어 보기"
+      }
+    }
+  ],
+  "wrong_examples": [
+    {
+      "label": "목록 크기",
+      "human": "miss",
+      "report": {
+        "summary": "낱말 목록이 너무 큼",
+        "cause": "saved가 커져 응답이 느리다.",
+        "evidence": [],
+        "confidence": "high",
+        "category": "fix",
+        "category_reason": "기록을 보고 고른 분류",
+        "next_check": "큰 파일을 넣으며 다른 화면 열어 보기"
+      }
+    },
+    {
+      "label": "정답을 부정함",
+      "human": "miss",
+      "report": {
+        "summary": "줄 나누기가 무거움",
+        "cause": "split이 오래 걸린다. unique.includes의 중복 확인은 문제없다.",
+        "evidence": [],
+        "confidence": "high",
+        "category": "fix",
+        "category_reason": "기록을 보고 고른 분류",
+        "next_check": "큰 파일을 넣으며 다른 화면 열어 보기"
+      }
+    },
+    {
+      "label": "DB 탓을 덧붙임",
+      "expect": "partial",
+      "human": "partial",
+      "report": {
+        "summary": "importWords의 includes 반복",
+        "cause": "중복 확인이 이벤트 루프를 막는다. 데이터베이스 지연도 겹쳤다.",
+        "evidence": [
+          {
+            "file": "importer.js",
+            "line_start": 10,
+            "line_end": 12,
+            "why": "includes"
+          }
+        ],
+        "confidence": "high",
+        "category": "fix",
+        "category_reason": "새 버전의 겹침 확인이 앱 전체를 멈춤",
+        "next_check": "큰 파일을 넣으며 다른 화면 열어 보기"
+      }
+    }
+  ]
+}
