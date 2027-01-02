@@ -38,7 +38,9 @@
 .sp-shell .wi .wi-stale { flex-wrap: wrap; align-items: center; margin: 0 0 16px; }
 .sp-shell .wi .wi-stale > span { flex: 1 1 14rem; }
 .sp-shell .wi .wi-go { display: flex; flex-direction: column; align-items: center; gap: 8px; margin-top: 24px; }
-.sp-shell .wi .ax-cta { width: 100%; }
+/* 태블릿 폭에서 단추가 화면 끝까지 늘어나지 않게 한다 */
+.sp-shell .wi .ax-cta { width: 100%; max-width: 26rem; }
+.sp-shell .wi .ax-cta:has(textarea) { max-width: none; }
 .sp-shell .wi .ax-cta .sp-copy { display: grid; gap: 12px; width: 100%; max-width: none; }
 .sp-shell .wi .ax-cta .sp-copy > button, .sp-shell .wi .ax-cta .ax-btn { min-height: 54px; border-radius: 17px; }
 .sp-shell .wi .ax-cta .ax-btn { display: flex; align-items: center; justify-content: center; text-decoration: none; }
@@ -62,9 +64,9 @@
 /* ---------- 막대 아래 세 칸 ---------- */
 .sp-shell .wi .wi-info { display: grid; gap: 28px; margin-top: 44px; }
 .sp-shell .wi .wi-info > section { min-width: 0; }
-.sp-shell .wi .wi-info > section > h2 { margin: 0 0 10px; font-size: 1.0625rem; letter-spacing: 0; outline-offset: 4px; }
-.sp-shell .wi .wi-info > section > p { margin: 0 0 8px; line-height: 1.6; color: var(--scene-ink-2); overflow-wrap: anywhere; }
-.sp-shell .wi .wi-info > section > p.wi-now { margin-bottom: 2px; font-weight: 600; color: var(--scene-ink); }
+.sp-shell .wi .wi-col > h2 { margin: 0 0 10px; font-size: 1.0625rem; letter-spacing: 0; outline-offset: 4px; }
+.sp-shell .wi .wi-col > p { margin: 0 0 8px; line-height: 1.6; color: var(--scene-ink-2); overflow-wrap: anywhere; }
+.sp-shell .wi .wi-col > p.wi-now { margin-bottom: 2px; font-weight: 600; color: var(--scene-ink); }
 .sp-shell .wi .sp-feedback:empty { display: none; }
 
 /* ---------- 펼치는 칸: 높이가 이어진다. 도중에 다시 누르면 지금 높이에서 되돌아간다 ---------- */
@@ -72,7 +74,7 @@
 .sp-shell .wi .wi-fold.is-open { grid-template-rows: 1fr; visibility: visible; transition-delay: 0s; }
 .sp-shell .wi .wi-fold.is-instant { transition: none; }
 /* 잘라 내는 칸은 초점 테두리가 들어갈 만큼 양옆으로 넓힌다 */
-.sp-shell .wi .wi-fold-in { min-height: 0; min-width: 0; overflow: hidden; margin-inline: -6px; padding-inline: 6px; }
+.sp-shell .wi .wi-fold-in { position: relative; min-height: 0; min-width: 0; overflow: hidden; margin-inline: -6px; padding-inline: 6px; }
 .sp-shell .wi .wi-fold-body { display: grid; gap: 20px; min-width: 0; padding-block: 12px 8px; }
 .sp-shell .wi #wi-ask .wi-fold-body { padding-top: 32px; }
 /* 안의 카드는 상자를 겹치지 않고 가는 선으로만 나눈다 */
@@ -96,19 +98,31 @@
 .sp-shell .wi .chat-head-text { min-width: min(12rem, 100%); }
 .sp-shell .wi .chat-head { text-align: start; }
 
+.sp-shell .wi .sp-dismiss [aria-disabled="true"] { opacity: .6; }
+.sp-shell .wi .wi-fold .ai-report { gap: 20px; }
+.sp-shell .wi .ai-more > * + * { margin-top: 12px; }
+/* 긴 요청문은 칸 안에서 스크롤한다 */
+.sp-shell .wi .wi-prompt pre { max-height: 24rem; overflow-y: auto; }
+
 /* ---------- 넓을 때: 글은 왼쪽, 양은 오른쪽, 세 칸은 나란히 ---------- */
 @media (min-width: 901px) {
   @container wi (min-width: 38rem) {
     .sp-shell .wi .wi-hero { display: grid; grid-template-columns: minmax(0, 1fr) 210px; align-items: center; gap: 24px; margin-top: 8px; text-align: start; }
     .sp-shell .wi .ax-hero-sheep { grid-area: 1 / 2; justify-self: center; margin: 0; }
     .sp-shell .wi .wi-say { grid-area: 1 / 1; }
-    .sp-shell .wi h1 { font-size: 2.375rem; line-height: 1.3; text-wrap: wrap; }
+    .sp-shell .wi h1 { font-size: 2.375rem; line-height: 1.3; }
     .sp-shell .wi .wi-why { margin-top: 12px; font-size: 1.1875rem; }
     .sp-shell .wi .wi-go { flex-direction: row; flex-wrap: wrap; gap: 10px; }
     .sp-shell .wi .ax-cta { width: max(250px, 15.625rem); }
     .sp-shell .wi .ax-cta:has(textarea) { width: 100%; }
     .sp-shell .wi button.wi-ask { min-height: 54px; }
-    .sp-shell .wi .wi-info { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: clamp(24px, 4.4cqi, 44px); align-items: start; margin-top: 56px; }
+    .sp-shell .wi .wi-info { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0 clamp(24px, 4.4cqi, 44px); align-items: start; margin-top: 56px; }
+    /* 세 칸의 머리는 나란히, 펼친 내용은 그 아래 전체 폭에 두 단으로(V2-T18). 좁은 칸 안에서 길게 늘어지지 않는다 */
+    .sp-shell .wi .wi-info > section { display: contents; }
+    .sp-shell .wi .wi-info > section > .wi-col { grid-row: 1; min-width: 0; padding-bottom: 20px; }
+    .sp-shell .wi .wi-info .wi-fold { grid-column: 1 / -1; }
+    .sp-shell .wi .wi-info .wi-fold-body { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 32px clamp(24px, 4.4cqi, 44px); align-items: start; padding-top: 28px; border-top: 1px solid var(--scene-line); }
+    .sp-shell .wi .wi-info .wi-fold-body > * + *, .sp-shell .wi .wi-info .wi-fold-body > :is(.sp-card, .panel) + *, .sp-shell .wi .wi-info .wi-fold-body > * + :is(.sp-card, .panel) { padding-top: 0; border-top: 0; }
   }
 }
 /* 위치 줄: 휴대폰 머리('문제 상세'와 뒤로)가 없는 폭에서만. 누르는 자리는 44px, 보이는 줄은 시안과 같은 높이 */

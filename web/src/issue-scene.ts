@@ -110,7 +110,7 @@ export function causeLine({ incident: i, ctx, verdict, known, low, ai, otherOpen
   if (i.status === "quiet") return ctx.proof?.volume_unverified ? { text: "", unsure: volumeUnverifiedMessage }
     : { text: "2시간 동안 기준을 넘지 않았어요.", unsure: "고쳐졌는지는 확인하지 못했어요." };
   if (i.status === "dismissed") return { text: dismissScope(i.kind) };
-  if (i.kind === "silent") return { text: "다음 신호를 기다리고 있어요." };
+  if (i.kind === "silent") return { text: "다음 신호를 기다리고 있어요. 앱과 서버가 켜져 있는지 확인해 주세요." };
   if (ai?.finished) {
     const { summary, confidence } = ai.finished.report;
     const text = stripBidi(summary).trim();

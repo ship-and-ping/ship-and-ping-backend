@@ -52,7 +52,8 @@ export function failureKind(error: unknown, online = typeof navigator === "undef
   if (status === 401 || code === "PGRST301" || code === "PGRST303" || /JWT expired/i.test(message)) return "session";
   // 42501 + 'unavailable': 우리 DB 함수가 '없거나 내 것이 아님'(dismiss_incident 'incident unavailable',
   // 'app unavailable' 등)에 쓰는 문장이다. 권한 문제가 아니라 대상이 없는 것으로 안내한다.
-  if (code === "42501" && /\bunavailable$/.test(message)) return "missing";
+  // 문제 하나를 읽는 함수(20261128005201)만 같은 뜻으로 'incident access denied'를 준다(V2-T18).
+  if (code === "42501" && (/\bunavailable$/.test(message) || message === "incident access denied")) return "missing";
   // 42501: 행 권한(RLS)·함수 실행 권한 없음('app access denied' 등).
   if (status === 403 || code === "42501") return "forbidden";
   // PGRST116: .single()로 읽었는데 행이 없음(지워졌거나 내 것이 아님).

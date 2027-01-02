@@ -2,7 +2,7 @@
  * 문제 화면의 움직이는 부품(V2-T16). 양과 막대는 웹 문제 화면(WebIssue.tsx)도 함께 쓰고, 아래에서 올라오는 판은 앱 모드만 쓴다.
  * 기준 시안은 docs/design/issue-screen-2027-01/reference/issue-screen.html, 함께 쓰는 색과 모양은 styles/scene.css, 앱 배치는 styles/app-scene.css.
  */
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type MouseEvent, type PointerEvent, type ReactNode } from "react";
 import type { Bars } from "./issue-scene";
 import { holdGaze, Sheep, type MascotFace } from "./Sheep";
 import { sheepSize, sheepVars } from "./sheep-size";
@@ -103,6 +103,12 @@ export function SceneBars({ data, onRead, hover = false }: { data: Bars; /** 읽
 /** 닫힌 뒤 내용을 지우기까지. app-scene.css의 --scene-sheet-dur(420ms)보다 조금 길다. */
 const clearAfter = 460;
 const closeDistance = 90, closeSpeed = .5;
+/**
+ * 판이 열리거나 칸이 바뀐 직후에 방금 누른 그 자리를 또 누르면 앞 화면을 두 번 누른 것이다. 줄의 자리가 겹쳐 '더 알아보기'가
+ * 다른 칸을 열고 '문제 아님으로 닫기'가 확인 없이 닫혔다(V2-T18). 되돌리기 어려운 확인 칸은 더 길게 막는다.
+ * 다른 자리를 빨리 누른 것과 키보드(detail 0)는 막지 않는다.
+ */
+const settleTap = 350, settleAlert = 700, samePlace = 40;
 
 /**
  * 판은 늘 그려 두고 open으로 자리만 바꾼다. 그래서 올라오거나 내려가는 도중에도 CSS 전환이 지금 자리에서 이어진다.
@@ -147,8 +153,20 @@ export function SceneTray({ open, view, label, alert = false, onClose, children 
     window.addEventListener("resize", fit);
     return () => { watch.disconnect(); window.removeEventListener("resize", fit); t.style.height = ""; };
   }, [filled, fit]);
+  const changed = useRef(-Infinity);
+  const downs = useRef<{ x: number; y: number }[]>([]);
+  useEffect(() => {
+    const on = (e: globalThis.PointerEvent) => { downs.current = [...downs.current.slice(-1), { x: e.clientX, y: e.clientY }]; };
+    document.addEventListener("pointerdown", on, true);
+    return () => document.removeEventListener("pointerdown", on, true);
+  }, []);
+  const again = (e: MouseEvent) => {
+    const [was, now] = downs.current;
+    return e.detail > 0 && performance.now() - changed.current < (alert ? settleAlert : settleTap) && !!now && Math.hypot(now.x - was.x, now.y - was.y) < samePlace;
+  };
   useLayoutEffect(() => {
     if (!shown) return;
+    changed.current = performance.now();
     if (scroller.current) scroller.current.scrollTop = 0;
     inner.current?.querySelector<HTMLElement>("a[href], button")?.focus({ preventScroll: true });
   }, [shown, view]);
@@ -195,11 +213,11 @@ export function SceneTray({ open, view, label, alert = false, onClose, children 
     if (e.type === "pointerup" && moved > 0 && (moved > closeDistance || flung)) { setDropped(true); onClose(); }
   }
   return <>
-    <div className={"ax-dim" + (shown ? " is-on" : "")} aria-hidden="true" onClick={() => { if (shown) onClose(); }} />
+    <div className={"ax-dim" + (shown ? " is-on" : "")} aria-hidden="true" onClick={e => { if (shown && !again(e)) onClose(); }} />
     <div ref={tray} className={"ax-tray" + (shown ? " is-open" : "")} role={alert ? "alertdialog" : "dialog"} aria-modal="true" aria-label={label}
       aria-hidden={shown ? undefined : true} inert={!shown}
       onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up}
-      onClickCapture={e => { if (dragged.current) { dragged.current = false; e.preventDefault(); e.stopPropagation(); } }}>
+      onClickCapture={e => { if (dragged.current || again(e)) { dragged.current = false; e.preventDefault(); e.stopPropagation(); } }}>
       <button type="button" className="ax-grab" aria-label="닫기" onClick={onClose} />
       <div ref={scroller} className="ax-tray-scroll" onScroll={fit}>
         <div ref={inner} className="ax-tray-in">{filled && <div key={view} className="ax-pane">{children}</div>}</div>

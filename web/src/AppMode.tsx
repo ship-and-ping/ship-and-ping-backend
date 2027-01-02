@@ -12,10 +12,9 @@ import { copyFeedback } from "./app-mode";
 import { buildLabel } from "./update-check";
 import { forgetHome, historyIdx, homeSpot, rememberHome } from "./app-history";
 import { Chat } from "./Chat";
-import type { } from "./chat-api";
 import { Copy } from "./Connect";
 import { appVerdict, causeLine, hasOtherOpen, headline, issueBars, silentTitle, type SceneSky } from "./issue-scene";
-import { useChatReady, useOnline } from "./issue-hooks";
+import { useChatReady, useKeepFocus, useOnline } from "./issue-hooks";
 import { SceneBars, SceneSheep, SceneTray, TrayPane, TrayRow } from "./IssueScene";
 import { aiCategory, aiConfidence, AiPending, AiReportDetails, useAiReport } from "./AiReport";
 import { aiCommandNotice, aiInjectionWarning, looksLikeCommand, stripBidi, type AiReportApi } from "./ai-report-api";
@@ -24,8 +23,8 @@ import { LogoutButton } from "./LogoutButton";
 import { faceLabel, mascotFace, Sheep } from "./Sheep";
 import { sheepSize, sheepVars } from "./sheep-size";
 import { status as statusName } from "./IncidentSummary";
-import { buildIssuePrompt, displayVersion, externalRecoveryRule, heartbeatResolution, saturationRecoveryRule, volumeUnverifiedMessage } from "./issue-prompt";
-import { closedAt, details, dismissAsk, dismissWarn, heartbeat, issueContext, recoveryKind, recoveryText, title } from "./incident-view";
+import { buildIssuePrompt, externalRecoveryRule, heartbeatResolution, saturationRecoveryRule, volumeUnverifiedMessage } from "./issue-prompt";
+import { closedAt, details, dismissAsk, dismissWarn, heartbeat, issueContext, recoveryKind, recoveryText, title, versionWord } from "./incident-view";
 import { displayText } from "./normalize";
 import { failureKind, failureText, isSessionText } from "./net";
 import { Icon, InAppFrame, ReloginButton, ShellApp, type IconName } from "./ui";
@@ -717,7 +716,7 @@ function nextText(stage: number,i: Incident, ctx: ReturnType<typeof issueContext
   if (input.saturation) return saturationRecoveryRule;
   if (stage === 2) return "판을 닫고 요청문을 복사해 코딩 AI에 붙여 넣으세요.";
   if (stage === 3) return "고친 버전을 배포해 주세요. 배포하면 여기서 확인해 드려요.";
-  if (proof?.latest_success == null) return "버전 " + displayVersion(version ?? "") + " 배포를 봤어요. 업데이트 후 첫 사용을 기다리고 있어요.";
+  if (proof?.latest_success == null) return versionWord(version ?? "") + " 배포를 봤어요. 업데이트 후 첫 사용을 기다리고 있어요.";
   if (!proof.latest_success) return "업데이트 후에도 최근 사용이 실패했어요. 요청문을 다시 보내 보세요.";
   return "업데이트 후 " + streak + "건 성공, " + (streak < 5 ? 5 - streak + "건 더 확인할게요." : "해결 판정을 기다리고 있어요.");
 }
@@ -793,6 +792,8 @@ function IssueTray({ open, close, base, app, incident, feature, ctx, prompt, at,
   if (wasOpen !== open) { setWasOpen(open); if (open) setView("home"); }
   const chat = useChatReady(api.chat, app, incident.id);
   const active = incident.status === "open";
+  // 보고 있는 동안 해결되면 열린 문제에만 있는 칸(닫기 확인, 요청문)을 남기지 않는다(V2-T18)
+  if (!active && (view === "close" || view === "message")) setView("home");
   const ended = incident.status === "resolved" || incident.status === "quiet";
   // 살아 있음 신호 끊김은 요청문·배포로 고치는 문제가 아니라(웹은 '수집기 전송 재개'), 5단계 대신 기다리는 신호만 말한다(T126).
   const stage = appStage(incident, ctx.version != null, copied);
@@ -830,7 +831,7 @@ function IssueTray({ open, close, base, app, incident, feature, ctx, prompt, at,
           <p className="ax-next">{ended ? closedText(incident, feature.name, ctx) : nextText(stage, incident, ctx)}</p>
         </>}
         {active && <p className="ax-checked"><Icon name="refresh" size={16} />
-          <span><span className="ax-num">{clock(new Date(at).toISOString())}</span>에 확인했어요 · 당기면 다시 확인해요</span></p>}
+          <span><span className="ax-num">{clock(new Date(at).toISOString())}</span>에 확인했어요 · 판을 닫고 화면을 아래로 당기면 다시 확인해요</span></p>}
       </section>
     </TrayPane>}
     {view === "message" && <TrayPane title="보낼 요청문" back={home}>
@@ -914,6 +915,10 @@ function IssuePage({ api, id, issue }: { api: Gateway; id: string; issue: string
   const aiRead = useAiReport(incident && incident.kind !== "silent" ? api.aiReport : undefined, issue);
   const status = incident?.status;
   useEffect(() => { if (status !== "open") setSmiling(false); }, [status]);
+  // 보고 있는 동안 지워지면 지난 기록 대신 찾지 못했다고 말한다. 다시 불러와도 나오지 않는다(V2-T18)
+  const gone = error && missing;
+  const heading = useRef<HTMLHeadingElement>(null);
+  useKeepFocus(gone ? "gone" : status ?? "", heading);
   async function dismiss() {
     if (!incident) return;
     setFailure("");
@@ -926,13 +931,13 @@ function IssuePage({ api, id, issue }: { api: Gateway; id: string; issue: string
     }
   }
   let body: ReactNode, bottom: ReactNode, sky: SceneSky | "none" = "none", covered = false;
-  if (!data && !(error && missing)) body = error ? <LoadFailed title="기록을 불러오지 못했어요" detail={reason} retry={() => void run()} /> : <Loading />;
-  else if (!data || !incident || !feature || !ctx || !prompt) {
+  if (!data && !gone) body = error ? <LoadFailed title="기록을 불러오지 못했어요" detail={reason} retry={() => void run()} /> : <Loading />;
+  else if (gone || !data || !incident || !feature || !ctx || !prompt) {
     body = <>
-      {data && <Stale online={online} error={error} at={at} retry={() => void run()} />}
+      {data && !gone && <Stale online={online} error={error} at={at} retry={() => void run()} />}
       <section className="ax-hero" aria-labelledby="ax-issue-title">
         <span className="ax-hero-sheep" style={sheepVars(sheepSize.issueScene, sheepSize.issueScene)}><Sheep fill /></span>
-        <h2 id="ax-issue-title"><span>문제 기록을</span> <span>찾지 못했어요</span></h2>
+        <h2 id="ax-issue-title" ref={heading} tabIndex={-1}><span>문제 기록을</span> <span>찾지 못했어요</span></h2>
         <p className="ax-why">이미 정리된 문제일 수 있어요.</p>
       </section>
     </>;
@@ -954,7 +959,7 @@ function IssuePage({ api, id, issue }: { api: Gateway; id: string; issue: string
         {/* 표정이 '조사 중'처럼 글에 없는 사실도 전하므로 장식이 아니라 대체 문구를 단다(T163) */}
         <SceneSheep face={face} eyes={reading != null ? reading ? "alert" : "normal" : open && smiling ? "happy" : face}
           label={open ? faceLabel[face] : statusName[incident.status]} hops={hops} reading={reading != null} />
-        <h2 id="ax-issue-title"><span>{head.lead}</span> <span><b>{head.strong}</b>{head.tail}</span></h2>
+        <h2 id="ax-issue-title" ref={heading} tabIndex={-1}><span>{head.lead}</span> <span><b>{head.strong}</b>{head.tail}</span></h2>
         <p className="ax-why">{cause.text}{cause.unsure && <>{cause.text && " "}<strong>{cause.unsure}</strong></>}</p>
         {/* 접으면 안 되는 경고: 지시처럼 보이는 문장 */}
         {open && prompt.strongCount > 0 && <p className="ax-warn" role="alert"><Icon name="alert" size={18} />

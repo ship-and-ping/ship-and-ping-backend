@@ -112,7 +112,7 @@ try {
         })).violations.map(v => [v.id,v.nodes.map(n => n.target)]));
         if (failures.length) throw Error(screen+" "+width+" "+colorScheme+" "+JSON.stringify(failures));
         if (screen === "home") {
-          if (await page.getByRole("link",{name:"문제 보기",exact:true}).count() !== 1)
+          if (await page.getByRole("link",{name:"문제 1개 보기",exact:true}).count() !== 1)
             throw Error("Expected one visible action to open the incident");
         }
         if (screen === "issue") {

@@ -1,6 +1,6 @@
 /**
  * 웹 문제 화면(V2-T17). 첫 화면에는 제목 한 문장, 원인 한 문장, 요청문 복사하기, AI에게 물어보기, 양, 막대, 짧은 세 칸만 둔다.
- * 나머지 정보와 기능은 세 칸의 글자 단추를 누르면 그 자리에서 펼쳐진다. 기준 시안은 docs/design/web-issue-screen-2027-01/reference.
+ * 나머지 정보와 기능은 세 칸의 글자 단추를 누르면 그 자리에서 펼쳐진다. 넓은 화면에서는 세 칸 아래 전체 폭에 한 칸씩 보인다(V2-T18). 기준 시안은 docs/design/web-issue-screen-2027-01/reference.
  * 제목, 원인, 막대 계산(issue-scene.ts)과 양, 막대 부품(IssueScene.tsx), 색(styles/scene.css)은 앱 모드 문제 화면과 같은 것을 쓴다.
  */
 import { useEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from "react";
@@ -11,8 +11,8 @@ import { Chat } from "./Chat";
 import type { ChatApi } from "./chat-api";
 import { Copy } from "./Connect";
 import { Outcomes, Samples, status as statusName, StatusBadge, Timeline } from "./IncidentSummary";
-import { closedAt, day, details, dismissAsk, dismissScope, dismissWarn, issueContext, observedAt, recoveryKind, recoveryText, route, time, title, when } from "./incident-view";
-import { useChatReady, useOnline } from "./issue-hooks";
+import { closedAt, day, details, dismissAsk, dismissScope, dismissWarn, issueContext, observedAt, recoveryKind, recoveryText, route, time, title, versionWord, when } from "./incident-view";
+import { useChatReady, useKeepFocus, useOnline } from "./issue-hooks";
 import {
   buildIssuePrompt, displayVersion, externalRecoveryRule, heartbeatResolution, queueDescription, saturationRecoveryRule,
   volumeComparison, volumeQuietMessage, volumeRecoveringMessage, volumeUnverifiedMessage,
@@ -106,6 +106,16 @@ export function WebIssue({ app, base, data, feature: f, issue: i, ai, chat, erro
     wasAsking.current = asking;
   }, [asking]);
 
+  const heading = useRef<HTMLHeadingElement>(null), info = useRef<HTMLDivElement>(null);
+  useKeepFocus(i.status, heading);
+  // 세 칸이 나란할 때는 펼친 내용이 모두 아래 전체 폭에 놓인다. 길게 쌓이지 않게 하나를 펴면 나머지를 접는다.
+  // 한 줄 배치에서는 위 칸이 접히면 누른 자리가 밀려 올라가므로 그대로 둔다.
+  const one = (mine: FoldState) => ({ ...mine, toggle: (e: MouseEvent) => {
+    if (!mine.open && info.current && getComputedStyle(info.current).gridTemplateColumns.split(" ").length > 1)
+      for (const other of [why, since, fix]) if (other !== mine && other.open) other.set({ open: false, instant: e.detail === 0 });
+    mine.toggle(e);
+  } });
+
   const ctx = useMemo(() => issueContext(data, f, i), [data, f, i]);
   const prompt = useMemo(() => buildIssuePrompt(ctx.input), [ctx]);
   const chart = useMemo(() => issueBars(data, f, i), [data, f, i]);
@@ -162,14 +172,14 @@ export function WebIssue({ app, base, data, feature: f, issue: i, ai, chat, erro
   }
 
   const events = [
-    { at: i.opened_at, text: i.opened_version ? "버전 " + displayVersion(i.opened_version) + "에서 처음 감지했어요" : "배포 버전 정보가 없는 바깥 확인에서 처음 감지했어요" },
+    { at: i.opened_at, text: i.opened_version ? versionWord(i.opened_version) + "에서 처음 감지했어요" : "배포 버전 정보가 없는 바깥 확인에서 처음 감지했어요" },
     ...notificationEvents(i.notifications),
   ];
   const observed = fresh && observedAt(fresh, i);
   if (fresh && observed && (!i.closed_at || Date.parse(observed) <= Date.parse(i.closed_at)))
     events.push({ at: observed, text: "새 버전 감지 · " + displayVersion(fresh.version) });
   if (i.closed_at) events.push({ at: i.closed_at, text: (proof?.volume_unverified ? "해결 여부 확인 못 함" : statusName[i.status]) +
-    (i.resolved_version != null ? " · 버전 " + displayVersion(i.resolved_version) : "") });
+    (i.resolved_version != null ? " · " + versionWord(i.resolved_version) : "") });
 
   const hasFailureCounts = i.kind === "failure" && metric?.total != null && metric.failures != null;
   function summaryTitle() {
@@ -182,7 +192,7 @@ export function WebIssue({ app, base, data, feature: f, issue: i, ai, chat, erro
     if (i.status === "quiet") return recoveryText(i, f.name, true);
     if (input.stall || input.interruptions) return displayText(f.name) + "의 응답이 잠시 멈췄어요";
     if (hasFailureCounts && !i.metric_at_open?.consecutive)
-      return displayText(f.name) + " " + displayText(String(metric.total)) + "건 중 " + displayText(String(metric.failures)) + "건 실패";
+      return displayText(f.name) + " " + Number(metric.total).toLocaleString("ko-KR") + "건 중 " + Number(metric.failures).toLocaleString("ko-KR") + "건 실패";
     return title(f, i);
   }
   function summaryDetail() {
@@ -196,6 +206,7 @@ export function WebIssue({ app, base, data, feature: f, issue: i, ai, chat, erro
     return hasFailureCounts && !i.metric_at_open?.consecutive ? "감지 구간 · " + failurePeriod(metric) : details(i, metric, f);
   }
   async function close() {
+    if (busy) return;
     setBusy(true);
     try {
       await dismiss();
@@ -215,7 +226,8 @@ export function WebIssue({ app, base, data, feature: f, issue: i, ai, chat, erro
     !proof?.volume_quiet && !proof?.volume_recovering && !proof?.volume_unverified;
   const confirmed = Math.min(5, Math.max(0, streak));
   const named = title(f, i), stateTitle = summaryTitle(), stateDetail = summaryDetail();
-  const verdict = { title: diagnosis.title, confidence: diagnosis.confidence, reasons: diagnosis.reasons };
+  // 앱과 같은 쉬운 말. 요청문의 원문은 그대로다
+  const verdict = { title: appVerdict(diagnosis).title, confidence: diagnosis.confidence, reasons: diagnosis.reasons };
   // 고쳐졌는지 확인 3단계(sp-steps): 감지 → 고친 버전(또는 복구) → 확인 기준. 끝난 단계는 체크, 지금 단계는 진한 원.
   // 같은 버전에서 회복했으면 고친 버전 배포가 없었다(T132). 그 단계는 '배포 없이 회복'으로 쓴다.
   const sameVersion = recoveryKind(i) === "same_version";
@@ -254,7 +266,7 @@ export function WebIssue({ app, base, data, feature: f, issue: i, ai, chat, erro
       <SceneSheep face={face} eyes={reading != null ? reading ? "alert" : "normal" : open && smiling ? "happy" : face}
         label={open ? faceLabel[face] : statusName[i.status]} hops={hops} reading={reading != null} size={sheepSize.issueWeb} />
       <div className="wi-say">
-        <h1 id="wi-title" tabIndex={-1}><span>{head.lead}</span> <span><b>{head.strong}</b>{head.tail}</span></h1>
+        <h1 id="wi-title" ref={heading} tabIndex={-1}><span>{head.lead}</span> <span><b>{head.strong}</b>{head.tail}</span></h1>
         <p className="wi-why">{cause.text}{cause.unsure && <>{cause.text && " "}<strong>{cause.unsure}</strong></>}</p>
         {/* 접으면 안 되는 경고: 지시처럼 보이는 문장 */}
         {prompt.strongCount > 0 && <p className="ax-warn" role="alert"><Icon name="alert" size={18} />
@@ -273,11 +285,11 @@ export function WebIssue({ app, base, data, feature: f, issue: i, ai, chat, erro
     {chart && <SceneBars data={chart} onRead={setReading} hover />}
     {/* 보고 있는 동안 상태가 바뀌면 화면 낭독기에도 알린다 */}
     <p role="status" className="sp-vh">{open ? "" : statusName[i.status]}</p>
-    <div className="wi-info">
+    <div className="wi-info" ref={info}>
       <section aria-labelledby="wi-why-title">
-        <h2 id="wi-why-title">왜 이렇게 봤나요?</h2>
+        <div className="wi-col"><h2 id="wi-why-title">왜 이렇게 봤나요?</h2>
         <p>{whyLine}</p>
-        <FoldButton fold={why} id="wi-why" show={evidence ? "근거 " + evidence + "개 보기" : "조사 내용 보기"} hide={evidence ? "근거 접기" : "조사 내용 접기"} />
+        <FoldButton fold={one(why)} id="wi-why" show={evidence ? "근거 " + evidence + "개 보기" : "조사 내용 보기"} hide={evidence ? "근거 접기" : "조사 내용 접기"} /></div>
         <Fold fold={why} id="wi-why">
           {/* 보고서가 없어도 요청문은 그대로다. */}
           {reports ? <AiReport api={reports} app={app} incident={i.id} verdict={verdict} read={read} /> : <VerdictCard verdict={verdict} />}
@@ -307,9 +319,9 @@ export function WebIssue({ app, base, data, feature: f, issue: i, ai, chat, erro
         </Fold>
       </section>
       <section aria-labelledby="wi-since-title">
-        <h2 id="wi-since-title">언제부터인가요?</h2>
+        <div className="wi-col"><h2 id="wi-since-title">언제부터인가요?</h2>
         <p>{sinceLine(i)}</p>
-        <FoldButton fold={since} id="wi-since" show="서버 기록 보기" hide="서버 기록 접기" />
+        <FoldButton fold={one(since)} id="wi-since" show="서버 기록 보기" hide="서버 기록 접기" /></div>
         <Fold fold={since} id="wi-since">
           <section aria-label="문제 상태" className="wi-state">
             <StatusBadge state={i.status} />
@@ -333,10 +345,11 @@ export function WebIssue({ app, base, data, feature: f, issue: i, ai, chat, erro
         </Fold>
       </section>
       <section id="verification" ref={fixed} aria-labelledby="wi-fix-title">
-        <h2 id="wi-fix-title" tabIndex={-1}>고쳐졌나요?</h2>
+        <div className="wi-col"><h2 id="wi-fix-title" tabIndex={-1}>고쳐졌나요?</h2>
         <p className="wi-now">{fixNow}</p>
         <p>{fixNote}</p>
-        <FoldButton fold={fix} id="wi-fix" show="확인 과정 보기" hide="확인 과정 접기" />
+        <FoldButton fold={one(fix)} id="wi-fix" show="확인 과정 보기" hide="확인 과정 접기" />
+          <p role="status" className="sp-feedback">{feedback}</p></div>
         <Fold fold={fix} id="wi-fix">
           {(open || i.status === "resolved" || proof?.volume_unverified) && <section aria-labelledby="wi-steps-title">
             <h3 id="wi-steps-title">{input.externalIncident ? "바깥 확인 결과" : i.kind === "silent" ? "신호 복구 확인" : "고쳐졌는지 확인"}</h3>
@@ -363,8 +376,8 @@ export function WebIssue({ app, base, data, feature: f, issue: i, ai, chat, erro
               <p id="dismiss-ask"><strong>{dismissAsk}</strong></p>
               <p id="dismiss-warn">{dismissWarn(i.kind)}</p>
               <div className="sp-dismiss-actions">
-                <button ref={cancelAsk} type="button" className="secondary" disabled={busy} onClick={() => setAsking(false)}>취소</button>
-                <button type="button" className="secondary" disabled={busy} aria-busy={busy} onClick={close}>{busy ? "닫는 중" : "문제 아님으로 닫기"}</button>
+                <button ref={cancelAsk} type="button" className="secondary" aria-disabled={busy} onClick={() => { if (!busy) setAsking(false); }}>취소</button>
+                <button type="button" className="secondary" aria-disabled={busy} aria-busy={busy} onClick={close}>{busy ? "닫는 중" : "문제 아님으로 닫기"}</button>
               </div>
             </div> : <>
               <p>닫으면 {dismissScope(i.kind)}</p>
@@ -372,7 +385,6 @@ export function WebIssue({ app, base, data, feature: f, issue: i, ai, chat, erro
             </>}
           </section>}
         </Fold>
-        <p role="status" className="sp-feedback">{feedback}</p>
       </section>
     </div>
   </WebIssueScene>;

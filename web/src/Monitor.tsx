@@ -69,8 +69,6 @@ export function MonitorRoute({ api, view = "overview" }: { api: Gateway; view?: 
     />
   );
 }
-/** 문제 내용을 읽는 DB 함수(20261128005201)는 없거나 내 것이 아닌 문제에 이 글을 준다. 다시 불러와도 나오지 않는다. */
-const incidentGone = (cause: unknown) => (cause as { message?: unknown } | null)?.message === "incident access denied";
 function MonitorPage({
   api,
   id,
@@ -115,11 +113,12 @@ function MonitorPage({
       setDays(range);
       setUpdated(Date.now());
       setError("");
+      setMissing(false);
       heading({id,name:result.name,issues:result.incidents.filter(i => i.status === "open").length});
     } catch (cause) {
       if (mounted.current) {
         setError(failureText(cause, undefined, "monitor.load"));
-        setMissing(failureKind(cause) === "missing" || incidentGone(cause));
+        setMissing(failureKind(cause) === "missing");
       }
     } finally {
       pending.current = false;
@@ -194,7 +193,9 @@ function MonitorPage({
   useEffect(() => {
     if (!loaded) return;
     const target = hash.slice(1);
-    if (target) document.getElementById(target)?.scrollIntoView?.();
+    // 넓은 화면의 문제 칸은 상자가 없어(display: contents) 그 안의 머리로 간다
+    const at = target ? document.getElementById(target) : null;
+    if (target) (at?.getClientRects?.().length ? at : at?.firstElementChild ?? at)?.scrollIntoView?.();
     else document.querySelector<HTMLElement>(".monitor h1")?.focus();
   }, [loaded, hash, view]);
   const retry = () => void reload();
@@ -206,7 +207,8 @@ function MonitorPage({
     if (!incident || !feature) throw Error("문제 기록을 찾지 못했어요");
     return buildIssuePrompt(issueContext(detail, feature, incident).input).text;
   }
-  if (issue && missing && !data) return <WebIssueMissing base={base} />;
+  // 보고 있는 동안 지워져도 지난 기록 대신 찾지 못했다고 말한다(V2-T18)
+  if (issue && missing) return <WebIssueMissing base={base} />;
   if (!data) {
     const wait = error
       ? <ErrorState title="기록을 불러오지 못했어요" detail={error} retry={retry}><Link to="/apps">내 앱</Link></ErrorState>

@@ -1159,7 +1159,7 @@ describe("T127 앱 모드 문제 상세: 원인 카드 하나·해결까지 하�
   it("H4: '해결까지' 카드에 마지막으로 확인한 시각 한 줄", async () => {
     open("/apps/a/issues/i");
     await look("지금 상태");
-    expect(document.querySelector(".ax-checked")?.textContent).toMatch(/^(오전|오후) \d{1,2}:\d{2}에 확인했어요 · 당기면 다시 확인해요$/);
+    expect(document.querySelector(".ax-checked")?.textContent).toMatch(/^(오전|오후) \d{1,2}:\d{2}에 확인했어요 · 판을 닫고 화면을 아래로 당기면 다시 확인해요$/);
   });
   it("L4: 숫자 비교 칸의 건수는 천 단위 쉼표", async () => {
     open("/apps/a/issues/i", fake({ data: monitor(d => { d.incidents[0].metric_at_open = { total: 12345, failures: 1234 }; }) }));

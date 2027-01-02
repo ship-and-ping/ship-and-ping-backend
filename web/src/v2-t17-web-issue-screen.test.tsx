@@ -42,6 +42,58 @@ const plain = (el: Element) => !el.closest("details, [hidden], [inert], [aria-hi
 beforeEach(() => localStorage.clear());
 afterEach(cleanup);
 
+describe("보고 있는 동안 바뀔 때(V2-T18)", () => {
+  const solved = () => monitor(incident({ status: "resolved", resolved_version: "v2", closed_at: at(1) }));
+  const again = () => fireEvent(document, new Event("visibilitychange"));
+  it("지워지면 지난 기록 대신 찾지 못했다고 말한다", async () => {
+    const api = open(monitor(incident()));
+    await ready();
+    api.monitor.mockRejectedValue(Object.assign(Error("incident access denied"), { code: "42501" }));
+    again();
+    await ready(/문제 기록을 ?찾지 못했어요/);
+    expect(screen.queryByText(/권한이 없어요/)).toBeNull();
+  });
+  it.each(["복사 단추", "닫기 확인의 취소"])("해결되면 사라진 %s의 초점이 제목으로 간다", async which => {
+    const api = open(monitor(incident()));
+    await ready();
+    if (which === "복사 단추") screen.getByRole("button", { name: "요청문 복사하기" }).focus();
+    else {
+      fireEvent.click(button("fix"));
+      fireEvent.click(screen.getByRole("button", { name: "문제 아님으로 닫기" }));
+      expect(document.activeElement?.textContent).toBe("취소");
+    }
+    api.monitor.mockResolvedValue(solved());
+    again();
+    await ready(/다시 잘 돼요/);
+    expect(document.activeElement?.id).toBe("wi-title");
+  });
+  it("닫기에 실패해도 누른 단추에 초점이 남고, 닫는 동안 다시 눌러도 한 번만 보낸다", async () => {
+    const api = open(monitor(incident()));
+    let fail = () => {};
+    const dismiss = api.dismiss as ReturnType<typeof vi.fn>;
+    dismiss.mockImplementation(() => new Promise((_, no) => { fail = () => no(Error("down")); }));
+    await ready();
+    fireEvent.click(button("fix"));
+    fireEvent.click(screen.getByRole("button", { name: "문제 아님으로 닫기" }));
+    const yes = screen.getByRole("button", { name: "문제 아님으로 닫기" });
+    yes.focus();
+    fireEvent.click(yes);
+    fireEvent.click(yes);
+    expect(yes.hasAttribute("disabled")).toBe(false);
+    await act(async () => fail());
+    await screen.findByText("닫지 못했어요. 다시 시도해 주세요.");
+    expect(dismiss).toHaveBeenCalledTimes(1);
+    expect(document.activeElement).toBe(yes);
+  });
+  it("형식이 맞지 않는 버전도 '버전 버전'으로 겹치지 않고, 판정은 앱과 같은 쉬운 말이다", async () => {
+    open(monitor(incident({ opened_version: "1.0" })));
+    await ready();
+    expect(fold("since").textContent).toContain("이름을 알 수 없는 버전에서 처음 감지했어요");
+    expect(fold("why").textContent).toContain("원인을 아직 가리지 못했어요");
+    expect(fold("why").textContent).not.toContain("종류 불명으로 보여요확신");
+  });
+});
+
 describe("첫 화면과 펼치는 칸", () => {
   it("세 칸은 접힌 채로 열리고, 접힌 내용에는 초점과 낭독기가 들어가지 않는다", async () => {
     open(monitor(incident()));
@@ -149,7 +201,7 @@ describe("읽기", () => {
 });
 
 describe("칸의 첫 줄", () => {
-  const fixed = () => [...document.querySelectorAll("#verification > p:not([role])")].map(p => p.textContent);
+  const fixed = () => [...document.querySelectorAll("#verification > .wi-col > p:not([role])")].map(p => p.textContent);
   const fresh = { versions: [{ version: "v2", first_seen_at: at(20), last_seen_at: at(1) }, { version: "v1", first_seen_at: at(900), last_seen_at: at(21) }], verificationIncidentId: "i" };
   const proof = (change: object) => ({ ...fresh, verification: { version: "v2", consecutive_successes: 0, latest_duration_ms: 100, latest_success: true, ...change } });
   const metric = { total: 20, failures: 6 };
@@ -184,14 +236,14 @@ describe("칸의 첫 줄", () => {
     ["문제 아님", { opened_at: "2026-12-14T15:10:00Z", closed_at: "2026-12-14T16:00:00Z", status: "dismissed" }, "12월 15일 오전 12:10부터예요. 오전 1:00에 닫았어요."],
   ])("언제부터인가요: %s. 서울 시각으로 말한다", async (_, change, text) => {
     open(monitor(incident(change)));
-    await waitFor(() => expect(document.querySelector("[aria-labelledby=wi-since-title] > p")?.textContent).toBe(text));
+    await waitFor(() => expect(document.querySelector("[aria-labelledby=wi-since-title] > .wi-col > p")?.textContent).toBe(text));
   });
   it.each([
     [[], "AI가 근거로 든 코드 줄은 없어요.", "조사 내용 보기"],
     [[{ file: "a.js", line_start: 1, line_end: 2, why: "x" }, { file: "b.js", line_start: 3, line_end: 3, why: "y" }], "AI가 코드 2곳을 보고 추정했어요.", "근거 2개 보기"],
   ])("왜 이렇게 봤나요: 보고서의 근거 수를 말한다 %#", async (evidence, line, show) => {
     open(monitor(incident()), { ai: report({ evidence }) });
-    await waitFor(() => expect(document.querySelector("[aria-labelledby=wi-why-title] > p")?.textContent).toBe(line));
+    await waitFor(() => expect(document.querySelector("[aria-labelledby=wi-why-title] > .wi-col > p")?.textContent).toBe(line));
     expect(button("why").textContent).toBe(show);
   });
 });

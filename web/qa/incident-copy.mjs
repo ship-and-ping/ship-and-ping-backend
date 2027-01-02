@@ -35,14 +35,24 @@ try {
     } }));
     for (const [name, path] of [["home", ""], ["issue", "/issues/example"]]) {
       await page.goto(origin + "/apps/demo" + path);
-      const panel = name === "home" ? page.getByRole("region", { name: "앱 상태 요약" }) : page.locator(".wi-hero");
-      const copy = panel.getByRole("button", { name: name === "home" ? "실패 AI 조사 요청문 복사" : "요청문 복사하기", exact: true });
+      // 휴대폰 폭의 앱 개요는 복사 단추를 감춘다(ui.css). 목록의 문제를 눌러 들어간 화면에서 같은 것을 확인한다
+      const row = name === "home" && !(width > 640);
+      if (row) {
+        const link = page.getByRole("list", { name: "열린 문제" }).getByRole("link").first();
+        await link.waitFor();
+        if (await page.evaluate(() => document.documentElement.scrollWidth > innerWidth)) throw Error("수평 넘침");
+        await page.screenshot({ path: fileURLToPath(new URL(name + "-" + width + ".png", output)) });
+        await link.click();
+      }
+      const inHome = name === "home" && !row;
+      const panel = inHome ? page.getByRole("region", { name: "앱 상태 요약" }) : page.locator(".wi-hero");
+      const copy = panel.getByRole("button", { name: inHome ? /실패 AI 조사 요청문 복사$/ : /^요청문 복사하기$/ });
       await copy.waitFor();
       await page.evaluate(() => document.fonts.ready);
       if (await page.evaluate(() => document.documentElement.scrollWidth > innerWidth)) throw Error("수평 넘침");
-      await page.screenshot({ path: fileURLToPath(new URL(name + "-" + width + ".png", output)) });
+      if (!row) await page.screenshot({ path: fileURLToPath(new URL(name + "-" + width + ".png", output)) });
       await copy.click();
-      await panel.getByRole("button", { name: name === "home" ? "복사했어요" : "코딩 AI에 붙여 넣으세요" }).waitFor();
+      await panel.getByRole("button", { name: inHome ? "복사했어요" : "코딩 AI에 붙여 넣으세요" }).waitFor();
       const copied = await page.evaluate(() => navigator.clipboard.readText());
       if (!copied.includes("11/27 13:21 · 1d79c156")) throw Error("복사한 버전 확인 실패");
     }
