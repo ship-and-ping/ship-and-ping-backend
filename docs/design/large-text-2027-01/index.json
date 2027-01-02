@@ -1,0 +1,298 @@
+{
+  "baseCommit": "b4c3dcd",
+  "results": [
+    {
+      "id": "S1 connect 390 light 줄 높이와 자리 같음",
+      "ok": true,
+      "detail": "가장 큰 차이 0.005px"
+    },
+    {
+      "id": "S1 connect 390 light 화면 그림 같음",
+      "ok": true
+    },
+    {
+      "id": "S1 connect 390 dark 줄 높이와 자리 같음",
+      "ok": true,
+      "detail": "가장 큰 차이 0.005px"
+    },
+    {
+      "id": "S1 connect 390 dark 화면 그림 같음",
+      "ok": true
+    },
+    {
+      "id": "S1 connect 320 light 줄 높이와 자리 같음",
+      "ok": true,
+      "detail": "가장 큰 차이 0.005px"
+    },
+    {
+      "id": "S1 connect 320 light 화면 그림 같음",
+      "ok": true
+    },
+    {
+      "id": "S1 connect 1280 light 줄 높이와 자리 같음",
+      "ok": true,
+      "detail": "가장 큰 차이 0.005px"
+    },
+    {
+      "id": "S1 connect 1280 light 화면 그림 같음",
+      "ok": true
+    },
+    {
+      "id": "S1 register 390 light 줄 높이와 자리 같음",
+      "ok": true,
+      "detail": "가장 큰 차이 0.005px"
+    },
+    {
+      "id": "S1 register 390 light 화면 그림 같음",
+      "ok": true
+    },
+    {
+      "id": "S1 register 390 dark 줄 높이와 자리 같음",
+      "ok": true,
+      "detail": "가장 큰 차이 0.005px"
+    },
+    {
+      "id": "S1 register 390 dark 화면 그림 같음",
+      "ok": true
+    },
+    {
+      "id": "S1 register 320 light 줄 높이와 자리 같음",
+      "ok": true,
+      "detail": "가장 큰 차이 0.005px"
+    },
+    {
+      "id": "S1 register 320 light 화면 그림 같음",
+      "ok": true
+    },
+    {
+      "id": "S1 register 1280 light 줄 높이와 자리 같음",
+      "ok": true,
+      "detail": "가장 큰 차이 0.005px"
+    },
+    {
+      "id": "S1 register 1280 light 화면 그림 같음",
+      "ok": true
+    },
+    {
+      "id": "S1 register-error 390 light 줄 높이와 자리 같음",
+      "ok": true,
+      "detail": "가장 큰 차이 0.005px"
+    },
+    {
+      "id": "S1 register-error 390 light 화면 그림 같음",
+      "ok": true
+    },
+    {
+      "id": "S1 register-error 390 dark 줄 높이와 자리 같음",
+      "ok": true,
+      "detail": "가장 큰 차이 0.005px"
+    },
+    {
+      "id": "S1 register-error 390 dark 화면 그림 같음",
+      "ok": true
+    },
+    {
+      "id": "S1 register-error 320 light 줄 높이와 자리 같음",
+      "ok": true,
+      "detail": "가장 큰 차이 0.005px"
+    },
+    {
+      "id": "S1 register-error 320 light 화면 그림 같음",
+      "ok": true
+    },
+    {
+      "id": "S1 register-error 1280 light 줄 높이와 자리 같음",
+      "ok": true,
+      "detail": "가장 큰 차이 0.005px"
+    },
+    {
+      "id": "S1 register-error 1280 light 화면 그림 같음",
+      "ok": true
+    },
+    {
+      "id": "S1 login 390 light 줄 높이와 자리 같음",
+      "ok": true,
+      "detail": "가장 큰 차이 0.000px"
+    },
+    {
+      "id": "S1 login 390 light 화면 그림 같음",
+      "ok": true
+    },
+    {
+      "id": "S1 login 390 dark 줄 높이와 자리 같음",
+      "ok": true,
+      "detail": "가장 큰 차이 0.000px"
+    },
+    {
+      "id": "S1 login 390 dark 화면 그림 같음",
+      "ok": true
+    },
+    {
+      "id": "S1 login 320 light 줄 높이와 자리 같음",
+      "ok": true,
+      "detail": "가장 큰 차이 0.000px"
+    },
+    {
+      "id": "S1 login 320 light 화면 그림 같음",
+      "ok": true
+    },
+    {
+      "id": "S1 login 1280 light 줄 높이와 자리 같음",
+      "ok": true,
+      "detail": "가장 큰 차이 0.000px"
+    },
+    {
+      "id": "S1 login 1280 light 화면 그림 같음",
+      "ok": true
+    },
+    {
+      "id": "S1 settings 390 light 줄 높이와 자리 같음",
+      "ok": true,
+      "detail": "가장 큰 차이 0.005px"
+    },
+    {
+      "id": "S1 settings 390 light 화면 그림 같음",
+      "ok": true
+    },
+    {
+      "id": "S1 settings 390 dark 줄 높이와 자리 같음",
+      "ok": true,
+      "detail": "가장 큰 차이 0.005px"
+    },
+    {
+      "id": "S1 settings 390 dark 화면 그림 같음",
+      "ok": true
+    },
+    {
+      "id": "S1 settings 320 light 줄 높이와 자리 같음",
+      "ok": true,
+      "detail": "가장 큰 차이 0.005px"
+    },
+    {
+      "id": "S1 settings 320 light 화면 그림 같음",
+      "ok": true
+    },
+    {
+      "id": "S1 settings 1280 light 줄 높이와 자리 같음",
+      "ok": true,
+      "detail": "가장 큰 차이 0.005px"
+    },
+    {
+      "id": "S1 settings 1280 light 화면 그림 같음",
+      "ok": true
+    },
+    {
+      "id": "S1 고친 6곳을 모두 한 번 넘게 쟀다",
+      "ok": true,
+      "detail": "{\"label\":36,\"opt\":16,\"control\":36,\"help\":32,\"stepName\":16,\"stepSub\":8,\"box\":36,\"step\":16}"
+    },
+    {
+      "id": "S2 connect 320 겹침, 잘림, 옆 넘침 없음",
+      "ok": true
+    },
+    {
+      "id": "S2 connect 320 고치기 전 겹침 재현",
+      "ok": true,
+      "detail": "줄 겹침 .sp-input-help send-to-help, 줄 겹침 .sp-input-help stack-help, 줄 겹침 .sp-cstep-name 코딩 AI 대화창에 붙"
+    },
+    {
+      "id": "S2 connect 320 복사 단추까지 닿음",
+      "ok": true
+    },
+    {
+      "id": "S2 connect 390 고치기 전 겹침 재현",
+      "ok": true,
+      "detail": "줄 겹침 .sp-input-help send-to-help, 줄 겹침 .sp-input-help stack-help, 줄 겹침 .sp-cstep-name 코딩 AI 대화창에 붙"
+    },
+    {
+      "id": "S2 connect 390 겹침, 잘림, 옆 넘침 없음",
+      "ok": true
+    },
+    {
+      "id": "S2 connect 390 복사 단추까지 닿음",
+      "ok": true
+    },
+    {
+      "id": "S3 register 320 고치기 전 겹침 재현",
+      "ok": true,
+      "detail": "줄 겹침 .sp-input-help app-name-help, 줄 겹침 .sp-input-help app-url-help, 빈 칸 이름표가 가운데 아님 app-name"
+    },
+    {
+      "id": "S3 register 320 겹침, 잘림, 옆 넘침 없음",
+      "ok": true
+    },
+    {
+      "id": "S3 register 390 겹침, 잘림, 옆 넘침 없음",
+      "ok": true
+    },
+    {
+      "id": "S3 register 390 고치기 전 겹침 재현",
+      "ok": true,
+      "detail": "줄 겹침 .sp-input-help app-url-help, 빈 칸 이름표가 가운데 아님 app-name, 위아래 잘림 앱 이름"
+    },
+    {
+      "id": "S3 register-error 320 겹침, 잘림, 옆 넘침 없음",
+      "ok": true
+    },
+    {
+      "id": "S3 register-error 320 고치기 전 겹침 재현",
+      "ok": true,
+      "detail": "줄 겹침 .sp-input-help app-name-help, 줄 겹침 .sp-input-help app-url-help, 위아래 잘림 앱 이름"
+    },
+    {
+      "id": "S3 register-error 390 겹침, 잘림, 옆 넘침 없음",
+      "ok": true
+    },
+    {
+      "id": "S3 register-error 390 고치기 전 겹침 재현",
+      "ok": true,
+      "detail": "줄 겹침 .sp-input-help app-name-help, 줄 겹침 .sp-input-help app-url-help, 위아래 잘림 앱 이름"
+    },
+    {
+      "id": "S3 login 320 겹침, 잘림, 옆 넘침 없음",
+      "ok": true
+    },
+    {
+      "id": "S3 login 320 고치기 전 겹침 재현",
+      "ok": true,
+      "detail": "빈 칸 이름표가 가운데 아님 _r_1_-mail, 위아래 잘림 이메일 주소"
+    },
+    {
+      "id": "S3 login 390 겹침, 잘림, 옆 넘침 없음",
+      "ok": true
+    },
+    {
+      "id": "S3 login 390 고치기 전 겹침 재현",
+      "ok": true,
+      "detail": "빈 칸 이름표가 가운데 아님 _r_1_-mail, 위아래 잘림 이메일 주소"
+    },
+    {
+      "id": "S3 settings 320 고치기 전 겹침 재현",
+      "ok": true,
+      "detail": "줄 겹침 .sp-input-help appset-url-help, 줄 겹침 .sp-input-help origin-lock-help, 위아래 잘림 앱 이름"
+    },
+    {
+      "id": "S3 settings 320 겹침, 잘림, 옆 넘침 없음",
+      "ok": true
+    },
+    {
+      "id": "S3 settings 320 스크롤한 글이 이름표와 겹치지 않음",
+      "ok": true,
+      "detail": "내린 거리 96px, 다른 점 0개"
+    },
+    {
+      "id": "S3 settings 390 고치기 전 겹침 재현",
+      "ok": true,
+      "detail": "줄 겹침 .sp-input-help appset-url-help, 줄 겹침 .sp-input-help origin-lock-help, 위아래 잘림 앱 이름"
+    },
+    {
+      "id": "S3 settings 390 겹침, 잘림, 옆 넘침 없음",
+      "ok": true
+    },
+    {
+      "id": "S3 settings 390 스크롤한 글이 이름표와 겹치지 않음",
+      "ok": true,
+      "detail": "내린 거리 48px, 다른 점 0개"
+    }
+  ]
+}
