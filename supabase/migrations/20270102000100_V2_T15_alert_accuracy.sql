@@ -25,9 +25,11 @@ language sql stable set search_path='' as $$
  with buckets as materialized (
   select s.feature_id,s.bucket,sum(s.total-s.client_errors)::bigint results,sum(s.failures)::bigint failures
   from public.stats_5m s join public.features f on f.id=s.feature_id and f.kind='auto' and f.method is distinct from '*'
+  -- 한 시간 안에 닫힌 문제의 칸은 다시 세지 않는다.
+  left join (select i.feature_id,max(i.closed_at) closed_at from public.incidents i where i.app_id=target_app and i.kind='failure'
+    and i.status in ('resolved','quiet') and i.closed_at>=now()-interval '1 hour' group by 1) done on done.feature_id=s.feature_id
   where s.app_id=target_app and s.bucket between date_bin('5 minutes',now()-interval '30 minutes',timestamptz 'epoch') and now()
-   and not exists(select from public.incidents i where i.feature_id=s.feature_id and i.kind='failure'
-    and i.status in ('resolved','quiet') and i.closed_at>=now()-interval '1 hour' and i.closed_at>=s.bucket)
+   and (done.closed_at is null or s.bucket>done.closed_at)
   group by 1,2
  ), windows as (
   select b.feature_id,w.minutes,sum(b.results)::bigint results,sum(b.failures)::bigint failures,
@@ -95,7 +97,7 @@ language sql stable set search_path='' as $$
      where e.app_id=target_app and e.feature_id=target_feature and e.at>c.closed_at) e
     -- 표본은 버전마다 20건만 남는다. 가득 찼으면 첫 실패 시각을 알 수 없으니 미루지 않는다.
     where e.n between 1 and 19 and e.first_at>now()-interval '3 minutes')
-  when 'slow' then metric->>'slow_rule'='relative' and (
+  when 'slow' then metric->>'slow_rule' is not distinct from 'relative' and (
    (select count(*)=5 and bool_and(l.success and l.ms<=(metric->>'baseline_p95')::numeric) from last_five l)
     -- 지금 칸과 앞 칸의 중앙값이 모두 평소 범위를 넘으면 마지막 묶음이 정상이어도 아직 느린 것이다.
     and (select count(*) from (

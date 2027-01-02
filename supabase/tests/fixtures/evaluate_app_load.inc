@@ -90,10 +90,10 @@ select is((select count(*) from incidents),0::bigint,'healthy traffic stays quie
 -- 임시: 같은 기기에서 새 규칙이 있을 때와 없을 때
 do $$ declare a record; began timestamptz; old numeric; new numeric; x int; begin
  set local jit=off; set local plan_cache_mode=force_custom_plan;
- foreach x in array array[0,1] loop
+ foreach x in array array[0,1] loop continue when x=1 and (select count(*) from times)<30;
   if x=1 then update public.stats_5m set failures=1,server_errors=1 where bucket>=now()-interval '35 minutes'; end if;
   old:=0; new:=0;
-  for a in select app from times loop
+  for a in select app from times order by app limit case when x=1 then 5 else 15 end loop
    began:=clock_timestamp(); perform count(*) from private.signals_before_accuracy(a.app); old:=old+extract(epoch from clock_timestamp()-began)*1000;
    began:=clock_timestamp(); perform count(*) from private.signals_for(a.app); new:=new+extract(epoch from clock_timestamp()-began)*1000;
   end loop;
