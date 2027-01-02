@@ -7,7 +7,7 @@ insert into auth.users(id) values ('00000000-0000-0000-0000-000000020150');
 insert into apps(id,owner_id,name) select id,id,'accuracy rules' from auth.users;
 insert into app_versions(app_id,version,first_seen_at,last_seen_at) select id,'v1',now()-interval '8 days',now() from apps;
 create function pg_temp.feature(r text) returns void language sql as $$
- insert into features(app_id,kind,method,route,name) select id,'auto','GET',r,r from apps $$;
+ insert into features(app_id,kind,method,route,name) select id,'auto','GET',r,r from apps where name='accuracy rules' $$;
 -- 5분 칸 번호 f부터 t까지(0이 지금 칸) 같은 건수를 넣는다.
 create function pg_temp.stats(r text,f int,t int,n int,bad int,v text default 'v1') returns void language sql as $$
  insert into stats_5m(app_id,feature_id,version,bucket,total,failures,client_errors,duration_sum_ms,hist)
@@ -189,7 +189,7 @@ insert into app_versions(app_id,version,first_seen_at,last_seen_at) values
  ('00000000-0000-0000-0000-000000020172','v2',now()-interval '1 hour',now()),
  ('00000000-0000-0000-0000-000000020172','v3',now()-interval '10 minutes',now()-interval '1 second');
 insert into features(app_id,kind,method,route,name) select '00000000-0000-0000-0000-000000020171','auto','GET',r,r from unnest(array['/first','/again','/long-ago','/released']) r;
-insert into features(app_id,kind,method,route,name) select '00000000-0000-0000-0000-000000020172','auto','GET',r,r from unnest(array['/canary','/rollback','/next','/low-few','/low-enough','/low-same','/low-better']) r;
+insert into features(app_id,kind,method,route,name) select '00000000-0000-0000-0000-000000020172','auto','GET',r,r from unnest(array['/canary','/rollback','/gone','/next','/low-few','/low-enough','/low-same','/low-better']) r;
 select pg_temp.stats(r,1,2,20,0),pg_temp.incident(r,interval '90 minutes',null,null) from unnest(array['/first','/again','/long-ago','/released']) r;
 insert into private.latest_results(app_id,feature_id,version,received_at,position,ms,success)
  select app_id,id,'v1',now()-interval '1 minute',n,100,true from features cross join generate_series(1,20) n where app_id='00000000-0000-0000-0000-000000020171';
@@ -214,11 +214,14 @@ create function pg_temp.streak(r text,rule text) returns int language sql as $$
  select p.consecutive_successes from features f cross join lateral private.verification_progress(jsonb_populate_record(null::incidents,jsonb_build_object(
   'id',gen_random_uuid(),'app_id',f.app_id,'feature_id',f.id,'kind','failure','status','open','opened_at',now()-interval '30 minutes','opened_version',case when rule is null then 'v2' else 'v1' end,
   'metric_at_open',jsonb_strip_nulls(jsonb_build_object('source','client','severity',0.06,'failure_rule',rule))))) p where f.route=r $$;
+select pg_temp.results(r,'v1',true,interval '6 minutes') from unnest(array['/canary','/rollback']) r;
 select pg_temp.results('/canary','v1',true,interval '1 minute'),pg_temp.results('/canary','v2',false,interval '4 minutes 59 seconds'),
  pg_temp.results('/rollback','v1',true,interval '1 minute'),pg_temp.results('/rollback','v2',false,interval '5 minutes 1 second'),
  pg_temp.results('/next','v3',true,interval '1 minute'),pg_temp.results('/next','v2',false,interval '2 minutes');
 select is(pg_temp.streak('/canary',null),0,'문제 버전의 실패가 5분 안에 왔으면 옛 버전의 성공으로 닫지 않는다');
 select is(pg_temp.streak('/rollback',null),5,'문제 버전의 실패가 5분 넘게 없으면 되돌린 것으로 본다');
+select pg_temp.results('/gone','v2',false,interval '2 minutes'),pg_temp.results('/gone','v1',true,interval '1 minute');
+select is(pg_temp.streak('/gone',null),5,'두 버전의 기록이 겹치지 않으면 옛 버전의 성공 다섯 건으로 바로 닫는다');
 select is(pg_temp.streak('/next',null),5,'더 나중에 나온 버전은 전처럼 성공 다섯 건으로 본다');
 select pg_temp.results(r,'v2',true,interval '1 minute') from unnest(array['/low-few','/low-enough','/low-same','/low-better']) r;
 select pg_temp.stats('/low-few',1,1,199,0,'v2'),pg_temp.stats('/low-enough',1,1,200,0,'v2'),pg_temp.stats('/low-same',1,1,200,4,'v2'),pg_temp.stats('/low-better',1,1,200,3,'v2');

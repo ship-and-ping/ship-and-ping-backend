@@ -51,9 +51,10 @@ language sql stable set search_path='' as $$
    select coalesce(sum(s.total-s.client_errors),0)::bigint results,coalesce(sum(s.failures),0)::bigint failures
    from public.stats_5m s where s.app_id=target_app and s.feature_id=c.feature_id and s.bucket>=now()-interval '7 days'
     and s.bucket<date_bin('5 minutes',coalesce(c.opened_at,now())-interval '30 minutes',timestamptz 'epoch')
-    -- 지난 장애는 평소 모습이 아니다.
-    and not exists(select from public.incidents p where p.app_id=target_app and p.feature_id=c.feature_id and p.kind='failure'
-     and p.opened_at<coalesce(c.opened_at,now()) and s.bucket>=p.opened_at-interval '35 minutes' and s.bucket<=coalesce(p.closed_at,now()))
+    -- 지난 장애는 평소 모습이 아니다. 구간을 한 번에 모아 견준다. 집계 줄마다 사건을 찾으면 느리다.
+    and not s.bucket<@coalesce((select range_agg(tstzrange(p.opened_at-interval '35 minutes',greatest(p.opened_at,coalesce(p.closed_at,now())),'[]'))
+     from public.incidents p where p.app_id=target_app and p.feature_id=c.feature_id and p.kind='failure'
+      and p.opened_at<coalesce(c.opened_at,now())),'{}'::tstzmultirange)
   ) u
  )
  select distinct on (j.feature_id) j.feature_id,
@@ -235,19 +236,28 @@ language sql stable set search_path='' as $$
      where t.results*(issue.metric_at_open->>'severity')::numeric>=12
       and t.failures*4<=t.results*(issue.metric_at_open->>'severity')::numeric) then 0
    -- 문제 버전보다 먼저 나온 버전은 되돌렸을 때만 회복의 근거다. 그 버전이 성공하는 동안 문제 버전의 나쁜 결과가 아직
-   -- 들어오거나 5분 안에 들어왔으면 두 버전이 함께 도는 중이다.
+   -- 들어오거나, 두 버전의 기록이 겹쳤고 5분 안에 들어왔으면 함께 도는 중이다.
    when p.consecutive_successes>=5 and exists(
      select from public.app_versions o join public.app_versions c on c.app_id=o.app_id and c.version=p.version
      where o.app_id=issue.app_id and o.version=issue.opened_version and c.first_seen_at<o.first_seen_at)
     and exists(select from private.latest_results r where r.app_id=issue.app_id and r.feature_id=issue.feature_id
      and r.version=issue.opened_version
      and (not r.success or issue.kind='slow' and r.ms>coalesce((issue.metric_at_open->>'baseline_p95')::numeric,(issue.metric_at_open->>'threshold')::numeric))
-     and r.received_at>=least(now()-interval '5 minutes',(select min(g.received_at) from (select h.received_at from private.latest_results h
+     and r.received_at>=least(case when overlap.found then now()-interval '5 minutes' end,(select min(g.received_at) from (select h.received_at from private.latest_results h
       where h.app_id=issue.app_id and h.feature_id=issue.feature_id and h.version=p.version
       order by h.received_at desc,h.position desc limit 5) g))) then 0
    else p.consecutive_successes end,
   p.latest_duration_ms,p.latest_success
  from private.verification_before_client_errors(issue) p
+ cross join lateral (
+  select exists(select from private.latest_results r where r.app_id=issue.app_id and r.feature_id=issue.feature_id
+    and r.version=issue.opened_version and r.received_at>(select min(g.received_at) from private.latest_results g
+     where g.app_id=issue.app_id and g.feature_id=issue.feature_id and g.version=p.version and g.received_at>issue.opened_at))
+   -- 최근 결과는 버전마다 20건뿐이라 옛 버전의 요청이 많으면 5분 칸으로 본다.
+   or exists(select from public.stats_5m s where s.app_id=issue.app_id and s.feature_id=issue.feature_id
+    and s.version=issue.opened_version and s.bucket>(select min(g.bucket) from public.stats_5m g
+     where g.app_id=issue.app_id and g.feature_id=issue.feature_id and g.version=p.version and g.bucket>issue.opened_at)) found
+ ) overlap
 $$;
 
 -- 20261205000300_steady_heartbeat_silence.sql의 같은 시각 조건에 브라우저 앱의 조건을 더한다.
@@ -259,11 +269,11 @@ language sql stable set search_path='' as $$
  select exists(select from generate_series(1,7) d join public.server_minutes m
   on m.app_id=target_app and m.bucket>=greatest(now()-interval '7 days',date_trunc('hour',now())-d*interval '1 day')
   and m.bucket<date_trunc('hour',now())-d*interval '1 day'+interval '1 hour')
- and case when exists(select from public.server_minutes m where m.app_id=target_app and m.bucket>=now()-interval '7 days'
-   and m.resources is not null) then true
-  else (
-   with last as (select max(m.last_received) at,min(m.bucket) first_at,count(*) n from public.server_minutes m
-    where m.app_id=target_app and m.bucket>=now()-interval '7 days'
+ and ((
+   with last as (select
+     (select m.last_received from public.server_minutes m where m.app_id=target_app order by m.bucket desc limit 1) at,
+     (select m.bucket from public.server_minutes m where m.app_id=target_app and m.bucket>=now()-interval '7 days' order by m.bucket limit 1) first_at,
+     (select count(*) from (select from public.server_minutes m where m.app_id=target_app and m.bucket>=now()-interval '7 days' limit 10) x) n
    ), days as (
     select d,exists(select from public.server_minutes m where m.app_id=target_app
      and m.bucket>l.at-d*interval '1 day'-interval '12 hours' and m.bucket<=now()-d*interval '1 day') active,(select count(*) from public.server_minutes m where m.app_id=target_app
@@ -272,6 +282,8 @@ language sql stable set search_path='' as $$
    )
    select l.n<10 or l.first_at>now()-interval '3 days' or l.at<=now()-interval '1 day'
     or (select count(*)<2 or count(*) filter(where n>=5)*10>=count(*)*7 from days where active)
-   from last l) end
+   from last l)
+  -- 자원 기록을 보내는 서버 앱은 전처럼 본다. 오래 걸리는 확인이라 위에서 아니라고 나온 앱만 본다.
+  or exists(select from public.server_minutes m where m.app_id=target_app and m.bucket>=now()-interval '7 days' and m.resources is not null))
 $$;
 revoke all on function private.usual_server_hour(uuid) from public,anon,authenticated,service_role;

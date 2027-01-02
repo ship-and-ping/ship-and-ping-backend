@@ -31,6 +31,8 @@ set search_path=public,extensions;
 -- 어느 문장도 끝없이 돌지 않는다. 재생은 budget_s를 넘기면 느린 상황의 이름을 찍고 멈춘다.
 set local statement_timeout='300s';
 set local timezone='UTC';
+-- 판정을 수천 번 부르는 동안 작은 표를 매번 통째로 읽는다. 결과는 같고 시험 시간만 줄인다. 판정 속도는 evaluate_load.sql이 잰다.
+set local enable_seqscan=off;
 set local client_min_messages=warning;
 select no_plan();
 \ir fixtures/alert_accuracy_scenarios.inc
