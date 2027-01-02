@@ -24,12 +24,15 @@
  \set final false
 \endif
 -- 재생이 이 시간을 넘기면 느린 상황의 이름을 남기고 실패한다.
-\set budget_s 240
+\if :{?budget_s}
+\else
+ \set budget_s 240
+\endif
 begin;
 create extension if not exists pgtap with schema extensions;
 set search_path=public,extensions;
 -- 어느 문장도 끝없이 돌지 않는다. 재생은 budget_s를 넘기면 느린 상황의 이름을 찍고 멈춘다.
-set local statement_timeout='300s';
+select set_config('statement_timeout',(:budget_s+60)||'s',true);
 set local timezone='UTC';
 -- 판정을 수천 번 부르는 동안 작은 표를 매번 통째로 읽는다. 결과는 같고 시험 시간만 줄인다. 판정 속도는 evaluate_load.sql이 잰다.
 set local enable_seqscan=off;
@@ -91,21 +94,24 @@ select pg_temp.phase('시계 바꾸기');
 -- 같은 글자에는 늘 같은 수가 나오는 0 이상 1 미만의 수. 시나리오와 씨앗값이 같으면 결과도 같다.
 create function pg_temp.u(k text) returns float8 language sql immutable as $$
  select (hashtextextended(k,15) & 2147483647)/2147483648.0 $$;
--- 배포나 멈춤처럼 앱 전체에 걸린 상황은 앱을 따로 쓴다. 나머지는 여덟 상황씩 한 앱의 기능으로 묶는다.
+-- 멈춤처럼 앱 전체에 걸린 상황은 앱을 따로 쓴다. 나머지는 여덟 상황씩 한 앱의 기능으로 묶는다.
 -- 판정은 앱마다 한 번이라 상황마다 앱을 두면 부르는 횟수만 늘어난다.
 create temp table runs as
  select row_number() over(order by sid,seed)::int n,x.*,
   -- 응답 멈춤 판정은 1분에 30건이 넘는 기능에서만 결과를 낸다. 그보다 적은 기능의 초 단위 기록은 시간만 쓰므로 뺀다.
   (select max(v) from (select s.rpm v from scenarios s where s.id=sid union all select g.rpm from segments g where g.sid=x.sid) y)*rate>=25 busy,
-  md5('accuracy app '||seed||case when shared then 'shared '||(row_number() over(partition by seed,shared order by end_min,sid)-1)/8 else sid end)::uuid app,
+  md5('accuracy app '||seed||case when shared then 'shared '||(row_number() over(partition by seed,shared order by end_min,sid)-1)/8 when same_deploy then 'deploy '||schedule else sid end)::uuid app,
   md5('accuracy feature '||sid||seed)::uuid feature
  from (
-  select s.id sid,seed,s.end_min,
+  select s.id sid,seed,s.end_min,d.schedule,
+   -- 같은 때 같은 버전을 배포하는 상황은 한 앱의 여러 기능으로 둔다.
+   d.schedule is not null and s.beat and s.days>0 and not exists(select from segments g where g.sid=s.id and (g.down or g.spare_kind='version')) same_deploy,
    s.beat and s.days>0 and not exists(select from deploys d where d.sid=s.id) and not exists(select from segments g where g.sid=s.id and (g.down or g.spare_kind='version')) shared,
-   (floor(pg_temp.u(s.id||'start')*5)::int+seed)%5 shift,        -- 시작을 0분에서 4분 늦춘다. 씨앗값 다섯 개면 다섯 자리를 모두 지난다
+   (floor(pg_temp.u(coalesce(d.schedule,s.id)||'start')*5)::int+seed)%5 shift,        -- 시작을 0분에서 4분 늦춘다. 씨앗값 다섯 개면 다섯 자리를 모두 지난다
    0.8+0.45*pg_temp.u(s.id||seed||'rate') rate,                  -- 요청 수 0.8배에서 1.25배
    0.85+0.35*pg_temp.u(s.id||seed||'speed') speed                -- 지연 크기 0.85배에서 1.2배
   from scenarios s cross join generate_series(:seed_from,:seed_to) seed
+  cross join lateral (select string_agg(at||version,' ' order by at) schedule from deploys where sid=s.id) d
  ) x;
 create unique index on runs(n);
 -- 짝수 씨앗값은 대기 시간을 재는 연결 코드다.
@@ -324,18 +330,6 @@ begin
  end loop;
 end $$;
 select coalesce(pg_temp.play(:budget_s)::text,'') stopped \gset
--- 임시: 즉석 컴파일을 끄고 함수마다 시간을 잰다. 기능 0개는 없는 앱이라 계획을 세우는 시간만 남는다.
-do $$ declare f text; a record; began timestamptz; n int; begin
- set local jit=off;
- perform pg_temp.set_clock(t0+interval '40 minutes') from anchor;
- for a in (select app,count(*) c from runs group by 1 order by 2 desc limit 1) union all (select app,count(*) from runs group by 1 order by 2,1 limit 1) union all select gen_random_uuid(),0 loop
-  foreach f in array array['private.method_signals_for','private.base_signals_for','private.signals_before_flow_evidence','private.signals_before_saturation','private.signals_before_client_errors','private.signals_before_new_errors','private.signals_before_accuracy','private.persistent_failures','private.signals_for','private.client_error_surges','private.stalls_for','private.refresh_app_baselines','public.evaluate_app'] loop
-   begin began := pg_catalog.clock_timestamp();
-    for n in 1..5 loop execute format('select count(*) from %s($1)',f) using a.app; end loop;
-    raise warning '함수 시간 기능 %개 앱 %: % ms',a.c,f,round(pg_temp.since(began)/5,1);
-   exception when others then raise warning '함수 시간 % %',f,sqlerrm; end;
-  end loop;
- end loop; end $$;
 select pg_temp.phase('재생');
 select pg_temp.report_time(nullif(:'stopped','')::int);
 select ok(:'stopped'='','재생이 정한 시간 안에 끝난다');
