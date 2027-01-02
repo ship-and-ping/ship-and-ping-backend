@@ -7,9 +7,10 @@
 --   2) 20%보다 낮아도 30분에 실패 10건 이상, 5% 이상이면서 평소의 3배 이상이고, 5분 칸 다섯 개 이상에 걸치면 연다
 --      (failure_rule=sustained_low). 평소 기록 100건이 없으면 열지 않는다.
 -- 여는 것을 미루는 경우. 이미 열린 사건과 깊게 보기, 4xx 급증, 새 오류, 응답 멈춤, 바깥 확인, 과부하는 그대로 둔다.
---   3) 자동 기능에서 실패가 한 건뿐이다.
---   4) 가장 최근에 받은 결과 다섯 건이 모두 정상이다. 이미 끝난 일이다.
---   5) 느림이 새 5분 칸에서만 2분이 안 되게 보였고 바로 앞 두 칸 중 하나는 정상이었다.
+--   3) 자동 기능에서 실패가 한 건뿐이다. 요청별 결과 없이 집계만 있으면 가릴 근거가 없어 전처럼 연다.
+--   4) 가장 최근에 받은 결과 다섯 건이 모두 정상이다. 이미 끝난 일이다. 느림은 평소 범위와 견준 것만 미룬다.
+--      한도나 임시 기준으로 여는 느림은 정상 범위를 모르므로 그대로 둔다.
+--   5) 평소보다 느림이 새 5분 칸에서만 2분이 안 되게 보였고 바로 앞 두 칸 중 하나는 정상이었다.
 --   6) 한 시간 안에 닫힌 뒤 다시 실패했는데 첫 오류 표본이 3분이 안 됐다. 닫힌 뒤의 짧은 창에서는 몇 건도 20%를 넘는다.
 -- 그 밖에
 --   7) 회복으로 닫혔다가 세 시간 안에 다시 열린 문제는 한 시간 동안 정상이어야 회복으로 닫는다.
@@ -68,12 +69,10 @@ language sql stable set search_path='' as $$
  with last_five as (
   select r.ms,r.success from private.latest_results r where r.app_id=target_app and r.feature_id=target_feature
   order by r.received_at desc,r.position desc limit 5
- ), bound as (
-  select coalesce((metric->>'baseline_p95')::numeric,(metric->>'threshold')::numeric) ms
  )
  select case signal_kind
   when 'failure' then
-   metric->>'failure_rule' is null and (metric->>'failures')::bigint<2
+   metric->>'failure_rule' is null and (metric->>'failures')::bigint<2 and (select count(*)=5 from last_five)
    or metric->>'failure_rule' is distinct from 'sustained_low' and (select count(*)=5 and bool_and(success) from last_five)
    or exists(
     select from (select max(i.closed_at) closed_at from public.incidents i where i.feature_id=target_feature and i.kind='failure'
@@ -82,15 +81,15 @@ language sql stable set search_path='' as $$
      where e.app_id=target_app and e.feature_id=target_feature and e.at>c.closed_at) e
     -- 표본은 버전마다 20건만 남는다. 가득 찼으면 첫 실패 시각을 알 수 없으니 미루지 않는다.
     where e.n between 1 and 19 and e.first_at>now()-interval '3 minutes')
-  when 'slow' then
-   (select count(*)=5 and bool_and(l.success and l.ms<=b.ms) from last_five l cross join bound b)
-   or metric->>'slow_rule'='relative' and now()<date_bin('5 minutes',now(),timestamptz 'epoch')+interval '2 minutes'
-    and exists(select from bound b cross join (
+  when 'slow' then metric->>'slow_rule'='relative' and (
+   (select count(*)=5 and bool_and(l.success and l.ms<=(metric->>'baseline_p95')::numeric) from last_five l)
+   or now()<date_bin('5 minutes',now(),timestamptz 'epoch')+interval '2 minutes'
+    and exists(select from (
      select s.bucket,sum(s.total) total,sum(s.duration_sum_ms) spent from public.stats_5m s
      where s.app_id=target_app and s.feature_id=target_feature
       and s.bucket>=date_bin('5 minutes',now(),timestamptz 'epoch')-interval '10 minutes'
       and s.bucket<date_bin('5 minutes',now(),timestamptz 'epoch') group by 1) p
-     where p.total>=10 and p.spent/p.total<=b.ms)
+     where p.total>=10 and p.spent/p.total<=(metric->>'baseline_p95')::numeric))
   else false end
 $$;
 revoke all on function private.hold_opening(uuid,uuid,text,jsonb) from public,anon,authenticated,service_role;

@@ -292,6 +292,14 @@ end $$;
 select coalesce(pg_temp.play(:budget_s)::text,'') stopped \gset
 select pg_temp.phase('재생');
 select pg_temp.report_time(nullif(:'stopped','')::int);
+-- 임시: 계획을 세우는 설정만 바꿔 판정 시간을 견준다. 결과에는 영향이 없다.
+do $$ declare t timestamptz; c text; msg text:=''; begin
+ foreach c in array array['8 8 on','1 1 on','3 3 on','5 5 on','8 8 off','8 8 on'] loop
+  perform set_config('join_collapse_limit',split_part(c,' ',1),true),set_config('from_collapse_limit',split_part(c,' ',2),true),set_config('enable_nestloop','on',true),
+   set_config('enable_partitionwise_join','off',true),set_config('enable_mergejoin',split_part(c,' ',3),true);
+  t:=pg_catalog.clock_timestamp(); perform evaluate_app(app) from sim_apps; perform evaluate_app(app) from sim_apps;
+  msg:=msg||format('[%s] %s ms, ',c,round(pg_temp.since(t)));
+ end loop; raise warning '계획 설정별 %',msg; end $$;
 select ok(:'stopped'='','재생이 정한 시간 안에 끝난다');
 
 -- 채점 ---------------------------------------------------------------------
