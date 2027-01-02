@@ -141,7 +141,7 @@ select pg_temp.phase('요청 만들기');
 
 create function pg_temp.batch(target sim_apps,from_m int,to_m int,v text,beat boolean) returns jsonb language sql stable as $$
  with r as materialized (
-  select q.*,f.kind,f.route,f.feature_key,row_number() over(partition by q.n,q.bucket order by at)-1 pos
+  select q.*,f.kind,f.route,f.feature_key,row_number() over(partition by q.n order by at)-1 pos
   from requests q join runs x on x.n=q.n join public.features f on f.id=x.feature
   where q.app=target.app and q.m between from_m and to_m and q.version=v
    and (to_m>=-5 or q.bucket>=(select t0-interval '30 minutes' from anchor))
