@@ -26,8 +26,6 @@ create extension if not exists pgtap with schema extensions;
 set search_path=public,extensions;
 -- 어느 문장도 끝없이 돌지 않는다. 재생은 budget_s를 넘기면 느린 상황의 이름을 찍고 멈춘다.
 set local statement_timeout='300s';
--- 즉석 컴파일은 결과와 상관없고, 짧은 호출을 수천 번 하는 시험에서는 시간만 쓴다. evaluate_app은 운영에서도 꺼 둔다.
-set local jit=off;
 set local timezone='UTC';
 set local client_min_messages=warning;
 select no_plan();
@@ -78,17 +76,17 @@ select pg_temp.phase('시계 바꾸기');
 -- 같은 글자에는 늘 같은 수가 나오는 0 이상 1 미만의 수. 시나리오와 씨앗값이 같으면 결과도 같다.
 create function pg_temp.u(k text) returns float8 language sql immutable as $$
  select (hashtextextended(k,15) & 2147483647)/2147483648.0 $$;
--- 배포나 멈춤처럼 앱 전체에 걸린 상황은 앱을 따로 쓴다. 나머지는 열 상황씩 한 앱의 기능으로 묶는다.
+-- 배포나 멈춤처럼 앱 전체에 걸린 상황은 앱을 따로 쓴다. 나머지는 여덟 상황씩 한 앱의 기능으로 묶는다.
 -- 판정은 앱마다 한 번이라 상황마다 앱을 두면 부르는 횟수만 늘어난다.
 create temp table runs as
  select row_number() over(order by sid,seed)::int n,x.*,
   -- 응답 멈춤 판정은 1분에 30건이 넘는 기능에서만 결과를 낸다. 그보다 적은 기능의 초 단위 기록은 시간만 쓰므로 뺀다.
   (select max(v) from (select s.rpm v from scenarios s where s.id=sid union all select g.rpm from segments g where g.sid=x.sid) y)*rate>=25 busy,
-  md5('accuracy app '||seed||case when shared then 'shared '||(row_number() over(partition by seed,shared order by end_min,sid)-1)/10 else sid end)::uuid app,
+  md5('accuracy app '||seed||case when shared then 'shared '||(row_number() over(partition by seed,shared order by end_min,sid)-1)/8 else sid end)::uuid app,
   md5('accuracy feature '||sid||seed)::uuid feature
  from (
   select s.id sid,seed,s.end_min,
-   s.beat and s.days>0 and not exists(select from deploys d where d.sid=s.id) and not exists(select from segments g where g.sid=s.id and g.down) shared,
+   s.beat and s.days>0 and not exists(select from deploys d where d.sid=s.id) and not exists(select from segments g where g.sid=s.id and (g.down or g.spare is not null)) shared,
    floor(pg_temp.u(s.id||seed||'start')*5)::int shift,           -- 시작을 0분에서 4분 늦춘다
    0.8+0.45*pg_temp.u(s.id||seed||'rate') rate,                  -- 요청 수 0.8배에서 1.25배
    0.85+0.35*pg_temp.u(s.id||seed||'speed') speed                -- 지연 크기 0.85배에서 1.2배
@@ -112,27 +110,29 @@ insert into app_versions(app_id,version,first_seen_at,last_seen_at)
  select app,'v1',t0-days*interval '1 day'-interval '5 minutes',t0-interval '2 minutes' from sim_apps cross join anchor;
 
 -- 한 줄이 요청 하나다. outcome은 0 성공, 1 5xx, 2 404나 422, 3 401.
-create temp table requests(n int,app uuid,m int,at timestamptz,version text,ms int,outcome int,err text,bin int,bucket timestamptz);
+create temp table requests(n int,app uuid,m int,at timestamptz,version text,ms int,outcome int,err text,bin int,bucket timestamptz,part int not null default 1);
 -- 분마다 다른 조건. 시작을 늦춘 만큼 구간을 민다.
 create temp table minutes as
  select r.n,r.app,r.sid,r.seed,m,m-r.shift rel,
   coalesce(g.rpm,s.rpm)*r.rate*case when coalesce(g.down,false) or s.day_only and t0+m*interval '1 minute'>=date_trunc('day',t0)+interval '13 hours' then 0 else 1 end rpm,
   coalesce(g.ms+case when g.ms_to is null then 0 else (g.ms_to-g.ms)*(m-r.shift-g.f)/(g.t-g.f) end,s.ms)*r.speed ms,
   coalesce(g.fail,s.fail) fail,coalesce(g.c4,s.c4) c4,coalesce(g.c4x,0) c4x,g.first_fail,g.first_slow,g.f seg,
-  coalesce(g.err,'TimeoutError') err,coalesce(g.down,false) down,s.tail,s.tail_x,s.ms usual_ms,
+  coalesce(g.err,'TimeoutError') err,coalesce(g.down,false) down,s.tail,s.tail_x,s.ms*r.speed usual_ms,s.fail usual_fail,g.spare,g.spare_kind,
   coalesce((select d.version from deploys d where d.sid=r.sid and d.at<=m-r.shift order by d.at desc limit 1),'v1') version
  from runs r join scenarios s on s.id=r.sid cross join anchor
  cross join lateral generate_series(case when s.days=0 then r.shift else -60 end,s.end_min+r.shift) m
  left join segments g on g.sid=r.sid and m-r.shift>=g.f and m-r.shift<g.t;
 create unique index on minutes(n,m);
-insert into requests(n,app,m,at,version,ms,outcome,err)
-  select n,app,m,t0+(m+(i+pg_temp.u(k||'at'))/c)*interval '1 minute',version,
-  greatest(1,ms*(0.75+0.5*pg_temp.u(k||'ms'))*case when pg_temp.u(k||'tail')<tail then tail_x else 1 end
+-- 네 대 중 한 대가 고장 난 상황은 고장 난 서버의 묶음이 먼저(part 0), 정상인 서버들의 묶음이 나중에(part 1) 도착한다.
+insert into requests(n,app,m,at,version,ms,outcome,err,part)
+  select n,app,m,t0+(m+(i+pg_temp.u(k||'at'))/c)*interval '1 minute',case when spared and spare_kind='version' then 'v1' else version end,
+  greatest(1,case when spared then usual_ms else ms end*(0.75+0.5*pg_temp.u(k||'ms'))*case when pg_temp.u(k||'tail')<tail then tail_x else 1 end
    *case when place<=first_slow then 15 else 1 end)::int,
-  case when place<=first_fail or pg_temp.u(k||'fail')<fail then 1
-   when pg_temp.u(k||'c4')<c4 then case when pg_temp.u(k||'c4x')<c4x then 3 else 2 end else 0 end,err
+  case when place<=first_fail or pg_temp.u(k||'fail')<case when spared then usual_fail else fail end then 1
+   when pg_temp.u(k||'c4')<c4 then case when pg_temp.u(k||'c4x')<c4x then 3 else 2 end else 0 end,err,
+  case when spare_kind='instance' and not spared then 0 else 1 end
  from (
-  select x.*,row_number() over(partition by n,seg order by m,i) place from (
+  select x.*,coalesce(pg_temp.u(k||'spare')<spare,false) spared,row_number() over(partition by n,seg order by m,i) place from (
    select q.*,i,sid||seed||':'||m||':'||i k from (
     select *,(floor(rpm*(m+181)+pg_temp.u(sid||seed||'phase'))-floor(rpm*(m+180)+pg_temp.u(sid||seed||'phase')))::int c from minutes
    ) q cross join lateral generate_series(0,q.c-1) i
@@ -143,13 +143,14 @@ insert into requests(n,app,m,at,version,ms,outcome,err)
 insert into requests(n,app,m,at,version,ms,outcome,err)
  select n,app,-181,t0-interval '60 minutes'-h*interval '1 hour'-(i*4+pg_temp.u(k||'at'))*interval '1 minute','v1',
   greatest(1,ms*(0.75+0.5*pg_temp.u(k||'ms'))*case when pg_temp.u(k||'tail')<tail then tail_x else 1 end)::int,
-  case when pg_temp.u(k||'fail')<fail then 1 when pg_temp.u(k||'c4')<c4 then 2 else 0 end,'TimeoutError'
+  case when pg_temp.u(k||'fail')<fail or outage and h between 24 and 35 then 1 when pg_temp.u(k||'c4')<c4 then 2 else 0 end,'TimeoutError'
  from (
   select r.n,r.app,s.*,h,i,r.sid||r.seed||':h'||h||':'||i k,
    least(6,floor(s.rpm*60+pg_temp.u(r.sid||r.seed||':h'||h))) c
   from runs r join scenarios s on s.id=r.sid cross join lateral generate_series(0,s.days*24-4,case when s.beat and s.rpm>=0.1 then 3 else 1 end) h cross join generate_series(0,5) i
  ) x cross join anchor
- where i<c and (not day_only or extract(hour from t0-interval '60 minutes'-h*interval '1 hour'-(i*4+1)*interval '1 minute') between 3 and 12);
+ where i<c and (not day_only or extract(hour from t0-interval '60 minutes'-h*interval '1 hour'-(i*4+1)*interval '1 minute') between 3 and 12)
+  and (not weekday_only or extract(isodow from t0-interval '60 minutes'-h*interval '1 hour'-(i*4+1)*interval '1 minute')<6);
 -- 분포 칸 번호는 수집 함수와 같은 경계로 한 번만 구한다.
 update requests set bin=least(16,width_bucket(ms-1,(select private.duration_bounds(16)))+1),bucket=date_bin('5 minutes',at,timestamptz 'epoch');
 create index on requests(app,m,version);
@@ -158,11 +159,11 @@ analyze requests;
 analyze minutes;
 select pg_temp.phase('요청 만들기');
 
-create function pg_temp.batch(target sim_apps,from_m int,to_m int,v text,beat boolean) returns jsonb language sql stable as $$
+create function pg_temp.batch(target sim_apps,from_m int,to_m int,v text,beat boolean,p int default 1) returns jsonb language sql stable as $$
  with r as materialized (
   select q.*,f.kind,f.route,f.feature_key,x.busy,row_number() over(partition by q.n order by at)-1 pos
   from requests q join runs x on x.n=q.n join public.features f on f.id=x.feature
-  where q.app=target.app and q.m between from_m and to_m and q.version=v
+  where q.app=target.app and q.m between from_m and to_m and q.version=v and q.part=p
    and (to_m>=-2 or q.bucket>=(select t0-interval '30 minutes' from anchor))
  ), flow as (
   select n,bucket,jsonb_object_agg(sec,jsonb_build_array(c,0)) body from
@@ -230,8 +231,13 @@ insert into server_minutes(app_id,bucket,last_received,version,resources)
  select s.app,b,b+interval '20 seconds','v1',null from sim_apps s cross join anchor
  cross join lateral (select t0-g*interval '1 minute' b from generate_series(61,s.days*1440) g) x
  where not s.beat and s.days>0 and exists(select from runs r join scenarios c on c.id=r.sid where r.app=s.app and c.rpm>=1
-  and (not c.day_only or extract(hour from b) between 3 and 12))
+  and (not c.day_only or extract(hour from b) between 3 and 12) and (not c.weekday_only or extract(isodow from b)<6))
  on conflict(app_id,bucket) do nothing;
+-- 어제의 장애는 사건으로 열렸다가 새 기록이 오기 전에 닫혔다.
+insert into incidents(app_id,feature_id,kind,status,opened_at,closed_at,opened_version,metric_at_open,metric_worst,last_notified_at)
+ select r.app,r.feature,'failure','resolved',t0-interval '37 hours',t0-interval '24 hours','v1','{"source":"client","total":60,"failures":60,"severity":1}',
+  '{"source":"client","total":60,"failures":60,"severity":1}',t0-interval '24 hours'
+ from runs r join scenarios s on s.id=r.sid cross join anchor where s.outage;
 analyze app_versions,features,stats_5m,server_minutes,incidents,ingest_batches,private.evaluation_buckets,private.latest_results,private.queue_success_5m;
 select pg_temp.phase('통계 갱신');
 
@@ -242,28 +248,30 @@ create function pg_temp.since(t timestamptz) returns numeric language sql volati
  select extract(epoch from pg_catalog.clock_timestamp()-t)*1000 $$;
 -- 정한 시간을 넘기면 멈춘 분을 돌려주고 끝까지 갔으면 null이다.
 create function pg_temp.play(budget_s int) returns int language plpgsql as $$
-declare tick int; r sim_apps; v text; beat boolean; began timestamptz:=pg_catalog.clock_timestamp();
+declare tick int; r sim_apps; v record; beat boolean; began timestamptz:=pg_catalog.clock_timestamp();
  started timestamptz; payload jsonb; build numeric; ingest numeric; last_tick int:=(select max(m) from minutes);
 begin
  for tick in -2..last_tick loop
-  perform set_config('accuracy.now',(t0+(tick+1)*interval '1 minute'+interval '5 seconds')::text,true) from anchor;
   for r in select * from sim_apps where tick<=last_m order by i loop
    if pg_temp.since(began)>budget_s*1000 then return tick; end if;
    beat := r.beat and (r.days>0 or tick>=r.shift) and not exists(select from minutes d where d.m=tick and d.down and d.app=r.app);
    build := 0; ingest := 0;
-   for v in select distinct version from requests where app=r.app and m=tick
-    union select 'v1' where beat and not exists(select from requests where app=r.app and m=tick) order by 1 loop
+   for v in select distinct part,version from requests where app=r.app and m=tick
+    union select 1,'v1' where beat and not exists(select from requests where app=r.app and m=tick) order by 1,2 loop
+    perform set_config('accuracy.now',(t0+(tick+1)*interval '1 minute'+v.part*interval '5 seconds')::text,true) from anchor;
     started := pg_catalog.clock_timestamp();
-    payload := pg_temp.batch(r,tick,tick,v,beat);
+    payload := pg_temp.batch(r,tick,tick,v.version,beat,v.part);
     build := build+pg_temp.since(started); started := pg_catalog.clock_timestamp();
     perform ingest_batch(r.key_hash,payload);
     ingest := ingest+pg_temp.since(started);
     beat := false;
    end loop;
+   perform set_config('accuracy.now',(t0+(tick+1)*interval '1 minute'+interval '5 seconds')::text,true) from anchor;
    started := pg_catalog.clock_timestamp();
    perform evaluate_app(r.app);
    insert into timing values(r.app,tick,build,ingest,pg_temp.since(started));
   end loop;
+  perform set_config('accuracy.now',(t0+(tick+1)*interval '1 minute'+interval '5 seconds')::text,true) from anchor;
   started := pg_catalog.clock_timestamp();
   perform evaluate_silence();
   insert into silence_timing values(tick,pg_temp.since(started));
@@ -293,7 +301,13 @@ begin
   raise warning '읽은 표 %: 전체 읽기 %번 %줄, 색인 %번 %줄, 넣음 % 고침 % 지움 %',r.relname,r.seq_scan,r.seq_tup_read,r.idx_scan,r.idx_tup_fetch,r.n_tup_ins,r.n_tup_upd,r.n_tup_del;
  end loop;
 end $$;
+-- 임시: 어느 함수가 시간을 쓰는지 함수마다 센다.
+do $$ begin perform set_config('track_functions','all',true); exception when others then raise warning '함수 시간 세기 불가: %',sqlerrm; end $$;
 select coalesce(pg_temp.play(:budget_s)::text,'') stopped \gset
+do $$ declare r record; begin
+ for r in select schemaname,funcname,calls,round(total_time::numeric) total,round(self_time::numeric) own from pg_stat_xact_user_functions order by self_time desc limit 25 loop
+  raise warning '함수 시간 %.%: %회 전체 % ms 자체 % ms',r.schemaname,r.funcname,r.calls,r.total,r.own;
+ end loop; end $$;
 select pg_temp.phase('재생');
 select pg_temp.report_time(nullif(:'stopped','')::int);
 select ok(:'stopped'='','재생이 정한 시간 안에 끝난다');
@@ -307,7 +321,7 @@ create temp table opened as
    case when i.metric_at_open ? 'stall' then 'stall' else 'ratio' end) rule,
   i.metric_at_open metric
  from incidents i join runs r on r.app=i.app_id and (i.feature_id=r.feature or i.feature_id is null) join scenarios s on s.id=r.sid cross join anchor
- where i.opened_at<=t0+(s.end_min+r.shift+1)*interval '1 minute'+interval '5 seconds';
+ where i.opened_at between t0-interval '10 minutes' and t0+(s.end_min+r.shift+1)*interval '1 minute'+interval '5 seconds';
 create temp table graded as
  select r.n,r.sid,r.seed,s.grp,s.verdict,s.label,s.open_by,
   (select min(o) from opened x where x.n=r.n and o>=0) first_open,
@@ -339,7 +353,7 @@ begin
  for r in select sid,max(grp) grp,max(verdict) verdict,max(label) label,max(open_by) open_by,count(*) filter(where missed) missed,
    count(*) filter(where false_alarm) false_alarms,count(*) filter(where storm) storms,count(*) filter(where closed_early) early,
    count(*) filter(where closed_late) late,string_agg(format('[%s] %s',seed,coalesce(history,'안 열림')),' ' order by seed) history
-  from graded where grp='tune' or reveal group by sid order by max(grp) desc,max(verdict),sid loop
+  from graded where grp<>'check' or reveal group by sid order by max(grp) desc,max(verdict),sid loop
   raise warning '상황 % % % % | 기한 % | 놓침 % 헛알림 % 되풀이 % 일찍닫힘 % 늦게닫힘 % | %',
    r.grp,r.verdict,r.sid,r.label,coalesce(r.open_by::text,'없음'),r.missed,r.false_alarms,r.storms,r.early,r.late,r.history;
  end loop;

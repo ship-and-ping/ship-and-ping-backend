@@ -13,8 +13,9 @@
 --   8. 나았다 나빠지기를 되풀이하면 같은 종류의 문제는 두 번까지만 연다.
 -- verdict  open 열려야 함, none 열리면 안 됨, vague 사람마다 다르게 볼 상황이라 점수에서 뺌
 -- grp      tune 조정용, check 확인용. 확인용은 규칙을 고치는 동안 합계만 본다.
+--          gap 리뷰에서 나온 결함의 상황. 규칙을 세 번 고친 뒤에 더했고 정답은 이 상황의 결과를 보기 전에 적었다.
 create temp table scenarios(
- id text primary key, grp text not null check(grp in ('tune','check')),
+ id text primary key, grp text not null check(grp in ('tune','check','gap')),
  verdict text not null check(verdict in ('open','none','vague')),
  label text not null, reason text not null,
  rpm numeric not null default 10,      -- 평소 분당 요청
@@ -27,6 +28,8 @@ create temp table scenarios(
  kind text not null default 'auto' check(kind in ('auto','deep')),
  beat boolean not null default true,   -- 서버 연결 코드가 매분 자원 기록을 보내는지. false면 브라우저 전용
  day_only boolean not null default false, -- 낮에만 쓰는 앱
+ weekday_only boolean not null default false, -- 주말에는 아무도 쓰지 않는 앱
+ outage boolean not null default false,   -- 어제 열두 시간 동안 모두 실패했다가 고친 기능
  end_min int not null,                 -- 지켜보는 끝. 정답을 확인할 마지막 시각보다 늦다
  open_by int,                          -- 이 분까지 열려야 한다
  close_from int,                       -- 이보다 먼저 닫히면 안 된다
@@ -37,7 +40,9 @@ create temp table scenarios(
 -- 시각 f 이상 t 미만에 평소 값을 덮어쓴다. 비운 칸은 평소 값이다.
 create temp table segments(
  sid text not null, f int not null, t int not null, rpm numeric, ms numeric, ms_to numeric,
- fail numeric, c4 numeric, c4x numeric, first_fail int, first_slow int, err text, down boolean not null default false
+ fail numeric, c4 numeric, c4x numeric, first_fail int, first_slow int, err text, down boolean not null default false,
+ spare numeric,                        -- 이 비율의 요청은 덮어쓴 값을 쓰지 않고 평소대로 끝난다
+ spare_kind text check(spare_kind in ('instance','version')) -- 정상인 다른 서버가 처리했는지, 함께 도는 옛 버전이 처리했는지
 );
 create temp table deploys(sid text not null, at int not null, version text not null);
 
@@ -111,6 +116,19 @@ insert into scenarios(id,grp,verdict,label,reason,rpm,ms,end_min,open_by,close_f
 ('deep_one_in_many','check','none','깊게 보기가 스무 건 중 1건 실패','앞뒤가 모두 성공한다',0.7,800,60,null,null,null,null,1),
 ('deep_one_in_few','check','vague','깊게 보기가 몇 건 중 1건 실패','핵심 기능이라 1건도 알려 달라는 사람이 있고 기존 시험은 다섯에 하나면 열게 정했다',0.2,800,60,null,null,null,null,1);
 
+-- 리뷰 뒤에 더한 상황
+insert into scenarios(id,grp,verdict,label,reason,rpm,ms,end_min,open_by,close_from,close_by,reopen_by,max_opens) values
+('one_of_four','gap','open','서버 네 대 중 한 대만 계속 실패','넷에 하나가 계속 실패한다. 어느 서버가 먼저 기록을 보내는지는 사용자와 상관없다',24,200,45,15,null,null,null,1),
+('one_of_four_blip','gap','none','서버 네 대 중 한 대가 1분 실패','1분 뒤 저절로 돌아왔다',24,200,45,null,null,null,null,1),
+('canary_bad','gap','open','새 버전이 모두 실패하고 정상인 옛 버전이 함께 돎','새 버전을 받은 사람은 계속 실패한다. 옛 버전의 성공은 고쳐졌다는 근거가 아니다',20,200,80,10,60,75,null,1),
+('canary_ok','gap','none','정상인 두 버전이 함께 돎','조금씩 배포하는 중이고 둘 다 정상이다',20,200,45,null,null,null,null,1),
+('weekday_browser_stop','gap','open','평일에만 쓰는 브라우저 앱이 화요일 낮에 멈춤','평일 이 시각에는 늘 기록이 왔다. 주말이 조용한 것은 평소와 같다',5,200,45,20,null,null,null,1),
+('weekday_browser_night','gap','none','평일 낮에만 쓰는 브라우저 앱의 저녁','지난 평일도 이 시각에 끝났다',5,200,70,null,null,null,null,1),
+('low_6_redeploy','gap','open','100건 중 6건 실패를 고치지 않은 배포','새 버전도 똑같이 실패하므로 닫히면 안 된다',30,200,100,60,100,null,null,1),
+('low_6_fixed','gap','open','100건 중 6건 실패를 고친 배포','새 버전에서 실패가 사라졌다',30,200,80,60,60,75,null,1),
+('fail_drop_12','gap','open','절반 실패가 열에 하나 남짓으로 줄어 계속됨','줄었을 뿐 세 시간 내내 실패한다. 닫히거나 다시 알리면 안 된다',3,200,190,15,190,null,null,1),
+('low_after_outage','gap','open','어제 긴 장애를 겪은 기능이 100건 중 6건씩 실패','장애는 평소 모습이 아니다. 평소에는 실패가 없었다',30,200,70,60,null,null,null,1);
+
 update scenarios set tail=0.33,tail_x=9 where id='usual_mixed';
 update scenarios set fail=0.03 where id='usual_fail_3';
 update scenarios set fail=0.05 where id='usual_fail_5';
@@ -120,7 +138,9 @@ update scenarios set c4=0.02 where id in ('bad_input_422','bot_real_404','deploy
 update scenarios set days=0 where id in ('new_app_one','new_app_bad');
 update scenarios set kind='deep' where id like 'deep\_%';
 update scenarios set beat=false where id like '%browser%';
-update scenarios set day_only=true where id='night_browser';
+update scenarios set day_only=true where id in ('night_browser','weekday_browser_night');
+update scenarios set weekday_only=true where id like 'weekday\_%';
+update scenarios set outage=true where id='low_after_outage';
 
 insert into segments(sid,f,t,rpm,ms,ms_to,fail,c4,c4x,first_fail,first_slow,err,down) values
 ('slow_1m',0,1,null,3000,null,null,null,null,null,null,null,false),
@@ -180,6 +200,17 @@ insert into segments(sid,f,t,rpm,ms,ms_to,fail,c4,c4x,first_fail,first_slow,err,
 ('relapse_slow',90,999,null,3000,null,null,null,null,null,null,null,false),
 ('relapse_fail',0,30,null,null,null,0.4,null,null,null,null,null,false),
 ('relapse_fail',120,999,null,null,null,0.4,null,null,null,null,null,false);
+insert into segments(sid,f,t,rpm,fail,down,spare,spare_kind) values
+('one_of_four',0,999,null,1,false,0.75,'instance'),
+('one_of_four_blip',0,1,null,1,false,0.75,'instance'),
+('canary_bad',0,60,null,1,false,0.3,'version'),
+('canary_ok',0,999,null,null,false,0.3,'version'),
+('weekday_browser_stop',0,999,null,null,true,null,null),
+('low_6_redeploy',0,999,null,0.06,false,null,null),
+('low_6_fixed',0,60,null,0.06,false,null,null),
+('fail_drop_12',0,10,60,0.5,false,null,null),
+('fail_drop_12',10,999,12,0.12,false,null,null),
+('low_after_outage',0,999,null,0.06,false,null,null);
 insert into segments(sid,f,t,ms) select 'flap_slow',n*20,n*20+10,3000 from generate_series(0,5) n;
 insert into segments(sid,f,t,fail) select 'flap_fail',n*25,n*25+10,0.5 from generate_series(0,5) n;
 insert into segments(sid,f,t,ms) select 'flap_slow_long',n*55,n*55+20,3000 from generate_series(0,3) n;
@@ -189,4 +220,5 @@ insert into segments(sid,f,t,ms) select 'cron_1m',n*15,n*15+1,3000 from generate
 insert into deploys(sid,at,version) values
 ('deploy_blip',0,'v2'),('deploy_bad',0,'v2'),('deploy_bad',50,'v3'),('deploy_blip_low',0,'v2'),
 ('day_30',60,'v2'),('fixed_then_blip',30,'v2'),('deploy_404',0,'v2'),('deploy_404',45,'v3'),
-('deploy_slow_fail',0,'v2'),('deploy_slow_fail',50,'v1');
+('deploy_slow_fail',0,'v2'),('deploy_slow_fail',50,'v1'),
+('canary_bad',0,'v2'),('canary_bad',60,'v3'),('canary_ok',0,'v2'),('low_6_redeploy',60,'v2'),('low_6_fixed',60,'v2');
