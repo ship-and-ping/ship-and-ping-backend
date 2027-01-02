@@ -358,7 +358,7 @@ describe("공통 부품과 CSS 규칙", () => {
   });
   it("자동 채우기로 이벤트 없이 값이 들어와도 이름표는 위(값이 있을 때 모양)에 둔다: :-webkit-autofill과 :autofill을 따로", () => {
     const clay = strip(clayCss);
-    const lowered = /\.sp-input\[data-empty\]:not\(\.is-multi\) \.sp-input-box:not\(:focus-within\) \.sp-input-label \{ transform: translateY\(10px\) scale\(1\); \}/;
+    const lowered = /\.sp-input\[data-empty\]:not\(\.is-multi\) \.sp-input-box:not\(:focus-within\) \.sp-input-label \{ transform: translateY\(\.625rem\) scale\(1\); \}/;
     expect(clay).toMatch(lowered);
     const at = clay.search(lowered);
     for (const pseudo of [":-webkit-autofill", ":autofill"]) {

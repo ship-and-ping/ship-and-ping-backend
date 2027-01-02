@@ -200,13 +200,13 @@
       "ok": true
     },
     {
+      "id": "S2 connect 390 겹침, 잘림, 옆 넘침 없음",
+      "ok": true
+    },
+    {
       "id": "S2 connect 390 고치기 전 겹침 재현",
       "ok": true,
       "detail": "줄 겹침 .sp-input-help send-to-help, 줄 겹침 .sp-input-help stack-help, 줄 겹침 .sp-cstep-name 코딩 AI 대화창에 붙"
-    },
-    {
-      "id": "S2 connect 390 겹침, 잘림, 옆 넘침 없음",
-      "ok": true
     },
     {
       "id": "S2 connect 390 복사 단추까지 닿음",
@@ -249,22 +249,22 @@
       "detail": "줄 겹침 .sp-input-help app-name-help, 줄 겹침 .sp-input-help app-url-help, 위아래 잘림 앱 이름"
     },
     {
-      "id": "S3 login 320 겹침, 잘림, 옆 넘침 없음",
-      "ok": true
-    },
-    {
       "id": "S3 login 320 고치기 전 겹침 재현",
       "ok": true,
       "detail": "빈 칸 이름표가 가운데 아님 _r_1_-mail, 위아래 잘림 이메일 주소"
     },
     {
-      "id": "S3 login 390 겹침, 잘림, 옆 넘침 없음",
+      "id": "S3 login 320 겹침, 잘림, 옆 넘침 없음",
       "ok": true
     },
     {
       "id": "S3 login 390 고치기 전 겹침 재현",
       "ok": true,
       "detail": "빈 칸 이름표가 가운데 아님 _r_1_-mail, 위아래 잘림 이메일 주소"
+    },
+    {
+      "id": "S3 login 390 겹침, 잘림, 옆 넘침 없음",
+      "ok": true
     },
     {
       "id": "S3 settings 320 고치기 전 겹침 재현",
@@ -281,13 +281,13 @@
       "detail": "내린 거리 96px, 다른 점 0개"
     },
     {
+      "id": "S3 settings 390 겹침, 잘림, 옆 넘침 없음",
+      "ok": true
+    },
+    {
       "id": "S3 settings 390 고치기 전 겹침 재현",
       "ok": true,
       "detail": "줄 겹침 .sp-input-help appset-url-help, 줄 겹침 .sp-input-help origin-lock-help, 위아래 잘림 앱 이름"
-    },
-    {
-      "id": "S3 settings 390 겹침, 잘림, 옆 넘침 없음",
-      "ok": true
     },
     {
       "id": "S3 settings 390 스크롤한 글이 이름표와 겹치지 않음",
