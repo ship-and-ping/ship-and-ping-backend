@@ -12,6 +12,8 @@ import { build, preview } from "vite";
 import { answerMessage, fixtureApp, questionMessage, unverifiedMessage } from "../src/chat-fixtures.ts";
 import { mockPage, now } from "./fixtures.mjs";
 
+/** QA_AT=107af67처럼 주면 지금 코드 대신 그 커밋의 화면에 검사를 돌린다. 고치기 전 숫자를 같은 조건으로 잴 때 쓰고 파일은 남기지 않는다 */
+const past = process.env.QA_AT ?? "";
 const baseCommit = "acbbb0c";
 /** V2-T18에서 고치기 전. 펼친 칸의 크기를 같은 조건으로 견준다 */
 const uxCommit = "107af67";
@@ -59,7 +61,7 @@ const states = {
   unknown: { incident: incident({ opened_at: min(8), metric_at_open: { total: 3, failures: 2 } }), stats: rows([0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1], undefined, [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 1]), ai: report({ status: "failed", reason: "timeout", report: null }),
     samples: [{ at: min(4), error_kind: "TypeError", message: command, http_status: 500 }], title: "모임 신청이 3번 중 2번 실패했어요",
     text: ["원인을 아직 가리지 못했어요. AI 조사를 마치지 못했어요.", "오류 기록에 지시처럼 보이는 문장이 1줄 있어요. 그 줄은 빼고 복사해요."], now: "새 버전을 기다리는 중이에요", sky: "dusk", face: "alert", bars: 0 },
-  silent: { incident: incident({ feature_id: null, kind: "silent", metric_at_open: null }), stats: [], ai: null, title: "앱에서 소식이 끊겼어요", text: ["다음 신호를 기다리고 있어요. 앱과 서버가 켜져 있는지 확인해 주세요."], now: "다음 신호를 기다리는 중이에요", sky: "dusk", face: "alert", bars: 0 },
+  silent: { incident: incident({ feature_id: null, kind: "silent", metric_at_open: null }), stats: [], ai: null, title: "앱에서 소식이 끊겼어요", text: ["앱과 서버가 켜져 있는지 확인해 주세요."], now: "다음 신호를 기다리는 중이에요", sky: "dusk", face: "alert", bars: 0 },
   quiet: { incident: incident({ status: "quiet", closed_at: min(1) }), stats: rows([0, 0, 0, 0, 0, 0, 1, 1]), ai: null, title: "모임 신청 문제가 잠잠해졌어요", text: ["고쳐졌는지는 확인하지 못했어요."], now: "확인하지 못했어요", sky: "dusk", face: "normal", bars: 12, bad: 2 },
   resolved: { incident: incident({ status: "resolved", closed_at: min(1), resolved_version: "1.1" }),
     stats: rows([0, 0, 0, 0, 0, 0, 1, 2, 3, 0, 0, 0]).map((row, n) => n > 9 ? { ...row, version: "1.1" } : row), ai: report(),
@@ -174,7 +176,7 @@ const settle = async (page, ms = 520) => {
   await until(() => page.evaluate(() => !document.getAnimations().some(a => a.playState === "running" && Number.isFinite(a.effect.getComputedTiming().endTime))));
 };
 const keep = (page, on) => page.evaluate(on => { window.qaKeep = on; }, on);
-const shot = (page, file, full = false) => page.screenshot({ path: join(shots.has(file) ? out : spare, file + ".png"), caret: "hide", scale: "css", fullPage: full });
+const shot = (page, file, full = false) => page.screenshot({ path: join(!past && shots.has(file) ? out : spare, file + ".png"), caret: "hide", scale: "css", fullPage: full });
 const bars = ".ax-bars";
 /** 세 칸과 대화의 글자 단추. */
 const folds = { why: /근거 \d+개 보기/, since: "서버 기록 보기", fix: "확인 과정 보기", ask };
@@ -677,8 +679,9 @@ for (const width of [390, 768, 1280, 1920]) job(`메뉴 ${width}`, async id => {
 job("확인 과정 주소", async id => {
   const { page, context } = await open(after.origin, "failure", { path: "/apps/demo/issues/example#verification", height: 600 });
   await settle(page, 400);
-  const at = await box(page, "#verification");
-  check(id + " 펼친 채로 그 칸을 보여 줌", await page.locator("#wi-fix.is-open").count() === 1 && at.y >= -1 && at.y < 600, Math.round(at.y));
+  // 넓은 화면의 칸은 상자가 없어 그 머리의 자리로 잰다
+  const at = await box(page, "#wi-fix-title");
+  check(id + " 펼친 채로 그 칸을 보여 줌", await page.locator("#wi-fix.is-open").count() === 1 && await page.evaluate(() => scrollY > 0) && at.y >= -1 && at.y < 400, Math.round(at.y));
   await context.close();
 });
 
@@ -708,10 +711,10 @@ job("T18 좁은 화면은 여러 칸을 함께 펼침", async id => {
   const { page, context } = await open(after.origin, "failure", { width: 768 });
   await foldButton(page, "why").click();
   await settle(page, 200);
-  const was = (await box(page, 'button[aria-controls="wi-since"]')).y;
+  const place = () => page.evaluate(() => document.querySelector('button[aria-controls="wi-since"]').getBoundingClientRect().y + scrollY), was = await place();
   await foldButton(page, "since").click();
   await settle(page, 200);
-  check(id + " 누른 단추가 밀려나지 않음", await page.locator(".wi-info .wi-fold.is-open").count() === 2 && Math.abs((await box(page, 'button[aria-controls="wi-since"]')).y - was) < 2000);
+  check(id + " 누른 단추가 밀려나지 않음", await page.locator(".wi-info .wi-fold.is-open").count() === 2 && Math.abs(await place() - was) < 4, `${Math.round(was)} → ${Math.round(await place())}`);
   const cta = await box(page, ".ax-cta");
   check(id + " 복사 단추가 화면 끝까지 늘어나지 않음", cta.w <= 420, Math.round(cta.w));
   await context.close();
@@ -742,11 +745,17 @@ job("T18 빠르게 여러 번", async id => {
 
 job("T18 보는 중에 지워짐", async id => {
   const { page, context, live, again } = await open(after.origin, "failure");
+  await page.getByRole("button", { name: copyName }).focus();
   live.incident = null;
   await again();
   check(id + " 찾지 못했다고 말함", await until(async () => await page.locator("#wi-title").textContent() === states.missing.title));
   check(id + " 권한이나 다시 불러오기를 말하지 않음", !/권한|다시 불러오기|실패했어요/.test(await page.locator(".wi").innerText()));
+  check(id + " 초점이 제목으로", await page.evaluate(() => document.activeElement.id) === "wi-title");
   await shot(page, "gone-1280-light");
+  live.fail = true;
+  await again();
+  await settle(page, 500);
+  check(id + " 그 뒤 끊겨도 지난 기록이 되살아나지 않음", await page.locator("#wi-title").textContent() === states.missing.title);
   await context.close();
 });
 
@@ -843,7 +852,7 @@ try {
     execFileSync("tar", ["-xf", "-"], { cwd: root, input: execFileSync("git", ["archive", "--format=tar", commit, "web", "worker/src"], { cwd: resolve(".."), maxBuffer: 1 << 30 }) });
     return serve(join(root, "web"), join(temp, "dist-" + name));
   };
-  [before, before17, after] = await Promise.all([old(baseCommit, "before"), old(uxCommit, "before17"), serve(process.cwd(), join(temp, "dist-after"))]);
+  [before, before17, after] = await Promise.all([old(baseCommit, "before"), old(uxCommit, "before17"), past ? old(past, "past") : serve(process.cwd(), join(temp, "dist-after"))]);
   browser = await chromium.launch({ channel: "chrome" }).catch(() => chromium.launch());
   const run = async ([id, task]) => {
     try { await task(id); } catch (cause) { check(id + " 끝까지 돌기", false, String(cause.message ?? cause).split("\n").slice(0, 3).join(" ")); }
@@ -858,7 +867,7 @@ try {
 }
 results.sort((a, b) => a.id.localeCompare(b.id, "ko"));
 const failed = results.filter(r => !r.ok);
-if (!only) await writeFile(join(out, "index.json"), JSON.stringify({ captured_with: "qa/t17-web-issue-screen.mjs", baseCommit, fixed_time: now, measured, results }, null, 2) + "\n");
+if (!only && !past) await writeFile(join(out, "index.json"), JSON.stringify({ captured_with: "qa/t17-web-issue-screen.mjs", baseCommit, uxCommit, fixed_time: now, measured, results }, null, 2) + "\n");
 console.log(JSON.stringify(measured, null, 1));
 console.log(`검사 ${results.length}개 가운데 실패 ${failed.length}개, ${Math.round((Date.now() - started) / 1000)}초`);
 if (failed.length) process.exit(1);

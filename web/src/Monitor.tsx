@@ -118,7 +118,8 @@ function MonitorPage({
     } catch (cause) {
       if (mounted.current) {
         setError(failureText(cause, undefined, "monitor.load"));
-        setMissing(failureKind(cause) === "missing");
+        // 한 번 없다고 확인된 문제는 그 뒤 인터넷이 끊겨도 없는 문제다. 다시 읽혔을 때만 푼다(V2-T18)
+        if (failureKind(cause) === "missing") setMissing(true);
       }
     } finally {
       pending.current = false;

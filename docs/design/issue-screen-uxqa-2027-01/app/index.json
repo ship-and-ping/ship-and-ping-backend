@@ -5,7 +5,7 @@
   "measured": {
     "dragFrames": {
       "idleP95": 18,
-      "count": 135,
+      "count": 121,
       "median": 16,
       "p95": 18,
       "max": 19,
@@ -13,41 +13,46 @@
     },
     "slowFrames": {
       "idle": {
-        "count": 55,
+        "count": 56,
         "median": 16,
         "p95": 17,
         "max": 17,
         "over20ms": 0
       },
       "bars": {
-        "count": 125,
+        "count": 86,
         "median": 16,
         "p95": 17,
-        "max": 18,
+        "max": 20,
         "over20ms": 0
       },
       "trayOpen": {
         "count": 45,
         "median": 16,
         "p95": 17,
-        "max": 30,
+        "max": 33,
         "over20ms": 1
       },
       "trayView": {
-        "count": 40,
+        "count": 38,
         "median": 16,
         "p95": 17,
-        "max": 56,
+        "max": 54,
         "over20ms": 1
       },
       "trayDrag": {
         "count": 59,
         "median": 16,
         "p95": 17,
-        "max": 20,
+        "max": 17,
         "over20ms": 0
       }
     },
+    "contrast": {
+      "light": 5.14,
+      "dark": 6.64
+    },
+    "target": 44,
     "before": {
       "chars": 288,
       "targets": 5,
@@ -1079,7 +1084,7 @@
     {
       "id": "양 누르기 양 위에서 화면을 밀면 스크롤만 됨",
       "ok": true,
-      "detail": "180px"
+      "detail": "178px"
     },
     {
       "id": "양 누르기 이름은 지금 상태",
@@ -1113,7 +1118,7 @@
     {
       "id": "S1 끌기 끄는 동안 프레임 시간 p95가 20ms 이하이거나 가만히 있을 때보다 4ms 넘게 늘지 않음",
       "ok": true,
-      "detail": "{\"idleP95\":18,\"count\":135,\"median\":16,\"p95\":18,\"max\":19,\"over20ms\":0}"
+      "detail": "{\"idleP95\":18,\"count\":121,\"median\":16,\"p95\":18,\"max\":19,\"over20ms\":0}"
     },
     {
       "id": "S1 끌기 나쁜 칸 값",
@@ -1132,7 +1137,7 @@
     {
       "id": "S1 끌기 양의 눈이 따라옴",
       "ok": true,
-      "detail": "translate(-0.1px, 5.6px) → translate(0.86px, 4.14px)"
+      "detail": "translate(-0.05px, 5.6px) → translate(0.86px, 4.14px)"
     },
     {
       "id": "S1 끌기 오른쪽 끝에서도 말풍선은 한 줄",
@@ -1599,7 +1604,115 @@
     {
       "id": "T18 느린 기기 프레임 4배 느려도 p95가 20ms 이하이거나 가만히 있을 때보다 4ms 넘게 늘지 않음",
       "ok": true,
-      "detail": "{\"idle\":{\"count\":55,\"median\":16,\"p95\":17,\"max\":17,\"over20ms\":0},\"bars\":{\"count\":125,\"median\":16,\"p95\":17,\"max\":18,\"over20ms\":0},\"trayOpen\":{\"count\":45,\"median\":16,\"p95\":17,\"max\":30,\"over20ms\":1},\"trayView\":{\"count\":40,\"median\":16,\"p95\":17,\"max\":56,\"over20ms\":1},\"trayDrag\":{\"count\":59,\"median\":16,\"p95\":17,\"max\":20,\"over20ms\":0}}"
+      "detail": "{\"idle\":{\"count\":56,\"median\":16,\"p95\":17,\"max\":17,\"over20ms\":0},\"bars\":{\"count\":86,\"median\":16,\"p95\":17,\"max\":20,\"over20ms\":0},\"trayOpen\":{\"count\":45,\"median\":16,\"p95\":17,\"max\":33,\"over20ms\":1},\"trayView\":{\"count\":38,\"median\":16,\"p95\":17,\"max\":54,\"over20ms\":1},\"trayDrag\":{\"count\":59,\"median\":16,\"p95\":17,\"max\":17,\"over20ms\":0}}"
+    },
+    {
+      "id": "T18 대비와 누르는 곳 failure dark 글자 대비 4.5 이상",
+      "ok": true,
+      "detail": "근거 2개 7.54"
+    },
+    {
+      "id": "T18 대비와 누르는 곳 failure dark 누르는 곳 44px 이상",
+      "ok": true,
+      "detail": "닫기 44px"
+    },
+    {
+      "id": "T18 대비와 누르는 곳 failure light 글자 대비 4.5 이상",
+      "ok": true,
+      "detail": "6번 실패 5.14"
+    },
+    {
+      "id": "T18 대비와 누르는 곳 failure light 누르는 곳 44px 이상",
+      "ok": true,
+      "detail": "닫기 44px"
+    },
+    {
+      "id": "T18 대비와 누르는 곳 offline dark 글자 대비 4.5 이상",
+      "ok": true,
+      "detail": "근거 2개 7.54"
+    },
+    {
+      "id": "T18 대비와 누르는 곳 offline dark 누르는 곳 44px 이상",
+      "ok": true,
+      "detail": "닫기 44px"
+    },
+    {
+      "id": "T18 대비와 누르는 곳 offline light 글자 대비 4.5 이상",
+      "ok": true,
+      "detail": "6번 실패 5.21"
+    },
+    {
+      "id": "T18 대비와 누르는 곳 offline light 누르는 곳 44px 이상",
+      "ok": true,
+      "detail": "닫기 44px"
+    },
+    {
+      "id": "T18 대비와 누르는 곳 resolved dark 글자 대비 4.5 이상",
+      "ok": true,
+      "detail": "모임모아 6.64"
+    },
+    {
+      "id": "T18 대비와 누르는 곳 resolved dark 누르는 곳 44px 이상",
+      "ok": true,
+      "detail": "닫기 44px"
+    },
+    {
+      "id": "T18 대비와 누르는 곳 resolved light 글자 대비 4.5 이상",
+      "ok": true,
+      "detail": "다시 잘 돼요 5.6"
+    },
+    {
+      "id": "T18 대비와 누르는 곳 resolved light 누르는 곳 44px 이상",
+      "ok": true,
+      "detail": "닫기 44px"
+    },
+    {
+      "id": "T18 대비와 누르는 곳 stale dark 글자 대비 4.5 이상",
+      "ok": true,
+      "detail": "근거 2개 7.54"
+    },
+    {
+      "id": "T18 대비와 누르는 곳 stale dark 누르는 곳 44px 이상",
+      "ok": true,
+      "detail": "닫기 44px"
+    },
+    {
+      "id": "T18 대비와 누르는 곳 stale light 글자 대비 4.5 이상",
+      "ok": true,
+      "detail": "6번 실패 5.29"
+    },
+    {
+      "id": "T18 대비와 누르는 곳 stale light 누르는 곳 44px 이상",
+      "ok": true,
+      "detail": "닫기 44px"
+    },
+    {
+      "id": "T18 대비와 누르는 곳 unsure dark 글자 대비 4.5 이상",
+      "ok": true,
+      "detail": "근거 2개 7.54"
+    },
+    {
+      "id": "T18 대비와 누르는 곳 unsure dark 누르는 곳 44px 이상",
+      "ok": true,
+      "detail": "닫기 44px"
+    },
+    {
+      "id": "T18 대비와 누르는 곳 unsure light 글자 대비 4.5 이상",
+      "ok": true,
+      "detail": "6번 실패 5.14"
+    },
+    {
+      "id": "T18 대비와 누르는 곳 unsure light 누르는 곳 44px 이상",
+      "ok": true,
+      "detail": "닫기 44px"
+    },
+    {
+      "id": "T18 두 번 누르기 120ms 누른 간격이 지켜짐",
+      "ok": true
+    },
+    {
+      "id": "T18 두 번 누르기 120ms 닫기를 누른 간격이 지켜짐",
+      "ok": true
     },
     {
       "id": "T18 두 번 누르기 120ms 더 알아보기는 첫 칸을 엶",
@@ -1616,6 +1729,14 @@
       "detail": "0번 닫음"
     },
     {
+      "id": "T18 두 번 누르기 200ms 누른 간격이 지켜짐",
+      "ok": true
+    },
+    {
+      "id": "T18 두 번 누르기 200ms 닫기를 누른 간격이 지켜짐",
+      "ok": true
+    },
+    {
       "id": "T18 두 번 누르기 200ms 더 알아보기는 첫 칸을 엶",
       "ok": true,
       "detail": "왜 이렇게 봤나요?\n근거 2개\n지금 "
@@ -1628,6 +1749,14 @@
       "id": "T18 두 번 누르기 200ms 확인 없이 닫히지 않음",
       "ok": true,
       "detail": "0번 닫음"
+    },
+    {
+      "id": "T18 두 번 누르기 300ms 누른 간격이 지켜짐",
+      "ok": true
+    },
+    {
+      "id": "T18 두 번 누르기 300ms 닫기를 누른 간격이 지켜짐",
+      "ok": true
     },
     {
       "id": "T18 두 번 누르기 300ms 더 알아보기는 첫 칸을 엶",
@@ -1644,6 +1773,14 @@
       "detail": "0번 닫음"
     },
     {
+      "id": "T18 두 번 누르기 450ms 누른 간격이 지켜짐",
+      "ok": true
+    },
+    {
+      "id": "T18 두 번 누르기 450ms 닫기를 누른 간격이 지켜짐",
+      "ok": true
+    },
+    {
       "id": "T18 두 번 누르기 450ms 더 알아보기는 첫 칸을 엶",
       "ok": true,
       "detail": "왜 이렇게 봤나요?\n근거 2개\n지금 "
@@ -1656,6 +1793,14 @@
       "id": "T18 두 번 누르기 450ms 확인 없이 닫히지 않음",
       "ok": true,
       "detail": "0번 닫음"
+    },
+    {
+      "id": "T18 두 번 누르기 60ms 누른 간격이 지켜짐",
+      "ok": true
+    },
+    {
+      "id": "T18 두 번 누르기 60ms 닫기를 누른 간격이 지켜짐",
+      "ok": true
     },
     {
       "id": "T18 두 번 누르기 60ms 더 알아보기는 첫 칸을 엶",
@@ -1673,6 +1818,10 @@
     },
     {
       "id": "T18 보는 중에 지워짐 권한이나 다시 불러오기를 말하지 않음",
+      "ok": true
+    },
+    {
+      "id": "T18 보는 중에 지워짐 그 뒤 끊겨도 지난 기록이 되살아나지 않음",
       "ok": true
     },
     {
@@ -1709,6 +1858,11 @@
       "id": "T18 알림에서 해결까지 할 일 단추가 첫 화면 아래쪽, 한 손이 닿는 곳",
       "ok": true,
       "detail": "608~718"
+    },
+    {
+      "id": "T18 판을 연 채 지워짐 뒤로 한 번에 홈",
+      "ok": true,
+      "detail": "/apps"
     },
     {
       "id": "T18 해결될 때의 초점 닫을지 묻는 칸",

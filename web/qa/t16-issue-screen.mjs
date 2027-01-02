@@ -12,6 +12,8 @@ import { build, preview } from "vite";
 import { answerMessage, fixtureApp, questionMessage, unverifiedMessage } from "../src/chat-fixtures.ts";
 import { mockPage, now } from "./fixtures.mjs";
 
+/** QA_AT=107af67처럼 주면 지금 코드 대신 그 커밋의 화면에 검사를 돌린다. 고치기 전 숫자를 같은 조건으로 잴 때 쓰고 파일은 남기지 않는다 */
+const past = process.env.QA_AT ?? "";
 const baseCommit = "b88338e";
 const out = resolve("../docs/design/issue-screen-uxqa-2027-01/app"), spare = resolve("node_modules/.cache/qa-shots/app");
 /** 레포에 남기는 그림. 나머지는 node_modules/.cache에만 두어 레포를 가볍게 한다 */
@@ -55,7 +57,7 @@ const states = {
   unknown: { incident: incident({ opened_at: min(8), metric_at_open: { total: 3, failures: 2 } }), stats: rows([0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1], undefined, [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 1]), ai: report({ status: "failed", reason: "timeout", report: null }),
     samples: [{ at: min(4), error_kind: "TypeError", message: command, http_status: 500 }], title: "모임 신청이 3번 중 2번 실패했어요",
     text: ["원인을 아직 가리지 못했어요. AI 조사를 마치지 못했어요.", "오류 기록에 지시처럼 보이는 문장이 1줄 있어요. 그 줄은 빼고 복사해요."], copy: true, sky: "dusk", face: "alert", bars: 0 },
-  silent: { incident: incident({ feature_id: null, kind: "silent", metric_at_open: null }), stats: [], ai: null, title: "앱에서 소식이 끊겼어요", text: ["다음 신호를 기다리고 있어요. 앱과 서버가 켜져 있는지 확인해 주세요."], copy: false, sky: "dusk", face: "alert", bars: 0 },
+  silent: { incident: incident({ feature_id: null, kind: "silent", metric_at_open: null }), stats: [], ai: null, title: "앱에서 소식이 끊겼어요", text: ["앱과 서버가 켜져 있는지 확인해 주세요."], copy: false, sky: "dusk", face: "alert", bars: 0 },
   quiet: { incident: incident({ status: "quiet", closed_at: min(1) }), stats: rows([0, 0, 0, 0, 0, 0, 1, 1]), ai: null, title: "모임 신청 문제가 잠잠해졌어요", text: ["고쳐졌는지는 확인하지 못했어요."], copy: false, sky: "dusk", face: "normal", bars: 12, bad: 2 },
   resolved: { incident: incident({ status: "resolved", closed_at: min(1), resolved_version: "1.1" }),
     stats: rows([0, 0, 0, 0, 0, 0, 1, 2, 3, 0, 0, 0]).map((row, n) => n > 9 ? { ...row, version: "1.1" } : row), ai: report(),
@@ -180,7 +182,7 @@ const settle = async (page, ms = 520) => {
   await until(() => page.evaluate(() => !document.getAnimations().some(a => a.playState === "running" && Number.isFinite(a.effect.getComputedTiming().endTime))));
 };
 const keep = (page, on) => page.evaluate(on => { window.qaKeep = on; }, on);
-const shot = (page, file) => page.screenshot({ path: join(kept.has(file) ? out : spare, file + ".png"), caret: "hide", scale: "css" });
+const shot = (page, file) => page.screenshot({ path: join(!past && kept.has(file) ? out : spare, file + ".png"), caret: "hide", scale: "css" });
 const trayOpen = page => page.locator(".ax-tray.is-open").count().then(Boolean);
 
 /** 넘침, 글 잘림, 이웃끼리 겹침, 44px보다 작은 누를 것 */
@@ -736,16 +738,21 @@ job("T18 알림에서 해결까지", async id => {
 for (const gap of [60, 120, 200, 300, 450]) job(`T18 두 번 누르기 ${gap}ms`, async id => {
   const { page, context, live, touch } = await open(after.origin, "failure");
   await settle(page, 700);
+  await page.evaluate(() => { window.qaDowns = []; document.addEventListener("pointerdown", e => window.qaDowns.push(e.timeStamp), true); });
+  /** 기기가 바빠 검사가 누른 간격이 벌어지지 않았는지. 벌어지면 결과를 믿을 수 없다 */
+  const spaced = async () => (await page.evaluate(() => window.qaDowns.splice(0).map((t, n, all) => t - all[n - 1]).slice(1))).every(between => between < gap + 45);
   const tap = async (x, y) => { await touch("touchStart", x, y); await touch("touchEnd"); };
   const more = await box(page, ".ax-more");
-  for (const n of [0, 1, 2]) { if (n) await page.waitForTimeout(gap); if (!n || gap * n < 300) await tap(more.x + more.w / 2, more.y + more.h / 2); }
+  for (const n of [0, 1, 2]) { if (n) await page.waitForTimeout(gap); if (n < 2 && gap < 350 || gap * n < 300) await tap(more.x + more.w / 2, more.y + more.h / 2); }
   await settle(page, 600);
+  check(id + " 누른 간격이 지켜짐", await spaced());
   check(id + " 더 알아보기는 첫 칸을 엶", await trayOpen(page) && await page.locator(".ax-tray .ax-trow").count() === promptRows.length, await page.locator(".ax-pane").innerText().then(t => t.slice(0, 20)));
   const row = await page.locator(".ax-trow", { hasText: "문제 아님으로 닫기" }).boundingBox(), x = row.x + 80, y = row.y + row.height / 2;
   await tap(x, y);
   await page.waitForTimeout(gap);
   await tap(x, y);
   await settle(page, 700);
+  check(id + " 닫기를 누른 간격이 지켜짐", await spaced());
   check(id + " 확인 없이 닫히지 않음", !live.dismissed && await page.getByRole("alertdialog").count() === 1, (live.dismissed ?? 0) + "번 닫음");
   await page.locator(".ax-trow", { hasText: "문제 아님으로 닫기" }).click();
   check(id + " 묻는 글을 본 뒤에는 닫힘", await until(() => live.dismissed === 1));
@@ -780,6 +787,23 @@ job("T18 보는 중에 지워짐", async id => {
   check(id + " 초점이 제목으로", await page.evaluate(() => document.activeElement.id) === "ax-issue-title");
   await settle(page, 300);
   await shot(page, "gone-390-light");
+  live.fail = true;
+  await again();
+  await settle(page, 500);
+  check(id + " 그 뒤 끊겨도 지난 기록이 되살아나지 않음", await page.locator(".ax-hero h2").textContent() === states.missing.title);
+  await context.close();
+});
+
+job("T18 판을 연 채 지워짐", async id => {
+  const { page, context, live, again } = await open(after.origin, "failure");
+  await page.locator(".ax-more").click();
+  await settle(page, 600);
+  live.incident = null;
+  await again();
+  await until(async () => await page.locator(".ax-hero h2").textContent() === states.missing.title);
+  await settle(page, 300);
+  await page.goBack();
+  check(id + " 뒤로 한 번에 홈", await page.waitForURL("**/apps", { timeout: 3000 }).then(() => true, () => false), new URL(page.url()).pathname);
   await context.close();
 });
 
@@ -889,15 +913,19 @@ await mkdir("node_modules/.cache", { recursive: true });
 const temp = await mkdtemp(resolve("node_modules/.cache/t16-"));
 let browser, before, after;
 try {
-  const tar = execFileSync("git", ["archive", "--format=tar", baseCommit, "web", "worker/src"], { cwd: resolve(".."), maxBuffer: 1 << 30 });
-  execFileSync("tar", ["-xf", "-"], { cwd: temp, input: tar });
+  const old = async (commit, name) => {
+    const root = join(temp, name);
+    await mkdir(root);
+    execFileSync("tar", ["-xf", "-"], { cwd: root, input: execFileSync("git", ["archive", "--format=tar", commit, "web", "worker/src"], { cwd: resolve(".."), maxBuffer: 1 << 30 }) });
+    return serve(join(root, "web"), join(temp, "dist-" + name));
+  };
   // NODE_ENV와 작업 폴더가 같아 두 빌드를 한 프로세스에서 함께 돌린다
-  [before, after] = await Promise.all([serve(join(temp, "web"), join(temp, "dist-before")), serve(process.cwd(), join(temp, "dist-after"))]);
+  [before, after] = await Promise.all([old(baseCommit, "before"), past ? old(past, "past") : serve(process.cwd(), join(temp, "dist-after"))]);
   browser = await chromium.launch({ channel: "chrome" }).catch(() => chromium.launch());
   const run = async ([id, task]) => {
     try { await task(id); } catch (cause) { check(id + " 끝까지 돌기", false, String(cause.message ?? cause).split("\n").slice(0, 3).join(" ")); }
   };
-  const lone = new Set(["S1 끌기", "T18 느린 기기 프레임"]), alone = jobs.filter(([id]) => lone.has(id)), rest = jobs.filter(([id]) => !lone.has(id));
+  const lone = new Set(["S1 끌기", "T18 느린 기기 프레임", ...[60, 120, 200, 300, 450].map(gap => `T18 두 번 누르기 ${gap}ms`)]), alone = jobs.filter(([id]) => lone.has(id)), rest = jobs.filter(([id]) => !lone.has(id));
   for (const one of alone) await run(one);
   await Promise.all(Array.from({ length: 8 }, async () => { while (rest.length) await run(rest.shift()); }));
 } finally {
@@ -907,7 +935,7 @@ try {
 }
 results.sort((a, b) => a.id.localeCompare(b.id, "ko"));
 const failed = results.filter(r => !r.ok);
-if (!only) await writeFile(join(out, "index.json"), JSON.stringify({ captured_with: "qa/t16-issue-screen.mjs", baseCommit, fixed_time: now, measured, results }, null, 2) + "\n");
+if (!only && !past) await writeFile(join(out, "index.json"), JSON.stringify({ captured_with: "qa/t16-issue-screen.mjs", baseCommit, fixed_time: now, measured, results }, null, 2) + "\n");
 console.log(JSON.stringify(measured, null, 1));
 console.log(`검사 ${results.length}개 가운데 실패 ${failed.length}개, ${Math.round((Date.now() - started) / 1000)}초`);
 if (failed.length) process.exit(1);

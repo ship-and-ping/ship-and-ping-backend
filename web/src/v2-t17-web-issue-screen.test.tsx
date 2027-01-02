@@ -48,10 +48,20 @@ describe("보고 있는 동안 바뀔 때(V2-T18)", () => {
   it("지워지면 지난 기록 대신 찾지 못했다고 말한다", async () => {
     const api = open(monitor(incident()));
     await ready();
+    screen.getByRole("button", { name: "요청문 복사하기" }).focus();
     api.monitor.mockRejectedValue(Object.assign(Error("incident access denied"), { code: "42501" }));
     again();
     await ready(/문제 기록을 ?찾지 못했어요/);
     expect(screen.queryByText(/권한이 없어요/)).toBeNull();
+    expect(document.activeElement?.id).toBe("wi-title");
+    // 그 뒤 연결이 끊겨도 지난 기록이 되살아나지 않는다
+    const calls = api.monitor.mock.calls.length;
+    api.monitor.mockRejectedValue(new TypeError("Failed to fetch"));
+    act(() => { window.dispatchEvent(new Event("focus")); });
+    await waitFor(() => expect(api.monitor.mock.calls.length).toBeGreaterThan(calls));
+    await act(async () => {});
+    expect(document.getElementById("wi-title")?.textContent).toMatch(/찾지 못했어요/);
+    expect(screen.queryByRole("button", { name: "요청문 복사하기" })).toBeNull();
   });
   it.each(["복사 단추", "닫기 확인의 취소"])("해결되면 사라진 %s의 초점이 제목으로 간다", async which => {
     const api = open(monitor(incident()));
@@ -79,11 +89,20 @@ describe("보고 있는 동안 바뀔 때(V2-T18)", () => {
     yes.focus();
     fireEvent.click(yes);
     fireEvent.click(yes);
+    // 이미 보낸 닫기는 취소한 것처럼 보이지 않는다
+    fireEvent.click(screen.getByRole("button", { name: "취소" }));
+    expect(yes.isConnected).toBe(true);
     expect(yes.hasAttribute("disabled")).toBe(false);
     await act(async () => fail());
     await screen.findByText("닫지 못했어요. 다시 시도해 주세요.");
     expect(dismiss).toHaveBeenCalledTimes(1);
     expect(document.activeElement).toBe(yes);
+  });
+  it("해결한 버전의 형식이 맞지 않아도 '버전 버전'으로 겹치지 않는다", async () => {
+    open(monitor(incident({ status: "resolved", resolved_version: "2.0", closed_at: at(1) })));
+    await ready(/다시 잘 돼요/);
+    expect(fold("since").textContent).toContain("이름을 알 수 없는 버전");
+    expect(fold("since").textContent).not.toContain("버전 버전");
   });
   it("형식이 맞지 않는 버전도 '버전 버전'으로 겹치지 않고, 판정은 앱과 같은 쉬운 말이다", async () => {
     open(monitor(incident({ opened_version: "1.0" })));

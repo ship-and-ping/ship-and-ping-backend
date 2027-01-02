@@ -37,11 +37,14 @@ export function WebIssueScene({ sky = "none", children }: { sky?: SceneSky | "no
 
 /** 지워졌거나 내 것이 아니어서 없는 문제. 다시 불러와도 나오지 않으므로 목록으로 돌아가게 한다. */
 export function WebIssueMissing({ base }: { base: string }) {
+  const heading = useRef<HTMLHeadingElement>(null);
+  // 보던 문제가 지워져 바뀌면 초점 있던 단추도 사라진다. 갈 곳 잃은 초점만 제목으로 옮긴다
+  useEffect(() => { if (document.activeElement === document.body) heading.current?.focus({ preventScroll: true }); }, []);
   return <WebIssueScene>
     <section className="wi-hero" aria-labelledby="wi-title">
       <span className="ax-hero-sheep" style={sheepVars(sheepSize.issueWeb, sheepSize.issueWeb)}><Sheep fill /></span>
       <div className="wi-say">
-        <h1 id="wi-title" tabIndex={-1}><span>문제 기록을</span> <span>찾지 못했어요</span></h1>
+        <h1 id="wi-title" ref={heading} tabIndex={-1}><span>문제 기록을</span> <span>찾지 못했어요</span></h1>
         <p className="wi-why">이미 정리된 문제일 수 있어요.</p>
         <div className="wi-go"><div className="ax-cta"><Link className="ax-btn" to={base + "/issues"}>문제 목록 보기</Link></div></div>
       </div>

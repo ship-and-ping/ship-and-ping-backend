@@ -98,3 +98,5 @@
 @media (forced-colors: active) {
   [data-app-mode] .ax-tray { border: 1px solid CanvasText; }
 }
+/* 상태가 바뀌며 초점을 옮겨 준 제목(V2-T18). 누르는 것이 아니라 다른 제목처럼 테두리를 그리지 않는다 */
+[data-app-mode] .ax-hero h2[tabindex="-1"]:focus { outline: none; }

@@ -40,6 +40,7 @@ try {
       if (row) {
         const link = page.getByRole("list", { name: "열린 문제" }).getByRole("link").first();
         await link.waitFor();
+        await page.evaluate(() => document.fonts.ready);
         if (await page.evaluate(() => document.documentElement.scrollWidth > innerWidth)) throw Error("수평 넘침");
         await page.screenshot({ path: fileURLToPath(new URL(name + "-" + width + ".png", output)) });
         await link.click();

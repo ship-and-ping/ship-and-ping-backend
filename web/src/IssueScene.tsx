@@ -104,7 +104,7 @@ export function SceneBars({ data, onRead, hover = false }: { data: Bars; /** 읽
 const clearAfter = 460;
 const closeDistance = 90, closeSpeed = .5;
 /**
- * 판이 열리거나 칸이 바뀐 직후에 방금 누른 그 자리를 또 누르면 앞 화면을 두 번 누른 것이다. 줄의 자리가 겹쳐 '더 알아보기'가
+ * 판이 열리거나 칸이 바뀐 사이에 방금 누른 그 자리를 이 간격(ms, px) 안에 또 누르면 앞 화면을 두 번 누른 것이다. 줄의 자리가 겹쳐 '더 알아보기'가
  * 다른 칸을 열고 '문제 아님으로 닫기'가 확인 없이 닫혔다(V2-T18). 되돌리기 어려운 확인 칸은 더 길게 막는다.
  * 다른 자리를 빨리 누른 것과 키보드(detail 0)는 막지 않는다.
  */
@@ -153,20 +153,24 @@ export function SceneTray({ open, view, label, alert = false, onClose, children 
     window.addEventListener("resize", fit);
     return () => { watch.disconnect(); window.removeEventListener("resize", fit); t.style.height = ""; };
   }, [filled, fit]);
-  const changed = useRef(-Infinity);
-  const downs = useRef<{ x: number; y: number }[]>([]);
+  // views는 판이 열리거나 칸이 바뀐 횟수, from은 같은 자리를 잇달아 누르기 시작한 때의 횟수다. 둘이 다르면 앞 화면을 보고 누른 것이다.
+  // 화면이 바뀐 뒤 지난 시간으로 재면 기기가 바빠 늦게 그릴 때 놓친다. 누른 때(timeStamp)끼리 견준다.
+  const views = useRef(0), from = useRef(0), limit = useRef(settleTap);
   useEffect(() => {
-    const on = (e: globalThis.PointerEvent) => { downs.current = [...downs.current.slice(-1), { x: e.clientX, y: e.clientY }]; };
+    let last = { x: 0, y: 0, at: -Infinity };
+    const on = (e: globalThis.PointerEvent) => {
+      const same = e.timeStamp - last.at < limit.current && Math.hypot(e.clientX - last.x, e.clientY - last.y) < samePlace;
+      if (!same) from.current = views.current;
+      last = { x: e.clientX, y: e.clientY, at: e.timeStamp };
+    };
     document.addEventListener("pointerdown", on, true);
     return () => document.removeEventListener("pointerdown", on, true);
   }, []);
-  const again = (e: MouseEvent) => {
-    const [was, now] = downs.current;
-    return e.detail > 0 && performance.now() - changed.current < (alert ? settleAlert : settleTap) && !!now && Math.hypot(now.x - was.x, now.y - was.y) < samePlace;
-  };
+  const again = (e: MouseEvent) => e.detail > 0 && from.current !== views.current;
+  useLayoutEffect(() => { limit.current = alert ? settleAlert : settleTap; }, [alert]);
   useLayoutEffect(() => {
     if (!shown) return;
-    changed.current = performance.now();
+    views.current++;
     if (scroller.current) scroller.current.scrollTop = 0;
     inner.current?.querySelector<HTMLElement>("a[href], button")?.focus({ preventScroll: true });
   }, [shown, view]);

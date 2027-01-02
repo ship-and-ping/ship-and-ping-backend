@@ -94,6 +94,7 @@ function useLoad<T>(load: () => Promise<T>) {
       if (!active.current || turn !== latest.current) return;
       setData(value);
       setError(false);
+      setMissing(false);
       setAt(Date.now());
     } catch (cause) {
       if (active.current && turn === latest.current) {
@@ -102,12 +103,14 @@ function useLoad<T>(load: () => Promise<T>) {
         // failureText를 늘 불러 종류를 모르는 실패도 콘솔에 단서(code·status)를 남긴다.
         const text = failureText(cause, undefined, "app-mode.load");
         setReason(failureKind(cause) === "unknown" ? "" : text);
-        setMissing(failureKind(cause) === "missing");
+        // 한 번 없다고 확인된 기록은 그 뒤 인터넷이 끊겨도 없는 기록이다. 다시 읽혔을 때만 푼다(V2-T18)
+        if (failureKind(cause) === "missing") setMissing(true);
       }
     }
   }, [load]);
   useEffect(() => {
     active.current = true;
+    setMissing(false);
     void run();
     const again = () => void run();
     window.addEventListener("online", again);
@@ -919,6 +922,8 @@ function IssuePage({ api, id, issue }: { api: Gateway; id: string; issue: string
   const gone = error && missing;
   const heading = useRef<HTMLHeadingElement>(null);
   useKeepFocus(gone ? "gone" : status ?? "", heading);
+  // 판을 연 채 지워지면 판이 쌓은 기록 한 칸도 거둔다. 남기면 뒤로 가기가 한 번 헛돈다
+  useEffect(() => { if (gone && more) closeMore(); }, [gone, more, closeMore]);
   async function dismiss() {
     if (!incident) return;
     setFailure("");

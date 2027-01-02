@@ -1,35 +1,36 @@
 {
   "captured_with": "qa/t17-web-issue-screen.mjs",
   "baseCommit": "acbbb0c",
+  "uxCommit": "107af67",
   "fixed_time": "2026-11-25T09:10:00Z",
   "measured": {
     "frames": {
       "idle": {
-        "count": 56,
+        "count": 55,
         "median": 16,
-        "p95": 17,
-        "max": 18,
+        "p95": 18,
+        "max": 19,
         "over20ms": 0
       },
       "hover": {
         "count": 94,
         "median": 16,
         "p95": 18,
-        "max": 22,
-        "over20ms": 1
+        "max": 19,
+        "over20ms": 0
       },
       "drag": {
-        "count": 64,
+        "count": 63,
         "median": 16,
         "p95": 18,
         "max": 18,
         "over20ms": 0
       },
       "fold": {
-        "count": 156,
+        "count": 154,
         "median": 16,
-        "p95": 19,
-        "max": 36,
+        "p95": 18,
+        "max": 43,
         "over20ms": 1
       }
     },
@@ -42,18 +43,18 @@
         "over20ms": 0
       },
       "bars": {
-        "count": 77,
+        "count": 73,
         "median": 16,
         "p95": 17,
-        "max": 18,
+        "max": 17,
         "over20ms": 0
       },
       "fold": {
         "count": 83,
         "median": 16,
         "p95": 17,
-        "max": 25,
-        "over20ms": 1
+        "max": 18,
+        "over20ms": 0
       }
     },
     "contrast": {
@@ -61,16 +62,6 @@
       "dark": 6.27
     },
     "folds": {
-      "why-1280": {
-        "before": [
-          282,
-          1092
-        ],
-        "after": [
-          928,
-          686
-        ]
-      },
       "why-1920": {
         "before": [
           309,
@@ -81,14 +72,14 @@
           686
         ]
       },
-      "since-1280": {
+      "why-1280": {
         "before": [
           282,
-          604
+          1092
         ],
         "after": [
           928,
-          293
+          686
         ]
       },
       "since-1920": {
@@ -101,14 +92,14 @@
           293
         ]
       },
-      "fix-1280": {
+      "since-1280": {
         "before": [
           282,
-          388
+          604
         ],
         "after": [
           928,
-          261
+          293
         ]
       },
       "fix-1920": {
@@ -120,8 +111,19 @@
           1016,
           261
         ]
+      },
+      "fix-1280": {
+        "before": [
+          282,
+          388
+        ],
+        "after": [
+          928,
+          261
+        ]
       }
     },
+    "target": 44,
     "before": {
       "chars": 411,
       "boxes": 6,
@@ -1630,7 +1632,7 @@
     {
       "id": "확인 과정 주소 펼친 채로 그 칸을 보여 줌",
       "ok": true,
-      "detail": "0"
+      "detail": "105"
     },
     {
       "id": "M4 첫 화면 비교 1280x800에서 막대까지 보임",
@@ -1645,7 +1647,7 @@
     {
       "id": "M4 펼치는 동안의 프레임",
       "ok": true,
-      "detail": "{\"idle\":{\"count\":55,\"median\":16,\"p95\":17,\"max\":18,\"over20ms\":0},\"fold\":{\"count\":156,\"median\":16,\"p95\":19,\"max\":36,\"over20ms\":1}}"
+      "detail": "{\"idle\":{\"count\":56,\"median\":16,\"p95\":17,\"max\":18,\"over20ms\":0},\"fold\":{\"count\":154,\"median\":16,\"p95\":18,\"max\":43,\"over20ms\":1}}"
     },
     {
       "id": "S1 대화 그 자리에서 펼쳐짐",
@@ -1694,7 +1696,7 @@
     {
       "id": "S1 막대 읽기 프레임 시간 p95가 20ms 이하이거나 가만히 있을 때보다 4ms 넘게 늘지 않음",
       "ok": true,
-      "detail": "{\"idle\":{\"count\":56,\"median\":16,\"p95\":17,\"max\":18,\"over20ms\":0},\"hover\":{\"count\":94,\"median\":16,\"p95\":18,\"max\":22,\"over20ms\":1},\"drag\":{\"count\":64,\"median\":16,\"p95\":18,\"max\":18,\"over20ms\":0}}"
+      "detail": "{\"idle\":{\"count\":55,\"median\":16,\"p95\":18,\"max\":19,\"over20ms\":0},\"hover\":{\"count\":94,\"median\":16,\"p95\":18,\"max\":19,\"over20ms\":0},\"drag\":{\"count\":63,\"median\":16,\"p95\":18,\"max\":18,\"over20ms\":0}}"
     },
     {
       "id": "S1 문제 아님으로 닫기 닫으면 제목과 칸이 함께 바뀜",
@@ -2188,16 +2190,29 @@
       "ok": true
     },
     {
+      "id": "T18 누르는 곳 44px 이상",
+      "ok": true,
+      "detail": "물어보기 44px, 근거 접기 44px, 서버 기록 접기 44px"
+    },
+    {
       "id": "T18 느린 기기 프레임 4배 느려도 늘지 않음",
       "ok": true,
-      "detail": "{\"idle\":{\"count\":55,\"median\":16,\"p95\":17,\"max\":17,\"over20ms\":0},\"bars\":{\"count\":77,\"median\":16,\"p95\":17,\"max\":18,\"over20ms\":0},\"fold\":{\"count\":83,\"median\":16,\"p95\":17,\"max\":25,\"over20ms\":1}}"
+      "detail": "{\"idle\":{\"count\":55,\"median\":16,\"p95\":17,\"max\":17,\"over20ms\":0},\"bars\":{\"count\":73,\"median\":16,\"p95\":17,\"max\":17,\"over20ms\":0},\"fold\":{\"count\":83,\"median\":16,\"p95\":17,\"max\":18,\"over20ms\":0}}"
     },
     {
       "id": "T18 보는 중에 지워짐 권한이나 다시 불러오기를 말하지 않음",
       "ok": true
     },
     {
+      "id": "T18 보는 중에 지워짐 그 뒤 끊겨도 지난 기록이 되살아나지 않음",
+      "ok": true
+    },
+    {
       "id": "T18 보는 중에 지워짐 찾지 못했다고 말함",
+      "ok": true
+    },
+    {
+      "id": "T18 보는 중에 지워짐 초점이 제목으로",
       "ok": true
     },
     {
@@ -2207,7 +2222,8 @@
     },
     {
       "id": "T18 좁은 화면은 여러 칸을 함께 펼침 누른 단추가 밀려나지 않음",
-      "ok": true
+      "ok": true,
+      "detail": "1854 → 1854"
     },
     {
       "id": "T18 좁은 화면은 여러 칸을 함께 펼침 복사 단추가 화면 끝까지 늘어나지 않음",
