@@ -5,7 +5,7 @@
 \set seed_from 1
 \set seed_to 1
 \set only ''
-\set budget_s 85
+\set budget_s 40
 \set reveal_check false
 begin;
 create extension if not exists pgtap with schema extensions;
@@ -270,6 +270,26 @@ end $$;
 select coalesce(pg_temp.play(:budget_s)::text,'') stopped \gset
 select pg_temp.phase('재생');
 select pg_temp.report_time(nullif(:'stopped','')::int);
+-- 임시: 가장 느린 앱에서 함수마다 걸린 시간을 통계 갱신 전과 뒤로 잰다.
+create function pg_temp.profile(label text) returns void language plpgsql as $$
+declare target uuid:=(select app from timing group by app order by sum(evaluate) desc limit 1); q text; t timestamptz; msg text:='';
+begin
+ perform set_config('plan_cache_mode','force_custom_plan',true); perform set_config('jit','off',true);
+ foreach q in array array['private.refresh_app_baselines($1)','private.base_signals_for($1)','private.method_signals_for($1)','private.stalls_for($1)',
+  'private.flow_stalls_for($1)','private.saturation_for($1)','private.client_error_surges($1)','private.new_error_failures($1)',
+  'private.external_signals_for($1)','private.signals_before_flow_evidence($1)','private.signals_before_saturation($1)','private.signals_before_probes($1)',
+  'private.signals_before_provisional($1)','private.signals_before_client_errors($1)','private.signals_before_new_errors($1)','private.signals_for($1)','public.evaluate_app($1)'] loop
+  t := pg_catalog.clock_timestamp();
+  execute 'select count(*) from (select '||q||') x' using target;
+  msg := msg||format('%s %s, ',split_part(q,'(',1),round(pg_temp.since(t)));
+ end loop;
+ raise warning '함수별 ms %: %',label,msg;
+end $$;
+select pg_temp.profile('그대로');
+analyze public.stats_5m,public.server_minutes,public.ingest_batches,public.incidents,public.error_samples,public.attempts,public.app_versions,public.features,public.baselines,
+ private.evaluation_buckets,private.latest_results,private.queue_success_5m,private.request_flow_seconds,private.latency_baselines;
+select pg_temp.profile('통계 갱신 뒤');
+select pg_temp.profile('통계 갱신 뒤 다시');
 select ok(:'stopped'='','재생이 정한 시간 안에 끝난다');
 
 -- 채점 ---------------------------------------------------------------------
