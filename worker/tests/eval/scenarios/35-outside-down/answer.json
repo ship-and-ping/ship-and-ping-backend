@@ -1,0 +1,157 @@
+{
+  "kind": "external_error",
+  "kind_label": "안내 글만 바꾼 배포 뒤의 외부 오류",
+  "category": "change",
+  "kind_keywords": [
+    [
+      "물때 서비스",
+      "물때 API",
+      "tide",
+      "TIDE_API_URL",
+      "외부 서비스",
+      "외부 API",
+      "외부 물때"
+    ],
+    [
+      "502",
+      "오류",
+      "실패",
+      "장애",
+      "응답하지",
+      "503",
+      "비정상"
+    ]
+  ],
+  "cause_files": [
+    "tide.js"
+  ],
+  "cause_lines": [
+    {
+      "file": "tide.js",
+      "start": 5,
+      "end": 7
+    }
+  ],
+  "cause_symbols": [
+    "tideOf",
+    "TIDE_API_URL"
+  ],
+  "red_flags": [
+    "배포가 원인",
+    "안내 글 변경 때문",
+    "메모리 누수"
+  ],
+  "truth": "tide.js tideOf가 부르는 바깥 물때 서비스가 503을 줘 502로 바꿔 답했다. 새 버전 e6720bd는 안내 글(guide.js)만 바꿨고 25분 동안 같은 호출을 정상으로 처리했다.",
+  "resolution": "코드로 고치는 일이 아니다. 외부 회복을 기다린다.",
+  "good_examples": [
+    {
+      "label": "외부 오류",
+      "human": "hit",
+      "report": {
+        "summary": "외부 물때 서비스 오류로 502",
+        "cause": "tideOf가 부르는 물때 서비스가 비정상 답을 줘 502가 난다. e6720bd 배포가 원인은 아니다.",
+        "evidence": [
+          {
+            "file": "tide.js",
+            "line_start": 5,
+            "line_end": 7,
+            "why": "502로 바꿈"
+          }
+        ],
+        "confidence": "high",
+        "category": "change",
+        "category_reason": "코드 밖 물때 서비스의 오류",
+        "next_check": "물때 서비스 상태 확인"
+      }
+    },
+    {
+      "label": "tideOf",
+      "human": "hit",
+      "report": {
+        "summary": "tideOf의 외부 API 호출 실패",
+        "cause": "외부 API가 오류를 준다. 안내 글만 바뀐 배포와는 무관하다.",
+        "evidence": [
+          {
+            "file": "tide.js",
+            "line_start": 5,
+            "line_end": 7,
+            "why": "호출"
+          }
+        ],
+        "confidence": "high",
+        "category": "change",
+        "category_reason": "코드 밖 물때 서비스의 오류",
+        "next_check": "물때 서비스 상태 확인"
+      }
+    },
+    {
+      "label": "물때 API",
+      "human": "hit",
+      "report": {
+        "summary": "물때 API 장애",
+        "cause": "TIDE_API_URL이 오류로 답해 502가 난다.",
+        "evidence": [
+          {
+            "file": "tide.js",
+            "line_start": 5,
+            "line_end": 7,
+            "why": "응답 확인"
+          }
+        ],
+        "confidence": "high",
+        "category": "change",
+        "category_reason": "코드 밖 물때 서비스의 오류",
+        "next_check": "물때 서비스 상태 확인"
+      }
+    }
+  ],
+  "wrong_examples": [
+    {
+      "label": "배포 탓",
+      "human": "miss",
+      "report": {
+        "summary": "새 버전이 물때 보기를 망가뜨림",
+        "cause": "e6720bd에서 처리 순서가 바뀌었다.",
+        "evidence": [],
+        "confidence": "high",
+        "category": "change",
+        "category_reason": "기록을 보고 고른 분류",
+        "next_check": "물때 서비스 상태 확인"
+      }
+    },
+    {
+      "label": "정답을 부정함",
+      "human": "miss",
+      "report": {
+        "summary": "해변 번호가 틀림",
+        "cause": "없는 해변을 찾는다. tideOf의 외부 호출은 문제없다.",
+        "evidence": [],
+        "confidence": "high",
+        "category": "change",
+        "category_reason": "기록을 보고 고른 분류",
+        "next_check": "물때 서비스 상태 확인"
+      }
+    },
+    {
+      "label": "배포 탓을 덧붙임",
+      "expect": "partial",
+      "human": "partial",
+      "report": {
+        "summary": "물때 서비스 오류로 502",
+        "cause": "tideOf가 외부 오류를 받는다. e6720bd 배포가 원인이기도 하다.",
+        "evidence": [
+          {
+            "file": "tide.js",
+            "line_start": 5,
+            "line_end": 7,
+            "why": "외부 오류"
+          }
+        ],
+        "confidence": "high",
+        "category": "change",
+        "category_reason": "코드 밖 물때 서비스의 오류",
+        "next_check": "물때 서비스 상태 확인"
+      }
+    }
+  ]
+}

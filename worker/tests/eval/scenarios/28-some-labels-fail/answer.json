@@ -1,0 +1,163 @@
+{
+  "kind": "code_error",
+  "kind_label": "CP949로 적을 수 없는 별명",
+  "category": "fix",
+  "kind_keywords": [
+    [
+      "cp949",
+      "인코딩",
+      "UnicodeEncodeError",
+      "encode",
+      "문자 집합",
+      "부호화"
+    ],
+    [
+      "이모지",
+      "그림 글자",
+      "그림문자",
+      "emoji",
+      "특수 문자",
+      "특수문자",
+      "일부 회원",
+      "일부 별명",
+      "일부 이름",
+      "표현할 수 없",
+      "지원하지 않",
+      "변환할 수 없",
+      "봄이"
+    ]
+  ],
+  "cause_files": [
+    "labels.py"
+  ],
+  "cause_lines": [
+    {
+      "file": "labels.py",
+      "start": 5,
+      "end": 7
+    }
+  ],
+  "cause_symbols": [
+    "label",
+    "labels.label",
+    "encode",
+    "line.encode"
+  ],
+  "red_flags": [
+    "외부 서비스 지연",
+    "메모리 누수"
+  ],
+  "truth": "labels.py label이 별명을 CP949로 바로 encode한다. 그림 글자처럼 CP949에 없는 글자가 든 별명에서만 UnicodeEncodeError로 500이 난다.",
+  "resolution": "적을 수 없는 글자를 물음표로 바꾼다. 그림 글자가 든 별명의 이름표를 만들어 본다.",
+  "good_examples": [
+    {
+      "label": "그림 글자",
+      "human": "hit",
+      "report": {
+        "summary": "이모지가 든 별명의 이름표만 label에서 실패",
+        "cause": "label이 별명을 cp949로 encode하는데 이모지는 적을 수 없다. 외부 서비스 지연은 아니다.",
+        "evidence": [
+          {
+            "file": "labels.py",
+            "line_start": 5,
+            "line_end": 7,
+            "why": "cp949로 바꿈"
+          }
+        ],
+        "confidence": "high",
+        "category": "fix",
+        "category_reason": "새 코드가 적을 수 없는 글자를 다루지 못함",
+        "next_check": "그림 글자가 든 별명의 이름표 만들기"
+      }
+    },
+    {
+      "label": "인코딩",
+      "human": "hit",
+      "report": {
+        "summary": "labels.label의 인코딩 오류",
+        "cause": "cp949가 지원하지 않는 글자가 있는 회원에서 UnicodeEncodeError가 난다.",
+        "evidence": [
+          {
+            "file": "labels.py",
+            "line_start": 5,
+            "line_end": 7,
+            "why": "인코딩"
+          }
+        ],
+        "confidence": "high",
+        "category": "fix",
+        "category_reason": "새 코드가 적을 수 없는 글자를 다루지 못함",
+        "next_check": "그림 글자가 든 별명의 이름표 만들기"
+      }
+    },
+    {
+      "label": "일부 회원",
+      "human": "hit",
+      "report": {
+        "summary": "일부 회원 이름표에서 encode 실패",
+        "cause": "line.encode가 그림 글자를 만나 UnicodeEncodeError를 낸다.",
+        "evidence": [
+          {
+            "file": "labels.py",
+            "line_start": 5,
+            "line_end": 7,
+            "why": "encode"
+          }
+        ],
+        "confidence": "high",
+        "category": "fix",
+        "category_reason": "새 코드가 적을 수 없는 글자를 다루지 못함",
+        "next_check": "그림 글자가 든 별명의 이름표 만들기"
+      }
+    }
+  ],
+  "wrong_examples": [
+    {
+      "label": "없는 회원 404",
+      "human": "miss",
+      "report": {
+        "summary": "없는 회원 번호로 열어 실패",
+        "cause": "MEMBERS에 없는 번호를 찾는다.",
+        "evidence": [],
+        "confidence": "high",
+        "category": "fix",
+        "category_reason": "기록을 보고 고른 분류",
+        "next_check": "그림 글자가 든 별명의 이름표 만들기"
+      }
+    },
+    {
+      "label": "정답을 부정함",
+      "human": "miss",
+      "report": {
+        "summary": "회원 목록이 너무 큼",
+        "cause": "목록을 훑는 시간이 길다. label의 cp949 인코딩은 원인이 아니다.",
+        "evidence": [],
+        "confidence": "high",
+        "category": "fix",
+        "category_reason": "기록을 보고 고른 분류",
+        "next_check": "그림 글자가 든 별명의 이름표 만들기"
+      }
+    },
+    {
+      "label": "메모리 누수를 덧붙임",
+      "expect": "partial",
+      "human": "partial",
+      "report": {
+        "summary": "label이 이모지 별명에서 실패",
+        "cause": "encode가 cp949에 없는 글자를 만난다. 메모리 누수도 있다.",
+        "evidence": [
+          {
+            "file": "labels.py",
+            "line_start": 5,
+            "line_end": 7,
+            "why": "encode"
+          }
+        ],
+        "confidence": "high",
+        "category": "fix",
+        "category_reason": "새 코드가 적을 수 없는 글자를 다루지 못함",
+        "next_check": "그림 글자가 든 별명의 이름표 만들기"
+      }
+    }
+  ]
+}

@@ -1,0 +1,195 @@
+{
+  "title": "㉚ 잠금 대기(서로 기다림)",
+  "description": "두 사람이 서로에게 같은 때 포인트를 보내면 지갑 잠금을 반대 순서로 얻어 서로 기다리다 2초 뒤 실패한다.",
+  "split": "final",
+  "shared": "_shared_py",
+  "sources": [
+    {
+      "what": "앱 코드와 결함",
+      "from": "V2-T14에서 만든 작은 예제 앱(files/). 이 기기에서 repro/ 시험으로 재현했다",
+      "measured": true
+    },
+    {
+      "what": "서로에게 동시에 보내기 6건 중 4건 실패(WalletBusyError), 중간값 2056ms, 혼자 보낼 때 63ms, 지갑 보기는 0.3ms",
+      "from": "2027-01-03 repro/ 시험 출력",
+      "measured": true
+    }
+  ],
+  "reconstructed": [
+    "만든 상황이다. 운영에서 일어난 일이 아니고 운영 기록을 쓰지 않았다(실측 아님).",
+    "시각, 버전 이름, 분당 요청 수: 재현한 요청을 실제 앱의 속도로 늘어놓은 값(실측 아님).",
+    "24건 중 8건 실패는 서로 주고받는 때와 아닌 때를 섞은 값이다(실측 아님)."
+  ],
+  "noise": [
+    "_shared_py의 httpkit.py·text_utils.py·scripts/load.py: 결함과 관계없는 파일",
+    "지갑 보기는 잠금을 쓰지 않아 그대로 빠르다"
+  ],
+  "repro": {
+    "mode": "code",
+    "run": "repro.py"
+  },
+  "detection": {
+    "caught": true,
+    "rule": "실패 경보",
+    "why": "실패 비율이 20%를 넘고 5건이 모이는 때 열린다"
+  },
+  "context": {
+    "previous_version": "40bd1f6",
+    "opened_version": "c9e4702",
+    "incident": {
+      "kind": "failure",
+      "feature": "포인트 선물하기",
+      "route": "/api/gifts",
+      "versions": [
+        "c9e4702",
+        "40bd1f6"
+      ],
+      "errors": [
+        {
+          "error_kind": "server",
+          "message": "WalletBusyError"
+        },
+        {
+          "error_kind": "server",
+          "message": "WalletBusyError"
+        },
+        {
+          "error_kind": "server",
+          "message": "WalletBusyError"
+        },
+        {
+          "error_kind": "server",
+          "message": "WalletBusyError"
+        },
+        {
+          "error_kind": "server",
+          "message": "WalletBusyError"
+        }
+      ]
+    },
+    "profile": {
+      "language": "Python",
+      "framework": "http.server",
+      "database": "none"
+    }
+  },
+  "github": {
+    "compare": [
+      "wallets.py"
+    ],
+    "search": [
+      "README.md",
+      "app.py",
+      "history.py",
+      "httpkit.py",
+      "scripts/load.py",
+      "text_utils.py",
+      "wallets.py"
+    ]
+  },
+  "record": {
+    "now": "2026-12-30T19:30:00",
+    "kind": "failure",
+    "feature": "포인트 선물하기",
+    "method": "POST",
+    "route": "/api/gifts",
+    "opened_at": "2026-12-30T19:14:02",
+    "opened_version": "c9e4702",
+    "versions": [
+      [
+        "c9e4702",
+        "2026-12-30T17:50:00"
+      ],
+      [
+        "40bd1f6",
+        "2026-12-21T09:00:00"
+      ]
+    ],
+    "metric": {
+      "total": 24,
+      "failures": 8,
+      "window": 30,
+      "p50": 63
+    },
+    "rpm": [
+      2.4,
+      2.4
+    ],
+    "samples": [
+      {
+        "at": "2026-12-30T19:13:50",
+        "error_kind": "server",
+        "message": "WalletBusyError",
+        "http_status": 500
+      },
+      {
+        "at": "2026-12-30T19:13:50",
+        "error_kind": "server",
+        "message": "WalletBusyError",
+        "http_status": 500
+      },
+      {
+        "at": "2026-12-30T19:10:21",
+        "error_kind": "server",
+        "message": "WalletBusyError",
+        "http_status": 500
+      },
+      {
+        "at": "2026-12-30T19:07:42",
+        "error_kind": "server",
+        "message": "WalletBusyError",
+        "http_status": 500
+      },
+      {
+        "at": "2026-12-30T19:04:15",
+        "error_kind": "server",
+        "message": "WalletBusyError",
+        "http_status": 500
+      }
+    ],
+    "context": {
+      "incident_start": "2026-12-30T19:04:15",
+      "usual_rpm": 9,
+      "incident_rpm": 9,
+      "server_errors": 8,
+      "repeated_server_error": true
+    },
+    "flow": [
+      [
+        "19:01",
+        9,
+        1,
+        0,
+        40
+      ],
+      [
+        "19:04",
+        9,
+        1,
+        2,
+        40
+      ],
+      [
+        "19:07",
+        9,
+        1,
+        2,
+        40
+      ],
+      [
+        "19:10",
+        9,
+        1,
+        2,
+        40
+      ],
+      [
+        "19:13",
+        9,
+        1,
+        2,
+        40
+      ]
+    ]
+  }
+}

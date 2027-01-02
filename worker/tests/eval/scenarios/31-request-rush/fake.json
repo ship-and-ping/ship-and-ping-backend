@@ -1,0 +1,14 @@
+{
+  "note": "가짜 모델 고정 응답. 정답과 맞는 보고서 하나라 CI에서 맞음이 나와야 한다. 실제 모델 응답이 아니다.",
+  "responses": [
+    {
+      "summary": "요청 급증으로 CPU가 포화됨",
+      "cause": "앱 분당 요청이 160건에서 5200건으로 늘어 CPU가 100%다. 배포가 원인은 아니다.",
+      "evidence": [],
+      "confidence": "high",
+      "category": "change",
+      "category_reason": "코드는 그대로이고 요청량이 늘어 서버 용량을 넘음",
+      "next_check": "요청이 몰린 출처와 한도를 사람이 확인"
+    }
+  ]
+}

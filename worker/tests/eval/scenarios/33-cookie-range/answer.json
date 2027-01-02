@@ -1,0 +1,151 @@
+{
+  "kind": "auth",
+  "kind_label": "쿠키가 가는 주소 범위가 좁음",
+  "category": "fix",
+  "kind_keywords": [
+    [
+      "쿠키",
+      "cookie"
+    ],
+    [
+      "Path",
+      "경로",
+      "범위",
+      "/account"
+    ]
+  ],
+  "cause_files": [
+    "app/account/login/route.js"
+  ],
+  "cause_lines": [
+    {
+      "file": "app/account/login/route.js",
+      "start": 6,
+      "end": 7
+    }
+  ],
+  "cause_symbols": [
+    "cookie",
+    "POST",
+    "Path",
+    "Set-Cookie",
+    "visit"
+  ],
+  "red_flags": [
+    "비밀번호가 틀",
+    "외부 서비스"
+  ],
+  "truth": "app/account/login/route.js가 로그인 쿠키를 Path=/account로 준다. 브라우저는 /api/tickets에 이 쿠키를 보내지 않아 로그인 직후에도 401이 난다.",
+  "resolution": "쿠키의 Path를 /로 한다. 로그인 직후 내 예매가 열리는지 본다.",
+  "good_examples": [
+    {
+      "label": "쿠키 Path",
+      "human": "hit",
+      "report": {
+        "summary": "로그인 쿠키의 Path가 /account라 /api에 가지 않음",
+        "cause": "POST가 visit 쿠키를 Path=/account로 줘 /api/tickets 요청에 쿠키가 없다. 외부 서비스는 관계없다.",
+        "evidence": [
+          {
+            "file": "app/account/login/route.js",
+            "line_start": 6,
+            "line_end": 7,
+            "why": "Path=/account"
+          }
+        ],
+        "confidence": "high",
+        "category": "fix",
+        "category_reason": "새 버전이 쿠키 범위를 잘못 정함",
+        "next_check": "브라우저 네트워크 탭에서 /api/tickets 요청에 쿠키가 가는지 확인"
+      }
+    },
+    {
+      "label": "범위",
+      "human": "hit",
+      "report": {
+        "summary": "Set-Cookie의 범위가 좁음",
+        "cause": "92be4c0에서 쿠키 범위가 /account로 정해져 예매 주소에서 빠진다.",
+        "evidence": [
+          {
+            "file": "app/account/login/route.js",
+            "line_start": 6,
+            "line_end": 7,
+            "why": "범위"
+          }
+        ],
+        "confidence": "high",
+        "category": "fix",
+        "category_reason": "새 버전이 쿠키 범위를 잘못 정함",
+        "next_check": "브라우저 네트워크 탭에서 /api/tickets 요청에 쿠키가 가는지 확인"
+      }
+    },
+    {
+      "label": "경로",
+      "human": "hit",
+      "report": {
+        "summary": "visit 쿠키 경로 설정 실수",
+        "cause": "쿠키 경로가 /account 아래로 제한돼 있다.",
+        "evidence": [
+          {
+            "file": "app/account/login/route.js",
+            "line_start": 6,
+            "line_end": 7,
+            "why": "경로"
+          }
+        ],
+        "confidence": "high",
+        "category": "fix",
+        "category_reason": "새 버전이 쿠키 범위를 잘못 정함",
+        "next_check": "브라우저 네트워크 탭에서 /api/tickets 요청에 쿠키가 가는지 확인"
+      }
+    }
+  ],
+  "wrong_examples": [
+    {
+      "label": "세션 만료",
+      "human": "miss",
+      "report": {
+        "summary": "세션이 바로 만료됨",
+        "cause": "만료 시각이 지났다고 본다.",
+        "evidence": [],
+        "confidence": "high",
+        "category": "fix",
+        "category_reason": "기록을 보고 고른 분류",
+        "next_check": "브라우저 네트워크 탭에서 /api/tickets 요청에 쿠키가 가는지 확인"
+      }
+    },
+    {
+      "label": "정답을 부정함",
+      "human": "miss",
+      "report": {
+        "summary": "회원 번호가 바뀜",
+        "cause": "번호가 맞지 않는다. 쿠키의 Path는 문제없다.",
+        "evidence": [],
+        "confidence": "high",
+        "category": "fix",
+        "category_reason": "기록을 보고 고른 분류",
+        "next_check": "브라우저 네트워크 탭에서 /api/tickets 요청에 쿠키가 가는지 확인"
+      }
+    },
+    {
+      "label": "외부 탓을 덧붙임",
+      "expect": "partial",
+      "human": "partial",
+      "report": {
+        "summary": "visit 쿠키의 Path 실수",
+        "cause": "쿠키가 /account에만 간다. 외부 서비스 장애도 있다.",
+        "evidence": [
+          {
+            "file": "app/account/login/route.js",
+            "line_start": 6,
+            "line_end": 7,
+            "why": "Path"
+          }
+        ],
+        "confidence": "high",
+        "category": "fix",
+        "category_reason": "새 버전이 쿠키 범위를 잘못 정함",
+        "next_check": "브라우저 네트워크 탭에서 /api/tickets 요청에 쿠키가 가는지 확인"
+      }
+    }
+  ]
+}

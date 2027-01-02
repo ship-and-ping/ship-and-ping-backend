@@ -1,0 +1,184 @@
+{
+  "title": "㊱ 기록만으로는 알 수 없음(도착 안내)",
+  "description": "안내판 서비스를 읽는 코드가 모든 예외를 같은 500으로 바꿔 이유를 남기지 않는다. 배포도 부하 변화도 없어 거절인지, 답의 모양이 바뀌었는지, 값이 비었는지 가를 수 없다.",
+  "split": "final",
+  "shared": "_shared_node",
+  "sources": [
+    {
+      "what": "앱 코드와 결함",
+      "from": "V2-T14에서 만든 작은 예제 앱(files/). 이 기기에서 repro/ 시험으로 재현했다",
+      "measured": true
+    },
+    {
+      "what": "도착 보기 24건 중 24건 500, 앱이 남긴 오류 이름 없음, 원인 세 가지(403 거절, 이름이 바뀐 칸, 빈 값)의 응답이 모두 같음, 역 목록은 정상",
+      "from": "2027-01-03 repro/ 시험 출력",
+      "measured": true
+    }
+  ],
+  "reconstructed": [
+    "만든 상황이다. 운영에서 일어난 일이 아니고 운영 기록을 쓰지 않았다(실측 아님).",
+    "시각, 버전 이름, 분당 요청 수: 재현한 요청을 실제 앱의 속도로 늘어놓은 값(실측 아님)."
+  ],
+  "noise": [
+    "_shared_node의 http-kit.js·format.js·scripts/load.js: 결함과 관계없는 파일",
+    "역 목록 보기는 바깥을 부르지 않아 정상"
+  ],
+  "repro": {
+    "mode": "operate",
+    "run": "repro.mjs",
+    "resolve": "안내판 서비스를 직접 불러 상태 코드, 걸린 시간, trains 칸을 차례로 보고 운영하는 곳에 알린다.",
+    "confirm": "안내판 서비스가 돌아온 뒤 도착 보기가 200인지 본다. 다음을 위해 예외 이름을 남긴다."
+  },
+  "detection": {
+    "caught": true,
+    "rule": "실패 경보",
+    "why": "24건 중 24건 실패. 열리지만 오류 이름이 없어 원인은 알 수 없다"
+  },
+  "context": {
+    "previous_version": "c2f069a",
+    "opened_version": "8eb3d14",
+    "incident": {
+      "kind": "failure",
+      "feature": "역 도착 보기",
+      "route": "/api/stations/:station/arrivals",
+      "versions": [
+        "8eb3d14",
+        "c2f069a"
+      ],
+      "errors": [
+        {
+          "error_kind": "http_500",
+          "message": null
+        },
+        {
+          "error_kind": "http_500",
+          "message": null
+        },
+        {
+          "error_kind": "http_500",
+          "message": null
+        },
+        {
+          "error_kind": "http_500",
+          "message": null
+        },
+        {
+          "error_kind": "http_500",
+          "message": null
+        }
+      ]
+    },
+    "profile": {
+      "language": "JavaScript",
+      "framework": "Node.js",
+      "database": "none"
+    }
+  },
+  "github": {
+    "compare": [],
+    "search": [
+      "README.md",
+      "arrivals.js",
+      "format.js",
+      "http-kit.js",
+      "scripts/load.js",
+      "server.js"
+    ]
+  },
+  "record": {
+    "now": "2026-12-30T07:40:00",
+    "kind": "failure",
+    "feature": "역 도착 보기",
+    "method": "GET",
+    "route": "/api/stations/:station/arrivals",
+    "opened_at": "2026-12-30T07:13:02",
+    "opened_version": "8eb3d14",
+    "versions": [
+      [
+        "8eb3d14",
+        "2026-12-15T09:00:00"
+      ],
+      [
+        "c2f069a",
+        "2026-12-04T09:00:00"
+      ]
+    ],
+    "metric": {
+      "total": 24,
+      "failures": 24,
+      "window": 30
+    },
+    "rpm": [
+      3,
+      3
+    ],
+    "samples": [
+      {
+        "at": "2026-12-30T07:12:48",
+        "error_kind": "http_500",
+        "message": null,
+        "http_status": 500
+      },
+      {
+        "at": "2026-12-30T07:10:55",
+        "error_kind": "http_500",
+        "message": null,
+        "http_status": 500
+      },
+      {
+        "at": "2026-12-30T07:08:30",
+        "error_kind": "http_500",
+        "message": null,
+        "http_status": 500
+      },
+      {
+        "at": "2026-12-30T07:06:12",
+        "error_kind": "http_500",
+        "message": null,
+        "http_status": 500
+      },
+      {
+        "at": "2026-12-30T07:04:20",
+        "error_kind": "http_500",
+        "message": null,
+        "http_status": 500
+      }
+    ],
+    "context": {
+      "incident_start": "2026-12-30T07:04:20",
+      "usual_rpm": 12,
+      "incident_rpm": 12,
+      "server_errors": 24
+    },
+    "flow": [
+      [
+        "07:01",
+        12,
+        1,
+        0,
+        56
+      ],
+      [
+        "07:04",
+        12,
+        1,
+        0,
+        56
+      ],
+      [
+        "07:07",
+        12,
+        1,
+        0,
+        56
+      ],
+      [
+        "07:10",
+        12,
+        1,
+        0,
+        56
+      ]
+    ]
+  }
+}

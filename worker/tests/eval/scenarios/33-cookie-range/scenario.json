@@ -1,0 +1,189 @@
+{
+  "title": "㉝ 로그인이 이어지지 않음",
+  "description": "로그인 쿠키의 Path가 /account라 브라우저가 /api 주소에는 쿠키를 보내지 않는다. 모든 사용자가 401을 받는다.",
+  "split": "final",
+  "shared": "_shared_node",
+  "sources": [
+    {
+      "what": "앱 코드와 결함",
+      "from": "V2-T14에서 만든 작은 예제 앱(files/). 이 기기에서 repro/ 시험으로 재현했다",
+      "measured": true
+    },
+    {
+      "what": "로그인 직후 내 예매 보기 18건 중 18건 401, 내 계정 보기는 18건 모두 200, 고친 뒤 401 0건",
+      "from": "2027-01-03 repro/ 시험 출력",
+      "measured": true
+    }
+  ],
+  "reconstructed": [
+    "만든 상황이다. 운영에서 일어난 일이 아니고 운영 기록을 쓰지 않았다(실측 아님).",
+    "시각, 버전 이름, 분당 요청 수: 재현한 요청을 실제 앱의 속도로 늘어놓은 값(실측 아님).",
+    "운영에서는 이 문제가 열리지 않는다. 사람이 신고해 조사한다고 보고 실패 문제 모양의 요청문을 만들었다(실측 아님)."
+  ],
+  "noise": [
+    "_shared_node의 http-kit.js·format.js·scripts/load.js: 결함과 관계없는 파일",
+    "내 계정 보기(/account/me)는 쿠키를 받아 정상"
+  ],
+  "repro": {
+    "mode": "code",
+    "run": "repro.mjs"
+  },
+  "detection": {
+    "caught": false,
+    "rule": "없음",
+    "why": "401과 403은 4xx 급증에서 빠지고 실패로도 세지 않는다. 18건이 모두 401이어도 문제가 열리지 않는다"
+  },
+  "context": {
+    "previous_version": "5fd1a77",
+    "opened_version": "92be4c0",
+    "incident": {
+      "kind": "failure",
+      "feature": "내 예매 보기",
+      "route": "/api/tickets",
+      "versions": [
+        "92be4c0",
+        "5fd1a77"
+      ],
+      "errors": [
+        {
+          "error_kind": "http_401",
+          "message": null
+        },
+        {
+          "error_kind": "http_401",
+          "message": null
+        },
+        {
+          "error_kind": "http_401",
+          "message": null
+        },
+        {
+          "error_kind": "http_401",
+          "message": null
+        },
+        {
+          "error_kind": "http_401",
+          "message": null
+        }
+      ]
+    },
+    "profile": {
+      "language": "JavaScript",
+      "framework": "Next.js",
+      "database": "none"
+    }
+  },
+  "github": {
+    "compare": [
+      "app/account/login/route.js"
+    ],
+    "search": [
+      "README.md",
+      "app/account/login/route.js",
+      "app/account/me/route.js",
+      "app/api/tickets/route.js",
+      "format.js",
+      "http-kit.js",
+      "lib/sessions.js",
+      "scripts/load.js"
+    ]
+  },
+  "record": {
+    "now": "2026-12-30T11:30:00",
+    "kind": "failure",
+    "feature": "내 예매 보기",
+    "method": "GET",
+    "route": "/api/tickets",
+    "opened_at": "2026-12-30T11:14:02",
+    "opened_version": "92be4c0",
+    "versions": [
+      [
+        "92be4c0",
+        "2026-12-30T11:03:20"
+      ],
+      [
+        "5fd1a77",
+        "2026-12-21T09:00:00"
+      ]
+    ],
+    "metric": {
+      "total": 18,
+      "failures": 18,
+      "window": 30
+    },
+    "rpm": [
+      3,
+      3
+    ],
+    "samples": [
+      {
+        "at": "2026-12-30T11:13:38",
+        "error_kind": "http_401",
+        "message": null,
+        "http_status": 401
+      },
+      {
+        "at": "2026-12-30T11:11:20",
+        "error_kind": "http_401",
+        "message": null,
+        "http_status": 401
+      },
+      {
+        "at": "2026-12-30T11:09:02",
+        "error_kind": "http_401",
+        "message": null,
+        "http_status": 401
+      },
+      {
+        "at": "2026-12-30T11:06:45",
+        "error_kind": "http_401",
+        "message": null,
+        "http_status": 401
+      },
+      {
+        "at": "2026-12-30T11:04:12",
+        "error_kind": "http_401",
+        "message": null,
+        "http_status": 401
+      }
+    ],
+    "context": {
+      "incident_start": "2026-12-30T11:04:12",
+      "usual_rpm": 17,
+      "incident_rpm": 17,
+      "server_errors": 0,
+      "client_errors": 18,
+      "auth_spike": true
+    },
+    "flow": [
+      [
+        "11:02",
+        17,
+        1,
+        0,
+        88
+      ],
+      [
+        "11:05",
+        17,
+        1,
+        0,
+        88
+      ],
+      [
+        "11:08",
+        17,
+        1,
+        0,
+        88
+      ],
+      [
+        "11:11",
+        17,
+        1,
+        0,
+        88
+      ]
+    ]
+  }
+}

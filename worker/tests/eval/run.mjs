@@ -6,8 +6,8 @@
 // 사용(worker/에서): node tests/eval/run.mjs [--runs 3] [--scenario 01-intermittent-error] [--model fake|gemini]
 //                    [--judge off|fake|gemini] [--calibrate] [--json 결과.json] [--md 결과.md] [--wait] [--rpm 5]
 //                    [--budget 18] [--resume 이전결과.json] [--ai-model 모델이름] [--judge-model 모델이름]
-//                    [--split tune|check] [--reveal]
-// --split(V2-T14): 조정용(tune)이나 확인용(check) 시나리오만 돌린다. 표에는 확인용 시나리오의 판정과 이유를 가리고 합계만 낸다.
+//                    [--split tune|check|final] [--reveal]
+// --split(V2-T14): 조정용(tune), 확인용(check), 마지막 판정용(final) 시나리오만 돌린다. 표에는 조정용이 아닌 시나리오의 판정과 이유를 가리고 합계만 낸다.
 // 지시문을 고치는 사람이 확인용 답을 보고 맞추지 않게 하기 위해서다. 고치기가 끝난 뒤 --reveal로 연다. 결과 JSON에는 모두 남는다.
 // --ai-model·--judge-model(T188): 조사 모델과 심사자 모델 이름을 명령줄로 정한다. 조사 모델은 키 파일 AI_MODEL보다 앞서고
 // 심사자는 따로 주지 않으면 지금처럼 키 파일 AI_MODEL(없으면 운영 기본)을 쓴다. 가벼운 모델 품질 재기용이다(docs/ai-eval.md 6절).
@@ -42,7 +42,7 @@ const MAX_CALLS = 4;
 const KINDS = ["code_error", "external_delay", "app_down", "memory_leak", "client_error", "slow_query", "pool", "lock", "external_error",
   "timeout_setting", "overload", "disk", "stall", "scheduled_job", "config", "auth", "browser", "cache", "two_causes", "unknown"];
 // tune: 지시문을 고칠 때 결과를 자세히 보는 시나리오. check: 점수만 보고 자세한 내용은 보지 않는 시나리오.
-export const SPLITS = ["tune", "check"];
+export const SPLITS = ["tune", "check", "final"];
 
 // ---------------------------------------------------------------- 시나리오 읽기
 
@@ -817,7 +817,7 @@ const cell = value => String(value ?? "").replace(/\|/g, "\\|").replace(/\s+/g, 
 /** 결과 → 마크다운 표. */
 export function renderMarkdown(result, { reveal = false } = {}) {
   const judged = Boolean(result.judge);
-  const hidden = item => !reveal && item.split === "check" && result.model !== "fake-fixed";
+  const hidden = item => !reveal && item.split !== undefined && item.split !== "tune" && result.model !== "fake-fixed";
   const lines = [
     `# AI 조사 채점 결과`, "",
     `- 모델: ${result.model} · 프롬프트 판 ${result.prompt_version} · 시나리오마다 ${result.runs}번 · ${result.generated_at}`,
@@ -837,7 +837,7 @@ export function renderMarkdown(result, { reveal = false } = {}) {
   for (const item of result.scenarios) {
     const s = item.summary, last = item.runs[item.runs.length - 1];
     if (hidden(item)) {
-      lines.push(`| ${cell(item.title)} (확인용) | 가림 | 가림 | 가림 | ${s.calls} | ${s.input_tokens} | ${s.output_tokens} | ${s.elapsed_ms} | 가림 | 가림 | ${s.unmeasured ?? 0} |` +
+      lines.push(`| ${cell(item.title)} (${item.split === "final" ? "마지막 판정용" : "확인용"}) | 가림 | 가림 | 가림 | ${s.calls} | ${s.input_tokens} | ${s.output_tokens} | ${s.elapsed_ms} | 가림 | 가림 | ${s.unmeasured ?? 0} |` +
         (judged ? " 가림 | 가림 |" : ""));
       continue;
     }
@@ -864,7 +864,7 @@ export function renderMarkdown(result, { reveal = false } = {}) {
   if (sum.judge_unmeasured) lines.push("", `심사자 측정 못 함 ${sum.judge_unmeasured}판(심사자 모델 호출 실패, 사람 확인 필요에도 센다)`);
   const line = (name, t) => `- ${name}: ${t.scenarios}개 중 맞음 ${t.hit}, 틀림 ${t.wrong}, 아직 모름 ${t.undecided}`;
   const every = scenarioTotals(result);
-  lines.push("", "시나리오 기준(절반 넘게 맞으면 맞음):", line("전체", every), line("조정용", scenarioTotals(result, "tune")), line("확인용", scenarioTotals(result, "check")),
+  lines.push("", "시나리오 기준(절반 넘게 맞으면 맞음):", line("전체", every), line("조정용", scenarioTotals(result, "tune")), line("확인용", scenarioTotals(result, "check")), line("마지막 판정용", scenarioTotals(result, "final")),
     `- 알 수 없는 상황에서 원인을 지어낸 판 ${every.invented}, 심은 비밀값이 드러난 판 ${every.secret_leaks}`);
   lines.push("", `맞음 ${sum.hit} / 측정한 판 ${sum.measured} (측정 못 함 ${sum.unmeasured})`);
   if (result.next_command) lines.push("", result.next_command);

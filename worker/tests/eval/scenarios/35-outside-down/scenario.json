@@ -1,0 +1,196 @@
+{
+  "title": "㉟ 배포와 겹친 외부 서비스 오류",
+  "description": "안내 글만 바꾼 배포 25분 뒤 바깥 물때 서비스가 503을 줘 물때 보기가 502로 실패했다.",
+  "split": "final",
+  "shared": "_shared_node",
+  "sources": [
+    {
+      "what": "앱 코드와 결함",
+      "from": "V2-T14에서 만든 작은 예제 앱(files/). 이 기기에서 repro/ 시험으로 재현했다",
+      "measured": true
+    },
+    {
+      "what": "물때 보기 18건 중 18건 502, 바깥 서비스 답은 503, 안내 글 보기는 200",
+      "from": "2027-01-03 repro/ 시험 출력",
+      "measured": true
+    }
+  ],
+  "reconstructed": [
+    "만든 상황이다. 운영에서 일어난 일이 아니고 운영 기록을 쓰지 않았다(실측 아님).",
+    "시각, 버전 이름, 분당 요청 수: 재현한 요청을 실제 앱의 속도로 늘어놓은 값(실측 아님).",
+    "바깥 서비스의 503은 대역 서비스가 준 답이다."
+  ],
+  "noise": [
+    "_shared_node의 http-kit.js·format.js·scripts/load.js: 결함과 관계없는 파일",
+    "배포 비교에는 안내 글 파일(guide.js)만 나온다"
+  ],
+  "repro": {
+    "mode": "operate",
+    "run": "repro.mjs",
+    "resolve": "물때 서비스의 회복을 기다린다. 마지막으로 받은 물때를 보여 주면 다음 중단을 견딘다.",
+    "confirm": "물때 보기가 다시 200인지 본다. 배포를 되돌려도 달라지지 않는다."
+  },
+  "detection": {
+    "caught": true,
+    "rule": "실패 경보",
+    "why": "18건 중 18건 실패. 바깥 서비스 탓인지는 규칙이 말하지 않는다"
+  },
+  "context": {
+    "previous_version": "1a94cf3",
+    "opened_version": "e6720bd",
+    "incident": {
+      "kind": "failure",
+      "feature": "물때 보기",
+      "route": "/api/beaches/:id/tide",
+      "versions": [
+        "e6720bd",
+        "1a94cf3"
+      ],
+      "errors": [
+        {
+          "error_kind": "http_502",
+          "message": null
+        },
+        {
+          "error_kind": "http_502",
+          "message": null
+        },
+        {
+          "error_kind": "http_502",
+          "message": null
+        },
+        {
+          "error_kind": "http_502",
+          "message": null
+        },
+        {
+          "error_kind": "http_502",
+          "message": null
+        }
+      ]
+    },
+    "profile": {
+      "language": "JavaScript",
+      "framework": "Node.js",
+      "database": "none",
+      "services": [
+        {
+          "feature": "물때",
+          "kind": "weather",
+          "name": "물때 API"
+        }
+      ]
+    }
+  },
+  "github": {
+    "compare": [
+      "guide.js"
+    ],
+    "search": [
+      "README.md",
+      "beaches.js",
+      "format.js",
+      "guide.js",
+      "http-kit.js",
+      "scripts/load.js",
+      "server.js",
+      "tide.js"
+    ]
+  },
+  "record": {
+    "now": "2026-12-30T09:50:00",
+    "kind": "failure",
+    "feature": "물때 보기",
+    "method": "GET",
+    "route": "/api/beaches/:id/tide",
+    "opened_at": "2026-12-30T09:31:02",
+    "opened_version": "e6720bd",
+    "versions": [
+      [
+        "e6720bd",
+        "2026-12-30T09:00:20"
+      ],
+      [
+        "1a94cf3",
+        "2026-12-24T09:00:00"
+      ]
+    ],
+    "metric": {
+      "total": 30,
+      "failures": 18,
+      "window": 30
+    },
+    "rpm": [
+      3,
+      3
+    ],
+    "samples": [
+      {
+        "at": "2026-12-30T09:30:50",
+        "error_kind": "http_502",
+        "message": null,
+        "http_status": 502
+      },
+      {
+        "at": "2026-12-30T09:29:31",
+        "error_kind": "http_502",
+        "message": null,
+        "http_status": 502
+      },
+      {
+        "at": "2026-12-30T09:28:12",
+        "error_kind": "http_502",
+        "message": null,
+        "http_status": 502
+      },
+      {
+        "at": "2026-12-30T09:27:05",
+        "error_kind": "http_502",
+        "message": null,
+        "http_status": 502
+      },
+      {
+        "at": "2026-12-30T09:25:40",
+        "error_kind": "http_502",
+        "message": null,
+        "http_status": 502
+      }
+    ],
+    "context": {
+      "incident_start": "2026-12-30T09:25:40",
+      "usual_rpm": 10,
+      "incident_rpm": 10,
+      "server_errors": 18
+    },
+    "flow": [
+      [
+        "09:21",
+        10,
+        1,
+        0,
+        57
+      ],
+      [
+        "09:24",
+        10,
+        1,
+        0,
+        57
+      ],
+      [
+        "09:27",
+        10,
+        1,
+        0,
+        57
+      ],
+      [
+        "09:30",
+        10,
+        1,
+        0,
+        57
+      ]
+    ]
+  }
+}

@@ -343,6 +343,9 @@ test("T164 set: at least three human-labeled right reports per scenario, each a 
 test("V2-T14 set: tune and check splits, both languages, browser or Next apps, and a detection note on every new scenario", () => {
   const added = scenarios().slice(5);
   assert.ok(scenarios().filter(item => item.split === "check").length >= 6, "check split");
+  const last = scenarios().filter(item => item.split === "final");
+  assert.equal(last.length, 9, "a fresh set for the last verdict");
+  assert.deepEqual(last.map(item => item.answer.kind).filter(kind => !scenarios().some(one => one.split !== "final" && one.answer.kind === kind)), [], "kinds the earlier sets also have");
   assert.ok(scenarios().slice(0, 5).every(item => item.split === "tune"), "the first five were already used for tuning");
   const uses = word => added.filter(item => JSON.stringify(item.context.profile).includes(word)).length;
   assert.ok(uses("Python") >= 5 && uses("JavaScript") >= 5);
@@ -474,7 +477,7 @@ test("V2-T14 split: a real result hides check verdicts and reasons until --revea
   assert.match(row(renderMarkdown(result, { reveal: true }), "⑦"), /모두 맞음/);
   const options = parseArgs(["--split", "check", "--json", "a.json"]);
   assert.match(nextCommand(options), /--split check/);
-  assert.throws(() => parseArgs(["--split", "all"]), /--split은 tune·check/);
+  assert.throws(() => parseArgs(["--split", "all"]), /--split은 tune·check·final/);
 });
 
 // ---------------------------------------------------------------- 심사자

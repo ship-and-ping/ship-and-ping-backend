@@ -1,0 +1,161 @@
+{
+  "title": "㉞ 브라우저가 같은 신청을 거듭 보냄",
+  "description": "신청 답이 늦는 동안 단추를 다시 누르면 같은 신청이 또 나가 409가 쌓인다. 첫 신청은 제대로 된다.",
+  "split": "final",
+  "shared": "_shared_node",
+  "sources": [
+    {
+      "what": "앱 코드와 결함",
+      "from": "V2-T14에서 만든 작은 예제 앱(files/). 이 기기에서 repro/ 시험으로 재현했다",
+      "measured": true
+    },
+    {
+      "what": "여섯 사람이 네 번씩 누르면 요청 24건 중 18건 409, 신청은 6건 모두 됨, 고친 뒤 요청 6건 409 0건",
+      "from": "2027-01-03 repro/ 시험 출력",
+      "measured": true
+    }
+  ],
+  "reconstructed": [
+    "만든 상황이다. 운영에서 일어난 일이 아니고 운영 기록을 쓰지 않았다(실측 아님).",
+    "시각, 버전 이름, 분당 요청 수: 재현한 요청을 실제 앱의 속도로 늘어놓은 값(실측 아님)."
+  ],
+  "noise": [
+    "_shared_node의 http-kit.js·format.js·scripts/load.js: 결함과 관계없는 파일",
+    "결과 글(notice.js)은 그대로다"
+  ],
+  "repro": {
+    "mode": "code",
+    "run": "repro.mjs"
+  },
+  "detection": {
+    "caught": true,
+    "rule": "4xx 급증",
+    "why": "24건 중 18건(75%)이 409라 절반을 넘는다. 사용자는 신청됐다는 글을 보므로 실제 피해는 요청이 네 배로 는 것이다"
+  },
+  "context": {
+    "previous_version": "d417f05",
+    "opened_version": "3c80ea6",
+    "incident": {
+      "kind": "failure",
+      "feature": "교실 신청하기",
+      "route": "/api/applications",
+      "versions": [
+        "3c80ea6",
+        "d417f05"
+      ],
+      "errors": [
+        {
+          "error_kind": "http_409",
+          "message": null
+        },
+        {
+          "error_kind": "http_409",
+          "message": null
+        },
+        {
+          "error_kind": "http_409",
+          "message": null
+        },
+        {
+          "error_kind": "http_409",
+          "message": null
+        },
+        {
+          "error_kind": "http_409",
+          "message": null
+        }
+      ]
+    },
+    "profile": {
+      "language": "JavaScript",
+      "framework": "브라우저만 쓰는 앱",
+      "database": "none"
+    }
+  },
+  "github": {
+    "compare": [
+      "src/apply-form.js"
+    ],
+    "search": [
+      "README.md",
+      "format.js",
+      "http-kit.js",
+      "index.html",
+      "scripts/load.js",
+      "src/apply-form.js",
+      "src/notice.js"
+    ]
+  },
+  "record": {
+    "now": "2026-12-30T20:20:00",
+    "kind": "failure",
+    "feature": "교실 신청하기",
+    "method": "POST",
+    "route": "/api/applications",
+    "opened_at": "2026-12-30T20:06:03",
+    "opened_version": "3c80ea6",
+    "versions": [
+      [
+        "3c80ea6",
+        "2026-12-30T19:58:10"
+      ],
+      [
+        "d417f05",
+        "2026-12-22T09:00:00"
+      ]
+    ],
+    "metric": {
+      "total": 24,
+      "failures": 18,
+      "window": 30,
+      "failure_rule": "client_error_surge"
+    },
+    "rpm": [
+      4,
+      4
+    ],
+    "samples": [
+      {
+        "at": "2026-12-30T20:05:41",
+        "error_kind": "http_409",
+        "message": null,
+        "http_status": 409
+      },
+      {
+        "at": "2026-12-30T20:05:41",
+        "error_kind": "http_409",
+        "message": null,
+        "http_status": 409
+      },
+      {
+        "at": "2026-12-30T20:04:10",
+        "error_kind": "http_409",
+        "message": null,
+        "http_status": 409
+      },
+      {
+        "at": "2026-12-30T20:04:10",
+        "error_kind": "http_409",
+        "message": null,
+        "http_status": 409
+      },
+      {
+        "at": "2026-12-30T20:02:33",
+        "error_kind": "http_409",
+        "message": null,
+        "http_status": 409
+      }
+    ],
+    "context": {
+      "incident_start": "2026-12-30T20:01:05",
+      "usual_rpm": 1,
+      "incident_rpm": 4,
+      "feature_rpm": 4,
+      "server_errors": 0,
+      "client_errors": 18,
+      "server_connected": false,
+      "client_error_surge": true
+    },
+    "flow": []
+  }
+}

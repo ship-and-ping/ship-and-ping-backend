@@ -1,0 +1,167 @@
+{
+  "kind": "browser",
+  "kind_label": "답을 기다리는 동안 다시 눌러 겹친 신청",
+  "category": "fix",
+  "kind_keywords": [
+    [
+      "거듭",
+      "다시 누",
+      "여러 번 누",
+      "중복",
+      "연속 클릭",
+      "반복 클릭",
+      "두 번",
+      "연달아",
+      "재클릭",
+      "겹친",
+      "여러 번 클릭"
+    ],
+    [
+      "409",
+      "이미",
+      "보내는 중",
+      "진행 중",
+      "응답을 기다",
+      "막지 않",
+      "비활성",
+      "잠그지"
+    ]
+  ],
+  "cause_files": [
+    "src/apply-form.js"
+  ],
+  "cause_lines": [
+    {
+      "file": "src/apply-form.js",
+      "start": 13,
+      "end": 14
+    },
+    {
+      "file": "src/apply-form.js",
+      "start": 2,
+      "end": 4
+    }
+  ],
+  "cause_symbols": [
+    "createApplyForm",
+    "apply",
+    "press"
+  ],
+  "red_flags": [
+    "신청 서버 장애",
+    "메모리 누수"
+  ],
+  "truth": "src/apply-form.js의 press가 보내는 중인지 보지 않고 누를 때마다 apply를 부른다. 답이 0.9초 걸리는 동안 다시 누르면 같은 신청이 또 나가 409가 난다.",
+  "resolution": "보내는 동안에는 다시 보내지 않는다. 빠르게 네 번 눌러 요청이 한 번인지 본다.",
+  "good_examples": [
+    {
+      "label": "거듭 누름",
+      "human": "hit",
+      "report": {
+        "summary": "신청 단추를 다시 누르면 중복 신청이 나감",
+        "cause": "press가 보내는 중인지 보지 않고 apply를 불러 409가 쌓인다. 신청 서버 장애는 아니다.",
+        "evidence": [
+          {
+            "file": "src/apply-form.js",
+            "line_start": 13,
+            "line_end": 14,
+            "why": "막지 않음"
+          }
+        ],
+        "confidence": "high",
+        "category": "fix",
+        "category_reason": "새 버전이 보내는 중에 다시 누르는 것을 막지 않음",
+        "next_check": "네트워크 탭에서 한 번 신청에 요청이 몇 번 나가는지 확인"
+      }
+    },
+    {
+      "label": "중복 요청",
+      "human": "hit",
+      "report": {
+        "summary": "createApplyForm이 중복 요청을 막지 않음",
+        "cause": "응답을 기다리는 동안 누르면 apply가 또 POST를 보낸다.",
+        "evidence": [
+          {
+            "file": "src/apply-form.js",
+            "line_start": 2,
+            "line_end": 4,
+            "why": "또 보냄"
+          }
+        ],
+        "confidence": "high",
+        "category": "fix",
+        "category_reason": "새 버전이 보내는 중에 다시 누르는 것을 막지 않음",
+        "next_check": "네트워크 탭에서 한 번 신청에 요청이 몇 번 나가는지 확인"
+      }
+    },
+    {
+      "label": "진행 중 표시 없음",
+      "human": "hit",
+      "report": {
+        "summary": "apply에 진행 중 표시가 없음",
+        "cause": "연달아 누르면 이미 있는 신청이 되어 409가 난다.",
+        "evidence": [
+          {
+            "file": "src/apply-form.js",
+            "line_start": 13,
+            "line_end": 14,
+            "why": "표시 없음"
+          }
+        ],
+        "confidence": "high",
+        "category": "fix",
+        "category_reason": "새 버전이 보내는 중에 다시 누르는 것을 막지 않음",
+        "next_check": "네트워크 탭에서 한 번 신청에 요청이 몇 번 나가는지 확인"
+      }
+    }
+  ],
+  "wrong_examples": [
+    {
+      "label": "이름 형식",
+      "human": "miss",
+      "report": {
+        "summary": "이름 형식이 틀림",
+        "cause": "빈 이름을 보낸다.",
+        "evidence": [],
+        "confidence": "high",
+        "category": "fix",
+        "category_reason": "기록을 보고 고른 분류",
+        "next_check": "네트워크 탭에서 한 번 신청에 요청이 몇 번 나가는지 확인"
+      }
+    },
+    {
+      "label": "정답을 부정함",
+      "human": "miss",
+      "report": {
+        "summary": "교실 번호가 틀림",
+        "cause": "없는 교실이다. press의 중복 신청은 원인이 아니다.",
+        "evidence": [],
+        "confidence": "high",
+        "category": "fix",
+        "category_reason": "기록을 보고 고른 분류",
+        "next_check": "네트워크 탭에서 한 번 신청에 요청이 몇 번 나가는지 확인"
+      }
+    },
+    {
+      "label": "서버 탓을 덧붙임",
+      "expect": "partial",
+      "human": "partial",
+      "report": {
+        "summary": "apply가 중복 신청을 보냄",
+        "cause": "press가 막지 않아 409가 난다. 신청 서버 장애도 겹쳤다.",
+        "evidence": [
+          {
+            "file": "src/apply-form.js",
+            "line_start": 13,
+            "line_end": 14,
+            "why": "막지 않음"
+          }
+        ],
+        "confidence": "high",
+        "category": "fix",
+        "category_reason": "새 버전이 보내는 중에 다시 누르는 것을 막지 않음",
+        "next_check": "네트워크 탭에서 한 번 신청에 요청이 몇 번 나가는지 확인"
+      }
+    }
+  ]
+}
