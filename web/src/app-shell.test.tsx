@@ -839,6 +839,19 @@ describe("더 알아보기 판과 뒤로 가기(T126, V2-T16)", () => {
     await waitFor(() => expect(screen.queryByRole("dialog", { name: "더 알아보기" })).toBeNull());
     expect(idx()).toBe(opened - 1);
   });
+  it("닫기를 연달아 두 번 눌러도 판만 닫고 문제 화면에 남는다", async () => {
+    openBrowser("/apps");
+    act(() => { window.history.pushState({ idx: (idx() ?? 0) + 1, key: "issue", usr: null }, "", "/apps/a/issues/i"); window.dispatchEvent(new PopStateEvent("popstate", { state: window.history.state })); });
+    fireEvent.click(await screen.findByRole("button", { name: "더 알아보기" }));
+    const opened = idx()!;
+    const close = within(await screen.findByRole("dialog", { name: "더 알아보기" })).getByRole("button", { name: "닫기" });
+    fireEvent.click(close);
+    fireEvent.click(close);
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "더 알아보기" })).toBeNull());
+    await act(async () => { await new Promise(done => setTimeout(done, 50)); });
+    expect(idx()).toBe(opened - 1);
+    expect(path()).toBe("/apps/a/issues/i");
+  });
   it("시트의 '앱 개요 보기'는 시트 자리를 바꿔 끼워, 앱 개요에서 뒤로 가면 시트 없는 문제 상세", async () => {
     openBrowser("/apps/a/issues/i");
     fireEvent.click(await screen.findByRole("button", { name: "더 알아보기" }));
@@ -985,7 +998,7 @@ describe("T127 앱 모드 문제 상세: 원인 카드 하나·해결까지 하�
     expect(look.getAttribute("data-face")).toBe("look");
     cleanup();
     open("/apps/a/issues/i", withAi(Promise.resolve(done)));
-    await screen.findByText(done.report!.summary + ".");
+    await screen.findByText("AI 추정: " + done.report!.summary + ".");
     const alert = head().getByRole("img", { name: "문제 있어요" });
     expect(alert.getAttribute("data-face")).toBe("alert");
     cleanup();
@@ -1362,6 +1375,12 @@ describe("T128 앱 재점검(에뮬레이터 3부)", () => {
     expect(css).toMatch(/\[data-app-mode\] \.ax-web \.sp-chips \{[^}]*flex-wrap: nowrap;[^}]*overflow-x: auto;[^}]*\}/);
     expect(css).toMatch(/\[data-app-mode\] \.ax-web \.sp-chip \{ flex: none; white-space: nowrap; \}/);
   });
+});
+
+it("V2-T16: 제목 줄과 요약의 초점 색 규칙이 다른 규칙에 섞이지 않고, 판 스크롤은 pan-down을 모르는 브라우저에서도 된다", () => {
+  const css = stripComments(appCss["./styles/app-shell.css"]);
+  expect(css).toMatch(/\.ax-sum :focus-visible \{ outline-color: var\(--app-top-focus\); \}\s*\[data-app-mode\] \.ax a \{ color: inherit; \}/);
+  expect(appCss["./styles/app-scene.css"]).toMatch(/data-scroll="top"\] \{ touch-action: pan-y; touch-action: pan-down; \}/);
 });
 
 describe("T129 작은 개선(PR #113·#112 검수)", () => {

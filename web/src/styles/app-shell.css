@@ -22,7 +22,7 @@ html[data-app-mode] .toast { background: var(--app-raise); }
 }
 [data-app-mode] .ax :focus-visible { outline: 3px solid var(--app-focus); outline-offset: 2px; }
 [data-app-mode] .ax .ax-top :focus-visible,
-[data-app-mode] .ax .ax-sum :focus-visible,
+[data-app-mode] .ax .ax-sum :focus-visible { outline-color: var(--app-top-focus); }
 [data-app-mode] .ax a { color: inherit; }
 [data-app-mode] .ax svg { flex: none; }
 

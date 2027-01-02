@@ -4,7 +4,7 @@
   "fixed_time": "2026-11-25T09:10:00Z",
   "measured": {
     "dragFrames": {
-      "count": 114,
+      "count": 121,
       "median": 16,
       "p95": 17,
       "max": 18,
@@ -19,9 +19,9 @@
       "copyCenterY": 800
     },
     "after": {
-      "chars": 56,
+      "chars": 61,
       "targets": 4,
-      "charsBetweenTitleAndCopy": 24,
+      "charsBetweenTitleAndCopy": 29,
       "pageHeight": 844,
       "titleToCopyPx": 407,
       "copyCenterY": 741
@@ -795,7 +795,7 @@
     {
       "id": "M3 첫 화면 비교 글자 수가 절반 이하",
       "ok": true,
-      "detail": "288자 → 56자"
+      "detail": "288자 → 61자"
     },
     {
       "id": "S1 끌기 가로 끌기는 새로고침이나 스크롤을 부르지 않음",
@@ -809,7 +809,7 @@
     {
       "id": "S1 끌기 끄는 동안 프레임 시간 p95가 20ms 이하",
       "ok": true,
-      "detail": "{\"count\":114,\"median\":16,\"p95\":17,\"max\":18,\"over20ms\":0}"
+      "detail": "{\"count\":121,\"median\":16,\"p95\":17,\"max\":18,\"over20ms\":0}"
     },
     {
       "id": "S1 끌기 나쁜 칸 값",
@@ -901,7 +901,7 @@
     {
       "id": "S1 판 아래에서 올라옴",
       "ok": true,
-      "detail": "466 → 438"
+      "detail": "469 → 438"
     },
     {
       "id": "S1 판 어두운 화면 home",
@@ -914,7 +914,7 @@
     {
       "id": "S1 판 올라오는 도중에 잡힘",
       "ok": true,
-      "detail": "454 → 449"
+      "detail": "491 → 468"
     },
     {
       "id": "S1 판 줄 여섯",
@@ -954,7 +954,7 @@
     {
       "id": "S2 보는 중에 해결 하늘이 이어서 파랗게",
       "ok": true,
-      "detail": "0 → 0.65 → 1"
+      "detail": "0 → 0.69 → 1"
     },
     {
       "id": "S2 보는 중에 해결 화면 낭독기에도 알림",

@@ -1,13 +1,13 @@
 // V2-T16 앱 모드 문제 화면: 상태마다 제목, 할 일, 숨기면 안 되는 말. 막대는 실제 기록만 그리는지.
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { MemoryRouter } from "react-router-dom";
+import { Link, MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "./App";
 import type { Gateway } from "./data";
-import type { AiReportState } from "./ai-report-api";
+import { aiCommandNotice, type AiReportState } from "./ai-report-api";
 import { issueContext } from "./incident-view";
-import { buildIssuePrompt } from "./issue-prompt";
-import { headline, issueBars, maxBars, verdictSentence } from "./issue-scene";
+import { buildIssuePrompt, volumeUnverifiedMessage } from "./issue-prompt";
+import { causeLine, headline, issueBars, maxBars, verdictSentence } from "./issue-scene";
 import type { Feature, Incident, Monitor } from "./monitor-data";
 
 const slot = 300_000;
@@ -143,12 +143,14 @@ describe("숨기면 안 되는 말은 첫 화면에 바로 보인다", () => {
     expect(strong.textContent).toContain(unsure);
     expect(plain(strong)).toBe(true);
   });
-  it("확신이 보통이면 추정이라고 붙이고, 높으면 요약만 쓴다", async () => {
-    open(monitor(incident()), done({ confidence: "medium" }));
-    await waitFor(() => expect(why()).toBe("AI 추정: 정원 확인이 빠져 실패해요."));
-    cleanup();
-    open(monitor(incident()), done());
-    await waitFor(() => expect(why()).toBe("정원 확인이 빠져 실패해요."));
+  it.each(["high", "medium", "low"])("AI가 쓴 원인은 확신이 %s여도 추정이라고 밝힌다", async confidence => {
+    open(monitor(incident()), done({ confidence }));
+    await waitFor(() => expect(why()).toMatch(/^AI 추정: 정원 확인이 빠져 실패해요\./));
+  });
+  it("AI가 쓴 원인이 명령처럼 보이면 실행 전에 확인하라고 한다", async () => {
+    open(monitor(incident()), done({ summary: "git reset --hard" }));
+    await waitFor(() => expect(why()).toContain(aiCommandNotice));
+    expect(plain(document.querySelector(".ax-why strong")!)).toBe(true);
   });
   it("AI가 읽은 코드나 기록에 지시하는 듯한 문장이 있었음", async () => {
     open(monitor(incident()), done({}, { injection_suspected: true }));
@@ -199,11 +201,121 @@ describe("요청문 복사하기", () => {
     expect(await screen.findByText(/자동 복사가 막혔어요/)).toBeTruthy();
     expect(screen.queryByRole("button", { name: "코딩 AI에 붙여 넣으세요" })).toBeNull();
     expect(document.querySelector(".ax-cta .sp-draw-check")).toBeNull();
-    expect((document.querySelector(".ax-cta textarea") as HTMLTextAreaElement).value).toContain("[쉽앤핑 문제 보고]");
+    const area = document.querySelector(".ax-cta textarea") as HTMLTextAreaElement;
+    expect(area.value).toContain("[쉽앤핑 문제 보고]");
+    // 다시 눌러 또 막혀도 전문 칸이 다시 초점을 받는다
+    const again = screen.getByRole("button", { name: "다시 복사" });
+    act(() => again.focus());
+    fireEvent.click(again);
+    await waitFor(() => expect(document.activeElement).toBe(document.querySelector(".ax-cta textarea")));
   });
 });
 
+describe("끝난 까닭을 꾸미지 않는다", () => {
+  const closed = { closed_at: at(1) };
+  it.each([["failure", "배포 없이 다시 성공하고 있어요."], ["slow", "배포 없이 평소 속도로 돌아왔어요."]] as const)(
+    "배포 없이 회복한 %s 문제는 새 버전 덕이라고 하지 않는다", async (kind, text) => {
+      open(monitor(incident({ kind, status: "resolved", ...closed, metric_worst: { resolution: "recovered" } } as Partial<Incident>)));
+      await ready();
+      expect(why()).toBe(text);
+    });
+  it.each([
+    ["과부하", { kind: "slow", metric_at_open: { slow_rule: "saturation" } }, "모임 신청이 다시 잘 돼요", "과부하가 풀린 것을 확인했어요."],
+    ["멈춤", { metric_at_open: { stall: { confidence: "high" } } }, "모임 신청이 다시 잘 돼요", "완료 흐름이 돌아왔어요."],
+  ])("%s는 새 버전에서 풀려도 최근 5번을 확인했다고 하지 않는다", async (_, change, heading, text) => {
+    open(monitor(incident({ status: "resolved", resolved_version: "v2", ...closed, ...change } as unknown as Partial<Incident>)));
+    await ready();
+    expect([title(), why()]).toEqual([heading, text]);
+  });
+  it("요청량이 돌아오지 않아 닫힌 문제는 확인하지 못했다고 쓴다", async () => {
+    open(monitor(incident({ status: "quiet", ...closed }), undefined, { verification: { volume_unverified: true } } as unknown as Partial<Monitor>));
+    await ready();
+    expect(why()).toBe(volumeUnverifiedMessage);
+    expect(why()).not.toContain("2시간");
+  });
+  it("신호 끊김이 해결되거나 닫히면 기능이 아니라 신호와 기록을 말한다", async () => {
+    const silent = { feature_id: null, kind: "silent", metric_at_open: null, ...closed } as Partial<Incident>;
+    open(monitor(incident({ ...silent, status: "resolved" })));
+    await ready();
+    expect([title(), why()]).toEqual(["살아 있음 신호가 다시 도착했어요", "기록이 다시 들어오고 있어요."]);
+    cleanup();
+    open(monitor(incident({ ...silent, status: "dismissed" })));
+    await ready();
+    expect(title()).toBe("기록 끊김을 문제 아님으로 닫았어요");
+  });
+  it("원인을 가렸어도 확신이 낮으면 아직 확실하지 않다고 쓴다", () => {
+    const data = monitor(incident());
+    const line = (low: boolean) => causeLine({ incident: data.incidents[0], ctx: issueContext(data, f, data.incidents[0]), verdict: "바깥 서비스 지연으로 보여요", known: true, low });
+    expect(line(true)).toEqual({ text: "바깥 서비스 지연으로 보여요.", unsure: "아직 확실하지 않아요." });
+    expect(line(false)).toEqual({ text: "바깥 서비스 지연으로 보여요." });
+  });
+});
+
+describe("더 알아보기 판", () => {
+  const chatRow = () => screen.queryByRole("button", { name: /AI에게 물어보기/ });
+  it.each([[false, 0, false], [false, 1, true], [true, 0, true]])("대화 켜짐 %s, 지난 대화 %i개면 물어보기 줄 %s", async (enabled, messages, shown) => {
+    const api = open(monitor(incident()));
+    cleanup();
+    const read = vi.fn(async () => ({ enabled, thread_id: null, messages: Array(messages).fill({}), usage: {} }));
+    (api as unknown as { chat: object }).chat = { thread: read };
+    render(<MemoryRouter initialEntries={["/apps/a/issues/i"]}><App api={api} ingest="https://ingest.example.invalid" appMode /></MemoryRouter>);
+    fireEvent.click(await screen.findByRole("button", { name: "더 알아보기" }));
+    await waitFor(() => expect(read).toHaveBeenCalled());
+    await act(async () => { await read.mock.results[0].value; });
+    expect(Boolean(chatRow())).toBe(shown);
+  });
+  it("판 안에서 시작한 끌기는 새로고침하지 않는다", async () => {
+    const api = open(monitor(incident()));
+    fireEvent.click(await screen.findByRole("button", { name: "더 알아보기" }));
+    const reads = api.monitor.mock.calls.length;
+    const drag = (target: Element) => {
+      fireEvent.touchStart(target, { touches: [{ clientX: 100, clientY: 100 }] });
+      for (const y of [140, 260]) fireEvent.touchMove(target, { touches: [{ clientX: 100, clientY: y }] });
+      fireEvent.touchEnd(target, { touches: [] });
+    };
+    drag(document.querySelector(".ax-tray h2, .ax-tray button")!);
+    await act(async () => { await new Promise(done => setTimeout(done, 20)); });
+    expect(api.monitor.mock.calls.length).toBe(reads);
+    // 대조: 같은 끌기를 본문에서 하면 새로 읽는다
+    drag(document.querySelector(".ax-hero")!);
+    await waitFor(() => expect(api.monitor.mock.calls.length).toBeGreaterThan(reads));
+  });
+});
+
+it("다른 문제로 바로 옮겨 가면 앞 문제의 복사 상태와 실패 안내가 남지 않는다", async () => {
+  localStorage.setItem("ship-ping-copied-issues", JSON.stringify(["i"]));
+  const data = monitor(incident());
+  data.incidents.push(incident({ id: "j", metric_at_open: { total: 9, failures: 8 } } as Partial<Incident>));
+  const api = open(data);
+  cleanup();
+  api.dismiss.mockRejectedValue(Error("down"));
+  render(<MemoryRouter initialEntries={["/apps/a/issues/i"]}><Link to="/apps/a/issues/j">옮기기</Link><App api={api} ingest="https://ingest.example.invalid" appMode /></MemoryRouter>);
+  const step = () => document.querySelector(".ax-steps [aria-current='step']")?.textContent;
+  const now = async () => { fireEvent.click(await screen.findByRole("button", { name: "더 알아보기" })); fireEvent.click(screen.getByRole("button", { name: /^지금 상태/ })); };
+  await now();
+  expect(step()).toBe("배포 지금 단계");
+  fireEvent.click(screen.getByText("옮기기"));
+  await waitFor(() => expect(title()).toBe("모임 신청이 9번 중 8번 실패했어요"));
+  await now();
+  expect(step()).toBe("요청문 지금 단계");
+});
+
 describe("막대 읽기", () => {
+  it("나쁜 칸을 읽는 동안만 놀란 눈이고 놓으면 상태 표정으로 돌아온다", async () => {
+    open(monitor(incident({ status: "resolved", resolved_version: "v2", closed_at: at(1) }), full({ 4: 3 })));
+    const slider = await screen.findByRole("slider");
+    // 시선(style)은 칸마다 달라지므로 눈 모양만 견준다
+    const eyes = () => new XMLSerializer().serializeToString(document.querySelector(".ax-hero .sh-eyes")!).replace(/ style="[^"]*"/g, "");
+    const happy = eyes();
+    act(() => slider.focus());
+    fireEvent.keyDown(slider, { key: "Home" });
+    const calm = eyes();
+    for (let n = 0; n < 7; n++) fireEvent.keyDown(slider, { key: "ArrowRight" });
+    expect(slider.getAttribute("aria-valuetext")).toMatch(/3번 실패$/);
+    expect(new Set([happy, calm, eyes()]).size).toBe(3);
+    fireEvent.blur(slider);
+    expect(eyes()).toBe(happy);
+  });
   it("화살표, Home, End로 읽고 떠나면 말풍선을 지운다", async () => {
     open(monitor(incident()));
     const slider = await screen.findByRole("slider", { name: "최근 1시간 사용 기록, 5분씩" });
@@ -263,6 +375,31 @@ describe("issueBars: 실제 기록만 그린다", () => {
   it("잠잠해짐과 닫음에는 초록이 없다", () => {
     for (const status of ["quiet", "dismissed"] as const)
       expect(bars(full({ 5: 2 }), { status, closed_at: at(1) })!.bars.some(b => b.tone === "good")).toBe(false);
+  });
+  it("4xx 급증은 401·403·429를 빼고 세며, 나누어 받지 못한 칸은 모른다고 쓴다", () => {
+    const http = (back: number, client_errors: number, excluded_client_errors: number | null) => row(back, 5, 0, { client_errors, excluded_client_errors });
+    const list = bars([http(3, 0, 0), http(2, 3, 3), http(1, 4, 1), http(0, 2, null)], { metric_at_open: { failure_rule: "client_error_surge" } } as Partial<Incident>)!.bars.slice(-4);
+    expect(list.map(b => b.tone)).toEqual(["plain", "plain", "bad", "plain"]);
+    expect(list[2].label).toMatch(/5번 중 3번 4xx 응답$/);
+    expect(list[3].label).toMatch(/4xx 종류 기록 없음$/);
+  });
+  it("결과 미확인은 미확인으로 끝난 시도를 나쁜 칸으로 세고 1시간 앞부터 그린다", () => {
+    const tries = full().map((r, n) => ({ ...r, total: 1, client_errors: 1, attemptStatus: n > 9 ? "unconfirmed" : "success" }));
+    const chart = bars(tries, { kind: "unconfirmed", opened_at: at(4) })!;
+    expect(chart.bars).toHaveLength(maxBars);
+    expect(chart.bars.map(b => b.tone).lastIndexOf("plain")).toBe(9);
+    expect(chart.bars.at(-1)).toMatchObject({ tone: "bad", label: expect.stringMatching(/1번 중 1번 결과 미확인$/) });
+  });
+  it("닫힌 지 55분이 넘으면 닫힌 때까지를 그리고 축에 지금을 쓰지 않는다", () => {
+    const old = Array.from({ length: 30 }, (_, n) => row(29 - n, 5, 29 - n === 20 ? 2 : 0));
+    const ended = (minutes: number) => bars(old, { status: "resolved", opened_at: at(130), closed_at: at(minutes) })!;
+    expect(ended(54).to).toBe("지금");
+    const chart = ended(90);
+    expect(chart.to).not.toBe("지금");
+    expect(chart.name).toMatch(/부터 사용 기록, 5분씩$/);
+    expect(chart.bars).toHaveLength(maxBars);
+    expect(chart.bars.at(-1)!.at).toBeLessThanOrEqual(now - 90 * 60000);
+    expect(chart.bars.map(b => b.tone)).toContain("bad");
   });
   it("신호 끊김과 바깥 확인 문제는 그리지 않는다", () => {
     expect(bars(full(), { kind: "silent" })).toBeNull();

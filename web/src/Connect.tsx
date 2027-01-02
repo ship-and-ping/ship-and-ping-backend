@@ -115,7 +115,8 @@ export function Copy({
   async function copy() {
     if (locked.current) return;
     locked.current = true;
-    if (!swap) setState("busy");
+    // 이미 막힌 상태에서 다시 누르면 상태를 한 번 바꿔야 또 막혔을 때 전문 칸이 다시 초점을 받고 선택된다
+    if (!swap || state === "fail") setState("busy");
     let value: string;
     if (typeof text === "function") {
       try {

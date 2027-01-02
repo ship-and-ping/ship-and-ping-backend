@@ -3,7 +3,7 @@
  * 숫자는 모두 이미 받은 기록(Monitor)에서만 온다. 모르는 것은 모른다고 쓰고, 기록이 없는 칸은 성공으로 세지 않는다.
  */
 import { jobReasonFallback } from "./ai-reasons";
-import { stripBidi, workingStatuses, type AiReportState } from "./ai-report-api";
+import { aiCommandNotice, looksLikeCommand, stripBidi, workingStatuses, type AiReportState } from "./ai-report-api";
 import { dismissScope, issueContext, recoveryKind, slowHealthyBound, title as issueTitle } from "./incident-view";
 import { volumeUnverifiedMessage } from "./issue-prompt";
 import { josa } from "./josa";
@@ -38,7 +38,7 @@ export function headline(i: Incident, f: Feature, otherOpen = false): Headline {
   if (i.status === "resolved") {
     if (otherOpen) return { lead: "이 문제는 해결됐지만", strong: "다른 문제가 있어요", tail: "" };
     if (i.kind === "silent") return { lead: "살아 있음 신호가", strong: "다시 도착했어요", tail: "" };
-    return { lead: subject, strong: i.kind === "slow" ? "다시 빨라졌어요" : "다시 잘 돼요", tail: "" };
+    return { lead: subject, strong: i.kind === "slow" && i.metric_at_open?.slow_rule !== "saturation" ? "다시 빨라졌어요" : "다시 잘 돼요", tail: "" };
   }
   if (i.status === "quiet") return { lead: i.kind === "silent" ? "기록 끊김이" : name + " 문제가", strong: "잠잠해졌어요", tail: "" };
   if (i.status === "dismissed") return { lead: i.kind === "silent" ? "기록 끊김을" : name + " 문제를", strong: "문제 아님으로 닫았어요", tail: "" };
@@ -80,6 +80,9 @@ export function causeLine({ incident: i, ctx, verdict, known, low, ai, otherOpen
     if (otherOpen) return { text: "홈에서 열린 문제를 확인해 주세요." };
     if (i.kind === "silent") return { text: "기록이 다시 들어오고 있어요." };
     const slow = i.kind === "slow";
+    // 과부하와 멈춤은 최근 5번이 아니라 다른 기준으로 해결된다(AppMode의 closedText와 같은 구분)
+    if (ctx.input.saturation) return { text: "과부하가 풀린 것을 확인했어요." };
+    if (ctx.input.stall) return { text: "완료 흐름이 돌아왔어요." };
     const how = recoveryKind(i);
     if (how === "release") return { text: !slow && ctx.after.total > 0 && ctx.after.successes === ctx.after.total
       ? "새 버전에서 " + num(ctx.after.total) + "번 모두 성공했어요."
@@ -95,8 +98,9 @@ export function causeLine({ incident: i, ctx, verdict, known, low, ai, otherOpen
     const { summary, confidence } = ai.finished.report;
     const text = stripBidi(summary).trim();
     if (!text) return { text: "", unsure: "AI가 원인을 찾지 못했어요." };
-    return confidence === "low" ? { text: stop(text), unsure: "AI도 확신이 낮아요. 추측일 수 있어요." }
-      : { text: (confidence === "medium" ? "AI 추정: " : "") + stop(text) };
+    // AI가 쓴 글은 확신이 높아도 추정이라고 밝힌다. 명령이나 주소처럼 보이면 실행 전에 확인하라는 말도 접지 않는다(ADR 2026-12-08 7.3)
+    const unsure = [confidence === "low" && "AI도 확신이 낮아요. 추측일 수 있어요.", looksLikeCommand(text) && aiCommandNotice].filter(Boolean).join(" ");
+    return { text: "AI 추정: " + stop(text), ...(unsure && { unsure }) };
   }
   if (ai && ai.state === undefined && !ai.failed) return { text: "원인을 확인하고 있어요." };
   const working = ai?.state && workingStatuses.includes(ai.state.status);
@@ -152,14 +156,18 @@ export function issueBars(data: Pick<Monitor, "stats" | "now">, f: Feature, i: I
 
   const cells = Array.from({ length: last - first + 1 }, (_, n) => {
     const at = (first + n) * slot, time = clock(at);
-    const sum = summarize(rows.get(first + n) ?? []);
+    const here = rows.get(first + n) ?? [];
+    const sum = summarize(here);
     if (!sum.total) return { at, value: 0, bad: false, label: time + " 기록 없음" };
     if (slow) return sum.median == null ? { at, value: 0, bad: false, label: time + " 걸린 시간 기록 없음" }
       // 30초를 넘으면 정확한 값이 없어 30초 높이로 그리고 글자는 '30초 초과'다.
       : { at, value: Math.min(sum.median, 30_000), bad: sum.median > limit, label: time + " " + approximateDuration(sum.median) };
     const unconfirmed = i.kind === "unconfirmed";
-    const excluded = sum.total - sum.eligible;
-    const bad = unconfirmed ? sum.unconfirmed : surge ? excluded : sum.failures;
+    // 4xx 급증은 판정과 같이 401·403·429를 뺀다. 나누어 받지 못한 기록이면 문제인지 모른다고 쓴다
+    if (surge && here.some(r => r.client_errors && r.excluded_client_errors == null))
+      return { at, value: sum.total, bad: false, label: time + " " + num(sum.total) + "번, 4xx 종류 기록 없음" };
+    const counted = here.reduce((n, r) => n + (r.client_errors ?? 0) - (r.excluded_client_errors ?? 0), 0);
+    const bad = unconfirmed ? sum.unconfirmed : surge ? counted : sum.failures;
     const word = unconfirmed ? "결과 미확인" : surge ? "4xx 응답" : "실패";
     return { at, value: sum.total, bad: bad > 0, label: time + " " + num(sum.total) + "번 " +
       (bad ? "중 " + num(bad) + "번 " + word : sum.successes === sum.total ? "모두 성공" : "중 " + word + " 없음") };

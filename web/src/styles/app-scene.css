@@ -167,9 +167,10 @@
 [data-app-mode] .ax .ax-grab:focus-visible { outline-offset: -4px; }
 [data-app-mode] .ax-grab::before { content: ""; display: block; width: 38px; height: 5px; margin: 0 auto 29px; border-radius: 5px; background: var(--scene-grab); }
 [data-app-mode] .ax-tray-scroll { position: relative; max-height: calc(100vh - 96px); max-height: calc(100dvh - 96px); overflow-y: auto; overscroll-behavior: contain; touch-action: none; }
-/* 내용이 길 때만 안에서 스크롤한다. 맨 위에서는 위로 미는 것만 브라우저가 맡고 아래로 끄는 것은 판이 받는다 */
+/* 내용이 길 때만 안에서 스크롤한다. 맨 위에서는 위로 미는 것만 브라우저가 맡고 아래로 끄는 것은 판이 받는다.
+   pan-down을 모르는 브라우저(아이폰)는 앞의 pan-y를 써서 안쪽 스크롤이 되고, 판은 손잡이를 끌어 닫는다 */
 [data-app-mode] .ax-tray-scroll[data-scroll="on"] { touch-action: pan-y; }
-[data-app-mode] .ax-tray-scroll[data-scroll="top"] { touch-action: pan-down; }
+[data-app-mode] .ax-tray-scroll[data-scroll="top"] { touch-action: pan-y; touch-action: pan-down; }
 [data-app-mode] .ax-pane { padding: 12px 22px 22px; animation: ax-pane 240ms var(--sp-ease-out); }
 @keyframes ax-pane { from { opacity: 0; transform: translateY(8px); } }
 [data-app-mode] .ax-pane > h2 { margin: 8px 0; font-size: var(--app-t4); line-height: var(--app-t4-lh); font-weight: 700; }

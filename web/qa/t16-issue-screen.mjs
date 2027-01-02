@@ -39,13 +39,13 @@ const thread = { enabled: true, thread_id: null, messages: [], usage: { today_us
 const copyName = "요청문 복사하기", moreName = "더 알아보기";
 /** 상태마다 제목, 할 일, 숨기면 안 되는 글, 하늘, 표정, 막대. copy가 거짓이면 요청문 단추가 없어야 한다. */
 const states = {
-  failure: { incident: incident(), stats: rows(failing), ai: report(), title: "모임 신청이 20번 중 6번 실패했어요", text: ["빈 내용으로 신청하면 저장하다가 멈춰요."], copy: true, sky: "dusk", face: "alert", bars: 12, bad: 2 },
+  failure: { incident: incident(), stats: rows(failing), ai: report(), title: "모임 신청이 20번 중 6번 실패했어요", text: ["AI 추정: 빈 내용으로 신청하면 저장하다가 멈춰요."], copy: true, sky: "dusk", face: "alert", bars: 12, bad: 2 },
   slow: { incident: incident({ kind: "slow", metric_at_open: { total: 20, baseline_p50: 1100, baseline_p95: 1400, p50: 3400 } }), stats: rows([], n => n > 8 ? 3400 : 1100 + n * 20), ai: null,
     title: "모임 신청이 약 3.4초로 느려졌어요", text: ["원인을 아직 가리지 못했어요."], copy: true, sky: "dusk", face: "alert", bars: 12, bad: 3 },
   investigating: { incident: incident(), stats: rows(failing), ai: report({ status: "calling", report: null }), title: "모임 신청이 20번 중 6번 실패했어요",
     text: ["AI가 조사하는 중이에요.", "원인을 아직 가리지 못했어요."], copy: true, sky: "dusk", face: "look", bars: 12, bad: 2 },
   unsure: { incident: incident(), stats: rows(failing), ai: { ...low, injection_suspected: true }, title: "모임 신청이 20번 중 6번 실패했어요",
-    text: ["저장소 연결이 가끔 끊기는 것 같아요.", "AI도 확신이 낮아요. 추측일 수 있어요.", "코드·기록 안에 AI에게 지시하는 듯한 문장이 있었어요."], copy: true, sky: "dusk", face: "alert", bars: 12, bad: 2 },
+    text: ["AI 추정: 저장소 연결이 가끔 끊기는 것 같아요.", "AI도 확신이 낮아요. 추측일 수 있어요.", "코드·기록 안에 AI에게 지시하는 듯한 문장이 있었어요."], copy: true, sky: "dusk", face: "alert", bars: 12, bad: 2 },
   unknown: { incident: incident({ opened_at: min(8), metric_at_open: { total: 3, failures: 2 } }), stats: rows([0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1], undefined, [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 1]), ai: report({ status: "failed", reason: "timeout", report: null }),
     samples: [{ at: min(4), error_kind: "TypeError", message: command, http_status: 500 }], title: "모임 신청이 3번 중 2번 실패했어요",
     text: ["원인을 아직 가리지 못했어요. AI 조사를 마치지 못했어요.", "오류 기록에 지시처럼 보이는 문장이 1줄 있어요. 그 줄은 빼고 복사해요."], copy: true, sky: "dusk", face: "alert", bars: 0 },
@@ -133,7 +133,8 @@ async function open(origin, name, { width = 390, height = 844, colorScheme = "li
 }
 const box = (page, selector) => page.locator(selector).first().evaluate(el => { const r = el.getBoundingClientRect(); return { x: r.x, y: r.y, w: r.width, h: r.height, bottom: r.bottom }; });
 const settle = (page, ms = 520) => page.waitForTimeout(ms);
-const shot = (page, file) => page.screenshot({ path: join(out, file + ".png"), caret: "hide" });
+// 390만 두 배로 찍고 나머지 폭은 한 배로 찍어 레포를 가볍게 한다
+const shot = (page, file) => page.screenshot({ path: join(out, file + ".png"), caret: "hide", scale: file.includes("390") ? "device" : "css" });
 const trayOpen = page => page.locator(".ax-tray.is-open").count().then(Boolean);
 
 /** 넘침, 글 잘림, 이웃끼리 겹침, 44px보다 작은 누를 것 */

@@ -727,7 +727,7 @@ function nextText(stage: number,i: Incident, ctx: ReturnType<typeof issueContext
   const { input, proof, streak, version } = ctx;
   if (input.externalIncident) return externalRecoveryRule + "인지 확인하고 있어요.";
   if (input.saturation) return saturationRecoveryRule;
-  if (stage === 2) return "아래 단추로 요청문을 복사해 코딩 AI에 붙여 넣으세요.";
+  if (stage === 2) return "판을 닫고 요청문을 복사해 코딩 AI에 붙여 넣으세요.";
   if (stage === 3) return "고친 버전을 배포해 주세요. 배포하면 여기서 확인해 드려요.";
   if (proof?.latest_success == null) return "버전 " + displayVersion(version ?? "") + " 배포를 봤어요. 업데이트 후 첫 사용을 기다리고 있어요.";
   if (!proof.latest_success) return "업데이트 후에도 최근 사용이 실패했어요. 요청문을 다시 보내 보세요.";
@@ -885,8 +885,12 @@ function IssueTray({ open, close, base, app, incident, feature, ctx, prompt, at,
 
 /* ---------- 문제 화면: 양, 제목 한 문장, 원인 한 문장, 막대, 요청문 복사하기, 더 알아보기(V2-T16) ---------- */
 
+/** 대화 답의 근거 링크로 다른 문제로 바로 옮겨 갈 수 있다. 문제마다 새로 그려 복사함 같은 앞 문제의 상태가 남지 않게 한다. */
 export function AppIssue({ api }: { api: Gateway }) {
   const { id = "", issue = "" } = useParams();
+  return <IssuePage key={id + "/" + issue} api={api} id={id} issue={issue} />;
+}
+function IssuePage({ api, id, issue }: { api: Gateway; id: string; issue: string }) {
   useParentUnder("/apps");
   const load = useCallback(() => api.monitor(id, undefined, issue), [api, id, issue]);
   const { data, error, reason, missing, at, run } = useLoad(load);
