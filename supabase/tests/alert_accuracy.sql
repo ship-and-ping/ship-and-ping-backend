@@ -5,7 +5,7 @@
 \set seed_from 1
 \set seed_to 1
 \set only ''
-\set budget_s 100
+\set budget_s 85
 \set reveal_check false
 begin;
 create extension if not exists pgtap with schema extensions;
@@ -62,30 +62,39 @@ select pg_temp.phase('시계 바꾸기');
 -- 같은 글자에는 늘 같은 수가 나오는 0 이상 1 미만의 수. 시나리오와 씨앗값이 같으면 결과도 같다.
 create function pg_temp.u(k text) returns float8 language sql immutable as $$
  select (hashtextextended(k,15) & 2147483647)/2147483648.0 $$;
+-- 배포나 멈춤처럼 앱 전체에 걸린 상황은 앱을 따로 쓴다. 나머지는 여덟 상황씩 한 앱의 기능으로 묶는다.
+-- 판정은 앱마다 한 번이라 상황마다 앱을 두면 부르는 횟수만 늘어난다.
 create temp table runs as
- select row_number() over(order by s.id,seed)::int n,s.id sid,seed,md5('accuracy app '||s.id||seed)::uuid app,
-  md5('accuracy feature '||s.id||seed)::uuid feature,encode(sha256(convert_to('accuracy '||s.id||seed,'UTF8')),'hex') key_hash,
-  floor(pg_temp.u(s.id||seed||'start')*5)::int shift,           -- 시작을 0분에서 4분 늦춘다
-  0.8+0.45*pg_temp.u(s.id||seed||'rate') rate,                  -- 요청 수 0.8배에서 1.25배
-  0.85+0.35*pg_temp.u(s.id||seed||'speed') speed,               -- 지연 크기 0.85배에서 1.2배
-  seed%2=0 queue                                                -- 짝수 씨앗값은 대기 시간을 재는 연결 코드
- from scenarios s cross join generate_series(:seed_from,:seed_to) seed;
-create unique index on runs(app);
+ select row_number() over(order by sid,seed)::int n,x.*,
+  md5('accuracy app '||seed||case when shared then 'shared '||(row_number() over(partition by seed,shared order by end_min,sid)-1)/8 else sid end)::uuid app,
+  md5('accuracy feature '||sid||seed)::uuid feature
+ from (
+  select s.id sid,seed,s.end_min,
+   s.beat and s.days>0 and not exists(select from deploys d where d.sid=s.id) and not exists(select from segments g where g.sid=s.id and g.down) shared,
+   floor(pg_temp.u(s.id||seed||'start')*5)::int shift,           -- 시작을 0분에서 4분 늦춘다
+   0.8+0.45*pg_temp.u(s.id||seed||'rate') rate,                  -- 요청 수 0.8배에서 1.25배
+   0.85+0.35*pg_temp.u(s.id||seed||'speed') speed                -- 지연 크기 0.85배에서 1.2배
+  from scenarios s cross join generate_series(:seed_from,:seed_to) seed
+ ) x;
+create unique index on runs(n);
+-- 짝수 씨앗값은 대기 시간을 재는 연결 코드다.
+create temp table sim_apps as
+ select app,encode(sha256(convert_to('accuracy '||app,'UTF8')),'hex') key_hash,seed%2=0 queue,bool_and(s.beat) beat,min(s.days) days,
+  max(r.end_min+r.shift) last_m,min(r.shift) shift,row_number() over(order by app)::int i
+ from runs r join scenarios s on s.id=r.sid group by app,seed;
 
-insert into auth.users(id) select app from runs order by n;
-insert into apps(id,owner_id,name) select app,app,'accuracy' from runs order by n;
-insert into app_keys(app_id,kind,prefix,key_hash) select app,case when s.beat then 'srv' else 'pub' end,'accuracy',key_hash
- from runs r join scenarios s on s.id=r.sid;
+insert into auth.users(id) select app from sim_apps order by i;
+insert into apps(id,owner_id,name) select app,app,'accuracy' from sim_apps order by i;
+insert into app_keys(app_id,kind,prefix,key_hash) select app,case when beat then 'srv' else 'pub' end,'accuracy',key_hash from sim_apps;
 insert into features(id,app_id,kind,method,route,feature_key,name,last_record_at)
- select feature,app,s.kind,case when s.kind='auto' then 'GET' end,case when s.kind='auto' then '/f' end,
-  case when s.kind='deep' then 'f' end,'f',t0-interval '5 minutes'
+ select feature,app,s.kind,case when s.kind='auto' then 'GET' end,case when s.kind='auto' then '/'||replace(r.sid,'_','-') end,
+  case when s.kind='deep' then r.sid end,r.sid,t0-interval '5 minutes'
  from runs r join scenarios s on s.id=r.sid cross join anchor;
 insert into app_versions(app_id,version,first_seen_at,last_seen_at)
- select app,'v1',t0-s.days*interval '1 day'-interval '5 minutes',t0-interval '5 minutes'
- from runs r join scenarios s on s.id=r.sid cross join anchor;
+ select app,'v1',t0-days*interval '1 day'-interval '5 minutes',t0-interval '5 minutes' from sim_apps cross join anchor;
 
 -- 한 줄이 요청 하나다. outcome은 0 성공, 1 5xx, 2 404나 422, 3 401.
-create temp table requests(app uuid,m int,at timestamptz,version text,ms int,outcome int,err text,bin int,bucket timestamptz);
+create temp table requests(n int,app uuid,m int,at timestamptz,version text,ms int,outcome int,err text,bin int,bucket timestamptz);
 -- 분마다 다른 조건. 시작을 늦춘 만큼 구간을 민다.
 create temp table minutes as
  select r.n,r.app,r.sid,r.seed,m,m-r.shift rel,
@@ -98,8 +107,8 @@ create temp table minutes as
  cross join lateral generate_series(case when s.days=0 then r.shift else -180 end,s.end_min+r.shift) m
  left join segments g on g.sid=r.sid and m-r.shift>=g.f and m-r.shift<g.t;
 create unique index on minutes(n,m);
-insert into requests(app,m,at,version,ms,outcome,err)
- select app,m,t0+(m+(i+pg_temp.u(k||'at'))/c)*interval '1 minute',version,
+insert into requests(n,app,m,at,version,ms,outcome,err)
+  select n,app,m,t0+(m+(i+pg_temp.u(k||'at'))/c)*interval '1 minute',version,
   greatest(1,ms*(0.75+0.5*pg_temp.u(k||'ms'))*case when pg_temp.u(k||'tail')<tail then tail_x else 1 end
    *case when place<=first_slow then 15 else 1 end)::int,
   case when place<=first_fail or pg_temp.u(k||'fail')<fail then 1
@@ -112,12 +121,12 @@ insert into requests(app,m,at,version,ms,outcome,err)
   ) x
  ) y cross join anchor;
 -- 지난 며칠: 시간마다 한 묶음, 많아야 여섯 건. 아주 드문 앱은 요청이 있는 시간만 남는다.
-insert into requests(app,m,at,version,ms,outcome,err)
- select app,-181,t0-interval '180 minutes'-h*interval '1 hour'-(i*4+pg_temp.u(k||'at'))*interval '1 minute','v1',
+insert into requests(n,app,m,at,version,ms,outcome,err)
+ select n,app,-181,t0-interval '180 minutes'-h*interval '1 hour'-(i*4+pg_temp.u(k||'at'))*interval '1 minute','v1',
   greatest(1,ms*(0.75+0.5*pg_temp.u(k||'ms'))*case when pg_temp.u(k||'tail')<tail then tail_x else 1 end)::int,
   case when pg_temp.u(k||'fail')<fail then 1 when pg_temp.u(k||'c4')<c4 then 2 else 0 end,'TimeoutError'
  from (
-  select r.app,s.*,h,i,r.sid||r.seed||':h'||h||':'||i k,
+  select r.n,r.app,s.*,h,i,r.sid||r.seed||':h'||h||':'||i k,
    least(6,floor(s.rpm*60+pg_temp.u(r.sid||r.seed||':h'||h))) c
   from runs r join scenarios s on s.id=r.sid cross join lateral generate_series(0,s.days*24-4) h cross join generate_series(0,5) i
  ) x cross join anchor
@@ -125,38 +134,41 @@ insert into requests(app,m,at,version,ms,outcome,err)
 -- 분포 칸 번호는 수집 함수와 같은 경계로 한 번만 구한다.
 update requests set bin=least(16,width_bucket(ms-1,(select private.duration_bounds(16)))+1),bucket=date_bin('5 minutes',at,timestamptz 'epoch');
 create index on requests(app,m,version);
+create index on requests(n,bucket);
 analyze requests;
 analyze minutes;
 select pg_temp.phase('요청 만들기');
 
-create function pg_temp.batch(target runs,from_m int,to_m int,v text,beat boolean,deep boolean) returns jsonb language sql stable as $$
+create function pg_temp.batch(target sim_apps,from_m int,to_m int,v text,beat boolean) returns jsonb language sql stable as $$
  with r as materialized (
-  select q.*,row_number() over(order by at)-1 pos
-  from requests q where q.app=target.app and q.m between from_m and to_m and q.version=v
+  select q.*,f.kind,f.route,f.feature_key,row_number() over(partition by q.n,q.bucket order by at)-1 pos
+  from requests q join runs x on x.n=q.n join public.features f on f.id=x.feature
+  where q.app=target.app and q.m between from_m and to_m and q.version=v
    and (to_m>=-5 or q.bucket>=(select t0-interval '30 minutes' from anchor))
+ ), flow as (
+  select n,bucket,jsonb_object_agg(sec,jsonb_build_array(c,0)) body from
+   (select n,bucket,floor(extract(epoch from at))::bigint sec,count(*) c from r where kind='auto' group by 1,2,3) x group by 1,2
  ), stats as (
-  select b.bucket,jsonb_build_object('method','GET','route','/f','bucket',b.bucket,'total',count(*),
+  select b.n,b.bucket,jsonb_build_object('method','GET','route',max(b.route),'bucket',b.bucket,'total',count(*),
    'failures',count(*) filter(where outcome=1),'server_errors',count(*) filter(where outcome=1),
    'client_errors',count(*) filter(where outcome>1),'excluded_client_errors',count(*) filter(where outcome=3),
-   'duration_sum_ms',sum(ms),
-   'hist',to_jsonb(array[count(*) filter(where bin=1),count(*) filter(where bin=2),count(*) filter(where bin=3),count(*) filter(where bin=4),count(*) filter(where bin=5),count(*) filter(where bin=6),count(*) filter(where bin=7),count(*) filter(where bin=8),count(*) filter(where bin=9),count(*) filter(where bin=10),count(*) filter(where bin=11),count(*) filter(where bin=12),count(*) filter(where bin=13),count(*) filter(where bin=14),count(*) filter(where bin=15),count(*) filter(where bin=16)]::int[]),
+   'duration_sum_ms',sum(ms),'hist',to_jsonb(array[count(*) filter(where bin=1),count(*) filter(where bin=2),count(*) filter(where bin=3),count(*) filter(where bin=4),count(*) filter(where bin=5),count(*) filter(where bin=6),count(*) filter(where bin=7),count(*) filter(where bin=8),count(*) filter(where bin=9),count(*) filter(where bin=10),count(*) filter(where bin=11),count(*) filter(where bin=12),count(*) filter(where bin=13),count(*) filter(where bin=14),count(*) filter(where bin=15),count(*) filter(where bin=16)]::int[]),
    'timings',jsonb_agg(jsonb_build_array(pos,ms,case when outcome<2 then outcome=0 end,target.queue) order by pos))
-   || case when to_m<-5 then '{}' else jsonb_build_object('flow',(select jsonb_object_agg(sec,jsonb_build_array(n,0)) from
-     (select floor(extract(epoch from at))::bigint sec,count(*) n from r x where x.bucket=b.bucket group by 1) f)) end
+   || case when to_m<-5 then '{}' else jsonb_build_object('flow',(select body from flow f where f.n=b.n and f.bucket=b.bucket)) end
    || case when target.queue then jsonb_build_object('queue_ms_sum',0,'queue_total_ms',sum(ms),'queue_count',count(*)) else '{}' end item
-  from r b group by b.bucket
+  from r b where b.kind='auto' group by b.n,b.bucket
  )
  select jsonb_build_object('batch_id',gen_random_uuid(),'app_version',v,
-  'stats',case when deep then '[]' else coalesce((select jsonb_agg(item order by bucket) from stats),'[]') end,
-  'attempts',case when deep then coalesce((select jsonb_agg(e order by pos,o) from r cross join lateral (values
-    (1,jsonb_build_object('type','attempt_start','feature_key','f','attempt_id',md5(r.app||r.at::text)::uuid,'ts',r.at)),
-    (2,jsonb_build_object('type','attempt_result','feature_key','f','attempt_id',md5(r.app||r.at::text)::uuid,
-      'ts',r.at+r.ms*interval '1 ms','source','server','result',case when outcome=1 then 'failure' else 'success' end))) a(o,e)),'[]') else '[]' end,
-  'error_samples',case when deep then '[]' else coalesce((select jsonb_agg(jsonb_build_object('method','GET','route','/f','at',at,
+  'stats',coalesce((select jsonb_agg(item order by n,bucket) from stats),'[]'),
+  'attempts',coalesce((select jsonb_agg(e order by at,o) from r cross join lateral (values
+    (1,jsonb_build_object('type','attempt_start','feature_key',r.feature_key,'attempt_id',md5(r.n||r.at::text)::uuid,'ts',r.at)),
+    (2,jsonb_build_object('type','attempt_result','feature_key',r.feature_key,'attempt_id',md5(r.n||r.at::text)::uuid,
+      'ts',r.at+r.ms*interval '1 ms','source','server','result',case when outcome=1 then 'failure' else 'success' end))) a(o,e) where r.kind='deep'),'[]'),
+  'error_samples',coalesce((select jsonb_agg(jsonb_build_object('method','GET','route',route,'at',at,
     'http_status',case outcome when 1 then 500 else 401 end,'message',case outcome when 1 then err end) order by at)
-    from r where outcome in (1,3)),'[]') end)
+    from r where outcome in (1,3) and kind='auto'),'[]'))
   || case when beat then '{"platform":"server","resources":{"process_cpu_pct":10}}'::jsonb
-   when (select kind from app_keys where app_id=target.app)='srv' then '{"platform":"server"}' else '{}' end
+   when target.beat then '{"platform":"server"}' else '{}' end
 $$;
 
 -- 30분보다 오래된 기록은 집계 표에 바로 넣는다. 수집 함수에 한꺼번에 넣으면 7일치를 넣는 데만 2분이 넘는다.
@@ -164,60 +176,59 @@ insert into stats_5m(app_id,feature_id,version,bucket,total,failures,client_erro
  select q.app,r.feature,'v1',bucket,count(*),count(*) filter(where outcome=1),count(*) filter(where outcome>1),
   count(*) filter(where outcome=3),count(*) filter(where outcome=1),sum(q.ms),
   array[count(*) filter(where bin=1),count(*) filter(where bin=2),count(*) filter(where bin=3),count(*) filter(where bin=4),count(*) filter(where bin=5),count(*) filter(where bin=6),count(*) filter(where bin=7),count(*) filter(where bin=8),count(*) filter(where bin=9),count(*) filter(where bin=10),count(*) filter(where bin=11),count(*) filter(where bin=12),count(*) filter(where bin=13),count(*) filter(where bin=14),count(*) filter(where bin=15),count(*) filter(where bin=16)]::int[]
- from requests q join runs r using(app) join scenarios s on s.id=r.sid cross join anchor where m<-5 and bucket<t0-interval '30 minutes' and s.kind='auto' group by 1,2,4;
+ from requests q join runs r on r.n=q.n join scenarios s on s.id=r.sid cross join anchor where m<-5 and bucket<t0-interval '30 minutes' and s.kind='auto' group by 1,2,4;
 insert into private.evaluation_buckets(app_id,feature_id,version,bucket,success_hist,min_ms,max_ms,result_count,slow_count,threshold_ms,duration_counts)
  select q.app,r.feature,'v1',bucket,array[count(*) filter(where bin=1 and outcome=0),count(*) filter(where bin=2 and outcome=0),count(*) filter(where bin=3 and outcome=0),count(*) filter(where bin=4 and outcome=0),count(*) filter(where bin=5 and outcome=0),count(*) filter(where bin=6 and outcome=0),count(*) filter(where bin=7 and outcome=0),count(*) filter(where bin=8 and outcome=0),count(*) filter(where bin=9 and outcome=0),count(*) filter(where bin=10 and outcome=0),count(*) filter(where bin=11 and outcome=0),count(*) filter(where bin=12 and outcome=0),count(*) filter(where bin=13 and outcome=0),count(*) filter(where bin=14 and outcome=0),count(*) filter(where bin=15 and outcome=0),count(*) filter(where bin=16 and outcome=0)]::int[],
   min(q.ms) filter(where outcome=0),max(q.ms) filter(where outcome=0),count(*) filter(where outcome<2),
   count(*) filter(where outcome=0 and q.ms>5000),5000,
   case when count(distinct q.ms) filter(where outcome=0)<=32 then coalesce((select jsonb_object_agg(x,n) from
    (select x,count(*) n from unnest(array_agg(q.ms) filter(where outcome=0)) x group by 1) c),'{}') end
- from requests q join runs r using(app) join scenarios s on s.id=r.sid cross join anchor where m<-5 and bucket<t0-interval '30 minutes' and s.kind='auto' group by 1,2,4;
+ from requests q join runs r on r.n=q.n join scenarios s on s.id=r.sid cross join anchor where m<-5 and bucket<t0-interval '30 minutes' and s.kind='auto' group by 1,2,4;
 insert into private.queue_success_5m(app_id,feature_id,version,bucket,n,sum_ms,lo,hi,hist,counts,slow_count,threshold_ms)
  select b.app_id,b.feature_id,b.version,b.bucket,c.n,c.total,b.min_ms,b.max_ms,b.success_hist,b.duration_counts,b.slow_count,5000
- from private.evaluation_buckets b join runs r on r.app=b.app_id and r.queue cross join lateral
-  (select count(*) n,sum(ms) total from requests q where q.app=b.app_id and q.m<-5 and q.bucket=b.bucket and q.outcome=0) c where c.n>0;
+ from private.evaluation_buckets b join runs r on r.feature=b.feature_id join sim_apps a on a.app=b.app_id and a.queue cross join lateral
+  (select count(*) n,sum(ms) total from requests q where q.n=r.n and q.m<-5 and q.bucket=b.bucket and q.outcome=0) c where c.n>0;
 insert into attempts(app_id,feature_id,version,attempt_id,status,started_at,ended_at,duration_ms,source)
  select q.app,r.feature,'v1',gen_random_uuid(),case when outcome=1 then 'failure' else 'success' end,at,at+q.ms*interval '1 ms',q.ms,'server'
- from requests q join runs r using(app) join scenarios s on s.id=r.sid cross join anchor where m<-5 and bucket<t0-interval '30 minutes' and s.kind='deep';
+ from requests q join runs r on r.n=q.n join scenarios s on s.id=r.sid cross join anchor where m<-5 and bucket<t0-interval '30 minutes' and s.kind='deep';
 -- 최근 30분은 실제 수집 함수로 넣는다.
-select count(ingest_batch(key_hash,pg_temp.batch(r,-40,-6,'v1',false,s.kind='deep')))>0 history_loaded
- from runs r join scenarios s on s.id=r.sid where s.days>0 and exists(select from requests q where q.app=r.app and q.m between -40 and -6 and q.bucket>=(select t0-interval '30 minutes' from anchor));
+select count(ingest_batch(key_hash,pg_temp.batch(a,-40,-6,'v1',false)))>0 history_loaded
+ from sim_apps a where a.days>0 and exists(select from requests q where q.app=a.app and q.m between -40 and -6 and q.bucket>=(select t0-interval '30 minutes' from anchor));
 select pg_temp.phase('지난 기록 수집');
 update app_versions v set first_seen_at=t0-s.days*interval '1 day'-interval '5 minutes'
- from runs r join scenarios s on s.id=r.sid cross join anchor where v.app_id=r.app and s.days>0;
+ from sim_apps s cross join anchor where v.app_id=s.app and s.days>0;
 -- 한 번에 넣은 기록은 받은 시각이 하나로 몰린다. 요청이 있던 분마다, 서버 앱은 매분 받은 것으로 돌려놓는다.
-delete from server_minutes where app_id in (select app from runs);
+delete from server_minutes where app_id in (select app from sim_apps);
 insert into server_minutes(app_id,bucket,last_received,version,resources)
  select app,date_trunc('minute',at),max(at),'v1',null from requests where m<-5 group by 1,2;
 insert into server_minutes(app_id,bucket,last_received,version,resources)
- select r.app,b,b+interval '20 seconds','v1','{"process_cpu_pct":10}' from runs r join scenarios s on s.id=r.sid cross join anchor
- cross join lateral (select t0-g*interval '1 minute' b from generate_series(6,s.days*1440) g where g<=180 or g%10=0) x
+ select s.app,b,b+interval '20 seconds','v1','{"process_cpu_pct":10}' from sim_apps s cross join anchor
+ cross join lateral (select t0-g*interval '1 minute' b from generate_series(6,s.days*1440) g where g<=180 or g%60=0) x
  where s.beat and s.days>0
  on conflict(app_id,bucket) do update set resources=excluded.resources;
 analyze app_versions,features,stats_5m,server_minutes,incidents,ingest_batches,private.evaluation_buckets,private.latest_results,private.queue_success_5m;
 select pg_temp.phase('통계 갱신');
 
 -- 매분 수집하고 판정하기 ---------------------------------------------------------
-create temp table timing(n int,tick int,build numeric,ingest numeric,evaluate numeric);
+create temp table timing(app uuid,tick int,build numeric,ingest numeric,evaluate numeric);
 create temp table silence_timing(tick int,ms numeric);
 create function pg_temp.since(t timestamptz) returns numeric language sql volatile as $$
  select extract(epoch from pg_catalog.clock_timestamp()-t)*1000 $$;
 -- 정한 시간을 넘기면 멈춘 분을 돌려주고 끝까지 갔으면 null이다.
 create function pg_temp.play(budget_s int) returns int language plpgsql as $$
-declare tick int; r runs; s scenarios; v text; beat boolean; began timestamptz:=pg_catalog.clock_timestamp();
+declare tick int; r sim_apps; v text; beat boolean; began timestamptz:=pg_catalog.clock_timestamp();
  started timestamptz; payload jsonb; build numeric; ingest numeric; last_tick int:=(select max(m) from minutes);
 begin
  for tick in -5..last_tick loop
   perform set_config('accuracy.now',(t0+(tick+1)*interval '1 minute'+interval '5 seconds')::text,true) from anchor;
-  for r in select x.* from runs x join scenarios c on c.id=x.sid where tick<=c.end_min+x.shift order by x.n loop
+  for r in select * from sim_apps where tick<=last_m order by i loop
    if pg_temp.since(began)>budget_s*1000 then return tick; end if;
-   select * into s from scenarios where id=r.sid;
-   beat := s.beat and coalesce((select not down from minutes where n=r.n and m=tick),s.days>0);
+   beat := r.beat and (r.days>0 or tick>=r.shift) and not exists(select from minutes d where d.m=tick and d.down and d.app=r.app);
    build := 0; ingest := 0;
    for v in select distinct version from requests where app=r.app and m=tick
     union select 'v1' where beat and not exists(select from requests where app=r.app and m=tick) order by 1 loop
     started := pg_catalog.clock_timestamp();
-    payload := pg_temp.batch(r,tick,tick,v,beat,s.kind='deep');
+    payload := pg_temp.batch(r,tick,tick,v,beat);
     build := build+pg_temp.since(started); started := pg_catalog.clock_timestamp();
     perform ingest_batch(r.key_hash,payload);
     ingest := ingest+pg_temp.since(started);
@@ -225,7 +236,7 @@ begin
    end loop;
    started := pg_catalog.clock_timestamp();
    perform evaluate_app(r.app);
-   insert into timing values(r.n,tick,build,ingest,pg_temp.since(started));
+   insert into timing values(r.app,tick,build,ingest,pg_temp.since(started));
   end loop;
   started := pg_catalog.clock_timestamp();
   perform evaluate_silence();
@@ -247,8 +258,8 @@ begin
    (select round(avg(ms),1) from silence_timing x where x.tick between min(y.tick) and max(y.tick)) q from timing y group by 1 order by 1 loop
   raise warning '흐른 시간 %~%분: %회, 평균 묶음 % ms, 수집 % ms, 판정 % ms, 멈춤 판정 % ms',r.f,r.t,r.n,r.b,r.i,r.e,r.q;
  end loop;
- for r in select x.sid,count(*) n,round(sum(build+ingest+evaluate)) total,round(avg(evaluate),1) e,round(max(evaluate),1) worst
-   from timing t join runs x using(n) group by 1 order by 3 desc limit 8 loop
+ for r in select (select string_agg(sid,' ' order by sid) from runs x where x.app=t.app) sid,count(*) n,round(sum(build+ingest+evaluate)) total,round(avg(evaluate),1) e,round(max(evaluate),1) worst
+   from timing t group by t.app order by 3 desc limit 8 loop
   raise warning '느린 상황 %: %회 % ms, 판정 평균 % ms 최대 % ms',r.sid,r.n,r.total,r.e,r.worst;
  end loop;
  for r in select relname,seq_scan,seq_tup_read,idx_scan,idx_tup_fetch,n_tup_ins,n_tup_upd,n_tup_del from pg_stat_xact_all_tables
@@ -269,7 +280,7 @@ create temp table opened as
   coalesce(i.metric_at_open->>'failure_rule',i.metric_at_open->>'slow_rule',i.metric_at_open->>'silence_basis',
    case when i.metric_at_open ? 'stall' then 'stall' else 'ratio' end) rule,
   i.metric_at_open metric
- from incidents i join runs r on r.app=i.app_id join scenarios s on s.id=r.sid cross join anchor
+ from incidents i join runs r on r.app=i.app_id and (i.feature_id=r.feature or i.feature_id is null) join scenarios s on s.id=r.sid cross join anchor
  where i.opened_at<=t0+(s.end_min+r.shift+1)*interval '1 minute'+interval '5 seconds';
 create temp table graded as
  select r.n,r.sid,r.seed,s.grp,s.verdict,s.label,s.open_by,
@@ -309,6 +320,8 @@ begin
 end $$;
 select pg_temp.report(:reveal_check);
 
+select is((select count(*) from features f where app_id in (select app from sim_apps) and f.id not in (select feature from runs)),0::bigint,
+ '모든 기록이 제 기능에 쌓였다');
 select ok((select count(*)>=40 from scenarios where verdict<>'vague'),'분명한 상황이 40개 이상이다');
 select ok((select count(*)>=10 from scenarios where grp='check' and verdict<>'vague'),'확인용이 10개 이상이다');
 select is((select count(*) from graded where missed and grp='tune'),0::bigint,'조정용에서 놓침이 없다');
